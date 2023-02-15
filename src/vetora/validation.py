@@ -1,0 +1,84 @@
+"""Input validation shared by the domain layer.
+
+Every helper either returns a cleaned value or raises ``ValidationError``.
+Nothing is clamped, defaulted or skipped silently.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timezone
+
+from vetora.errors import ValidationError
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PHONE = re.compile(r"^\+?[0-9][0-9 ()-]{5,19}$")
+
+
+def require_text(value: str, *, field: str, max_length: int = 200) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValidationError(f"{field} must not be blank")
+    if len(cleaned) > max_length:
+        raise ValidationError(f"{field} must be at most {max_length} characters")
+    if any(ord(char) < 32 for char in cleaned):
+        raise ValidationError(f"{field} must not contain control characters")
+    return cleaned
+
+
+def optional_text(value: str | None, *, field: str, max_length: int = 500) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) > max_length:
+        raise ValidationError(f"{field} must be at most {max_length} characters")
+    return cleaned
+
+
+def require_email(value: str, *, field: str = "email") -> str:
+    cleaned = require_text(value, field=field, max_length=254).lower()
+    if not _EMAIL.match(cleaned):
+        raise ValidationError(f"{field} is not a valid email address: {value!r}")
+    return cleaned
+
+
+def optional_phone(value: str | None, *, field: str = "phone") -> str | None:
+    cleaned = optional_text(value, field=field, max_length=25)
+    if cleaned is not None and not _PHONE.match(cleaned):
+        raise ValidationError(f"{field} is not a valid phone number: {value!r}")
+    return cleaned
+
+
+def require_positive_id(value: int, *, field: str) -> int:
+    if value <= 0:
+        raise ValidationError(f"{field} must be a positive id, got {value}")
+    return value
+
+
+def require_actor(value: str) -> str:
+    """Mutations are audited, so an actor name is always required."""
+    return require_text(value, field="actor", max_length=80)
+
+
+def parse_instant(value: str, *, field: str) -> datetime:
+    """Parse an ISO-8601 instant; naive values are refused, not assumed UTC."""
+    text = value.strip()
+    candidate = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        parsed = datetime.fromisoformat(candidate)
+    except ValueError as exc:
+        raise ValidationError(f"{field} is not an ISO-8601 datetime: {value!r}") from exc
+    if parsed.tzinfo is None:
+        raise ValidationError(f"{field} must carry a timezone offset: {value!r}")
+    return parsed.astimezone(timezone.utc)
+
+
+def format_instant(value: datetime) -> str:
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def escape_like(value: str) -> str:
+    """Escape LIKE wildcards so user search text matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
