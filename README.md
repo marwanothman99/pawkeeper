@@ -1,0 +1,88 @@
+# Vetora
+
+Vetora is an operations CLI for veterinary practice networks: owners and
+animals, staff and rooms, and appointment booking with conflict detection
+across the veterinarian, the room and the animal at the same time. Data
+lives in a single SQLite database file, created with `0600` permissions.
+
+Vetora has no runtime dependencies. It needs Python 3.10 or newer.
+
+## Quick start
+
+```bash
+vetora --db clinic.db init
+vetora --db clinic.db --actor reception owner add \
+  --name "Ada Lovelace" --email ada@example.com
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Biscuit --species dog --sex female --neutered
+vetora --db clinic.db --actor reception staff add \
+  --name "Grace Hopper" --role veterinarian --email grace@example.com
+vetora --db clinic.db --actor reception room add \
+  --name "Consult 1" --kind consult
+vetora --db clinic.db --actor reception appointment book \
+  --animal-id 1 --veterinarian-id 1 --room-id 1 \
+  --starts-at 2026-01-05T10:00:00Z --duration-minutes 30 \
+  --reason "annual check"
+vetora --db clinic.db appointment list --date 2026-01-05
+vetora --db clinic.db appointment summary --date 2026-01-05
+```
+
+Every command accepts `--json` for machine-readable output, including
+errors. Mutations require `--actor`; the actor is written to the audit log
+with every change.
+
+## Exit codes
+
+| code | meaning |
+|---|---|
+| 0 | the command answered / completed |
+| 1 | negative or partial answer (conflict, not found, invalid state) |
+| 2 | unusable input or environment (bad values, unreadable database) |
+
+Errors carry a stable code (`validation_error`, `not_found`, `conflict`,
+`invalid_state`, `storage_error`) so scripts can branch on the code rather
+than the message text.
+
+## Scheduling rules
+
+- An appointment occupies the veterinarian, the room and the animal;
+  an overlap on any of the three refuses the booking.
+- Overlap is half-open: ending at 10:00 and starting at 10:00 is fine.
+- Only veterinarians can be booked, and only while active.
+- Status moves `booked -> checked_in -> completed`, or to `cancelled` /
+  `no_show` from `booked`. Cancelled and no-show appointments free their
+  slot; completed ones keep it.
+- Durations run from 5 minutes to 12 hours. Times must carry a timezone;
+  naive datetimes are refused rather than assumed to be UTC.
+
+## Money
+
+Money is integer USD cents everywhere. Amounts are parsed exactly:
+fractional cents, thousands separators and currency symbols are refused
+instead of rounded.
+
+## Development
+
+```bash
+uv sync --locked --extra dev
+uv run pytest
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv run mypy src
+```
+
+### Dependency policy
+
+Every dependency, direct and transitive, is capped at its last release
+from December 2024 or earlier (`exclude-newer = "2024-12-31T23:59:59Z"` in
+`pyproject.toml`, enforced by the committed lockfile). This is a deliberate
+freeze: it trades prompt security updates for a reproducible, auditable
+toolchain, and the cost of that trade is documented in `SECURITY.md`.
+
+## Documentation
+
+- `docs/architecture.md` - layering, storage and transaction rules
+- `docs/command-reference.md` - every command and flag
+- `SECURITY.md` - security posture and the dependency freeze
+- `CONTRIBUTING.md` - how to work on Vetora
+- `CHANGELOG.md` - release history

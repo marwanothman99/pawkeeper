@@ -1,0 +1,40 @@
+# Security
+
+## Reporting
+
+Report suspected vulnerabilities privately to the maintainer named in
+`pyproject.toml`. Please include the Vetora version, the command that
+triggered the issue and a minimal reproduction. Do not open a public issue
+for an unpatched vulnerability.
+
+## Posture
+
+- The database file is created with `0600` permissions; it holds client
+  contact details and medical notes.
+- Every mutation requires a non-blank `--actor` and is written to the
+  audit log in the same transaction as the change. The actor is
+  attribution, not authentication: Vetora trusts the local user who can
+  already read the database file, and says so rather than pretending
+  otherwise.
+- SQL values are always bound parameters. IN-lists are bound as one JSON
+  parameter via `json_each`; identifiers never come from user input.
+- LIKE wildcards in search text are escaped, so `%` searches literally.
+- Money is parsed exactly with `Decimal`; fractional cents are refused.
+- Invalid input fails loudly with a typed error. Nothing is clamped,
+  defaulted or skipped silently.
+- Vetora makes no network calls and reads no secrets from the
+  environment. There is nothing to leak to a third party.
+
+## Dependency freeze
+
+Every library, direct and transitive, is capped at its last release from
+December 2024 or earlier. `pyproject.toml` sets
+`[tool.uv] exclude-newer = "2024-12-31T23:59:59Z"`, the lockfile is committed, and CI
+installs with `uv sync --locked`.
+
+The freeze is a deliberate trade: a reproducible toolchain that can be
+audited once and trusted, at the cost of slower security updates. Shipped
+code has no runtime dependencies at all, which keeps the exposed surface
+small; development dependencies are audited in CI with `pip-audit`. If an
+advisory affects a shipped dependency and its fix is newer than the cap,
+the cap yields for that package and the exception is recorded here.

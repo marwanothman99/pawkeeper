@@ -1,0 +1,41 @@
+# Architecture
+
+Vetora is a single-process CLI over one SQLite database. There is no
+server, no network surface and no runtime dependency beyond the Python
+standard library.
+
+## Layers
+
+1. **Declarations** - `errors.py` (typed errors, stable codes, the 0/1/2
+   exit-status contract), `money.py` (integer USD cents, exact parsing),
+   `validation.py` (text, email, phone, instants, LIKE escaping).
+2. **Store** - `store.py` owns the SQLite connection: append-only
+   migrations checked for contiguity, `0600` file creation, foreign keys,
+   WAL journalling, and the transaction boundary. Nested `transaction()`
+   calls join the outer transaction; only depth zero commits.
+3. **Domain** - `registry.py` (owners, animals, staff, rooms) and
+   `scheduling.py` (appointments, conflict detection, the status machine,
+   daily summary). Domain functions validate, write inside one
+   transaction, audit the mutation and return plain dicts.
+4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
+   and no derivations; `--json` and text rendering share one payload.
+
+## Data and egress
+
+All data stays in the local database file. Vetora makes no network calls,
+sends no telemetry and reads no secrets from the environment. The audit
+log records the `--actor` supplied on each mutation; that is attribution
+for local accountability, not authentication (see `SECURITY.md`).
+
+## Invariants
+
+- Money is integer cents; fractional cents are refused at parse time.
+- Appointments overlap half-open on veterinarian, room and animal;
+  cancelled and no-show appointments free their slot, completed ones do
+  not.
+- Check-then-write rules re-read state inside `BEGIN IMMEDIATE`, so two
+  concurrent bookings cannot both pass the conflict check.
+- Migrations are append-only and applied atomically; a database newer
+  than the build is refused rather than guessed at.
+- Invalid input raises a typed error. Partial answers are reported as
+  partial, never dressed as success.
