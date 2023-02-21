@@ -1,0 +1,119 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from vetora.cli import main
+
+
+def run_cli(db: Path, *argv: str) -> int:
+    return main(["--db", str(db), "--actor", "reception", *argv])
+
+
+def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    assert run_cli(db, "init") == 0
+    assert "schema_version=1" in capsys.readouterr().out
+
+    assert run_cli(db, "--json", "owner", "add", "--name", "Ada", "--email", "ada@example.com") == 0
+    owner = json.loads(capsys.readouterr().out)
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "animal",
+            "add",
+            "--owner-id",
+            str(owner["id"]),
+            "--name",
+            "Biscuit",
+            "--species",
+            "dog",
+        )
+        == 0
+    )
+    animal = json.loads(capsys.readouterr().out)
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "staff",
+            "add",
+            "--name",
+            "Grace",
+            "--role",
+            "veterinarian",
+            "--email",
+            "grace@example.com",
+        )
+        == 0
+    )
+    vet = json.loads(capsys.readouterr().out)
+    assert run_cli(db, "--json", "room", "add", "--name", "Consult 1", "--kind", "consult") == 0
+    room = json.loads(capsys.readouterr().out)
+
+    booking = [
+        "--json",
+        "appointment",
+        "book",
+        "--animal-id",
+        str(animal["id"]),
+        "--veterinarian-id",
+        str(vet["id"]),
+        "--room-id",
+        str(room["id"]),
+        "--starts-at",
+        "2026-01-05T10:00:00Z",
+        "--reason",
+        "annual check",
+    ]
+    assert run_cli(db, *booking) == 0
+    appointment = json.loads(capsys.readouterr().out)
+    assert appointment["ends_at"] == "2026-01-05T10:30:00Z"
+
+    # The same slot again is a negative answer: exit 1, typed JSON error.
+    assert run_cli(db, *booking) == 1
+    error = json.loads(capsys.readouterr().err)
+    assert error["error"] == "conflict"
+
+    assert run_cli(db, "appointment", "check-in", str(appointment["id"])) == 0
+    assert "status=checked_in" in capsys.readouterr().out
+    assert run_cli(db, "appointment", "complete", str(appointment["id"])) == 0
+    capsys.readouterr()
+    assert run_cli(db, "--json", "appointment", "summary", "--date", "2026-01-05") == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["by_status"] == {"completed": 1}
+
+
+def test_unusable_input_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    code = main(
+        [
+            "--db",
+            str(db),
+            "--json",
+            "--actor",
+            "reception",
+            "owner",
+            "add",
+            "--name",
+            "Ada",
+            "--email",
+            "not-an-email",
+        ]
+    )
+    assert code == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "validation_error"
+
+
+def test_missing_actor_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    code = main(["--db", str(db), "owner", "add", "--name", "Ada", "--email", "ada@example.com"])
+    assert code == 2
+    assert "actor" in capsys.readouterr().err
+
+
+def test_database_file_is_private(tmp_path: Path) -> None:
+    db = tmp_path / "clinic.db"
+    assert run_cli(db, "init") == 0
+    assert db.stat().st_mode & 0o777 == 0o600
