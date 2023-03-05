@@ -57,6 +57,7 @@ def configure_logging(
     for old_handler in list(logger.handlers):
         logger.removeHandler(old_handler)
         old_handler.close()
+    handler: logging.Handler
     if log_file:
         try:
             handler = logging.FileHandler(Path(log_file), encoding="utf-8")
