@@ -25,11 +25,23 @@ vetora --db clinic.db --actor reception appointment book \
   --reason "annual check"
 vetora --db clinic.db appointment list --date 2026-01-05
 vetora --db clinic.db appointment summary --date 2026-01-05
+vetora --db clinic.db health
 ```
 
 Every command accepts `--json` for machine-readable output, including
 errors. Mutations require `--actor`; the actor is written to the audit log
 with every change.
+
+## Operations
+
+`vetora health` checks database integrity, foreign keys and schema
+version and exits 1 when degraded, which makes it usable as a container
+healthcheck or cron probe. Structured logs go to stderr with
+`--log-level INFO --log-format json` (or `--log-file PATH`), leaving
+stdout clean for scripts. Configuration can come from the environment
+(`VETORA_DB`, `VETORA_ACTOR`, `VETORA_LOG_*`; see `.env.example`); flags
+override variables. The included `Dockerfile` runs Vetora as a non-root
+user with the database on a `/data` volume.
 
 ## Exit codes
 

@@ -5,6 +5,22 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Structured logging (`--log-level`, `--log-format text|json`,
+  `--log-file`, or the matching `VETORA_LOG_*` variables) on stderr, so
+  stdout stays parseable.
+- `health` command: SQLite integrity and foreign-key checks, schema
+  version and table counts; exit 1 when degraded.
+- Configuration from the environment (`VETORA_DB`, `VETORA_ACTOR`),
+  documented in `.env.example`; flags override variables.
+- Dockerfile (non-root, healthcheck, `/data` volume), Dependabot capped
+  at the December 2024 freeze, and a tag-driven release workflow that
+  verifies the tag, re-runs the gate, smoke-tests the container and
+  publishes via OIDC trusted publishing.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

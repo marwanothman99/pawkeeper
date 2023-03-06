@@ -23,7 +23,11 @@ for an unpatched vulnerability.
 - Invalid input fails loudly with a typed error. Nothing is clamped,
   defaulted or skipped silently.
 - Vetora makes no network calls and reads no secrets from the
-  environment. There is nothing to leak to a third party.
+  environment. There is nothing to leak to a third party. The only
+  environment variables read are non-secret configuration
+  (`VETORA_DB`, `VETORA_ACTOR`, `VETORA_LOG_*`).
+- Logs carry the command, exit status and duration only - never client
+  data or actor names.
 
 ## Dependency freeze
 
