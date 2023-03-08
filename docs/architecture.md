@@ -19,6 +19,11 @@ standard library.
    transaction, audit the mutation and return plain dicts.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
+   Configuration (database path, actor, logging) is read from flags or
+   the environment in the CLI layer only and injected downwards.
+5. **Operations** - `observability.py` (structured JSON/text logging to
+   stderr) and `health.py` (integrity, foreign-key and schema checks
+   behind the `health` command and the container healthcheck).
 
 ## Data and egress
 

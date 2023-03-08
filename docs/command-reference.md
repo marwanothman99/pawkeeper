@@ -3,13 +3,19 @@
 Global flags come before the command:
 
 ```text
-vetora [--db PATH] [--json] [--actor NAME] <command> ...
+vetora [--db PATH] [--json] [--actor NAME]
+       [--log-level LEVEL] [--log-format text|json] [--log-file PATH]
+       <command> ...
 vetora --version
 ```
 
 - `--db PATH` - database file (default `vetora.db`); created `0600`.
 - `--json` - machine-readable output, including errors on stderr.
-- `--actor NAME` - required for every mutation; written to the audit log.
+- `--actor NAME` - required for every mutation; written to the audit log
+  (or `$VETORA_ACTOR`). `--db` likewise falls back to `$VETORA_DB`.
+- `--log-level`, `--log-format`, `--log-file` - structured logging to
+  stderr or a file (or `$VETORA_LOG_LEVEL` / `$VETORA_LOG_FORMAT` /
+  `$VETORA_LOG_FILE`). Logs never contain client data.
 
 Exit codes: `0` answered, `1` negative/partial answer, `2` unusable
 input or environment.
@@ -21,6 +27,16 @@ vetora init
 ```
 
 Creates or migrates the database and reports the schema version.
+
+## health
+
+```text
+vetora health
+```
+
+Runs SQLite integrity and foreign-key checks, compares the schema
+version with this build, and reports table counts. Exit 0 when `ok`,
+exit 1 when `degraded`.
 
 ## owner
 

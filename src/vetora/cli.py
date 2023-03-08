@@ -9,12 +9,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
 from vetora import __version__
 from vetora.errors import VetoraError
+from vetora.health import health_report
+from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -46,12 +50,38 @@ def build_parser() -> argparse.ArgumentParser:
         description="Operations CLI for veterinary practice networks.",
     )
     parser.add_argument("--version", action="version", version=f"vetora {__version__}")
-    parser.add_argument("--db", default=DEFAULT_DB, help=f"database path (default {DEFAULT_DB})")
+    parser.add_argument(
+        "--db",
+        default=os.environ.get("VETORA_DB", DEFAULT_DB),
+        help=f"database path (default {DEFAULT_DB}, or $VETORA_DB)",
+    )
     parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
-    parser.add_argument("--actor", default="", help="who is making the change (audited)")
+    parser.add_argument(
+        "--actor",
+        default=os.environ.get("VETORA_ACTOR", ""),
+        help="who is making the change (audited; or $VETORA_ACTOR)",
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=LOG_LEVELS,
+        default=os.environ.get("VETORA_LOG_LEVEL", "WARNING").upper(),
+        help="log verbosity (or $VETORA_LOG_LEVEL)",
+    )
+    parser.add_argument(
+        "--log-format",
+        choices=LOG_FORMATS,
+        default=os.environ.get("VETORA_LOG_FORMAT", "text").lower(),
+        help="text or structured JSON logs on stderr (or $VETORA_LOG_FORMAT)",
+    )
+    parser.add_argument(
+        "--log-file",
+        default=os.environ.get("VETORA_LOG_FILE"),
+        help="write logs to this file instead of stderr (or $VETORA_LOG_FILE)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("init", help="create or migrate the database")
+    commands.add_parser("health", help="check database integrity, schema and counts")
 
     owner = commands.add_parser("owner", help="manage animal owners").add_subparsers(
         dest="action", required=True
@@ -162,6 +192,8 @@ def run(args: argparse.Namespace) -> Any:
     with Store(Path(args.db)) as store:
         if args.command == "init":
             return {"database": args.db, "schema_version": store.schema_version}
+        if args.command == "health":
+            return health_report(store)
         if args.command == "owner" and args.action == "add":
             return create_owner(
                 store,
@@ -233,16 +265,44 @@ def run(args: argparse.Namespace) -> Any:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    started = time.monotonic()
+    try:
+        logger = configure_logging(
+            level=args.log_level, log_format=args.log_format, log_file=args.log_file
+        )
+    except VetoraError as error:
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_status
     try:
         payload = run(args)
     except VetoraError as error:
+        logger.info(
+            "command failed",
+            extra={
+                "command": args.command,
+                "exit_status": error.exit_status,
+                "duration_ms": round((time.monotonic() - started) * 1000),
+                "error_code": error.code,
+            },
+        )
         if args.json:
             print(json.dumps(error.as_dict(), indent=2, sort_keys=True), file=sys.stderr)
         else:
             print(f"error [{error.code}]: {error.message}", file=sys.stderr)
         return error.exit_status
+    exit_status = 0
+    if args.command == "health" and isinstance(payload, dict) and payload.get("status") != "ok":
+        exit_status = 1
+    logger.info(
+        "command completed",
+        extra={
+            "command": args.command,
+            "exit_status": exit_status,
+            "duration_ms": round((time.monotonic() - started) * 1000),
+        },
+    )
     _render(payload, as_json=args.json)
-    return 0
+    return exit_status
 
 
 if __name__ == "__main__":  # pragma: no cover

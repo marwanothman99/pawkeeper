@@ -1,0 +1,25 @@
+# Dependencies are frozen at December 2024 or earlier (see SECURITY.md).
+# Dependabot may propose fixes inside the caps, never past them.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: pytest
+        versions: [">=8.4"]
+      - dependency-name: pytest-cov
+        versions: [">=6.1"]
+      - dependency-name: ruff
+        versions: [">=0.9"]
+      - dependency-name: mypy
+        versions: [">=1.15"]
+      - dependency-name: pip-audit
+        versions: [">=2.8"]
+      - dependency-name: hatchling
+        versions: [">=1.26"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
