@@ -13,10 +13,13 @@ standard library.
    migrations checked for contiguity, `0600` file creation, foreign keys,
    WAL journalling, and the transaction boundary. Nested `transaction()`
    calls join the outer transaction; only depth zero commits.
-3. **Domain** - `registry.py` (owners, animals, staff, rooms) and
+3. **Domain** - `registry.py` (owners, animals, staff, rooms),
    `scheduling.py` (appointments, conflict detection, the status machine,
-   daily summary). Domain functions validate, write inside one
-   transaction, audit the mutation and return plain dicts.
+   daily summary), `clinical.py` (visits, diagnoses, treatments) and
+   `vaccinations.py` (doses and booster due dates). Domain functions
+   validate, write inside one transaction, audit the mutation and return
+   plain dicts. Schema lives in `migrations.py`, shared helpers in
+   `common.py`; CLI surfaces per area live in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or

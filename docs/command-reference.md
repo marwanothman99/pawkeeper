@@ -99,3 +99,41 @@ veterinarian, the room or the animal, and refuses staff who are not
 active veterinarians. Status moves `booked -> checked_in -> completed`,
 or to `cancelled` / `no_show` from `booked`; anything else is an
 `invalid_state` error with exit code 1.
+
+## visit / diagnosis / treatment
+
+```text
+vetora visit open --animal-id ID --veterinarian-id ID --started-at ISO8601
+                  --complaint TEXT [--appointment-id ID] [--notes TEXT]
+                  [--weight-grams N]
+vetora visit list [--animal-id ID] [--status open|closed] [--limit N]
+vetora visit show ID
+vetora visit close ID --ended-at ISO8601 [--notes TEXT]
+vetora diagnosis add --visit-id ID --code CODE --description TEXT
+                     [--severity mild|moderate|severe|critical]
+vetora diagnosis status ID --status active|resolved|ruled_out
+vetora treatment add --visit-id ID --kind KIND --description TEXT
+                     [--quantity N] [--price-code CODE]
+vetora treatment done ID --performed-by STAFF_ID [--performed-at ISO8601]
+vetora treatment cancel ID
+```
+
+A visit tied to an appointment must match its animal and veterinarian,
+and the appointment must be checked in (or completed). One visit per
+appointment. Diagnoses and treatments only change while the visit is
+open; closing refuses while treatments are planned. Treatment kinds:
+`procedure`, `medication`, `surgery`, `imaging`, `laboratory`, `other`.
+
+## vaccination
+
+```text
+vetora vaccination record --animal-id ID --vaccine NAME
+                          --administered-on YYYY-MM-DD --interval-days N
+                          --administered-by STAFF_ID [--batch TEXT]
+                          [--visit-id ID]
+vetora vaccination due --on-or-before YYYY-MM-DD [--limit N]
+```
+
+The due date is the administered date plus the interval. The due list
+considers only the latest dose per animal and vaccine, so a booster
+removes the animal from the list until its own due date.
