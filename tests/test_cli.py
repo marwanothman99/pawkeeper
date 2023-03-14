@@ -199,3 +199,67 @@ def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     capsys.readouterr()
     assert run_cli(db, "--json", "vaccination", "due", "--on-or-before", "2027-01-05") == 0
     assert json.loads(capsys.readouterr().out)[0]["animal_name"] == "Biscuit"
+
+
+def test_billing_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    assert (
+        run_cli(
+            db,
+            "price",
+            "add",
+            "--code",
+            "CONSULT",
+            "--name",
+            "Consultation",
+            "--unit-price",
+            "45.00",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert run_cli(db, "--json", "invoice", "create", "--owner-id", "1") == 0
+    invoice = json.loads(capsys.readouterr().out)
+    assert (
+        run_cli(
+            db,
+            "invoice",
+            "add-line",
+            str(invoice["id"]),
+            "--price-code",
+            "CONSULT",
+            "--quantity",
+            "2",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    # Creator (reception) cannot issue; manager issues; cashier takes payment.
+    assert run_cli(db, "invoice", "issue", str(invoice["id"])) == 1
+    capsys.readouterr()
+    assert (
+        main(["--db", str(db), "--actor", "manager", "invoice", "issue", str(invoice["id"])]) == 0
+    )
+    capsys.readouterr()
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "--actor",
+                "cashier",
+                "--json",
+                "invoice",
+                "pay",
+                str(invoice["id"]),
+                "--amount",
+                "90.00",
+                "--method",
+                "card",
+            ]
+        )
+        == 0
+    )
+    paid = json.loads(capsys.readouterr().out)
+    assert paid["status"] == "paid" and paid["total"] == "90.00"
