@@ -188,7 +188,7 @@ def _render(payload: Any, *, as_json: bool) -> None:
             if isinstance(value, list):
                 print(f"{key}:")
                 for item in value:
-                    print(f"  {_line(item)}")
+                    print(f"  {_line(item) if isinstance(item, dict) else item}")
                 if not value:
                     print("  (none)")
             elif isinstance(value, dict):
