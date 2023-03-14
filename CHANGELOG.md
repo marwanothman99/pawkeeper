@@ -5,6 +5,18 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- Clinical records: visits (optionally tied to a checked-in appointment),
+  diagnoses with severity and status, treatments with a planned/done/
+  cancelled machine, and a full visit record view. Closing a visit
+  refuses while treatments are still planned.
+- Vaccinations with booster intervals and due dates; the due list uses
+  only the latest dose per animal and vaccine.
+- Schema migration 2; migrations now live in their own module.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

@@ -10,9 +10,10 @@ at 10:00 and another starting at 10:00 do not conflict.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 
+from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff
 from vetora.store import Store
@@ -39,10 +40,6 @@ _SELECT = (
     " JOIN staff s ON s.id = ap.veterinarian_id"
     " JOIN rooms r ON r.id = ap.room_id"
 )
-
-
-def _now() -> str:
-    return format_instant(datetime.now(timezone.utc))
 
 
 def book_appointment(

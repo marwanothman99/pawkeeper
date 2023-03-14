@@ -7,7 +7,7 @@ Nothing is clamped, defaulted or skipped silently.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from vetora.errors import ValidationError
 
@@ -82,3 +82,15 @@ def format_instant(value: datetime) -> str:
 def escape_like(value: str) -> str:
     """Escape LIKE wildcards so user search text matches literally."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def parse_date(value: str, *, field: str) -> date:
+    """Parse a strict ISO calendar date; datetimes are refused."""
+    cleaned = require_text(value, field=field, max_length=10)
+    try:
+        parsed = date.fromisoformat(cleaned)
+    except ValueError as exc:
+        raise ValidationError(f"{field} is not an ISO date: {value!r}") from exc
+    if parsed.isoformat() != cleaned:
+        raise ValidationError(f"{field} is not an ISO date: {value!r}")
+    return parsed

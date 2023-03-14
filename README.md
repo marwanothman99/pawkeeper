@@ -67,6 +67,26 @@ than the message text.
 - Durations run from 5 minutes to 12 hours. Times must carry a timezone;
   naive datetimes are refused rather than assumed to be UTC.
 
+## Clinical records
+
+A visit records the encounter for one animal, optionally tied to its
+checked-in appointment. Diagnoses and treatments attach to the visit;
+closing it refuses while treatments are still planned. Vaccinations
+carry a booster interval, and `vaccination due` lists animals whose
+latest dose is due for a booster, with owner contact details.
+
+```bash
+vetora --db clinic.db --actor reception visit open \
+  --animal-id 1 --veterinarian-id 1 --appointment-id 1 \
+  --started-at 2026-01-05T10:05:00Z --complaint "limping"
+vetora --db clinic.db --actor reception diagnosis add \
+  --visit-id 1 --code M25.5 --description "joint pain" --severity mild
+vetora --db clinic.db --actor reception vaccination record \
+  --animal-id 1 --vaccine rabies --administered-on 2026-01-05 \
+  --interval-days 365 --administered-by 1 --visit-id 1
+vetora --db clinic.db vaccination due --on-or-before 2027-01-05
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

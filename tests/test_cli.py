@@ -13,7 +13,7 @@ def run_cli(db: Path, *argv: str) -> int:
 def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
     assert run_cli(db, "init") == 0
-    assert "schema_version=1" in capsys.readouterr().out
+    assert "schema_version=" in capsys.readouterr().out
 
     assert run_cli(db, "--json", "owner", "add", "--name", "Ada", "--email", "ada@example.com") == 0
     owner = json.loads(capsys.readouterr().out)
@@ -117,3 +117,85 @@ def test_database_file_is_private(tmp_path: Path) -> None:
     db = tmp_path / "clinic.db"
     assert run_cli(db, "init") == 0
     assert db.stat().st_mode & 0o777 == 0o600
+
+
+def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    run_cli(db, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
+    run_cli(
+        db,
+        "staff",
+        "add",
+        "--name",
+        "Grace",
+        "--role",
+        "veterinarian",
+        "--email",
+        "grace@example.com",
+    )
+    capsys.readouterr()
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "visit",
+            "open",
+            "--animal-id",
+            "1",
+            "--veterinarian-id",
+            "1",
+            "--started-at",
+            "2026-01-05T10:05:00Z",
+            "--complaint",
+            "limping",
+        )
+        == 0
+    )
+    visit = json.loads(capsys.readouterr().out)
+    assert (
+        run_cli(
+            db,
+            "diagnosis",
+            "add",
+            "--visit-id",
+            str(visit["id"]),
+            "--code",
+            "M25.5",
+            "--description",
+            "joint pain",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "vaccination",
+            "record",
+            "--animal-id",
+            "1",
+            "--vaccine",
+            "rabies",
+            "--administered-on",
+            "2026-01-05",
+            "--interval-days",
+            "365",
+            "--administered-by",
+            "1",
+            "--visit-id",
+            str(visit["id"]),
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["due_on"] == "2027-01-05"
+    assert run_cli(db, "visit", "show", str(visit["id"])) == 0
+    shown = capsys.readouterr().out
+    assert "M25.5" in shown and "diagnoses:" in shown
+    assert (
+        run_cli(db, "visit", "close", str(visit["id"]), "--ended-at", "2026-01-05T10:45:00Z") == 0
+    )
+    capsys.readouterr()
+    assert run_cli(db, "--json", "vaccination", "due", "--on-or-before", "2027-01-05") == 0
+    assert json.loads(capsys.readouterr().out)[0]["animal_name"] == "Biscuit"

@@ -13,7 +13,16 @@ from typing import Any
 from vetora import __version__
 from vetora.store import MIGRATIONS, Store
 
-_COUNTED_TABLES = ("owners", "animals", "staff", "rooms", "appointments", "audit_log")
+_COUNTED_TABLES = (
+    "owners",
+    "animals",
+    "staff",
+    "rooms",
+    "appointments",
+    "visits",
+    "vaccinations",
+    "audit_log",
+)
 
 
 def health_report(store: Store) -> dict[str, Any]:

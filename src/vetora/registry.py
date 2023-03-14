@@ -7,15 +7,16 @@ without further derivation.
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import date, datetime, timezone
 from typing import Any
 
-from vetora.errors import ConflictError, NotFoundError, ValidationError
+from vetora.common import insert_or_conflict as _insert
+from vetora.common import now_iso as _now
+from vetora.common import row_dict as _row
+from vetora.errors import NotFoundError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
     escape_like,
-    format_instant,
     optional_phone,
     optional_text,
     require_actor,
@@ -27,25 +28,6 @@ from vetora.validation import (
 SEXES = ("female", "male", "unknown")
 STAFF_ROLES = ("veterinarian", "nurse", "receptionist")
 ROOM_KINDS = ("consult", "surgery", "imaging", "isolation")
-
-
-def _now() -> str:
-    return format_instant(datetime.now(timezone.utc))
-
-
-def _row(row: sqlite3.Row) -> dict[str, Any]:
-    return dict(row)
-
-
-def _insert(store: Store, sql: str, params: tuple[Any, ...], *, conflict: str) -> int:
-    try:
-        cursor = store.connection.execute(sql, params)
-    except sqlite3.IntegrityError as exc:
-        raise ConflictError(conflict) from exc
-    row_id = cursor.lastrowid
-    if row_id is None:  # pragma: no cover - sqlite always sets it after INSERT
-        raise ConflictError(conflict)
-    return int(row_id)
 
 
 def create_owner(

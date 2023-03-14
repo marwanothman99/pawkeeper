@@ -15,80 +15,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from vetora.errors import StorageError
+from vetora.migrations import MIGRATIONS
 
-# Migrations are append-only: never edit a shipped entry, add the next one.
-MIGRATIONS: tuple[tuple[int, str], ...] = (
-    (
-        1,
-        """
-        CREATE TABLE owners (
-            id INTEGER PRIMARY KEY,
-            full_name TEXT NOT NULL,
-            email TEXT NOT NULL UNIQUE,
-            phone TEXT,
-            address TEXT,
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE animals (
-            id INTEGER PRIMARY KEY,
-            owner_id INTEGER NOT NULL REFERENCES owners(id),
-            name TEXT NOT NULL,
-            species TEXT NOT NULL,
-            breed TEXT,
-            sex TEXT NOT NULL CHECK (sex IN ('female', 'male', 'unknown')),
-            neutered INTEGER NOT NULL DEFAULT 0 CHECK (neutered IN (0, 1)),
-            birth_date TEXT,
-            microchip TEXT UNIQUE,
-            weight_grams INTEGER CHECK (weight_grams IS NULL OR weight_grams > 0),
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX animals_owner_idx ON animals(owner_id);
-        CREATE TABLE staff (
-            id INTEGER PRIMARY KEY,
-            full_name TEXT NOT NULL,
-            role TEXT NOT NULL CHECK (role IN ('veterinarian', 'nurse', 'receptionist')),
-            email TEXT NOT NULL UNIQUE,
-            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE rooms (
-            id INTEGER PRIMARY KEY,
-            name TEXT NOT NULL UNIQUE,
-            kind TEXT NOT NULL CHECK (kind IN ('consult', 'surgery', 'imaging', 'isolation')),
-            created_at TEXT NOT NULL
-        );
-        CREATE TABLE appointments (
-            id INTEGER PRIMARY KEY,
-            animal_id INTEGER NOT NULL REFERENCES animals(id),
-            veterinarian_id INTEGER NOT NULL REFERENCES staff(id),
-            room_id INTEGER NOT NULL REFERENCES rooms(id),
-            starts_at TEXT NOT NULL,
-            ends_at TEXT NOT NULL,
-            reason TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'booked'
-                CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
-            created_at TEXT NOT NULL,
-            CHECK (ends_at > starts_at)
-        );
-        CREATE INDEX appointments_vet_time_idx
-            ON appointments(veterinarian_id, starts_at, ends_at);
-        CREATE INDEX appointments_room_time_idx
-            ON appointments(room_id, starts_at, ends_at);
-        CREATE INDEX appointments_animal_time_idx
-            ON appointments(animal_id, starts_at, ends_at);
-        CREATE TABLE audit_log (
-            id INTEGER PRIMARY KEY,
-            actor TEXT NOT NULL,
-            action TEXT NOT NULL,
-            entity TEXT NOT NULL,
-            entity_id INTEGER NOT NULL,
-            detail TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL
-        );
-        CREATE INDEX audit_entity_idx ON audit_log(entity, entity_id);
-        """,
-    ),
-)
+__all__ = ["MIGRATIONS", "Store"]
 
 
 class Store:
