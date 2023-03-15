@@ -5,6 +5,18 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- Billing: a coded price list, invoices drafted manually or from a
+  visit's completed treatments, discount and tax in basis points,
+  payments with unique references, and balances derived in SQL from
+  lines and payments in integer cents.
+- Segregation of duties: an invoice's creator cannot issue it and its
+  issuer cannot record its payments.
+- Schema migration 3.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

@@ -140,4 +140,55 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX vaccinations_due_idx ON vaccinations(due_on, animal_id);
         """,
     ),
+    (
+        3,
+        """
+        CREATE TABLE price_items (
+            id INTEGER PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE invoices (
+            id INTEGER PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            visit_id INTEGER REFERENCES visits(id),
+            appointment_id INTEGER REFERENCES appointments(id),
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'issued', 'partially_paid', 'paid', 'void')),
+            discount_cents INTEGER NOT NULL DEFAULT 0 CHECK (discount_cents >= 0),
+            tax_rate_bps INTEGER NOT NULL DEFAULT 0
+                CHECK (tax_rate_bps >= 0 AND tax_rate_bps <= 10000),
+            created_by TEXT NOT NULL,
+            issued_by TEXT,
+            issued_at TEXT,
+            void_reason TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX invoices_owner_idx ON invoices(owner_id, status);
+        CREATE TABLE invoice_lines (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            price_code TEXT,
+            description TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX invoice_lines_invoice_idx ON invoice_lines(invoice_id);
+        CREATE TABLE payments (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'transfer', 'other')),
+            reference TEXT UNIQUE,
+            recorded_by TEXT NOT NULL,
+            paid_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX payments_invoice_idx ON payments(invoice_id);
+        """,
+    ),
 )
