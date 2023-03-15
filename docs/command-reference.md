@@ -137,3 +137,30 @@ vetora vaccination due --on-or-before YYYY-MM-DD [--limit N]
 The due date is the administered date plus the interval. The due list
 considers only the latest dose per animal and vaccine, so a booster
 removes the animal from the list until its own due date.
+
+## price / invoice
+
+```text
+vetora price add --code CODE --name NAME --unit-price DECIMAL
+vetora price list [--active-only]
+vetora price deactivate CODE
+vetora invoice create (--owner-id ID | --visit-id ID | --appointment-id ID)
+                      [--discount DECIMAL] [--tax-rate-bps N]
+vetora invoice from-visit --visit-id ID [--discount DECIMAL]
+                          [--tax-rate-bps N]
+vetora invoice add-line ID [--price-code CODE]
+                           [--description TEXT --unit-price DECIMAL]
+                           [--quantity N]
+vetora invoice list [--owner-id ID] [--status STATUS] [--limit N]
+vetora invoice show ID
+vetora invoice issue ID
+vetora invoice void ID --reason TEXT
+vetora invoice pay ID --amount DECIMAL --method cash|card|transfer|other
+                      [--reference TEXT] [--paid-at ISO8601]
+```
+
+Money is integer USD cents; amounts are exact decimals. Tax is charged
+on the subtotal minus discount, rounded half up to the cent. Statuses:
+`draft -> issued -> partially_paid -> paid`, or `void` while unpaid.
+Segregation of duties: the creator cannot issue, the issuer cannot
+take payments. Overpayment is refused; payment references are unique.

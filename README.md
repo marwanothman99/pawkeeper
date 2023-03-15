@@ -87,6 +87,26 @@ vetora --db clinic.db --actor reception vaccination record \
 vetora --db clinic.db vaccination due --on-or-before 2027-01-05
 ```
 
+## Billing
+
+Charges come from a coded price list. An invoice can be drafted for an
+owner, an appointment, or directly from a visit's completed treatments
+(a completed treatment without a price code refuses the draft instead
+of being left off the bill). Discount and tax (basis points) apply to
+the subtotal; totals and balances are derived from lines and payments,
+never stored. The invoice creator cannot issue it, and the issuer
+cannot record its payments.
+
+```bash
+vetora --db clinic.db --actor reception price add \
+  --code CONSULT --name Consultation --unit-price 45.00
+vetora --db clinic.db --actor reception invoice from-visit --visit-id 1
+vetora --db clinic.db --actor manager invoice issue 1
+vetora --db clinic.db --actor cashier invoice pay 1 \
+  --amount 45.00 --method card --reference txn-1
+vetora --db clinic.db invoice list --status issued
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

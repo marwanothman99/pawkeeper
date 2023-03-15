@@ -20,6 +20,9 @@ for an unpatched vulnerability.
   parameter via `json_each`; identifiers never come from user input.
 - LIKE wildcards in search text are escaped, so `%` searches literally.
 - Money is parsed exactly with `Decimal`; fractional cents are refused.
+  Invoice totals are derived from lines and payments, and segregation
+  of duties separates invoice creation, issuing and payment recording
+  by actor name.
 - Invalid input fails loudly with a typed error. Nothing is clamped,
   defaulted or skipped silently.
 - Vetora makes no network calls and reads no secrets from the
