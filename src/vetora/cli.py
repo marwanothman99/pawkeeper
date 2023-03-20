@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from vetora import __version__, cli_billing, cli_clinical
+from vetora import __version__, cli_billing, cli_boarding, cli_clinical
 from vetora.errors import VetoraError
 from vetora.health import health_report
 from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
@@ -158,6 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
     summary.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
     cli_clinical.add_commands(commands)
     cli_billing.add_commands(commands)
+    cli_boarding.add_commands(commands)
     return parser
 
 
@@ -276,7 +277,7 @@ def run(args: argparse.Namespace) -> Any:
                 appointment_id=args.appointment_id,
                 new_status=args.target_status,
             )
-        for module in (cli_clinical, cli_billing):
+        for module in (cli_clinical, cli_billing, cli_boarding):
             handled = module.handle(store, args)
             if handled is not None:
                 return handled
