@@ -18,7 +18,8 @@ standard library.
    daily summary), `clinical.py` (visits, diagnoses, treatments) and
    `vaccinations.py` (doses and booster due dates), `prices.py` and
    `billing.py` (price list, invoices, payments, segregation of
-   duties; totals derived in SQL, never stored). Domain functions
+   duties; totals derived in SQL, never stored) and `boarding.py`
+   (kennels, stays, capacity/species/weight conflict rules). Domain functions
    validate, write inside one transaction, audit the mutation and return
    plain dicts. Schema lives in `migrations.py`, shared helpers in
    `common.py`; CLI surfaces per area live in `cli_*.py` modules.

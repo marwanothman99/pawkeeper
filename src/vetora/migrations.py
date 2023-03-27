@@ -191,4 +191,36 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX payments_invoice_idx ON payments(invoice_id);
         """,
     ),
+    (
+        4,
+        """
+        CREATE TABLE kennels (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            capacity INTEGER NOT NULL CHECK (capacity > 0),
+            max_weight_grams INTEGER CHECK (max_weight_grams IS NULL OR max_weight_grams > 0),
+            isolation INTEGER NOT NULL DEFAULT 0 CHECK (isolation IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE boarding_stays (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            kennel_id INTEGER NOT NULL REFERENCES kennels(id),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK (status IN ('reserved', 'checked_in', 'checked_out', 'cancelled')),
+            feeding_notes TEXT,
+            medication_notes TEXT,
+            checked_in_at TEXT,
+            checked_out_at TEXT,
+            created_at TEXT NOT NULL,
+            CHECK (ends_at > starts_at)
+        );
+        CREATE INDEX boarding_kennel_time_idx
+            ON boarding_stays(kennel_id, starts_at, ends_at);
+        CREATE INDEX boarding_animal_time_idx
+            ON boarding_stays(animal_id, starts_at, ends_at);
+        """,
+    ),
 )

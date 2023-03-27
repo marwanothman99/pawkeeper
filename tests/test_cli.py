@@ -263,3 +263,47 @@ def test_billing_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[
     )
     paid = json.loads(capsys.readouterr().out)
     assert paid["status"] == "paid" and paid["total"] == "90.00"
+
+
+def test_boarding_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    run_cli(
+        db,
+        "animal",
+        "add",
+        "--owner-id",
+        "1",
+        "--name",
+        "Biscuit",
+        "--species",
+        "dog",
+        "--weight-grams",
+        "8200",
+    )
+    assert run_cli(db, "kennel", "add", "--name", "Ward A", "--capacity", "2") == 0
+    capsys.readouterr()
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "boarding",
+            "reserve",
+            "--animal-id",
+            "1",
+            "--kennel-id",
+            "1",
+            "--starts-at",
+            "2026-02-01T09:00:00Z",
+            "--ends-at",
+            "2026-02-04T09:00:00Z",
+            "--feeding-notes",
+            "twice daily",
+        )
+        == 0
+    )
+    stay = json.loads(capsys.readouterr().out)
+    assert run_cli(db, "boarding", "check-in", str(stay["id"])) == 0
+    assert "status=checked_in" in capsys.readouterr().out
+    assert run_cli(db, "--json", "kennel", "occupancy", "--date", "2026-02-02") == 0
+    assert json.loads(capsys.readouterr().out)[0]["animals_present"] == 1

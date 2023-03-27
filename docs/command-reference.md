@@ -164,3 +164,25 @@ on the subtotal minus discount, rounded half up to the cent. Statuses:
 `draft -> issued -> partially_paid -> paid`, or `void` while unpaid.
 Segregation of duties: the creator cannot issue, the issuer cannot
 take payments. Overpayment is refused; payment references are unique.
+
+## kennel / boarding
+
+```text
+vetora kennel add --name NAME --capacity N [--max-weight-grams N]
+                  [--isolation]
+vetora kennel list
+vetora kennel occupancy --date YYYY-MM-DD
+vetora boarding reserve --animal-id ID --kennel-id ID
+                        --starts-at ISO8601 --ends-at ISO8601
+                        [--feeding-notes TEXT] [--medication-notes TEXT]
+vetora boarding list [--kennel-id ID] [--status STATUS]
+                     [--date YYYY-MM-DD] [--limit N]
+vetora boarding check-in ID [--at ISO8601]
+vetora boarding check-out ID [--at ISO8601]
+vetora boarding cancel ID [--at ISO8601]
+```
+
+Isolation kennels have capacity 1. Stays run at most 90 days and
+refuse overlaps that exceed capacity, mix species, exceed the kennel
+weight limit (an unrecorded animal weight also refuses), or double-book
+the animal. Cancelled and checked-out stays free their space.

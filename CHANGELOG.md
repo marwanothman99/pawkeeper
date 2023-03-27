@@ -5,6 +5,16 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- Boarding: kennels with capacity, weight limits and isolation, and
+  stays with a reserved/checked-in/checked-out/cancelled machine.
+  Overlapping stays refuse on capacity, species mixing, weight and
+  the same animal boarding twice; occupancy is reported per kennel.
+- Schema migration 4.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
