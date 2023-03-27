@@ -107,6 +107,23 @@ vetora --db clinic.db --actor cashier invoice pay 1 \
 vetora --db clinic.db invoice list --status issued
 ```
 
+## Boarding
+
+Kennels have a capacity, an optional weight limit and an isolation
+flag. A stay reserves space for one animal; overlapping stays refuse
+when the kennel is full, when species would mix, when the animal is
+over the weight limit, or when the animal is already boarding
+elsewhere. `kennel occupancy` reports animals present per kennel.
+
+```bash
+vetora --db clinic.db --actor reception kennel add \
+  --name "Ward A" --capacity 4 --max-weight-grams 30000
+vetora --db clinic.db --actor reception boarding reserve \
+  --animal-id 1 --kennel-id 1 --starts-at 2026-02-01T09:00:00Z \
+  --ends-at 2026-02-04T09:00:00Z --feeding-notes "twice daily"
+vetora --db clinic.db kennel occupancy --date 2026-02-02
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:
