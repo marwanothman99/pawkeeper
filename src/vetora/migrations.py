@@ -223,4 +223,44 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON boarding_stays(animal_id, starts_at, ends_at);
         """,
     ),
+    (
+        5,
+        """
+        CREATE TABLE medicines (
+            id INTEGER PRIMARY KEY,
+            sku TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            controlled INTEGER NOT NULL DEFAULT 0 CHECK (controlled IN (0, 1)),
+            reorder_level INTEGER NOT NULL DEFAULT 0 CHECK (reorder_level >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE medicine_batches (
+            id INTEGER PRIMARY KEY,
+            medicine_id INTEGER NOT NULL REFERENCES medicines(id),
+            lot TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            quantity_on_hand INTEGER NOT NULL DEFAULT 0 CHECK (quantity_on_hand >= 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (medicine_id, lot)
+        );
+        CREATE INDEX medicine_batches_expiry_idx
+            ON medicine_batches(medicine_id, expires_on);
+        CREATE TABLE stock_movements (
+            id INTEGER PRIMARY KEY,
+            batch_id INTEGER NOT NULL REFERENCES medicine_batches(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('receive', 'dispense', 'adjust', 'waste', 'return')),
+            quantity_delta INTEGER NOT NULL CHECK (quantity_delta != 0),
+            balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+            reason TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            witness TEXT,
+            animal_id INTEGER REFERENCES animals(id),
+            visit_id INTEGER REFERENCES visits(id),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX stock_movements_batch_idx ON stock_movements(batch_id, id);
+        """,
+    ),
 )
