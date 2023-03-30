@@ -124,6 +124,26 @@ vetora --db clinic.db --actor reception boarding reserve \
 vetora --db clinic.db kennel occupancy --date 2026-02-02
 ```
 
+## Medicine inventory
+
+Stock lives in batches with lot numbers and expiry dates and changes
+only through movement rows. Dispensing is FEFO (earliest expiry
+first), refuses expired batches, and refuses the whole request when
+usable stock is short. Controlled medicines need a witness different
+from the actor on every movement, and their movements form the
+controlled-drug register.
+
+```bash
+vetora --db clinic.db --actor reception medicine add \
+  --sku AMOX --name Amoxicillin --unit tablets --reorder-level 10
+vetora --db clinic.db --actor reception medicine receive \
+  --sku AMOX --lot L1 --expires-on 2027-12-01 --quantity 100
+vetora --db clinic.db --actor reception medicine dispense \
+  --sku AMOX --quantity 14 --animal-id 1
+vetora --db clinic.db medicine expiring --within-days 60
+vetora --db clinic.db medicine register
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

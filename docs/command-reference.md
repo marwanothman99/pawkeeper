@@ -186,3 +186,27 @@ Isolation kennels have capacity 1. Stays run at most 90 days and
 refuse overlaps that exceed capacity, mix species, exceed the kennel
 weight limit (an unrecorded animal weight also refuses), or double-book
 the animal. Cancelled and checked-out stays free their space.
+
+## medicine
+
+```text
+vetora medicine add --sku SKU --name NAME --unit UNIT [--controlled]
+                    [--reorder-level N]
+vetora medicine list [--low-stock-only]
+vetora medicine receive --sku SKU --lot LOT --expires-on YYYY-MM-DD
+                        --quantity N [--reason TEXT] [--witness NAME]
+vetora medicine dispense --sku SKU --quantity N --animal-id ID
+                         [--visit-id ID] [--reason TEXT] [--witness NAME]
+vetora medicine adjust --sku SKU --lot LOT --delta N
+                       --kind adjust|waste|return --reason TEXT
+                       [--witness NAME]
+vetora medicine batches --sku SKU
+vetora medicine expiring --within-days N
+vetora medicine history --sku SKU [--limit N]
+vetora medicine register [--sku SKU] [--limit N]
+```
+
+Dispensing is FEFO and all-or-nothing against unexpired stock.
+Receiving already-expired stock refuses. Controlled medicines require
+a witness different from the actor on every movement; the register
+lists those movements with running balances.
