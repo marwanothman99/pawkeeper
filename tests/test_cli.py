@@ -307,3 +307,61 @@ def test_boarding_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "status=checked_in" in capsys.readouterr().out
     assert run_cli(db, "--json", "kennel", "occupancy", "--date", "2026-02-02") == 0
     assert json.loads(capsys.readouterr().out)[0]["animals_present"] == 1
+
+
+def test_inventory_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    run_cli(db, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
+    assert (
+        run_cli(
+            db,
+            "medicine",
+            "add",
+            "--sku",
+            "AMOX",
+            "--name",
+            "Amoxicillin",
+            "--unit",
+            "tablets",
+            "--reorder-level",
+            "10",
+        )
+        == 0
+    )
+    assert (
+        run_cli(
+            db,
+            "medicine",
+            "receive",
+            "--sku",
+            "AMOX",
+            "--lot",
+            "L1",
+            "--expires-on",
+            "2027-12-01",
+            "--quantity",
+            "20",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    assert (
+        run_cli(
+            db,
+            "--json",
+            "medicine",
+            "dispense",
+            "--sku",
+            "AMOX",
+            "--quantity",
+            "5",
+            "--animal-id",
+            "1",
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["medicine"]["quantity_on_hand"] == 15
+    assert run_cli(db, "--json", "medicine", "list", "--low-stock-only") == 0
+    assert json.loads(capsys.readouterr().out) == []

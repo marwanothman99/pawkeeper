@@ -1,0 +1,121 @@
+"""CLI surface for medicine inventory; parsing and formatting only."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from vetora.inventory import (
+    adjust_stock,
+    controlled_register,
+    create_medicine,
+    dispense,
+    expiring_batches,
+    list_batches,
+    list_medicines,
+    movement_history,
+    receive_stock,
+)
+from vetora.store import Store
+
+
+def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
+    medicine = commands.add_parser("medicine", help="medicine inventory").add_subparsers(
+        dest="action", required=True
+    )
+    add = medicine.add_parser("add", help="register a medicine")
+    add.add_argument("--sku", required=True)
+    add.add_argument("--name", required=True)
+    add.add_argument("--unit", required=True, help="e.g. tablets, ml, vials")
+    add.add_argument("--controlled", action="store_true")
+    add.add_argument("--reorder-level", type=int, default=0)
+    listing = medicine.add_parser("list", help="list medicines with stock levels")
+    listing.add_argument("--low-stock-only", action="store_true")
+    receive = medicine.add_parser("receive", help="receive stock into a batch")
+    receive.add_argument("--sku", required=True)
+    receive.add_argument("--lot", required=True)
+    receive.add_argument("--expires-on", required=True, help="YYYY-MM-DD")
+    receive.add_argument("--quantity", type=int, required=True)
+    receive.add_argument("--reason", default="delivery")
+    receive.add_argument("--witness")
+    dispensing = medicine.add_parser("dispense", help="dispense FEFO to an animal")
+    dispensing.add_argument("--sku", required=True)
+    dispensing.add_argument("--quantity", type=int, required=True)
+    dispensing.add_argument("--animal-id", type=int, required=True)
+    dispensing.add_argument("--visit-id", type=int)
+    dispensing.add_argument("--reason", default="treatment")
+    dispensing.add_argument("--witness")
+    adjust = medicine.add_parser("adjust", help="waste, return or correction on one batch")
+    adjust.add_argument("--sku", required=True)
+    adjust.add_argument("--lot", required=True)
+    adjust.add_argument("--delta", type=int, required=True)
+    adjust.add_argument("--kind", choices=("adjust", "waste", "return"), required=True)
+    adjust.add_argument("--reason", required=True)
+    adjust.add_argument("--witness")
+    batches = medicine.add_parser("batches", help="list batches for a medicine")
+    batches.add_argument("--sku", required=True)
+    expiring = medicine.add_parser("expiring", help="batches expiring within N days")
+    expiring.add_argument("--within-days", type=int, required=True)
+    history = medicine.add_parser("history", help="movement history for a medicine")
+    history.add_argument("--sku", required=True)
+    history.add_argument("--limit", type=int, default=200)
+    register = medicine.add_parser("register", help="controlled-drug register")
+    register.add_argument("--sku")
+    register.add_argument("--limit", type=int, default=200)
+
+
+def handle(store: Store, args: argparse.Namespace) -> Any | None:
+    if args.command != "medicine":
+        return None
+    if args.action == "add":
+        return create_medicine(
+            store,
+            actor=args.actor,
+            sku=args.sku,
+            name=args.name,
+            unit=args.unit,
+            controlled=args.controlled,
+            reorder_level=args.reorder_level,
+        )
+    if args.action == "list":
+        return list_medicines(store, low_stock_only=args.low_stock_only)
+    if args.action == "receive":
+        return receive_stock(
+            store,
+            actor=args.actor,
+            sku=args.sku,
+            lot=args.lot,
+            expires_on=args.expires_on,
+            quantity=args.quantity,
+            reason=args.reason,
+            witness=args.witness,
+        )
+    if args.action == "dispense":
+        return dispense(
+            store,
+            actor=args.actor,
+            sku=args.sku,
+            quantity=args.quantity,
+            animal_id=args.animal_id,
+            visit_id=args.visit_id,
+            reason=args.reason,
+            witness=args.witness,
+        )
+    if args.action == "adjust":
+        return adjust_stock(
+            store,
+            actor=args.actor,
+            sku=args.sku,
+            lot=args.lot,
+            delta=args.delta,
+            kind=args.kind,
+            reason=args.reason,
+            witness=args.witness,
+        )
+    if args.action == "batches":
+        return list_batches(store, sku=args.sku)
+    if args.action == "expiring":
+        return expiring_batches(store, within_days=args.within_days)
+    if args.action == "history":
+        return movement_history(store, sku=args.sku, limit=args.limit)
+    return controlled_register(store, sku=args.sku, limit=args.limit)

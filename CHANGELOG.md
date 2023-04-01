@@ -5,6 +5,19 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- Medicine inventory: SKUs with reorder levels, batches with lot and
+  expiry, FEFO dispensing that refuses expired or insufficient stock,
+  waste/return/adjust movements with reasons, expiring-batch and
+  low-stock lists. Stock changes only through movement rows.
+- Controlled medicines require a witness distinct from the actor on
+  every movement; `medicine register` prints the controlled register
+  with running balances.
+- Schema migration 5.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
