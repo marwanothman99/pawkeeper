@@ -15,7 +15,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from vetora import __version__, cli_billing, cli_boarding, cli_clinical, cli_inventory
+from vetora import __version__, cli_billing, cli_boarding, cli_clinical, cli_inventory, cli_transfer
+from vetora.backup import restore_database
 from vetora.errors import VetoraError
 from vetora.health import health_report
 from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
@@ -160,6 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_billing.add_commands(commands)
     cli_boarding.add_commands(commands)
     cli_inventory.add_commands(commands)
+    cli_transfer.add_commands(commands)
     return parser
 
 
@@ -208,6 +210,12 @@ def _line(item: dict[str, Any]) -> str:
 
 
 def run(args: argparse.Namespace) -> Any:
+    if args.command == "restore":
+        # Restore replaces the file, so it must not open (and thereby
+        # create) the database first.
+        return restore_database(
+            database_path=args.db, backup_path=args.backup_path, force=args.force
+        )
     with Store(Path(args.db)) as store:
         if args.command == "init":
             return {"database": args.db, "schema_version": store.schema_version}
@@ -278,7 +286,7 @@ def run(args: argparse.Namespace) -> Any:
                 appointment_id=args.appointment_id,
                 new_status=args.target_status,
             )
-        for module in (cli_clinical, cli_billing, cli_boarding, cli_inventory):
+        for module in (cli_clinical, cli_billing, cli_boarding, cli_inventory, cli_transfer):
             handled = module.handle(store, args)
             if handled is not None:
                 return handled
@@ -315,6 +323,9 @@ def main(argv: list[str] | None = None) -> int:
         return error.exit_status
     exit_status = 0
     if args.command == "health" and isinstance(payload, dict) and payload.get("status") != "ok":
+        exit_status = 1
+    if isinstance(payload, dict) and int(payload.get("failed", 0) or 0) > 0:
+        # A partial import is a negative/partial answer, never success.
         exit_status = 1
     logger.info(
         "command completed",
