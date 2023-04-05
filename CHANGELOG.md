@@ -5,6 +5,18 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
+### Added
+
+- Export any entity to CSV or JSON, or a full JSON snapshot of every
+  table; files are written `0600`.
+- Import owners, animals, staff, rooms, price items, medicines and
+  kennels from CSV or JSON with a savepoint per row: bad rows report
+  typed errors, good rows commit, and a partial import exits 1.
+- `backup` via SQLite's online backup API and `restore` that
+  validates integrity, schema and tables before replacing the file.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
