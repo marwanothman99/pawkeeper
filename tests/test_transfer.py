@@ -1,0 +1,105 @@
+import json
+from pathlib import Path
+
+import pytest
+from tests.conftest import ACTOR
+
+from vetora.backup import backup_database, restore_database
+from vetora.errors import ValidationError
+from vetora.prices import create_price_item, list_price_items
+from vetora.registry import list_animals, list_owners
+from vetora.store import Store
+from vetora.transfer import export_entity, export_snapshot, import_entity
+
+
+def test_export_csv_and_json_round_trip(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    csv_path = tmp_path / "owners.csv"
+    result = export_entity(store, entity="owners", export_format="csv", out_path=str(csv_path))
+    assert result["rows"] == 1
+    assert csv_path.stat().st_mode & 0o777 == 0o600
+    assert "ada@example.com" in csv_path.read_text(encoding="utf-8")
+    json_path = tmp_path / "animals.json"
+    export_entity(store, entity="animals", export_format="json", out_path=str(json_path))
+    with Store(tmp_path / "second.db") as other:
+        import_entity(
+            other, actor=ACTOR, entity="owners", import_format="csv", in_path=str(csv_path)
+        )
+        imported = import_entity(
+            other, actor=ACTOR, entity="animals", import_format="json", in_path=str(json_path)
+        )
+        assert imported == {"entity": "animals", "imported": 1, "failed": 0, "errors": []}
+        assert list_animals(other)[0]["name"] == "Biscuit"
+        assert list_owners(other)[0]["email"] == "ada@example.com"
+
+
+def test_import_reports_bad_rows_and_imports_good_ones(store: Store, tmp_path: Path) -> None:
+    path = tmp_path / "owners.json"
+    path.write_text(
+        json.dumps(
+            [
+                {"full_name": "Bo", "email": "bo@example.com"},
+                {"full_name": "Bad", "email": "not-an-email"},
+                {"full_name": "Cy", "email": "cy@example.com", "nickname": "cy"},
+                {"full_name": "Bo Again", "email": "bo@example.com"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    result = import_entity(
+        store, actor=ACTOR, entity="owners", import_format="json", in_path=str(path)
+    )
+    assert result["imported"] == 1
+    assert result["failed"] == 3
+    assert [error["row"] for error in result["errors"]] == [2, 3, 4]
+    assert result["errors"][1]["error"] == "validation_error"
+    assert [owner["email"] for owner in list_owners(store)] == ["bo@example.com"]
+
+
+def test_price_export_round_trips_through_cents(store: Store, tmp_path: Path) -> None:
+    create_price_item(store, actor=ACTOR, code="CONSULT", name="Consultation", unit_price="45.50")
+    path = tmp_path / "prices.json"
+    export_entity(store, entity="price_items", export_format="json", out_path=str(path))
+    with Store(tmp_path / "second.db") as other:
+        result = import_entity(
+            other, actor=ACTOR, entity="price_items", import_format="json", in_path=str(path)
+        )
+        assert result["imported"] == 1
+        assert list_price_items(other)[0]["unit_price"] == "45.50"
+
+
+def test_snapshot_and_unknown_entity(store: Store, clinic: dict[str, int], tmp_path: Path) -> None:
+    path = tmp_path / "snapshot.json"
+    result = export_snapshot(store, out_path=str(path))
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["tables"]["owners"][0]["email"] == "ada@example.com"
+    assert result["rows"]["animals"] == 1
+    with pytest.raises(ValidationError, match="unknown entity"):
+        export_entity(
+            store, entity="secrets", export_format="json", out_path=str(tmp_path / "x.json")
+        )
+    with pytest.raises(ValidationError, match="not importable"):
+        import_entity(
+            store, actor=ACTOR, entity="invoices", import_format="json", in_path=str(path)
+        )
+
+
+def test_backup_and_restore(store: Store, clinic: dict[str, int], tmp_path: Path) -> None:
+    backup = tmp_path / "backup.db"
+    result = backup_database(store, out_path=str(backup))
+    assert result["bytes"] > 0
+    assert backup.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValidationError, match="already exists"):
+        backup_database(store, out_path=str(backup))
+    restored = tmp_path / "restored.db"
+    outcome = restore_database(database_path=str(restored), backup_path=str(backup))
+    assert outcome["schema_version"] == store.schema_version
+    with Store(restored) as reopened:
+        assert list_owners(reopened)[0]["email"] == "ada@example.com"
+    with pytest.raises(ValidationError, match="--force"):
+        restore_database(database_path=str(restored), backup_path=str(backup))
+    junk = tmp_path / "junk.db"
+    junk.write_text("not a database", encoding="utf-8")
+    with pytest.raises(ValidationError):
+        restore_database(database_path=str(tmp_path / "x.db"), backup_path=str(junk))

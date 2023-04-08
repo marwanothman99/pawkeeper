@@ -21,7 +21,9 @@ standard library.
    duties; totals derived in SQL, never stored) and `boarding.py`
    (kennels, stays, capacity/species/weight conflict rules) and
    `inventory.py` (medicine batches, FEFO dispensing, controlled
-   register; stock changes only through movement rows). Domain functions
+   register; stock changes only through movement rows),
+   `transfer.py` (CSV/JSON import/export with per-row savepoints) and
+   `backup.py` (validated backup/restore). Domain functions
    validate, write inside one transaction, audit the mutation and return
    plain dicts. Schema lives in `migrations.py`, shared helpers in
    `common.py`; CLI surfaces per area live in `cli_*.py` modules.

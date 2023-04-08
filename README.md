@@ -144,6 +144,24 @@ vetora --db clinic.db medicine expiring --within-days 60
 vetora --db clinic.db medicine register
 ```
 
+## Import, export and backup
+
+Any entity exports to CSV or JSON, and `snapshot` writes every table
+as one JSON document. Imports (owners, animals, staff, rooms, price
+items, medicines, kennels) apply row by row: bad rows are reported
+with typed errors, good rows commit, and a partial import exits 1.
+Backups are consistent SQLite copies; restore validates the backup
+before it replaces the live database.
+
+```bash
+vetora --db clinic.db export owners --format csv --out owners.csv
+vetora --db clinic.db --actor reception import owners \
+  --format csv --in owners.csv
+vetora --db clinic.db snapshot --out snapshot.json
+vetora --db clinic.db backup --out clinic-backup.db
+vetora --db clinic.db restore --from clinic-backup.db --force
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

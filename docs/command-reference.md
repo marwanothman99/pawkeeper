@@ -210,3 +210,23 @@ Dispensing is FEFO and all-or-nothing against unexpired stock.
 Receiving already-expired stock refuses. Controlled medicines require
 a witness different from the actor on every movement; the register
 lists those movements with running balances.
+
+## export / import / snapshot / backup / restore
+
+```text
+vetora export ENTITY [--format csv|json] --out PATH
+vetora snapshot --out PATH
+vetora import ENTITY [--format csv|json] --in PATH
+vetora backup --out PATH [--force]
+vetora restore --from PATH [--force]
+```
+
+Exportable entities: owners, animals, staff, rooms, appointments,
+visits, vaccinations, price_items, invoices, kennels, boarding_stays,
+medicines, medicine_batches, audit_log. Importable entities: owners,
+animals, staff, rooms, price_items, medicines, kennels. Import rows
+with unknown fields refuse; each row runs under a savepoint, failures
+are reported per row, and any failure makes the exit code 1. Export
+and backup files are created `0600`. Restore validates integrity,
+schema version and tables before replacing the database, and refuses
+to overwrite an existing database without `--force`.

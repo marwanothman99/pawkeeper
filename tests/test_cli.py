@@ -365,3 +365,27 @@ def test_inventory_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert result["medicine"]["quantity_on_hand"] == 15
     assert run_cli(db, "--json", "medicine", "list", "--low-stock-only") == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+def test_transfer_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    capsys.readouterr()
+    owners = tmp_path / "owners.csv"
+    assert run_cli(db, "export", "owners", "--format", "csv", "--out", str(owners)) == 0
+    capsys.readouterr()
+    other = tmp_path / "other.db"
+    assert run_cli(other, "import", "owners", "--format", "csv", "--in", str(owners)) == 0
+    capsys.readouterr()
+    # Re-importing the same owner is a partial answer: exit 1.
+    assert run_cli(other, "--json", "import", "owners", "--format", "csv", "--in", str(owners)) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["failed"] == 1 and result["imported"] == 0
+    backup = tmp_path / "backup.db"
+    assert run_cli(db, "backup", "--out", str(backup)) == 0
+    capsys.readouterr()
+    restored = tmp_path / "restored.db"
+    assert main(["--db", str(restored), "restore", "--from", str(backup)]) == 0
+    capsys.readouterr()
+    assert run_cli(restored, "--json", "owner", "list") == 0
+    assert json.loads(capsys.readouterr().out)[0]["email"] == "ada@example.com"
