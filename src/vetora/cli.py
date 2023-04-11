@@ -15,7 +15,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from vetora import __version__, cli_billing, cli_boarding, cli_clinical, cli_inventory, cli_transfer
+from vetora import (
+    __version__,
+    cli_billing,
+    cli_boarding,
+    cli_clinical,
+    cli_inventory,
+    cli_reporting,
+    cli_transfer,
+)
 from vetora.backup import restore_database
 from vetora.errors import VetoraError
 from vetora.health import health_report
@@ -162,6 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_boarding.add_commands(commands)
     cli_inventory.add_commands(commands)
     cli_transfer.add_commands(commands)
+    cli_reporting.add_commands(commands)
     return parser
 
 
@@ -286,7 +295,14 @@ def run(args: argparse.Namespace) -> Any:
                 appointment_id=args.appointment_id,
                 new_status=args.target_status,
             )
-        for module in (cli_clinical, cli_billing, cli_boarding, cli_inventory, cli_transfer):
+        for module in (
+            cli_clinical,
+            cli_billing,
+            cli_boarding,
+            cli_inventory,
+            cli_reporting,
+            cli_transfer,
+        ):
             handled = module.handle(store, args)
             if handled is not None:
                 return handled
