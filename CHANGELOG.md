@@ -5,6 +5,17 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Added
+
+- Reporting: revenue by method and day, outstanding balances per
+  owner, veterinarian/room utilisation and kennel animal-nights,
+  clinical counts with top diagnoses, overdue/due-soon vaccinations,
+  and a one-day operations summary. Periods are validated and capped
+  at 366 days; aggregation is set-based SQL.
+- Coverage floor raised to the measured level (85%).
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

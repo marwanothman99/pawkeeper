@@ -162,6 +162,21 @@ vetora --db clinic.db backup --out clinic-backup.db
 vetora --db clinic.db restore --from clinic-backup.db --force
 ```
 
+## Reporting
+
+```bash
+vetora --db clinic.db report summary --date 2026-01-05
+vetora --db clinic.db report revenue --from 2026-01-01 --to 2026-01-31
+vetora --db clinic.db report balances
+vetora --db clinic.db report utilisation --from 2026-01-01 --to 2026-01-31
+vetora --db clinic.db report clinical --from 2026-01-01 --to 2026-01-31
+vetora --db clinic.db report vaccinations --on 2026-01-05 --within-days 30
+```
+
+Revenue, balances, utilisation, clinical activity and vaccination
+reminders are aggregated in SQL over a validated period; money is
+reported in cents with a formatted twin.
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

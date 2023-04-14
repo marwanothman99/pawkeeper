@@ -230,3 +230,19 @@ are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,
 schema version and tables before replacing the database, and refuses
 to overwrite an existing database without `--force`.
+
+## report
+
+```text
+vetora report revenue --from YYYY-MM-DD --to YYYY-MM-DD
+vetora report utilisation --from YYYY-MM-DD --to YYYY-MM-DD
+vetora report clinical --from YYYY-MM-DD --to YYYY-MM-DD
+vetora report balances [--limit N]
+vetora report vaccinations --on YYYY-MM-DD [--within-days N]
+vetora report summary --date YYYY-MM-DD
+```
+
+Periods are inclusive, must not run backwards, and are capped at 366
+days. Utilisation counts booked minutes per veterinarian and room
+plus animal-nights per kennel. Balances list owners owing money on
+issued invoices, largest first.
