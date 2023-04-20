@@ -23,7 +23,8 @@ standard library.
    `inventory.py` (medicine batches, FEFO dispensing, controlled
    register; stock changes only through movement rows),
    `transfer.py` (CSV/JSON import/export with per-row savepoints) and
-   `backup.py` (validated backup/restore). Domain functions
+   `backup.py` (validated backup/restore) and `reporting.py`
+   (set-based SQL aggregation over validated periods). Domain functions
    validate, write inside one transaction, audit the mutation and return
    plain dicts. Schema lives in `migrations.py`, shared helpers in
    `common.py`; CLI surfaces per area live in `cli_*.py` modules.

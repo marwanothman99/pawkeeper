@@ -389,3 +389,20 @@ def test_transfer_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     capsys.readouterr()
     assert run_cli(restored, "--json", "owner", "list") == 0
     assert json.loads(capsys.readouterr().out)[0]["email"] == "ada@example.com"
+
+
+def test_reporting_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    capsys.readouterr()
+    assert run_cli(db, "--json", "report", "summary", "--date", "2026-01-05") == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["revenue"] == "0.00"
+    assert summary["animals_boarding"] == 0
+    assert (
+        run_cli(db, "--json", "report", "revenue", "--from", "2026-01-01", "--to", "2026-01-31")
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["total_cents"] == 0
+    assert run_cli(db, "report", "revenue", "--from", "2026-02-01", "--to", "2026-01-01") == 2
+    capsys.readouterr()
