@@ -7,16 +7,15 @@ from typing import Any
 
 from vetora.billing import (
     INVOICE_STATUSES,
-    PAYMENT_METHODS,
     add_invoice_line,
     create_invoice,
     invoice_detail,
     invoice_from_visit,
     issue_invoice,
     list_invoices,
-    record_payment,
     void_invoice,
 )
+from vetora.payments import PAYMENT_METHODS, record_payment
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
 from vetora.store import Store
 

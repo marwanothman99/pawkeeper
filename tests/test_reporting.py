@@ -1,11 +1,12 @@
 import pytest
 from tests.conftest import ACTOR
 
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice, record_payment
+from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.clinical import add_diagnosis, add_treatment, open_visit, set_treatment_status
 from vetora.errors import ValidationError
 from vetora.inventory import create_medicine
+from vetora.payments import record_payment
 from vetora.prices import create_price_item
 from vetora.reporting import (
     clinical_report,

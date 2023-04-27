@@ -13,48 +13,27 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents, parse_cents, require_non_negative
 from vetora.prices import get_price_item
 from vetora.registry import get_owner
 from vetora.scheduling import get_appointment
 from vetora.store import Store
-from vetora.validation import (
-    format_instant,
-    optional_text,
-    parse_instant,
-    require_actor,
-    require_positive_id,
-    require_text,
-)
+from vetora.validation import require_actor, require_positive_id, require_text
 
-PAYMENT_METHODS = ("cash", "card", "transfer", "other")
 INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 
+# Money totals come from the invoice_totals view (migration 6), the one
+# derivation shared by billing and reporting; nothing here recomputes tax.
 _INVOICE_SELECT = (
-    "WITH totals AS ("
-    " SELECT i.id,"
-    "  COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines"
-    "            WHERE invoice_id = i.id), 0) AS subtotal_cents,"
-    "  COALESCE((SELECT SUM(amount_cents) FROM payments"
-    "            WHERE invoice_id = i.id), 0) AS paid_cents"
-    " FROM invoices i)"
-    " SELECT i.id, i.owner_id, o.full_name AS owner_name, i.visit_id,"
+    "SELECT i.id, i.owner_id, o.full_name AS owner_name, i.visit_id,"
     " i.appointment_id, i.status, i.discount_cents, i.tax_rate_bps,"
-    " t.subtotal_cents,"
-    " CAST(((t.subtotal_cents - i.discount_cents) * i.tax_rate_bps + 5000) / 10000"
-    "      AS INTEGER) AS tax_cents,"
-    " t.subtotal_cents - i.discount_cents"
-    "   + CAST(((t.subtotal_cents - i.discount_cents) * i.tax_rate_bps + 5000) / 10000"
-    "          AS INTEGER) AS total_cents,"
-    " t.paid_cents,"
-    " t.subtotal_cents - i.discount_cents"
-    "   + CAST(((t.subtotal_cents - i.discount_cents) * i.tax_rate_bps + 5000) / 10000"
-    "          AS INTEGER) - t.paid_cents AS balance_cents,"
+    " t.subtotal_cents, t.tax_cents, t.total_cents, t.paid_cents,"
+    " t.balance_cents,"
     " i.created_by, i.issued_by, i.issued_at, i.void_reason, i.created_at"
     " FROM invoices i JOIN owners o ON o.id = i.owner_id"
-    " JOIN totals t ON t.id = i.id"
+    " JOIN invoice_totals t ON t.id = i.id"
 )
 
 
@@ -283,53 +262,4 @@ def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> d
             (clean_reason, invoice_id),
         )
         store.audit(actor, "void", "invoice", invoice_id, clean_reason, now_iso())
-    return get_invoice(store, invoice_id)
-
-
-def record_payment(
-    store: Store,
-    *,
-    actor: str,
-    invoice_id: int,
-    amount: str,
-    method: str,
-    reference: str | None = None,
-    paid_at: str | None = None,
-) -> dict[str, Any]:
-    actor = require_actor(actor)
-    if method not in PAYMENT_METHODS:
-        raise ValidationError(f"method must be one of {', '.join(PAYMENT_METHODS)}, got {method!r}")
-    cents = parse_cents(amount, field="amount")
-    if cents <= 0:
-        raise ValidationError("payment amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
-    with store.transaction():
-        invoice = get_invoice(store, invoice_id)
-        if invoice["status"] not in ("issued", "partially_paid"):
-            raise InvalidStateError(
-                f"invoice {invoice_id} is {invoice['status']}; payments need an issued invoice"
-            )
-        if invoice["issued_by"] == actor:
-            raise InvalidStateError(
-                "segregation of duties: the invoice issuer cannot record its payments"
-            )
-        if cents > int(invoice["balance_cents"]):
-            raise ValidationError(
-                f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
-            )
-        payment_id = insert_or_conflict(
-            store,
-            "INSERT INTO payments (invoice_id, amount_cents, method, reference,"
-            " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
-            conflict=f"payment reference {clean_reference} already exists",
-        )
-        updated = get_invoice(store, invoice_id)
-        new_status = "paid" if int(updated["balance_cents"]) == 0 else "partially_paid"
-        store.connection.execute(
-            "UPDATE invoices SET status = ? WHERE id = ?", (new_status, invoice_id)
-        )
-        store.audit(actor, "payment", "invoice", invoice_id, format_cents(cents), now_iso())
-        _ = payment_id
     return get_invoice(store, invoice_id)
