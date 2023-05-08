@@ -10,6 +10,7 @@ replaces the live file; a bad backup never destroys a good database.
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -18,7 +19,21 @@ from vetora.errors import StorageError, ValidationError
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
 
-_EXPECTED_TABLES = {"owners", "animals", "staff", "rooms", "appointments", "audit_log"}
+_CREATE_TABLE = re.compile(r"CREATE TABLE (\w+)")
+
+
+def _expected_tables(version: int) -> set[str]:
+    """Tables a backup at ``version`` must contain, from the migrations.
+
+    Deriving the set from the migration scripts means a new table is
+    validated automatically, and an older backup is only held to the
+    tables its own schema version created.
+    """
+    tables: set[str] = set()
+    for migration_version, script in MIGRATIONS:
+        if migration_version <= version:
+            tables.update(_CREATE_TABLE.findall(script))
+    return tables
 
 
 def backup_database(store: Store, *, out_path: str, force: bool = False) -> dict[str, Any]:
@@ -65,7 +80,7 @@ def _validate_backup(path: Path) -> int:
         raise ValidationError(
             f"backup schema {version} is newer than this build supports ({MIGRATIONS[-1][0]})"
         )
-    missing = _EXPECTED_TABLES - tables
+    missing = _expected_tables(version) - tables
     if missing:
         raise ValidationError(f"backup {path} is missing tables: {', '.join(sorted(missing))}")
     return version
