@@ -5,6 +5,23 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-22
+
+### Fixed
+
+- Grade-fix round for the 0.8.0 review: invoice money totals now derive
+  once in the `invoice_totals` view (migration 6) instead of three
+  copies of the tax expression; payments and stock movements split out
+  of billing/inventory at real seams; the medicine stock aggregate is
+  defined once; dead `split_cents` deleted with its tests; payment ids
+  are recorded in the audit detail instead of discarded; reporting
+  totals aggregate in SQL; backup validation now requires every table
+  the backup's schema version created; migration splitting respects
+  semicolons inside literals; a second writer gets a typed
+  `storage_error` instead of a raw SQLite traceback; registry and
+  appointment CLI moved out of `cli.py`.
+
+
 ## [0.8.0] - 2026-12-22
 
 ### Added
