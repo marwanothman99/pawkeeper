@@ -5,14 +5,13 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.inventory import (
+from vetora.inventory import create_medicine, list_medicines
+from vetora.stock import (
     adjust_stock,
     controlled_register,
-    create_medicine,
     dispense,
     expiring_batches,
     list_batches,
-    list_medicines,
     movement_history,
     receive_stock,
 )

@@ -20,10 +20,30 @@ from vetora.migrations import MIGRATIONS
 __all__ = ["MIGRATIONS", "Store"]
 
 
+def _statements(script: str) -> list[str]:
+    """Split a migration script without breaking on ';' inside literals.
+
+    ``sqlite3.complete_statement`` knows SQL quoting, so a semicolon in a
+    string default or trigger body stays inside its statement; each
+    statement then executes inside the migration's one transaction.
+    """
+    statements: list[str] = []
+    buffer = ""
+    for line in script.splitlines(keepends=True):
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            if buffer.strip(" \t\r\n;"):
+                statements.append(buffer)
+            buffer = ""
+    if buffer.strip():
+        statements.append(buffer)
+    return statements
+
+
 class Store:
     """Owns one SQLite connection and its migration/transaction rules."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, busy_timeout_ms: int = 5000) -> None:
         self.path = path
         self._depth = 0
         try:
@@ -36,6 +56,9 @@ class Store:
         except (OSError, sqlite3.Error) as exc:
             raise StorageError(f"cannot open database at {path}: {exc}") from exc
         self.connection.row_factory = sqlite3.Row
+        # A second writer waits this long for BEGIN IMMEDIATE before the
+        # lock failure surfaces as a typed StorageError, not a traceback.
+        self.connection.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.execute("PRAGMA journal_mode = WAL")
         self._migrate()
@@ -69,9 +92,8 @@ class Store:
                 continue
             try:
                 self.connection.execute("BEGIN IMMEDIATE")
-                for statement in script.split(";"):
-                    if statement.strip():
-                        self.connection.execute(statement)
+                for statement in _statements(script):
+                    self.connection.execute(statement)
                 self.connection.execute(f"PRAGMA user_version = {version}")
                 self.connection.execute("COMMIT")
             except sqlite3.Error as exc:
@@ -88,7 +110,10 @@ class Store:
             finally:
                 self._depth -= 1
             return
-        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+        except sqlite3.Error as exc:
+            raise StorageError(f"database is busy or locked: {exc}") from exc
         self._depth = 1
         try:
             yield self.connection
@@ -96,7 +121,11 @@ class Store:
             self.connection.execute("ROLLBACK")
             raise
         else:
-            self.connection.execute("COMMIT")
+            try:
+                self.connection.execute("COMMIT")
+            except sqlite3.Error as exc:
+                self.connection.execute("ROLLBACK")
+                raise StorageError(f"commit failed: {exc}") from exc
         finally:
             self._depth = 0
 

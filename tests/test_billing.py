@@ -8,11 +8,11 @@ from vetora.billing import (
     invoice_from_visit,
     issue_invoice,
     list_invoices,
-    record_payment,
     void_invoice,
 )
 from vetora.clinical import add_treatment, close_visit, open_visit, set_treatment_status
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
+from vetora.payments import record_payment
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
 from vetora.store import Store
 

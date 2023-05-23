@@ -263,4 +263,26 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX stock_movements_batch_idx ON stock_movements(batch_id, id);
         """,
     ),
+    (
+        6,
+        """
+        CREATE VIEW invoice_totals AS
+        WITH line_totals AS (
+            SELECT i.id, i.owner_id, i.status, i.discount_cents, i.tax_rate_bps,
+                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
+                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM payments
+                          WHERE invoice_id = i.id), 0) AS paid_cents
+            FROM invoices i
+        ), taxed AS (
+            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
+                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
+                     AS INTEGER) AS tax_cents
+            FROM line_totals
+        )
+        SELECT *, taxable_cents + tax_cents AS total_cents,
+            taxable_cents + tax_cents - paid_cents AS balance_cents
+        FROM taxed;
+        """,
+    ),
 )

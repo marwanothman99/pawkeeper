@@ -40,8 +40,13 @@ healthcheck or cron probe. Structured logs go to stderr with
 `--log-level INFO --log-format json` (or `--log-file PATH`), leaving
 stdout clean for scripts. Configuration can come from the environment
 (`VETORA_DB`, `VETORA_ACTOR`, `VETORA_LOG_*`; see `.env.example`); flags
-override variables. The included `Dockerfile` runs Vetora as a non-root
-user with the database on a `/data` volume.
+override variables. Vetora does not load a `.env` file itself: copy the
+values from `.env.example` into your shell environment, or pass them to
+the container with `--env-file`. The included `Dockerfile` runs Vetora
+as a non-root user with the database on a `/data` volume; mutations in
+the container still need an actor, for example
+`docker run --rm -v vetora-data:/data -e VETORA_ACTOR=reception vetora
+owner list` (or pass `--actor` on the command line).
 
 ## Exit codes
 

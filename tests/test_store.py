@@ -1,0 +1,48 @@
+"""Store locking, migration splitting and backup validation regressions."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from vetora.backup import backup_database, restore_database
+from vetora.errors import StorageError, ValidationError
+from vetora.registry import create_owner
+from vetora.store import Store, _statements
+
+
+def test_second_writer_gets_typed_storage_error_not_traceback(tmp_path: Path) -> None:
+    path = tmp_path / "clinic.db"
+    with Store(path) as first, Store(path, busy_timeout_ms=50) as second:
+        with first.transaction():
+            create_owner(first, actor="reception", full_name="Ada", email="ada@example.com")
+            with pytest.raises(StorageError), second.transaction():
+                pass  # pragma: no cover - BEGIN IMMEDIATE refuses first
+        # Once the first writer commits, the second proceeds normally.
+        with second.transaction():
+            create_owner(second, actor="reception", full_name="Bo", email="bo@example.com")
+        rows = second.connection.execute("SELECT COUNT(*) FROM owners").fetchone()
+        assert int(rows[0]) == 2
+
+
+def test_migration_splitter_keeps_semicolons_inside_literals() -> None:
+    script = "CREATE TABLE notes (body TEXT DEFAULT 'a;b');\n" "INSERT INTO notes VALUES ('x;y');\n"
+    statements = _statements(script)
+    assert len(statements) == 2
+    connection = sqlite3.connect(":memory:")
+    for statement in statements:
+        connection.execute(statement)
+    assert connection.execute("SELECT body FROM notes").fetchone()[0] == "x;y"
+
+
+def test_restore_refuses_backup_missing_a_late_table(store: Store, tmp_path: Path) -> None:
+    backup = tmp_path / "backup.db"
+    backup_database(store, out_path=str(backup))
+    connection = sqlite3.connect(backup)
+    connection.execute("DROP TABLE payments")
+    connection.commit()
+    connection.close()
+    with pytest.raises(ValidationError, match="payments"):
+        restore_database(database_path=str(tmp_path / "restored.db"), backup_path=str(backup))

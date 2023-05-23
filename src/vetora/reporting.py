@@ -49,7 +49,12 @@ def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, A
         " WHERE paid_at >= ? AND paid_at < ? GROUP BY day ORDER BY day",
         (start, end),
     ).fetchall()
-    total = sum(int(row["amount_cents"]) for row in by_method)
+    total_row = store.connection.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) AS total_cents FROM payments"
+        " WHERE paid_at >= ? AND paid_at < ?",
+        (start, end),
+    ).fetchone()
+    total = int(total_row["total_cents"])
     return {
         "from": from_date,
         "to": to_date,
@@ -69,20 +74,10 @@ def outstanding_balances(store: Store, *, limit: int = 100) -> list[dict[str, An
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(
-        "WITH invoice_totals AS ("
-        " SELECT i.id, i.owner_id,"
-        "  COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines"
-        "            WHERE invoice_id = i.id), 0) AS subtotal_cents,"
-        "  i.discount_cents, i.tax_rate_bps,"
-        "  COALESCE((SELECT SUM(amount_cents) FROM payments"
-        "            WHERE invoice_id = i.id), 0) AS paid_cents"
-        " FROM invoices i WHERE i.status IN ('issued', 'partially_paid'))"
-        " SELECT o.id AS owner_id, o.full_name AS owner_name, o.email AS owner_email,"
-        " COUNT(*) AS open_invoices,"
-        " SUM(subtotal_cents - discount_cents"
-        "     + CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000"
-        "            AS INTEGER) - paid_cents) AS balance_cents"
+        "SELECT o.id AS owner_id, o.full_name AS owner_name, o.email AS owner_email,"
+        " COUNT(*) AS open_invoices, SUM(t.balance_cents) AS balance_cents"
         " FROM invoice_totals t JOIN owners o ON o.id = t.owner_id"
+        " WHERE t.status IN ('issued', 'partially_paid')"
         " GROUP BY o.id, o.full_name, o.email"
         " HAVING balance_cents > 0 ORDER BY balance_cents DESC, o.id LIMIT ?",
         (limit,),
@@ -208,6 +203,11 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         (on_date,),
     ).fetchone()
     balances = outstanding_balances(store, limit=10000)
+    outstanding_row = store.connection.execute(
+        "SELECT COALESCE(SUM(balance_cents), 0) AS outstanding_cents FROM invoice_totals"
+        " WHERE status IN ('issued', 'partially_paid') AND balance_cents > 0"
+    ).fetchone()
+    outstanding = int(outstanding_row["outstanding_cents"])
     return {
         "date": on_date,
         "appointments_by_status": {row["status"]: int(row["total"]) for row in appointments},
@@ -215,7 +215,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "revenue_cents": revenue["total_cents"],
         "revenue": revenue["total"],
         "owners_with_balances": len(balances),
-        "outstanding_cents": sum(int(row["balance_cents"]) for row in balances),
-        "outstanding": format_cents(sum(int(row["balance_cents"]) for row in balances)),
+        "outstanding_cents": outstanding,
+        "outstanding": format_cents(outstanding),
         "medicines_at_or_below_reorder": int(low_stock["total"]),
     }

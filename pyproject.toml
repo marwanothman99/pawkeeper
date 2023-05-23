@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vetora"
-version = "0.8.0"
+version = "0.8.1"
 description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
 license = { text = "MIT" }
@@ -43,7 +43,7 @@ exclude-newer = "2024-12-31T23:59:59Z"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "0.8.1"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
@@ -53,7 +53,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 "tests/**" = ["S101", "S603", "S607"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "0.8.1"
 strict = true
 mypy_path = "src"
 files = "src"
