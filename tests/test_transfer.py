@@ -117,7 +117,7 @@ def test_import_animals_staff_rooms_medicines_kennels(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     cases = {
-        "animals": [{"owner_id": clinic["owner_id"], "name": "Miso", "species": "cat"}],
+        "animals": [{"owner_id": clinic["owner_id"], "name": "Miso", "species": "cat", "sex": "female"}],
         "staff": [{"full_name": "Nia", "role": "nurse", "email": "nia@example.com"}],
         "rooms": [{"name": "Surgery 1", "kind": "surgery"}],
         "medicines": [{"sku": "amox", "name": "Amoxicillin", "unit": "tablets"}],
