@@ -285,4 +285,27 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         FROM taxed;
         """,
     ),
+    (
+        7,
+        """
+        CREATE TABLE waitlist_entries (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            veterinarian_id INTEGER REFERENCES staff(id),
+            room_id INTEGER REFERENCES rooms(id),
+            earliest_at TEXT NOT NULL,
+            latest_at TEXT NOT NULL,
+            duration_minutes INTEGER NOT NULL
+                CHECK (duration_minutes >= 5 AND duration_minutes <= 720),
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'waiting'
+                CHECK (status IN ('waiting', 'booked', 'cancelled', 'expired')),
+            appointment_id INTEGER REFERENCES appointments(id),
+            created_at TEXT NOT NULL,
+            CHECK (latest_at > earliest_at)
+        );
+        CREATE INDEX waitlist_status_idx
+            ON waitlist_entries(status, earliest_at, id);
+        """,
+    ),
 )
