@@ -73,6 +73,11 @@ class Store:
         self.close()
 
     @property
+    def in_transaction(self) -> bool:
+        """True while a ``transaction()`` block is open on this store."""
+        return self._depth > 0
+
+    @property
     def schema_version(self) -> int:
         row = self.connection.execute("PRAGMA user_version").fetchone()
         return int(row[0])

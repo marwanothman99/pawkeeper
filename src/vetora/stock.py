@@ -14,7 +14,7 @@ from typing import Any
 
 from vetora.clinical import get_visit
 from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.registry import get_animal
 from vetora.store import Store
@@ -35,6 +35,10 @@ def _apply_movement(
     animal_id: int | None = None,
     visit_id: int | None = None,
 ) -> dict[str, Any]:
+    if not store.in_transaction:
+        # The balance update below is read-then-write; outside BEGIN
+        # IMMEDIATE another writer could interleave and lose an update.
+        raise StorageError("stock movements must run inside a transaction")
     row = store.connection.execute(
         "SELECT quantity_on_hand FROM medicine_batches WHERE id = ?", (batch_id,)
     ).fetchone()
