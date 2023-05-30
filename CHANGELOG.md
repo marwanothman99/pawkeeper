@@ -5,6 +5,27 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+### Added
+
+- Appointment rescheduling for booked appointments, conflict-checked
+  against veterinarian, room and animal excluding the appointment
+  itself.
+- Appointment waitlist (migration 7): entries carry an acceptable
+  window, duration and optional veterinarian/room preferences;
+  promotion books atomically through the normal conflict rules and a
+  conflicting slot leaves the entry waiting. Entries can be cancelled
+  or expired once their window passes.
+
+### Fixed
+
+- Stock movements refuse to run outside a transaction, where their
+  read-then-write balance update could lose a concurrent update.
+- Date arguments in appointment listing/summary are validated as dates
+  before an instant is built from them.
+
+
 ## [0.8.1] - 2026-12-22
 
 ### Fixed
