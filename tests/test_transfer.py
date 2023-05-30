@@ -103,3 +103,11 @@ def test_backup_and_restore(store: Store, clinic: dict[str, int], tmp_path: Path
     junk.write_text("not a database", encoding="utf-8")
     with pytest.raises(ValidationError):
         restore_database(database_path=str(tmp_path / "x.db"), backup_path=str(junk))
+
+
+def test_csv_row_with_more_fields_than_header_refuses(store: Store, tmp_path: Path) -> None:
+    path = tmp_path / "owners.csv"
+    path.write_text("full_name,email\nBo,bo@example.com,extra\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="more fields than the header"):
+        import_entity(store, actor=ACTOR, entity="owners", import_format="csv", in_path=str(path))
+    assert list_owners(store) == []

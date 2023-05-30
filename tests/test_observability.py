@@ -71,3 +71,15 @@ def test_text_logging_configures_handler() -> None:
     logger = configure_logging(level="debug", log_format="text")
     assert logger.level == logging.DEBUG
     assert len(logger.handlers) == 1
+
+
+def test_health_report_degraded_on_foreign_key_violation(store: Store) -> None:
+    store.connection.execute("PRAGMA foreign_keys = OFF")
+    store.connection.execute(
+        "INSERT INTO animals (owner_id, name, species, sex, created_at)"
+        " VALUES (999, 'Ghost', 'cat', 'unknown', '2026-01-01T00:00:00Z')"
+    )
+    report = health_report(store)
+    assert report["status"] == "degraded"
+    assert report["checks"]["foreign_keys"] is False
+    assert report["foreign_key_violations"] == 1

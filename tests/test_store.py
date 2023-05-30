@@ -46,3 +46,14 @@ def test_restore_refuses_backup_missing_a_late_table(store: Store, tmp_path: Pat
     connection.close()
     with pytest.raises(ValidationError, match="payments"):
         restore_database(database_path=str(tmp_path / "restored.db"), backup_path=str(backup))
+
+
+def test_failed_migration_rolls_back_and_reports_storage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import vetora.store as store_module
+
+    broken = ((1, "CREATE TABLE t (id INTEGER); INSERT INTO missing VALUES (1);"),)
+    monkeypatch.setattr(store_module, "MIGRATIONS", broken)
+    with pytest.raises(StorageError, match="migration 1 failed"):
+        Store(tmp_path / "broken.db")

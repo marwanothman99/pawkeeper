@@ -24,8 +24,17 @@ from vetora.scheduling import (
     change_status,
     daily_summary,
     list_appointments,
+    reschedule_appointment,
 )
 from vetora.store import Store
+from vetora.waitlist import (
+    WAITLIST_STATUSES,
+    add_waitlist_entry,
+    cancel_waitlist_entry,
+    expire_waitlist,
+    list_waitlist,
+    promote_waitlist_entry,
+)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -102,10 +111,38 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.set_defaults(target_status=target)
     summary = appointment.add_parser("summary", help="daily counts by status and veterinarian")
     summary.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
+    move = appointment.add_parser("reschedule", help="move a booked appointment")
+    move.add_argument("appointment_id", type=int)
+    move.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    move.add_argument("--duration-minutes", type=int)
+
+    waitlist = commands.add_parser("waitlist", help="appointment waitlist").add_subparsers(
+        dest="action", required=True
+    )
+    add = waitlist.add_parser("add", help="add an animal to the waitlist")
+    add.add_argument("--animal-id", type=int, required=True)
+    add.add_argument("--earliest-at", required=True, help="ISO-8601 with timezone")
+    add.add_argument("--latest-at", required=True, help="ISO-8601 with timezone")
+    add.add_argument("--duration-minutes", type=int, default=30)
+    add.add_argument("--reason", required=True)
+    add.add_argument("--veterinarian-id", type=int)
+    add.add_argument("--room-id", type=int)
+    listing = waitlist.add_parser("list", help="list waitlist entries")
+    listing.add_argument("--status", choices=WAITLIST_STATUSES, default="waiting")
+    listing.add_argument("--limit", type=int, default=200)
+    cancel = waitlist.add_parser("cancel", help="cancel a waiting entry")
+    cancel.add_argument("entry_id", type=int)
+    promote = waitlist.add_parser("promote", help="book a waiting entry into a slot")
+    promote.add_argument("entry_id", type=int)
+    promote.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    promote.add_argument("--veterinarian-id", type=int)
+    promote.add_argument("--room-id", type=int)
+    expire = waitlist.add_parser("expire", help="expire entries whose window has passed")
+    expire.add_argument("--before", required=True, help="ISO-8601 with timezone")
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command not in ("owner", "animal", "staff", "room", "appointment"):
+    if args.command not in ("owner", "animal", "staff", "room", "appointment", "waitlist"):
         return None
     if args.command == "owner" and args.action == "add":
         return create_owner(
@@ -165,6 +202,14 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
         )
     if args.command == "appointment" and args.action == "summary":
         return daily_summary(store, on_date=args.date)
+    if args.command == "appointment" and args.action == "reschedule":
+        return reschedule_appointment(
+            store,
+            actor=args.actor,
+            appointment_id=args.appointment_id,
+            starts_at=args.starts_at,
+            duration_minutes=args.duration_minutes,
+        )
     if args.command == "appointment":
         return change_status(
             store,
@@ -172,4 +217,31 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             appointment_id=args.appointment_id,
             new_status=args.target_status,
         )
+    if args.command == "waitlist" and args.action == "add":
+        return add_waitlist_entry(
+            store,
+            actor=args.actor,
+            animal_id=args.animal_id,
+            earliest_at=args.earliest_at,
+            latest_at=args.latest_at,
+            duration_minutes=args.duration_minutes,
+            reason=args.reason,
+            veterinarian_id=args.veterinarian_id,
+            room_id=args.room_id,
+        )
+    if args.command == "waitlist" and args.action == "list":
+        return list_waitlist(store, status=args.status, limit=args.limit)
+    if args.command == "waitlist" and args.action == "cancel":
+        return cancel_waitlist_entry(store, actor=args.actor, entry_id=args.entry_id)
+    if args.command == "waitlist" and args.action == "promote":
+        return promote_waitlist_entry(
+            store,
+            actor=args.actor,
+            entry_id=args.entry_id,
+            starts_at=args.starts_at,
+            veterinarian_id=args.veterinarian_id,
+            room_id=args.room_id,
+        )
+    if args.command == "waitlist":
+        return expire_waitlist(store, actor=args.actor, before=args.before)
     return None  # pragma: no cover - argparse restricts actions

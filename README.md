@@ -71,6 +71,10 @@ than the message text.
   slot; completed ones keep it.
 - Durations run from 5 minutes to 12 hours. Times must carry a timezone;
   naive datetimes are refused rather than assumed to be UTC.
+- Booked appointments can be rescheduled; the new slot is conflict-
+  checked like a fresh booking. Animals that cannot get a slot join
+  the waitlist with an acceptable window, and promotion books them
+  atomically when a fitting slot is offered.
 
 ## Clinical records
 

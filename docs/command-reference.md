@@ -90,7 +90,30 @@ vetora appointment complete ID
 vetora appointment cancel ID
 vetora appointment no-show ID
 vetora appointment summary --date YYYY-MM-DD
+vetora appointment reschedule ID --starts-at ISO8601 [--duration-minutes N]
 ```
+
+Only `booked` appointments can move; rescheduling re-checks conflicts
+on the veterinarian, room and animal, excluding the appointment itself.
+
+## waitlist
+
+```text
+vetora waitlist add --animal-id ID --earliest-at ISO8601 --latest-at ISO8601
+                    --reason TEXT [--duration-minutes N]
+                    [--veterinarian-id ID] [--room-id ID]
+vetora waitlist list [--status waiting|booked|cancelled|expired] [--limit N]
+vetora waitlist cancel ID
+vetora waitlist promote ID --starts-at ISO8601
+                           [--veterinarian-id ID] [--room-id ID]
+vetora waitlist expire --before ISO8601
+```
+
+An entry records the window the owner can accept. Promotion books a
+real appointment through the normal conflict rules, atomically: the
+slot must fit inside the window, and a conflicting slot leaves the
+entry waiting. Veterinarian and room fall back to the entry's
+preferences and are never guessed.
 
 `--starts-at` must carry a timezone offset (for example
 `2026-01-05T10:00:00Z`). Duration defaults to 30 minutes and must be
