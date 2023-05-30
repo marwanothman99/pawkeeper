@@ -17,7 +17,7 @@ from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents, parse_cents, require_non_negative
 from vetora.prices import get_price_item
-from vetora.registry import get_owner
+from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import require_actor, require_positive_id, require_text
@@ -65,10 +65,7 @@ def create_invoice(
             resolved_owner = int(get_visit(store, visit_id)["owner_id"])
         elif appointment_id is not None:
             appointment = get_appointment(store, appointment_id)
-            row = store.connection.execute(
-                "SELECT owner_id FROM animals WHERE id = ?", (appointment["animal_id"],)
-            ).fetchone()
-            resolved_owner = int(row[0])
+            resolved_owner = int(get_animal(store, int(appointment["animal_id"]))["owner_id"])
         elif owner_id is not None:
             resolved_owner = owner_id
         else:  # pragma: no cover - the exactly-one check above refuses this

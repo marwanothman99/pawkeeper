@@ -112,8 +112,17 @@ def _write_private(path: Path, text: str) -> None:
     try:
         if path.parent != Path(""):
             path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        os.chmod(path, 0o600)
+        # Create with 0600 from the first byte; chmod-after-write would
+        # leave a window at the umask default for client data.
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                descriptor = -1
+                handle.write(text)
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
     except OSError as exc:
         raise ValidationError(f"cannot write {path}: {exc}") from exc
 

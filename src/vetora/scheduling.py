@@ -171,9 +171,7 @@ def list_appointments(
         raise ValidationError("limit must be positive")
     day_start = day_end = None
     if on_date is not None:
-        start = parse_instant(
-            f"{parse_date(on_date, field='date').isoformat()}T00:00:00Z", field="date"
-        )
+        start = _utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     rows = store.connection.execute(
@@ -217,9 +215,7 @@ def change_status(
 
 def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
     """Counts by status and booked minutes per veterinarian for one UTC day."""
-    start = parse_instant(
-        f"{parse_date(on_date, field='date').isoformat()}T00:00:00Z", field="date"
-    )
+    start = _utc_midnight(on_date)
     day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
     status_rows = store.connection.execute(
         "SELECT status, COUNT(*) AS total FROM appointments"
