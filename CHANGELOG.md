@@ -5,6 +5,26 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- Recurring care plans (migration 8) for vaccination boosters,
+  treatments and checkups: fixed interval grid from the start date,
+  due list with owner contact, pause/resume/cancel, and completion
+  that advances from the scheduled date without drift while counting
+  skipped occurrences. Completing a vaccination plan with an
+  administrator records the dose in the same transaction.
+
+### Fixed
+
+- Verified 0.9.0 review findings: boarding date arguments validated
+  as dates, payment conflict message no longer names a missing
+  reference, exports are created `0600` from the first byte, existing
+  database files are tightened to `0600`, backup paths are URI-escaped,
+  and `uv.lock` records the current release version.
+
+
 ## [0.9.0] - 2026-12-22
 
 ### Added
