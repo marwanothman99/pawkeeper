@@ -83,6 +83,9 @@ checked-in appointment. Diagnoses and treatments attach to the visit;
 closing it refuses while treatments are still planned. Vaccinations
 carry a booster interval, and `vaccination due` lists animals whose
 latest dose is due for a booster, with owner contact details.
+Recurring care plans (`plan add/due/complete`) schedule boosters,
+treatments and checkups on a fixed interval grid; completing late does
+not drift the series, and skipped occurrences are counted.
 
 ```bash
 vetora --db clinic.db --actor reception visit open \
