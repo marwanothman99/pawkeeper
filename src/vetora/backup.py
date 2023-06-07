@@ -14,6 +14,7 @@ import re
 import sqlite3
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from vetora.errors import StorageError, ValidationError
 from vetora.migrations import MIGRATIONS
@@ -62,7 +63,7 @@ def _validate_backup(path: Path) -> int:
     if not path.exists():
         raise ValidationError(f"backup {path} does not exist")
     try:
-        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection = sqlite3.connect(f"file:{quote(str(path))}?mode=ro", uri=True)
         try:
             integrity = [str(row[0]) for row in connection.execute("PRAGMA integrity_check")]
             if integrity != ["ok"]:
@@ -103,7 +104,7 @@ def restore_database(
         )
     temporary = destination.with_suffix(destination.suffix + ".restore-tmp")
     try:
-        source_connection = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+        source_connection = sqlite3.connect(f"file:{quote(str(source))}?mode=ro", uri=True)
         try:
             target = sqlite3.connect(temporary)
             try:

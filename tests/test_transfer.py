@@ -111,3 +111,39 @@ def test_csv_row_with_more_fields_than_header_refuses(store: Store, tmp_path: Pa
     with pytest.raises(ValidationError, match="more fields than the header"):
         import_entity(store, actor=ACTOR, entity="owners", import_format="csv", in_path=str(path))
     assert list_owners(store) == []
+
+
+def test_import_animals_staff_rooms_medicines_kennels(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    cases = {
+        "animals": [
+            {
+                "owner_id": clinic["owner_id"],
+                "name": "Miso",
+                "species": "cat",
+                "sex": "female",
+                "neutered": False,
+            }
+        ],
+        "staff": [{"full_name": "Nia", "role": "nurse", "email": "nia@example.com"}],
+        "rooms": [{"name": "Surgery 1", "kind": "surgery"}],
+        "medicines": [
+            {
+                "sku": "amox",
+                "name": "Amoxicillin",
+                "unit": "tablets",
+                "controlled": False,
+                "reorder_level": 5,
+            }
+        ],
+        "kennels": [{"name": "Ward B", "capacity": 2, "isolation": False}],
+    }
+    for entity, rows in cases.items():
+        path = tmp_path / f"{entity}.json"
+        path.write_text(json.dumps(rows), encoding="utf-8")
+        result = import_entity(
+            store, actor=ACTOR, entity=entity, import_format="json", in_path=str(path)
+        )
+        assert result["imported"] == 1, (entity, result)
+        assert result["failed"] == 0, (entity, result)

@@ -21,6 +21,7 @@ from vetora.store import Store
 from vetora.validation import (
     format_instant,
     optional_text,
+    parse_date,
     parse_instant,
     require_actor,
     require_positive_id,
@@ -206,7 +207,8 @@ def list_stays(
         raise ValidationError("limit must be positive")
     day_start = day_end = None
     if overlapping_date is not None:
-        start = parse_instant(f"{overlapping_date}T00:00:00Z", field="date")
+        day = parse_date(overlapping_date, field="date")
+        start = parse_instant(f"{day.isoformat()}T00:00:00Z", field="date")
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     rows = store.connection.execute(
@@ -265,7 +267,8 @@ def change_stay_status(
 
 def occupancy(store: Store, *, on_date: str) -> list[dict[str, Any]]:
     """Animals present per kennel on one UTC date, grouped in SQL."""
-    start = parse_instant(f"{on_date}T00:00:00Z", field="date")
+    day = parse_date(on_date, field="date")
+    start = parse_instant(f"{day.isoformat()}T00:00:00Z", field="date")
     day_start = format_instant(start)
     day_end = format_instant(start + timedelta(days=1))
     rows = store.connection.execute(

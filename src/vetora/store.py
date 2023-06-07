@@ -49,9 +49,10 @@ class Store:
         try:
             if path.parent != Path(""):
                 path.parent.mkdir(parents=True, exist_ok=True)
-            existed = path.exists()
             self.connection = sqlite3.connect(path, isolation_level=None)
-            if not existed and str(path) != ":memory:":
+            if str(path) != ":memory:":
+                # Tighten even a pre-existing file: the database holds
+                # client contact details and medical notes.
                 os.chmod(path, 0o600)
         except (OSError, sqlite3.Error) as exc:
             raise StorageError(f"cannot open database at {path}: {exc}") from exc

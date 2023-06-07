@@ -308,4 +308,39 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON waitlist_entries(status, earliest_at, id);
         """,
     ),
+    (
+        8,
+        """
+        CREATE TABLE care_plans (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            kind TEXT NOT NULL CHECK (kind IN ('vaccination', 'treatment', 'checkup', 'other')),
+            name TEXT NOT NULL,
+            interval_days INTEGER NOT NULL CHECK (interval_days BETWEEN 1 AND 3650),
+            starts_on TEXT NOT NULL,
+            next_due_on TEXT NOT NULL,
+            ends_on TEXT,
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'paused', 'completed', 'cancelled')),
+            price_code TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            CHECK (ends_on IS NULL OR ends_on >= starts_on)
+        );
+        CREATE INDEX care_plans_due_idx ON care_plans(status, next_due_on);
+        CREATE TABLE care_plan_events (
+            id INTEGER PRIMARY KEY,
+            plan_id INTEGER NOT NULL REFERENCES care_plans(id),
+            completed_on TEXT NOT NULL,
+            scheduled_on TEXT NOT NULL,
+            next_due_on TEXT,
+            occurrences_missed INTEGER NOT NULL DEFAULT 0,
+            visit_id INTEGER REFERENCES visits(id),
+            vaccination_id INTEGER REFERENCES vaccinations(id),
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX care_plan_events_plan_idx ON care_plan_events(plan_id, id);
+        """,
+    ),
 )

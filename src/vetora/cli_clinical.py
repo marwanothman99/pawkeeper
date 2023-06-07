@@ -5,6 +5,16 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from vetora.care_plans import (
+    PLAN_KINDS,
+    PLAN_STATUSES,
+    care_plan_history,
+    care_plans_due,
+    change_care_plan_status,
+    complete_care_plan,
+    create_care_plan,
+    list_care_plans,
+)
 from vetora.clinical import (
     DIAGNOSIS_STATUSES,
     SEVERITIES,
@@ -88,6 +98,39 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     due.add_argument("--on-or-before", required=True, help="YYYY-MM-DD")
     due.add_argument("--limit", type=int, default=200)
 
+    plan = commands.add_parser("plan", help="recurring care plans").add_subparsers(
+        dest="action", required=True
+    )
+    add = plan.add_parser("add", help="start a recurring care plan")
+    add.add_argument("--animal-id", type=int, required=True)
+    add.add_argument("--kind", choices=PLAN_KINDS, required=True)
+    add.add_argument("--name", required=True)
+    add.add_argument("--interval-days", type=int, required=True)
+    add.add_argument("--starts-on", required=True, help="YYYY-MM-DD")
+    add.add_argument("--ends-on", help="YYYY-MM-DD")
+    add.add_argument("--price-code")
+    add.add_argument("--notes")
+    listing = plan.add_parser("list", help="list care plans")
+    listing.add_argument("--animal-id", type=int)
+    listing.add_argument("--status", choices=PLAN_STATUSES)
+    listing.add_argument("--limit", type=int, default=200)
+    due = plan.add_parser("due", help="active plans due on or before a date")
+    due.add_argument("--on-or-before", required=True, help="YYYY-MM-DD")
+    due.add_argument("--limit", type=int, default=200)
+    complete = plan.add_parser("complete", help="record one occurrence")
+    complete.add_argument("plan_id", type=int)
+    complete.add_argument("--completed-on", required=True, help="YYYY-MM-DD")
+    complete.add_argument("--visit-id", type=int)
+    complete.add_argument("--administered-by", type=int, help="vaccination plans only")
+    complete.add_argument("--batch")
+    complete.add_argument("--notes")
+    for verb, target in (("pause", "paused"), ("resume", "active"), ("cancel", "cancelled")):
+        step = plan.add_parser(verb, help=f"mark a care plan {target}")
+        step.add_argument("plan_id", type=int)
+        step.set_defaults(target_status=target)
+    history = plan.add_parser("history", help="occurrence history for a plan")
+    history.add_argument("plan_id", type=int)
+
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
     if args.command == "visit" and args.action == "open":
@@ -164,4 +207,40 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
         )
     if args.command == "vaccination":
         return vaccinations_due(store, on_or_before=args.on_or_before, limit=args.limit)
+    if args.command == "plan" and args.action == "add":
+        return create_care_plan(
+            store,
+            actor=args.actor,
+            animal_id=args.animal_id,
+            kind=args.kind,
+            name=args.name,
+            interval_days=args.interval_days,
+            starts_on=args.starts_on,
+            ends_on=args.ends_on,
+            price_code=args.price_code,
+            notes=args.notes,
+        )
+    if args.command == "plan" and args.action == "list":
+        return list_care_plans(
+            store, animal_id=args.animal_id, status=args.status, limit=args.limit
+        )
+    if args.command == "plan" and args.action == "due":
+        return care_plans_due(store, on_or_before=args.on_or_before, limit=args.limit)
+    if args.command == "plan" and args.action == "complete":
+        return complete_care_plan(
+            store,
+            actor=args.actor,
+            plan_id=args.plan_id,
+            completed_on=args.completed_on,
+            visit_id=args.visit_id,
+            administered_by=args.administered_by,
+            batch=args.batch,
+            notes=args.notes,
+        )
+    if args.command == "plan" and args.action == "history":
+        return care_plan_history(store, plan_id=args.plan_id)
+    if args.command == "plan":
+        return change_care_plan_status(
+            store, actor=args.actor, plan_id=args.plan_id, new_status=args.target_status
+        )
     return None

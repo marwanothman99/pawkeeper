@@ -57,3 +57,15 @@ def test_failed_migration_rolls_back_and_reports_storage_error(
     monkeypatch.setattr(store_module, "MIGRATIONS", broken)
     with pytest.raises(StorageError, match="migration 1 failed"):
         Store(tmp_path / "broken.db")
+
+
+def test_newer_schema_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "future.db"
+    with Store(path):
+        pass
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA user_version = 999")
+    connection.commit()
+    connection.close()
+    with pytest.raises(StorageError, match="newer than this build"):
+        Store(path)

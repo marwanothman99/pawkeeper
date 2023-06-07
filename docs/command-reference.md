@@ -161,6 +161,25 @@ The due date is the administered date plus the interval. The due list
 considers only the latest dose per animal and vaccine, so a booster
 removes the animal from the list until its own due date.
 
+## plan
+
+```text
+vetora plan add --animal-id ID --kind vaccination|treatment|checkup|other
+                --name TEXT --interval-days N --starts-on YYYY-MM-DD
+                [--ends-on YYYY-MM-DD] [--price-code CODE] [--notes TEXT]
+vetora plan list [--animal-id ID] [--status STATUS] [--limit N]
+vetora plan due --on-or-before YYYY-MM-DD [--limit N]
+vetora plan complete ID --completed-on YYYY-MM-DD [--visit-id ID]
+                        [--administered-by STAFF_ID] [--batch TEXT]
+vetora plan pause|resume|cancel ID
+vetora plan history ID
+```
+
+A recurring care plan repeats on a fixed grid from its start date.
+Completing late advances from the scheduled date (no drift) and counts
+the occurrences skipped. Completing a vaccination plan with
+`--administered-by` records the dose itself in the same transaction.
+
 ## price / invoice
 
 ```text

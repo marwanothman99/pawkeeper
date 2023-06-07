@@ -57,7 +57,11 @@ def record_payment(
             "INSERT INTO payments (invoice_id, amount_cents, method, reference,"
             " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
-            conflict=f"payment reference {clean_reference} already exists",
+            conflict=(
+                f"payment reference {clean_reference} already exists"
+                if clean_reference
+                else "payment conflicts with an existing record"
+            ),
         )
         updated = get_invoice(store, invoice_id)
         new_status = "paid" if int(updated["balance_cents"]) == 0 else "partially_paid"
