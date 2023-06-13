@@ -14,7 +14,7 @@ from typing import Any
 
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.registry import get_animal, get_room, get_staff
+from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
 from vetora.store import Store
 from vetora.validation import format_instant, parse_instant, require_actor, require_text
@@ -27,16 +27,6 @@ _SELECT = (
     " w.status, w.appointment_id, w.created_at"
     " FROM waitlist_entries w JOIN animals a ON a.id = w.animal_id"
 )
-
-
-def _check_veterinarian(store: Store, veterinarian_id: int) -> None:
-    veterinarian = get_staff(store, veterinarian_id)
-    if veterinarian["role"] != "veterinarian":
-        raise ValidationError(
-            f"staff member {veterinarian_id} is a {veterinarian['role']}, not a veterinarian"
-        )
-    if not veterinarian["active"]:
-        raise InvalidStateError(f"veterinarian {veterinarian_id} is inactive")
 
 
 def add_waitlist_entry(
@@ -62,7 +52,7 @@ def add_waitlist_entry(
     with store.transaction():
         get_animal(store, animal_id)
         if veterinarian_id is not None:
-            _check_veterinarian(store, veterinarian_id)
+            require_active_veterinarian(store, veterinarian_id)
         if room_id is not None:
             get_room(store, room_id)
         cursor = store.connection.execute(

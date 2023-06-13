@@ -13,7 +13,7 @@ from typing import Any
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
-from vetora.errors import NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
     escape_like,
@@ -210,6 +210,18 @@ def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
     result = _row(row)
     result["active"] = bool(result["active"])
     return result
+
+
+def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
+    """The one veterinarian capability check, shared by every caller."""
+    veterinarian = get_staff(store, staff_id)
+    if veterinarian["role"] != "veterinarian":
+        raise ValidationError(
+            f"staff member {staff_id} is a {veterinarian['role']}, not a veterinarian"
+        )
+    if not veterinarian["active"]:
+        raise InvalidStateError(f"veterinarian {staff_id} is inactive")
+    return veterinarian
 
 
 def list_staff(store: Store, *, role: str | None = None) -> list[dict[str, Any]]:

@@ -15,14 +15,14 @@ from typing import Any
 
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.registry import get_animal, get_room, get_staff
+from vetora.registry import get_animal, get_room
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
-    parse_date,
     parse_instant,
     require_actor,
     require_text,
+    utc_midnight,
 )
 
 STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show")
@@ -48,11 +48,6 @@ _SELECT = (
 )
 
 
-def _utc_midnight(on_date: str) -> datetime:
-    day = parse_date(on_date, field="date")
-    return parse_instant(f"{day.isoformat()}T00:00:00Z", field="date")
-
-
 def book_appointment(
     store: Store,
     *,
@@ -72,13 +67,7 @@ def book_appointment(
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
-        veterinarian = get_staff(store, veterinarian_id)
-        if veterinarian["role"] != "veterinarian":
-            raise ValidationError(
-                f"staff member {veterinarian_id} is a {veterinarian['role']}," " not a veterinarian"
-            )
-        if not veterinarian["active"]:
-            raise InvalidStateError(f"veterinarian {veterinarian_id} is inactive")
+        require_active_veterinarian(store, veterinarian_id)
         get_room(store, room_id)
         _refuse_conflicts(
             store,
@@ -171,7 +160,7 @@ def list_appointments(
         raise ValidationError("limit must be positive")
     day_start = day_end = None
     if on_date is not None:
-        start = _utc_midnight(on_date)
+        start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     rows = store.connection.execute(
@@ -215,7 +204,7 @@ def change_status(
 
 def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
     """Counts by status and booked minutes per veterinarian for one UTC day."""
-    start = _utc_midnight(on_date)
+    start = utc_midnight(on_date)
     day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
     status_rows = store.connection.execute(
         "SELECT status, COUNT(*) AS total FROM appointments"
