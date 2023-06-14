@@ -5,6 +5,26 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- Credit notes and refunds (migration 9): credits reduce an issued
+  invoice's balance without deleting history and cannot exceed the
+  creditable total; refunds are only possible against a refundable
+  excess, so they never reopen a balance still owed. Revenue reporting
+  now shows refunded and net amounts.
+- Boarding billing: `invoice from-boarding` drafts a per-night invoice
+  for a stay, exactly once per stay. Invoice draft builders moved to
+  their own module.
+
+### Fixed
+
+- Backups are created `0600` before any data is copied into them; the
+  veterinarian capability check and UTC-midnight construction each
+  live in one place.
+
+
 ## [0.10.0] - 2026-12-22
 
 ### Added
