@@ -37,6 +37,15 @@ def _expected_tables(version: int) -> set[str]:
     return tables
 
 
+def _create_private(path: Path) -> None:
+    """Create/truncate ``path`` at 0600 before any data lands in it."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.fchmod(descriptor, 0o600)
+    finally:
+        os.close(descriptor)
+
+
 def backup_database(store: Store, *, out_path: str, force: bool = False) -> dict[str, Any]:
     destination = Path(out_path)
     if destination.exists() and not force:
@@ -44,12 +53,12 @@ def backup_database(store: Store, *, out_path: str, force: bool = False) -> dict
     try:
         if destination.parent != Path(""):
             destination.parent.mkdir(parents=True, exist_ok=True)
+        _create_private(destination)
         target = sqlite3.connect(destination)
         try:
             store.connection.backup(target)
         finally:
             target.close()
-        os.chmod(destination, 0o600)
     except (OSError, sqlite3.Error) as exc:
         raise StorageError(f"backup to {out_path} failed: {exc}") from exc
     return {
@@ -106,6 +115,7 @@ def restore_database(
     try:
         source_connection = sqlite3.connect(f"file:{quote(str(source))}?mode=ro", uri=True)
         try:
+            _create_private(temporary)
             target = sqlite3.connect(temporary)
             try:
                 source_connection.backup(target)
@@ -113,7 +123,6 @@ def restore_database(
                 target.close()
         finally:
             source_connection.close()
-        os.chmod(temporary, 0o600)
         os.replace(temporary, destination)
         for suffix in ("-wal", "-shm", "-journal"):
             sidecar = Path(str(destination) + suffix)

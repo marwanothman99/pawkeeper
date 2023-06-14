@@ -94,3 +94,9 @@ def parse_date(value: str, *, field: str) -> date:
     if parsed.isoformat() != cleaned:
         raise ValidationError(f"{field} is not an ISO date: {value!r}")
     return parsed
+
+
+def utc_midnight(value: str, *, field: str = "date") -> datetime:
+    """Validated calendar date as the UTC instant that starts it."""
+    day = parse_date(value, field=field)
+    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
