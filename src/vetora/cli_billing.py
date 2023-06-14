@@ -10,12 +10,12 @@ from vetora.billing import (
     add_invoice_line,
     create_invoice,
     invoice_detail,
-    invoice_from_visit,
     issue_invoice,
     list_invoices,
     void_invoice,
 )
-from vetora.payments import PAYMENT_METHODS, record_payment
+from vetora.invoice_drafts import invoice_from_boarding, invoice_from_visit
+from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
 from vetora.store import Store
 
@@ -69,6 +69,23 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     pay.add_argument("--method", choices=PAYMENT_METHODS, required=True)
     pay.add_argument("--reference")
     pay.add_argument("--paid-at", help="ISO-8601 with timezone")
+    from_boarding = invoice.add_parser("from-boarding", help="draft an invoice for a stay")
+    from_boarding.add_argument("--stay-id", type=int, required=True)
+    from_boarding.add_argument("--price-code")
+    from_boarding.add_argument("--unit-price", help="nightly price, decimal")
+    from_boarding.add_argument("--discount", default="0")
+    from_boarding.add_argument("--tax-rate-bps", type=int, default=0)
+    credit = invoice.add_parser("credit", help="issue a credit note (not the creator)")
+    credit.add_argument("invoice_id", type=int)
+    credit.add_argument("--amount", required=True)
+    credit.add_argument("--reason", required=True)
+    credit.add_argument("--reference")
+    refund = invoice.add_parser("refund", help="refund a creditable excess (not the issuer)")
+    refund.add_argument("invoice_id", type=int)
+    refund.add_argument("--amount", required=True)
+    refund.add_argument("--method", choices=PAYMENT_METHODS, required=True)
+    refund.add_argument("--reference")
+    refund.add_argument("--paid-at", help="ISO-8601 with timezone")
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
@@ -116,6 +133,35 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
         return issue_invoice(store, actor=args.actor, invoice_id=args.invoice_id)
     if args.command == "invoice" and args.action == "void":
         return void_invoice(store, actor=args.actor, invoice_id=args.invoice_id, reason=args.reason)
+    if args.command == "invoice" and args.action == "from-boarding":
+        return invoice_from_boarding(
+            store,
+            actor=args.actor,
+            stay_id=args.stay_id,
+            price_code=args.price_code,
+            unit_price=args.unit_price,
+            discount=args.discount,
+            tax_rate_bps=args.tax_rate_bps,
+        )
+    if args.command == "invoice" and args.action == "credit":
+        return issue_credit_note(
+            store,
+            actor=args.actor,
+            invoice_id=args.invoice_id,
+            amount=args.amount,
+            reason=args.reason,
+            reference=args.reference,
+        )
+    if args.command == "invoice" and args.action == "refund":
+        return record_refund(
+            store,
+            actor=args.actor,
+            invoice_id=args.invoice_id,
+            amount=args.amount,
+            method=args.method,
+            reference=args.reference,
+            paid_at=args.paid_at,
+        )
     if args.command == "invoice":
         return record_payment(
             store,

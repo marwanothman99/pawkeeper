@@ -55,11 +55,21 @@ def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, A
         (start, end),
     ).fetchone()
     total = int(total_row["total_cents"])
+    refund_row = store.connection.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) AS refunded_cents FROM refunds"
+        " WHERE paid_at >= ? AND paid_at < ?",
+        (start, end),
+    ).fetchone()
+    refunded = int(refund_row["refunded_cents"])
     return {
         "from": from_date,
         "to": to_date,
         "total_cents": total,
         "total": format_cents(total),
+        "refunded_cents": refunded,
+        "refunded": format_cents(refunded),
+        "net_cents": total - refunded,
+        "net": format_cents(total - refunded),
         "by_method": [
             {**row_dict(row), "amount": format_cents(int(row["amount_cents"]))} for row in by_method
         ],

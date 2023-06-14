@@ -15,7 +15,13 @@ from vetora.common import insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import format_cents, parse_cents
 from vetora.store import Store
-from vetora.validation import format_instant, optional_text, parse_instant, require_actor
+from vetora.validation import (
+    format_instant,
+    optional_text,
+    parse_instant,
+    require_actor,
+    require_text,
+)
 
 PAYMENT_METHODS = ("cash", "card", "transfer", "other")
 
@@ -77,3 +83,144 @@ def record_payment(
             now_iso(),
         )
     return get_invoice(store, invoice_id)
+
+
+def _refresh_status(store: Store, invoice_id: int) -> dict[str, Any]:
+    """Recompute invoice status from the derived balance after money moves."""
+    invoice = get_invoice(store, invoice_id)
+    balance = int(invoice["balance_cents"])
+    net_paid = int(invoice["paid_cents"]) - int(invoice["refunded_cents"])
+    if balance == 0:
+        status = "paid"
+    elif net_paid > 0:
+        status = "partially_paid"
+    else:
+        status = "issued"
+    store.connection.execute("UPDATE invoices SET status = ? WHERE id = ?", (status, invoice_id))
+    return get_invoice(store, invoice_id)
+
+
+def issue_credit_note(
+    store: Store,
+    *,
+    actor: str,
+    invoice_id: int,
+    amount: str,
+    reason: str,
+    reference: str | None = None,
+) -> dict[str, Any]:
+    """Credit part or all of an issued invoice, with a stated reason.
+
+    Credits cannot exceed the invoice total net of earlier credits, and
+    the invoice creator cannot credit their own invoice. A credit on a
+    paid invoice creates a refundable excess; it never deletes history.
+    """
+    actor = require_actor(actor)
+    clean_reason = require_text(reason, field="credit reason", max_length=500)
+    cents = parse_cents(amount, field="amount")
+    if cents <= 0:
+        raise ValidationError("credit amount must be positive")
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    with store.transaction():
+        invoice = get_invoice(store, invoice_id)
+        if invoice["status"] not in ("issued", "partially_paid", "paid"):
+            raise InvalidStateError(
+                f"invoice {invoice_id} is {invoice['status']}; credits need an issued invoice"
+            )
+        if invoice["created_by"] == actor:
+            raise InvalidStateError("segregation of duties: the invoice creator cannot credit it")
+        creditable = int(invoice["total_cents"]) - int(invoice["credited_cents"])
+        if cents > creditable:
+            raise ValidationError(
+                f"credit {format_cents(cents)} exceeds the creditable"
+                f" {format_cents(creditable)}"
+            )
+        credit_id = insert_or_conflict(
+            store,
+            "INSERT INTO credit_notes (invoice_id, amount_cents, reason, reference,"
+            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (invoice_id, cents, clean_reason, clean_reference, actor, now_iso()),
+            conflict=(
+                f"credit reference {clean_reference} already exists"
+                if clean_reference
+                else "credit note conflicts with an existing record"
+            ),
+        )
+        updated = _refresh_status(store, invoice_id)
+        store.audit(
+            actor,
+            "credit_note",
+            "invoice",
+            invoice_id,
+            f"credit {credit_id}: {format_cents(cents)} {clean_reason}",
+            now_iso(),
+        )
+    return updated
+
+
+def record_refund(
+    store: Store,
+    *,
+    actor: str,
+    invoice_id: int,
+    amount: str,
+    method: str,
+    reference: str | None = None,
+    paid_at: str | None = None,
+) -> dict[str, Any]:
+    """Refund money the clinic no longer has a claim to.
+
+    A refund is only possible against a refundable excess - payments
+    plus credits beyond the invoice total - so refunding can never
+    silently reopen a balance the owner still owes.
+    """
+    actor = require_actor(actor)
+    if method not in PAYMENT_METHODS:
+        raise ValidationError(f"method must be one of {', '.join(PAYMENT_METHODS)}, got {method!r}")
+    cents = parse_cents(amount, field="amount")
+    if cents <= 0:
+        raise ValidationError("refund amount must be positive")
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    with store.transaction():
+        invoice = get_invoice(store, invoice_id)
+        if invoice["status"] not in ("issued", "partially_paid", "paid"):
+            raise InvalidStateError(
+                f"invoice {invoice_id} is {invoice['status']}; refunds need an issued invoice"
+            )
+        if invoice["issued_by"] == actor:
+            raise InvalidStateError(
+                "segregation of duties: the invoice issuer cannot record its refunds"
+            )
+        excess = (
+            int(invoice["paid_cents"])
+            + int(invoice["credited_cents"])
+            - int(invoice["total_cents"])
+            - int(invoice["refunded_cents"])
+        )
+        if cents > excess:
+            raise ValidationError(
+                f"refund {format_cents(cents)} exceeds the refundable"
+                f" {format_cents(max(excess, 0))}"
+            )
+        refund_id = insert_or_conflict(
+            store,
+            "INSERT INTO refunds (invoice_id, amount_cents, method, reference,"
+            " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
+            conflict=(
+                f"refund reference {clean_reference} already exists"
+                if clean_reference
+                else "refund conflicts with an existing record"
+            ),
+        )
+        updated = _refresh_status(store, invoice_id)
+        store.audit(
+            actor,
+            "refund",
+            "invoice",
+            invoice_id,
+            f"refund {refund_id}: {format_cents(cents)}",
+            now_iso(),
+        )
+    return updated

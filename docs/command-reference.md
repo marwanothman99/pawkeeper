@@ -198,14 +198,22 @@ vetora invoice show ID
 vetora invoice issue ID
 vetora invoice void ID --reason TEXT
 vetora invoice pay ID --amount DECIMAL --method cash|card|transfer|other
+vetora invoice from-boarding --stay-id ID (--price-code CODE | --unit-price DECIMAL)
+vetora invoice credit ID --amount DECIMAL --reason TEXT [--reference TEXT]
+vetora invoice refund ID --amount DECIMAL --method cash|card|transfer|other
                       [--reference TEXT] [--paid-at ISO8601]
 ```
 
 Money is integer USD cents; amounts are exact decimals. Tax is charged
 on the subtotal minus discount, rounded half up to the cent. Statuses:
 `draft -> issued -> partially_paid -> paid`, or `void` while unpaid.
-Segregation of duties: the creator cannot issue, the issuer cannot
-take payments. Overpayment is refused; payment references are unique.
+Segregation of duties: the creator cannot issue or credit, the issuer
+cannot take payments or record refunds. Overpayment is refused;
+payment, credit and refund references are unique. Credit notes reduce
+the balance without deleting history; refunds are only possible
+against a refundable excess (payments plus credits beyond the total),
+so a refund never reopens a balance still owed. A boarding stay can be
+invoiced once, priced per calendar night.
 
 ## kennel / boarding
 

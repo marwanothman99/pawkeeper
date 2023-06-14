@@ -343,4 +343,57 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX care_plan_events_plan_idx ON care_plan_events(plan_id, id);
         """,
     ),
+    (
+        9,
+        """
+        ALTER TABLE invoices ADD COLUMN boarding_stay_id INTEGER
+            REFERENCES boarding_stays(id);
+        CREATE UNIQUE INDEX invoices_boarding_stay_idx
+            ON invoices(boarding_stay_id) WHERE boarding_stay_id IS NOT NULL;
+        CREATE TABLE credit_notes (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            reason TEXT NOT NULL,
+            reference TEXT UNIQUE,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX credit_notes_invoice_idx ON credit_notes(invoice_id);
+        CREATE TABLE refunds (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'transfer', 'other')),
+            reference TEXT UNIQUE,
+            recorded_by TEXT NOT NULL,
+            paid_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX refunds_invoice_idx ON refunds(invoice_id);
+        DROP VIEW invoice_totals;
+        CREATE VIEW invoice_totals AS
+        WITH line_totals AS (
+            SELECT i.id, i.owner_id, i.status, i.discount_cents, i.tax_rate_bps,
+                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
+                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM payments
+                          WHERE invoice_id = i.id), 0) AS paid_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM credit_notes
+                          WHERE invoice_id = i.id), 0) AS credited_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM refunds
+                          WHERE invoice_id = i.id), 0) AS refunded_cents
+            FROM invoices i
+        ), taxed AS (
+            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
+                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
+                     AS INTEGER) AS tax_cents
+            FROM line_totals
+        )
+        SELECT *, taxable_cents + tax_cents AS total_cents,
+            taxable_cents + tax_cents - credited_cents
+                - (paid_cents - refunded_cents) AS balance_cents
+        FROM taxed;
+        """,
+    ),
 )

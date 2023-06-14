@@ -28,8 +28,9 @@ INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 # derivation shared by billing and reporting; nothing here recomputes tax.
 _INVOICE_SELECT = (
     "SELECT i.id, i.owner_id, o.full_name AS owner_name, i.visit_id,"
-    " i.appointment_id, i.status, i.discount_cents, i.tax_rate_bps,"
+    " i.appointment_id, i.boarding_stay_id, i.status, i.discount_cents, i.tax_rate_bps,"
     " t.subtotal_cents, t.tax_cents, t.total_cents, t.paid_cents,"
+    " t.credited_cents, t.refunded_cents,"
     " t.balance_cents,"
     " i.created_by, i.issued_by, i.issued_at, i.void_reason, i.created_at"
     " FROM invoices i JOIN owners o ON o.id = i.owner_id"
@@ -38,7 +39,15 @@ _INVOICE_SELECT = (
 
 
 def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
-    for key in ("subtotal_cents", "tax_cents", "total_cents", "paid_cents", "balance_cents"):
+    for key in (
+        "subtotal_cents",
+        "tax_cents",
+        "total_cents",
+        "paid_cents",
+        "credited_cents",
+        "refunded_cents",
+        "balance_cents",
+    ):
         row[key.replace("_cents", "")] = format_cents(int(row[key]))
     return row
 
@@ -127,10 +136,22 @@ def invoice_detail(store: Store, invoice_id: int) -> dict[str, Any]:
         " created_at FROM payments WHERE invoice_id = ? ORDER BY paid_at, id",
         (invoice_id,),
     ).fetchall()
+    credits = store.connection.execute(
+        "SELECT id, invoice_id, amount_cents, reason, reference, created_by, created_at"
+        " FROM credit_notes WHERE invoice_id = ? ORDER BY id",
+        (invoice_id,),
+    ).fetchall()
+    refunds = store.connection.execute(
+        "SELECT id, invoice_id, amount_cents, method, reference, recorded_by, paid_at,"
+        " created_at FROM refunds WHERE invoice_id = ? ORDER BY paid_at, id",
+        (invoice_id,),
+    ).fetchall()
     return {
         "invoice": invoice,
         "lines": [row_dict(row) for row in lines],
         "payments": [row_dict(row) for row in payments],
+        "credit_notes": [row_dict(row) for row in credits],
+        "refunds": [row_dict(row) for row in refunds],
     }
 
 
@@ -186,45 +207,6 @@ def add_invoice_line(
         store.audit(actor, "add_line", "invoice", invoice_id, clean_description, now_iso())
     detail = invoice_detail(store, invoice_id)
     return next(line for line in detail["lines"] if line["id"] == line_id)
-
-
-def invoice_from_visit(
-    store: Store, *, actor: str, visit_id: int, discount: str = "0", tax_rate_bps: int = 0
-) -> dict[str, Any]:
-    """Draft an invoice from a visit's completed, priced treatments.
-
-    A completed treatment without a price code refuses the whole draft
-    rather than being silently left off the bill.
-    """
-    actor = require_actor(actor)
-    with store.transaction():
-        visit = get_visit(store, visit_id)
-        treatments = store.connection.execute(
-            "SELECT description, price_code, quantity FROM treatments"
-            " WHERE visit_id = ? AND status = 'done' ORDER BY id",
-            (visit_id,),
-        ).fetchall()
-        if not treatments:
-            raise InvalidStateError(f"visit {visit_id} has no completed treatments to bill")
-        unpriced = [str(row["description"]) for row in treatments if not row["price_code"]]
-        if unpriced:
-            raise InvalidStateError(
-                "completed treatments without a price code cannot be billed: " + "; ".join(unpriced)
-            )
-        invoice = create_invoice(
-            store, actor=actor, visit_id=visit_id, discount=discount, tax_rate_bps=tax_rate_bps
-        )
-        for row in treatments:
-            add_invoice_line(
-                store,
-                actor=actor,
-                invoice_id=int(invoice["id"]),
-                price_code=str(row["price_code"]),
-                description=str(row["description"]),
-                quantity=int(row["quantity"]),
-            )
-        store.audit(actor, "from_visit", "invoice", int(invoice["id"]), str(visit["id"]), now_iso())
-    return invoice_detail(store, int(invoice["id"]))
 
 
 def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> dict[str, Any]:

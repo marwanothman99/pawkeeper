@@ -106,8 +106,10 @@ owner, an appointment, or directly from a visit's completed treatments
 (a completed treatment without a price code refuses the draft instead
 of being left off the bill). Discount and tax (basis points) apply to
 the subtotal; totals and balances are derived from lines and payments,
-never stored. The invoice creator cannot issue it, and the issuer
-cannot record its payments.
+never stored. The invoice creator cannot issue or credit it, and the
+issuer cannot record its payments or refunds. Credit notes and
+refunds keep the full money history; boarding stays invoice per night,
+exactly once per stay.
 
 ```bash
 vetora --db clinic.db --actor reception price add \
