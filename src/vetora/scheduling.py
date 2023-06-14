@@ -15,7 +15,7 @@ from typing import Any
 
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.registry import get_animal, get_room
+from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
