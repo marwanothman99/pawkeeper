@@ -396,4 +396,28 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         FROM taxed;
         """,
     ),
+    (
+        10,
+        """
+        CREATE TABLE stock_counts (
+            id INTEGER PRIMARY KEY,
+            counted_on TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open'
+                CHECK (status IN ('open', 'completed', 'cancelled')),
+            created_by TEXT NOT NULL,
+            completed_by TEXT,
+            created_at TEXT NOT NULL,
+            completed_at TEXT
+        );
+        CREATE TABLE stock_count_lines (
+            id INTEGER PRIMARY KEY,
+            count_id INTEGER NOT NULL REFERENCES stock_counts(id),
+            batch_id INTEGER NOT NULL REFERENCES medicine_batches(id),
+            expected_quantity INTEGER NOT NULL CHECK (expected_quantity >= 0),
+            counted_quantity INTEGER CHECK (counted_quantity >= 0),
+            UNIQUE (count_id, batch_id)
+        );
+        CREATE INDEX stock_count_lines_count_idx ON stock_count_lines(count_id);
+        """,
+    ),
 )

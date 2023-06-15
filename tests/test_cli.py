@@ -7,6 +7,8 @@ from vetora.cli import main
 
 
 def run_cli(db: Path, *argv: str) -> int:
+    if not db.exists() and "init" not in argv:
+        assert main(["--db", str(db), "init"]) == 0
     return main(["--db", str(db), "--actor", "reception", *argv])
 
 
@@ -87,6 +89,8 @@ def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
 def test_unusable_input_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
+    assert main(["--db", str(db), "init"]) == 0
+    capsys.readouterr()
     code = main(
         [
             "--db",
@@ -108,6 +112,8 @@ def test_unusable_input_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[st
 
 def test_missing_actor_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
+    assert main(["--db", str(db), "init"]) == 0
+    capsys.readouterr()
     code = main(["--db", str(db), "owner", "add", "--name", "Ada", "--email", "ada@example.com"])
     assert code == 2
     assert "actor" in capsys.readouterr().err
@@ -406,3 +412,13 @@ def test_reporting_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert json.loads(capsys.readouterr().out)["total_cents"] == 0
     assert run_cli(db, "report", "revenue", "--from", "2026-02-01", "--to", "2026-01-01") == 2
     capsys.readouterr()
+
+
+def test_missing_database_is_not_created_by_a_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "typo.db"
+    code = main(["--db", str(db), "owner", "list"])
+    assert code == 2
+    assert "does not exist" in capsys.readouterr().err
+    assert not db.exists()

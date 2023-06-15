@@ -26,7 +26,7 @@ from vetora import (
     cli_transfer,
 )
 from vetora.backup import restore_database
-from vetora.errors import VetoraError
+from vetora.errors import StorageError, VetoraError
 from vetora.health import health_report
 from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
 from vetora.store import Store
@@ -94,16 +94,6 @@ def _render(payload: Any, *, as_json: bool) -> None:
         for item in payload:
             print(_line(item))
         return
-    if isinstance(payload, dict) and "by_status" in payload:
-        print(f"date: {payload['date']}")
-        for status, total in payload["by_status"].items():
-            print(f"  {status}: {total}")
-        for vet in payload["by_veterinarian"]:
-            print(
-                f"  {vet['veterinarian_name']}: {vet['appointments']} appointments,"
-                f" {vet['booked_minutes']} booked minutes"
-            )
-        return
     if isinstance(payload, dict) and any(
         isinstance(value, dict | list) for value in payload.values()
     ):
@@ -134,6 +124,10 @@ def run(args: argparse.Namespace) -> Any:
         return restore_database(
             database_path=args.db, backup_path=args.backup_path, force=args.force
         )
+    if args.command not in ("init", "health") and not Path(args.db).exists():
+        # Opening a Store creates and migrates the file; a typo'd path
+        # must not silently become a new empty clinic database.
+        raise StorageError(f"database {args.db} does not exist; run 'vetora init' first")
     with Store(Path(args.db)) as store:
         if args.command == "init":
             return {"database": args.db, "schema_version": store.schema_version}

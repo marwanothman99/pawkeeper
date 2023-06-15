@@ -27,6 +27,8 @@ vetora init
 ```
 
 Creates or migrates the database and reports the schema version.
+Every other command (except `health` and `restore`) refuses a database
+path that does not exist, so a typo cannot silently start a new clinic.
 
 ## health
 
@@ -260,6 +262,34 @@ Dispensing is FEFO and all-or-nothing against unexpired stock.
 Receiving already-expired stock refuses. Controlled medicines require
 a witness different from the actor on every movement; the register
 lists those movements with running balances.
+
+## stock-count
+
+```text
+vetora stock-count start --counted-on YYYY-MM-DD
+vetora stock-count list [--status open|completed|cancelled] [--limit N]
+vetora stock-count lines ID
+vetora stock-count record ID --sku SKU --lot LOT --quantity N
+vetora stock-count complete ID [--witness NAME]
+vetora stock-count cancel ID
+```
+
+Starting a count snapshots expected quantities for every batch (one
+open count at a time). Recording never changes stock; completing
+applies one `adjust` movement per variance in a single transaction and
+refuses while any batch is uncounted. Controlled variances need a
+witness distinct from the actor.
+
+## audit
+
+```text
+vetora audit list [--by-actor NAME] [--entity NAME] [--entity-id ID]
+                  [--audit-action NAME] [--since ISO8601] [--until ISO8601]
+                  [--limit N]
+```
+
+Every mutation writes an audit entry; this reads them back, newest
+first, filtered by any combination of actor, entity and time window.
 
 ## export / import / snapshot / backup / restore
 
