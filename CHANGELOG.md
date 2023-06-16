@@ -5,6 +5,26 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-22
+
+### Added
+
+- Physical stock counts (migration 10): snapshot expected quantities,
+  record counted quantities per batch, and complete by applying one
+  audited `adjust` movement per variance in a single transaction.
+  Incomplete counts refuse to complete; controlled variances need a
+  witness.
+- `audit list` reads the audit trail back with actor, entity, action
+  and time-window filters.
+
+### Fixed
+
+- Commands other than `init`/`health`/`restore` refuse a database path
+  that does not exist instead of silently creating an empty clinic.
+- Invoice status derivation lives in one place; the CLI renderer no
+  longer special-cases one payload shape.
+
+
 ## [0.11.0] - 2026-12-22
 
 ### Added
