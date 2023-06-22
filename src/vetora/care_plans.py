@@ -25,6 +25,12 @@ from vetora.validation import optional_text, parse_date, require_actor, require_
 PLAN_KINDS = ("vaccination", "treatment", "checkup", "other")
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
 MAX_INTERVAL_DAYS = 3650
+TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("paused", "cancelled", "completed"),
+    "paused": ("active", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
 
 _SELECT = (
     "SELECT p.id, p.animal_id, a.name AS animal_name, a.owner_id,"
@@ -222,17 +228,11 @@ def change_care_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    transitions = {
-        "active": ("paused", "cancelled", "completed"),
-        "paused": ("active", "cancelled"),
-        "completed": (),
-        "cancelled": (),
-    }
     if new_status not in PLAN_STATUSES:
         raise ValidationError(f"status must be one of {', '.join(PLAN_STATUSES)}")
     with store.transaction():
         plan = get_care_plan(store, plan_id)
-        allowed = transitions[str(plan["status"])]
+        allowed = TRANSITIONS[str(plan["status"])]
         if new_status not in allowed:
             raise InvalidStateError(
                 f"care plan {plan_id} is {plan['status']} and cannot become {new_status}"

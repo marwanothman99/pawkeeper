@@ -30,7 +30,10 @@ vetora --db clinic.db health
 
 Every command accepts `--json` for machine-readable output, including
 errors. Mutations require `--actor`; the actor is written to the audit log
-with every change.
+with every change. Clinics can register actors with roles and enable
+strict mode (`settings strict-actor --on`) so unregistered actors and
+wrong roles are refused at the CLI; see SECURITY.md for the honest
+limits of that control.
 
 ## Operations
 

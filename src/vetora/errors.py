@@ -46,3 +46,8 @@ class InvalidStateError(VetoraError):
 class StorageError(VetoraError):
     code = "storage_error"
     exit_status = 2
+
+
+class PermissionDeniedError(VetoraError):
+    code = "permission_denied"
+    exit_status = 1

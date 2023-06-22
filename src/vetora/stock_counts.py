@@ -14,7 +14,7 @@ from typing import Any
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
-from vetora.stock import _apply_movement
+from vetora.stock import apply_movement
 from vetora.store import Store
 from vetora.validation import parse_date, require_actor, require_text
 
@@ -174,7 +174,7 @@ def complete_stock_count(
             if delta == 0:
                 continue
             adjustments.append(
-                _apply_movement(
+                apply_movement(
                     store,
                     batch_id=int(line["batch_id"]),
                     kind="adjust",

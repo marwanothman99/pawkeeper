@@ -21,6 +21,7 @@ from vetora import (
     cli_boarding,
     cli_clinical,
     cli_inventory,
+    cli_permissions,
     cli_registry,
     cli_reporting,
     cli_transfer,
@@ -29,6 +30,7 @@ from vetora.backup import restore_database
 from vetora.errors import StorageError, VetoraError
 from vetora.health import health_report
 from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
+from vetora.permissions import authorize
 from vetora.store import Store
 
 DEFAULT_DB = "vetora.db"
@@ -68,6 +70,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=os.environ.get("VETORA_LOG_FILE"),
         help="write logs to this file instead of stderr (or $VETORA_LOG_FILE)",
     )
+    parser.set_defaults(action=None)
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("init", help="create or migrate the database")
@@ -78,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_billing.add_commands(commands)
     cli_boarding.add_commands(commands)
     cli_inventory.add_commands(commands)
+    cli_permissions.add_commands(commands)
     cli_transfer.add_commands(commands)
     cli_reporting.add_commands(commands)
     return parser
@@ -129,6 +133,7 @@ def run(args: argparse.Namespace) -> Any:
         # must not silently become a new empty clinic database.
         raise StorageError(f"database {args.db} does not exist; run 'vetora init' first")
     with Store(Path(args.db)) as store:
+        authorize(store, actor=args.actor, command=args.command, action=args.action)
         if args.command == "init":
             return {"database": args.db, "schema_version": store.schema_version}
         if args.command == "health":
@@ -139,6 +144,7 @@ def run(args: argparse.Namespace) -> Any:
             cli_billing,
             cli_boarding,
             cli_inventory,
+            cli_permissions,
             cli_reporting,
             cli_transfer,
         ):

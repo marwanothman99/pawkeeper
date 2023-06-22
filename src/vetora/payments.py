@@ -86,7 +86,7 @@ def _refresh_status(store: Store, invoice_id: int) -> dict[str, Any]:
     invoice = get_invoice(store, invoice_id)
     balance = int(invoice["balance_cents"])
     net_paid = int(invoice["paid_cents"]) - int(invoice["refunded_cents"])
-    if balance == 0:
+    if balance <= 0:  # a credit on a paid invoice leaves a refundable excess
         status = "paid"
     elif net_paid > 0:
         status = "partially_paid"

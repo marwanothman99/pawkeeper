@@ -16,7 +16,13 @@ from vetora.validation import require_actor, require_text
 
 
 def create_price_item(
-    store: Store, *, actor: str, code: str, name: str, unit_price: str
+    store: Store,
+    *,
+    actor: str,
+    code: str,
+    name: str,
+    unit_price: str,
+    active: bool | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_code = require_text(code, field="price code", max_length=64).upper()
@@ -25,8 +31,9 @@ def create_price_item(
     with store.transaction():
         item_id = insert_or_conflict(
             store,
-            "INSERT INTO price_items (code, name, unit_cents, created_at) VALUES (?, ?, ?, ?)",
-            (clean_code, clean_name, cents, now_iso()),
+            "INSERT INTO price_items (code, name, unit_cents, active, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (clean_code, clean_name, cents, 0 if active is False else 1, now_iso()),
             conflict=f"price code {clean_code} already exists",
         )
         store.audit(actor, "create", "price_item", item_id, clean_code, now_iso())

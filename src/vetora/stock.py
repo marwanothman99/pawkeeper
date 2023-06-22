@@ -23,7 +23,7 @@ from vetora.validation import parse_date, require_actor, require_text
 MOVEMENT_KINDS = ("receive", "dispense", "adjust", "waste", "return")
 
 
-def _apply_movement(
+def apply_movement(
     store: Store,
     *,
     batch_id: int,
@@ -102,7 +102,7 @@ def receive_stock(
                     f"lot {clean_lot} already exists with expiry {row['expires_on']}"
                 )
             batch_id = int(row["id"])
-        movement = _apply_movement(
+        movement = apply_movement(
             store,
             batch_id=batch_id,
             kind="receive",
@@ -161,7 +161,7 @@ def dispense(
             take = min(remaining, int(row["quantity_on_hand"]))
             movements.append(
                 {
-                    **_apply_movement(
+                    **apply_movement(
                         store,
                         batch_id=int(row["id"]),
                         kind="dispense",
@@ -212,7 +212,7 @@ def adjust_stock(
         ).fetchone()
         if row is None:
             raise NotFoundError(f"lot {lot} does not exist for {medicine['sku']}")
-        movement = _apply_movement(
+        movement = apply_movement(
             store,
             batch_id=int(row["id"]),
             kind=kind,
