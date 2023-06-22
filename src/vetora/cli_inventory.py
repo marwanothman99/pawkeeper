@@ -15,6 +15,15 @@ from vetora.stock import (
     movement_history,
     receive_stock,
 )
+from vetora.stock_counts import (
+    COUNT_STATUSES,
+    cancel_stock_count,
+    complete_stock_count,
+    list_stock_counts,
+    record_counted_quantity,
+    start_stock_count,
+    stock_count_lines,
+)
 from vetora.store import Store
 
 
@@ -62,8 +71,31 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     register.add_argument("--sku")
     register.add_argument("--limit", type=int, default=200)
 
+    count = commands.add_parser("stock-count", help="physical stock counts").add_subparsers(
+        dest="action", required=True
+    )
+    start = count.add_parser("start", help="snapshot expected quantities")
+    start.add_argument("--counted-on", required=True, help="YYYY-MM-DD")
+    listing = count.add_parser("list", help="list stock counts")
+    listing.add_argument("--status", choices=COUNT_STATUSES)
+    listing.add_argument("--limit", type=int, default=50)
+    lines = count.add_parser("lines", help="count lines with variances")
+    lines.add_argument("count_id", type=int)
+    record = count.add_parser("record", help="record a counted quantity")
+    record.add_argument("count_id", type=int)
+    record.add_argument("--sku", required=True)
+    record.add_argument("--lot", required=True)
+    record.add_argument("--quantity", type=int, required=True)
+    complete = count.add_parser("complete", help="apply variances as adjustments")
+    complete.add_argument("count_id", type=int)
+    complete.add_argument("--witness", help="required for controlled variances")
+    cancel = count.add_parser("cancel", help="cancel an open count")
+    cancel.add_argument("count_id", type=int)
+
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
+    if args.command == "stock-count":
+        return _handle_count(store, args)
     if args.command != "medicine":
         return None
     if args.action == "add":
@@ -118,3 +150,26 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
     if args.action == "history":
         return movement_history(store, sku=args.sku, limit=args.limit)
     return controlled_register(store, sku=args.sku, limit=args.limit)
+
+
+def _handle_count(store: Store, args: argparse.Namespace) -> Any:
+    if args.action == "start":
+        return start_stock_count(store, actor=args.actor, counted_on=args.counted_on)
+    if args.action == "list":
+        return list_stock_counts(store, status=args.status, limit=args.limit)
+    if args.action == "lines":
+        return stock_count_lines(store, count_id=args.count_id)
+    if args.action == "record":
+        return record_counted_quantity(
+            store,
+            actor=args.actor,
+            count_id=args.count_id,
+            sku=args.sku,
+            lot=args.lot,
+            quantity=args.quantity,
+        )
+    if args.action == "complete":
+        return complete_stock_count(
+            store, actor=args.actor, count_id=args.count_id, witness=args.witness
+        )
+    return cancel_stock_count(store, actor=args.actor, count_id=args.count_id)

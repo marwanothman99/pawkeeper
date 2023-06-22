@@ -121,6 +121,10 @@ vetora --db clinic.db --actor cashier invoice pay 1 \
 vetora --db clinic.db invoice list --status issued
 ```
 
+Physical stock counts (`stock-count start/record/complete`) reconcile
+the shelves against the movement ledger, applying variances as audited
+adjustments. `audit list` reads back the trail every mutation writes.
+
 ## Boarding
 
 Kennels have a capacity, an optional weight limit and an isolation

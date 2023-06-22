@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from vetora.audit import list_audit_log
 from vetora.reporting import (
     clinical_report,
     operations_summary,
@@ -36,8 +37,31 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     summary = report.add_parser("summary", help="one-day operations summary")
     summary.add_argument("--date", required=True, help="YYYY-MM-DD")
 
+    audit = commands.add_parser("audit", help="audit log").add_subparsers(
+        dest="action", required=True
+    )
+    listing = audit.add_parser("list", help="list audit entries, newest first")
+    listing.add_argument("--by-actor", dest="actor_filter")
+    listing.add_argument("--entity")
+    listing.add_argument("--entity-id", type=int)
+    listing.add_argument("--audit-action", dest="audit_action")
+    listing.add_argument("--since", help="ISO-8601 with timezone")
+    listing.add_argument("--until", help="ISO-8601 with timezone")
+    listing.add_argument("--limit", type=int, default=200)
+
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
+    if args.command == "audit":
+        return list_audit_log(
+            store,
+            actor=args.actor_filter,
+            entity=args.entity,
+            entity_id=args.entity_id,
+            action=args.audit_action,
+            since=args.since,
+            until=args.until,
+            limit=args.limit,
+        )
     if args.command != "report":
         return None
     if args.action == "revenue":

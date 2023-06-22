@@ -69,11 +69,7 @@ def record_payment(
                 else "payment conflicts with an existing record"
             ),
         )
-        updated = get_invoice(store, invoice_id)
-        new_status = "paid" if int(updated["balance_cents"]) == 0 else "partially_paid"
-        store.connection.execute(
-            "UPDATE invoices SET status = ? WHERE id = ?", (new_status, invoice_id)
-        )
+        _refresh_status(store, invoice_id)
         store.audit(
             actor,
             "payment",
