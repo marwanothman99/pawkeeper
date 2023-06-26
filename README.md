@@ -14,7 +14,8 @@ vetora --db clinic.db init
 vetora --db clinic.db --actor reception owner add \
   --name "Ada Lovelace" --email ada@example.com
 vetora --db clinic.db --actor reception animal add \
-  --owner-id 1 --name Biscuit --species dog --sex female --neutered
+  --owner-id 1 --name Biscuit --species dog --sex female --neutered \
+  --weight-grams 8200
 vetora --db clinic.db --actor reception staff add \
   --name "Grace Hopper" --role veterinarian --email grace@example.com
 vetora --db clinic.db --actor reception room add \
@@ -91,11 +92,18 @@ treatments and checkups on a fixed interval grid; completing late does
 not drift the series, and skipped occurrences are counted.
 
 ```bash
+vetora --db clinic.db --actor reception appointment check-in 1
 vetora --db clinic.db --actor reception visit open \
   --animal-id 1 --veterinarian-id 1 --appointment-id 1 \
   --started-at 2026-01-05T10:05:00Z --complaint "limping"
 vetora --db clinic.db --actor reception diagnosis add \
   --visit-id 1 --code M25.5 --description "joint pain" --severity mild
+vetora --db clinic.db --actor reception price add \
+  --code CONSULT --name Consultation --unit-price 45.00
+vetora --db clinic.db --actor reception treatment add \
+  --visit-id 1 --kind procedure --description "annual check" \
+  --price-code CONSULT
+vetora --db clinic.db --actor reception treatment done 1 --performed-by 1
 vetora --db clinic.db --actor reception vaccination record \
   --animal-id 1 --vaccine rabies --administered-on 2026-01-05 \
   --interval-days 365 --administered-by 1 --visit-id 1
@@ -115,8 +123,6 @@ refunds keep the full money history; boarding stays invoice per night,
 exactly once per stay.
 
 ```bash
-vetora --db clinic.db --actor reception price add \
-  --code CONSULT --name Consultation --unit-price 45.00
 vetora --db clinic.db --actor reception invoice from-visit --visit-id 1
 vetora --db clinic.db --actor manager invoice issue 1
 vetora --db clinic.db --actor cashier invoice pay 1 \
@@ -176,7 +182,8 @@ before it replaces the live database.
 
 ```bash
 vetora --db clinic.db export owners --format csv --out owners.csv
-vetora --db clinic.db --actor reception import owners \
+vetora --db clinic2.db init
+vetora --db clinic2.db --actor reception import owners \
   --format csv --in owners.csv
 vetora --db clinic.db snapshot --out snapshot.json
 vetora --db clinic.db backup --out clinic-backup.db

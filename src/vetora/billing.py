@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import now_iso, row_dict
+from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents, parse_cents, require_non_negative
 from vetora.prices import get_price_item
@@ -80,7 +80,8 @@ def create_invoice(
         else:  # pragma: no cover - the exactly-one check above refuses this
             raise ValidationError("give exactly one of owner id, visit id or appointment id")
         get_owner(store, resolved_owner)
-        cursor = store.connection.execute(
+        invoice_id = insert_or_conflict(
+            store,
             "INSERT INTO invoices (owner_id, visit_id, appointment_id, discount_cents,"
             " tax_rate_bps, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
@@ -92,8 +93,8 @@ def create_invoice(
                 actor,
                 now_iso(),
             ),
+            conflict="that visit or appointment already has an invoice",
         )
-        invoice_id = int(cursor.lastrowid or 0)
         store.audit(actor, "create", "invoice", invoice_id, "", now_iso())
     return get_invoice(store, invoice_id)
 
