@@ -181,7 +181,13 @@ def list_animals(
 
 
 def create_staff(
-    store: Store, *, actor: str, full_name: str, role: str, email: str
+    store: Store,
+    *,
+    actor: str,
+    full_name: str,
+    role: str,
+    email: str,
+    active: bool | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     name = require_text(full_name, field="full name")
@@ -191,8 +197,9 @@ def create_staff(
     with store.transaction():
         staff_id = _insert(
             store,
-            "INSERT INTO staff (full_name, role, email, created_at) VALUES (?, ?, ?, ?)",
-            (name, role, clean_email, _now()),
+            "INSERT INTO staff (full_name, role, email, active, created_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (name, role, clean_email, 0 if active is False else 1, _now()),
             conflict=f"a staff member with email {clean_email} already exists",
         )
         store.audit(actor, "create", "staff", staff_id, role, _now())

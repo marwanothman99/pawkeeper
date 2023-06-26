@@ -311,6 +311,24 @@ and backup files are created `0600`. Restore validates integrity,
 schema version and tables before replacing the database, and refuses
 to overwrite an existing database without `--force`.
 
+## actor / settings
+
+```text
+vetora actor add --name NAME --role admin|manager|receptionist|veterinarian|nurse|cashier
+                 [--staff-id ID]
+vetora actor list
+vetora actor deactivate NAME
+vetora settings strict-actor [--on | --off]
+```
+
+By default actor names are attribution only. With strict mode on,
+mutations require a registered active actor, and sensitive commands
+require specific roles (for example only manager/admin issue or credit
+invoices, only cashier/manager/admin take payments). Strict mode needs
+an active admin first, and the last active admin cannot be deactivated
+while it is on. Reads are never blocked. This is CLI authorisation,
+not authentication; see SECURITY.md.
+
 ## report
 
 ```text

@@ -12,10 +12,18 @@ for an unpatched vulnerability.
 - The database file is created with `0600` permissions; it holds client
   contact details and medical notes.
 - Every mutation requires a non-blank `--actor` and is written to the
-  audit log in the same transaction as the change. The actor is
-  attribution, not authentication: Vetora trusts the local user who can
-  already read the database file, and says so rather than pretending
-  otherwise.
+  audit log in the same transaction as the change. By default the
+  actor is attribution, not authentication: Vetora trusts the local
+  user who can already read the database file, and says so rather than
+  pretending otherwise.
+- Clinics can register actors with roles (`actor add`) and enable
+  strict mode (`settings strict-actor --on`). In strict mode the CLI
+  refuses mutations from unregistered or inactive actors and enforces
+  a role matrix for sensitive commands (issuing/crediting invoices,
+  taking payments and refunds, dispensing, exports, actor and settings
+  administration). This is CLI authorisation, still not authentication:
+  anyone who can read or write the database file directly can bypass
+  it, so file permissions remain the real boundary.
 - SQL values are always bound parameters. IN-lists are bound as one JSON
   parameter via `json_each`; identifiers never come from user input.
 - LIKE wildcards in search text are escaped, so `%` searches literally.

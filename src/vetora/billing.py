@@ -236,6 +236,8 @@ def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> d
             raise InvalidStateError(f"invoice {invoice_id} is {invoice['status']} and final")
         if int(invoice["paid_cents"]) > 0:
             raise InvalidStateError("an invoice with payments cannot be voided")
+        if int(invoice["credited_cents"]) > 0:
+            raise InvalidStateError("an invoice with credit notes cannot be voided")
         store.connection.execute(
             "UPDATE invoices SET status = 'void', void_reason = ? WHERE id = ?",
             (clean_reason, invoice_id),

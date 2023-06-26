@@ -420,4 +420,22 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX stock_count_lines_count_idx ON stock_count_lines(count_id);
         """,
     ),
+    (
+        11,
+        """
+        CREATE TABLE actors (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            role TEXT NOT NULL CHECK (role IN
+                ('admin', 'manager', 'receptionist', 'veterinarian', 'nurse', 'cashier')),
+            staff_id INTEGER REFERENCES staff(id),
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE clinic_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """,
+    ),
 )

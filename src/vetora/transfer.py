@@ -143,9 +143,14 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "microchip": "text?",
         "weight_grams": "int?",
     },
-    "staff": {"full_name": "text", "role": "text", "email": "text"},
+    "staff": {"full_name": "text", "role": "text", "email": "text", "active": "bool?"},
     "rooms": {"name": "text", "kind": "text"},
-    "price_items": {"code": "text", "name": "text", "unit_price": "text"},
+    "price_items": {
+        "code": "text",
+        "name": "text",
+        "unit_price": "text",
+        "active": "bool?",
+    },
     "medicines": {
         "sku": "text",
         "name": "text",
@@ -160,7 +165,10 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "isolation": "bool",
     },
 }
-_IGNORED_FIELDS = {"id", "created_at", "active", "unit_cents"}
+# Export-only fields: row ids and creation stamps are regenerated on
+# import, and unit_cents is converted to unit_price above. Everything
+# else an export carries (including active) round-trips.
+_IGNORED_FIELDS = {"id", "created_at", "unit_cents"}
 
 
 def _convert(value: Any, kind: str, field: str) -> Any:

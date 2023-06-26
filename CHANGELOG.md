@@ -5,6 +5,25 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-22
+
+### Added
+
+- Registered actors with roles and opt-in strict-actor mode
+  (migration 11): in strict mode the CLI refuses mutations from
+  unregistered or inactive actors and enforces a role matrix for
+  sensitive commands. Documented honestly as CLI authorisation, not
+  authentication.
+
+### Fixed
+
+- A credit note on a paid invoice leaves the invoice `paid` with a
+  refundable excess instead of `partially_paid` with a negative
+  balance; invoices carrying credit notes cannot be voided; importing
+  staff and price items preserves their `active` flag instead of
+  silently reactivating them.
+
+
 ## [0.12.0] - 2026-12-22
 
 ### Added
