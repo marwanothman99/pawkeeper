@@ -5,6 +5,26 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-22
+
+### Added
+
+- Docs-examples test executing every `vetora` command in the README
+  in order, plus a command-reference completeness check; seeded
+  property/fuzz tests over money, date, instant and email parsers and
+  CLI garbage input; duplication measurement (`tools/duplication.py`)
+  gated in CI at the measured level.
+- Coverage floor raised to the measured level (86%).
+
+### Fixed
+
+- README examples that did not actually run (visit before check-in,
+  invoice from a visit with no completed priced treatment, import
+  duplicating owners, boarding an animal with no recorded weight).
+- A visit or appointment can be invoiced only once (migration 12);
+  permission-denied message renders the command name correctly.
+
+
 ## [0.13.0] - 2026-12-22
 
 ### Added
