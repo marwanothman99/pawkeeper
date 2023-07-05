@@ -438,4 +438,13 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        12,
+        """
+        CREATE UNIQUE INDEX invoices_visit_idx
+            ON invoices(visit_id) WHERE visit_id IS NOT NULL;
+        CREATE UNIQUE INDEX invoices_appointment_idx
+            ON invoices(appointment_id) WHERE appointment_id IS NOT NULL;
+        """,
+    ),
 )

@@ -200,5 +200,5 @@ def authorize(store: Store, *, actor: str, command: str, action: str | None) -> 
     if allowed is not None and registered["role"] not in (*allowed, "admin"):
         raise PermissionDeniedError(
             f"strict mode: role {registered['role']} cannot run"
-            f" '{command} {verb}'.strip(); needs {' or '.join(allowed)}"
+            f" '{(command + ' ' + verb).strip()}'; needs {' or '.join(allowed)}"
         )
