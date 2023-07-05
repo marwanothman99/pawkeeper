@@ -54,6 +54,14 @@ def get_price_item(store: Store, code: str) -> dict[str, Any]:
     return result
 
 
+def require_active_price_item(store: Store, code: str) -> dict[str, Any]:
+    """The one active-price check, shared by billing and care plans."""
+    item = get_price_item(store, code)
+    if not item["active"]:
+        raise InvalidStateError(f"price code {item['code']} is inactive")
+    return item
+
+
 def list_price_items(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:
     rows = store.connection.execute(
         "SELECT id, code, name, unit_cents, active, created_at FROM price_items"

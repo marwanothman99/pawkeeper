@@ -21,6 +21,7 @@ from vetora import (
     cli_boarding,
     cli_clinical,
     cli_inventory,
+    cli_lab,
     cli_permissions,
     cli_registry,
     cli_reporting,
@@ -81,6 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_billing.add_commands(commands)
     cli_boarding.add_commands(commands)
     cli_inventory.add_commands(commands)
+    cli_lab.add_commands(commands)
     cli_permissions.add_commands(commands)
     cli_transfer.add_commands(commands)
     cli_reporting.add_commands(commands)
@@ -124,7 +126,11 @@ def _line(item: dict[str, Any]) -> str:
 def run(args: argparse.Namespace) -> Any:
     if args.command == "restore":
         # Restore replaces the file, so it must not open (and thereby
-        # create) the database first.
+        # create) the database first - but when a database exists, its
+        # strict-mode rules still govern who may replace it.
+        if Path(args.db).exists():
+            with Store(Path(args.db)) as existing:
+                authorize(existing, actor=args.actor, command="restore", action=None)
         return restore_database(
             database_path=args.db, backup_path=args.backup_path, force=args.force
         )
@@ -144,6 +150,8 @@ def run(args: argparse.Namespace) -> Any:
             cli_billing,
             cli_boarding,
             cli_inventory,
+            cli_lab,
+            cli_lab,
             cli_permissions,
             cli_reporting,
             cli_transfer,

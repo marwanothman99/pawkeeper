@@ -447,4 +447,42 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON invoices(appointment_id) WHERE appointment_id IS NOT NULL;
         """,
     ),
+    (
+        13,
+        """
+        CREATE TABLE lab_orders (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            visit_id INTEGER REFERENCES visits(id),
+            test_name TEXT NOT NULL,
+            sample_type TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'routine'
+                CHECK (priority IN ('routine', 'urgent')),
+            status TEXT NOT NULL DEFAULT 'ordered'
+                CHECK (status IN ('ordered', 'collected', 'resulted', 'cancelled')),
+            ordered_by INTEGER NOT NULL REFERENCES staff(id),
+            ordered_at TEXT NOT NULL,
+            collected_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX lab_orders_status_idx ON lab_orders(status, ordered_at);
+        CREATE TABLE lab_results (
+            id INTEGER PRIMARY KEY,
+            order_id INTEGER NOT NULL REFERENCES lab_orders(id),
+            analyte TEXT NOT NULL,
+            value_text TEXT NOT NULL,
+            numeric_value REAL,
+            unit TEXT,
+            reference_low REAL,
+            reference_high REAL,
+            flag TEXT NOT NULL DEFAULT 'normal'
+                CHECK (flag IN ('normal', 'low', 'high', 'abnormal')),
+            resulted_by INTEGER NOT NULL REFERENCES staff(id),
+            resulted_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (order_id, analyte)
+        );
+        CREATE INDEX lab_results_flag_idx ON lab_results(flag, order_id);
+        """,
+    ),
 )
