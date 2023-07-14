@@ -5,6 +5,24 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
+### Added
+
+- Laboratory orders and results (migration 13): ordered/collected/
+  resulted workflow, urgent-first listing, numeric results flagged
+  low/high against their reference range by derivation, and an
+  abnormal-results list with owner contact.
+
+### Fixed
+
+- `restore` now honours strict-mode authorisation against the
+  existing database instead of bypassing it; the active-price check
+  lives in one place; the duplication gate measures code blocks
+  excluding import declarations and its ceilings were ratcheted to the
+  new measured level (26.3%, 58 blocks).
+
+
 ## [0.14.0] - 2026-12-22
 
 ### Added
