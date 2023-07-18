@@ -17,8 +17,8 @@ import pathlib
 import sys
 
 # Ratcheted ceilings, measured 2026-12-22. Lower only.
-MAX_FILTERED_DUPLICATE_PCT = 27.1
-MAX_REPEATED_BLOCKS = 77
+MAX_FILTERED_DUPLICATE_PCT = 26.3
+MAX_REPEATED_BLOCKS = 58
 MAX_NEAR_DUPLICATE_PAIRS = 0
 
 TRIVIAL = {")", "]", "}", "return None", "else:", "try:", "pass"}
@@ -35,13 +35,24 @@ def measure(root: pathlib.Path) -> dict[str, float]:
     functions: list[tuple[str, list[str]]] = []
     for path in files:
         raw = path.read_text(encoding="utf-8").splitlines()
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        # Import statements are declarations, not duplicated logic.
+        import_lines = {
+            number
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import | ast.ImportFrom)
+            for number in range(node.lineno, (node.end_lineno or node.lineno) + 1)
+        }
         normalised = [
-            stripped for line in raw if (stripped := line.strip()) and not stripped.startswith("#")
+            stripped
+            for number, line in enumerate(raw, start=1)
+            if number not in import_lines
+            and (stripped := line.strip())
+            and not stripped.startswith("#")
         ]
         lines.extend(normalised)
         for index in range(len(normalised) - 5):
             blocks[tuple(normalised[index : index + 6])] += 1
-        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.FunctionDef) and node.end_lineno - node.lineno >= 8:
                 body = [

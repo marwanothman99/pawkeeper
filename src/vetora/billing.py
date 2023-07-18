@@ -16,7 +16,7 @@ from vetora.clinical import get_visit
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents, parse_cents, require_non_negative
-from vetora.prices import get_price_item
+from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
 from vetora.store import Store
@@ -182,9 +182,7 @@ def add_invoice_line(
         _require_draft(store, invoice_id)
         clean_code = None
         if price_code is not None:
-            item = get_price_item(store, price_code)
-            if not item["active"]:
-                raise InvalidStateError(f"price code {item['code']} is inactive")
+            item = require_active_price_item(store, price_code)
             clean_code = str(item["code"])
             cents = int(item["unit_cents"])
             clean_description = require_text(

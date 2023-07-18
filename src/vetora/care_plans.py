@@ -16,7 +16,7 @@ from typing import Any
 from vetora.clinical import get_visit
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.prices import get_price_item
+from vetora.prices import require_active_price_item
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination
@@ -70,9 +70,7 @@ def create_care_plan(
         get_animal(store, animal_id)
         clean_code = None
         if price_code is not None:
-            item = get_price_item(store, price_code)
-            if not item["active"]:
-                raise InvalidStateError(f"price code {item['code']} is inactive")
+            item = require_active_price_item(store, price_code)
             clean_code = str(item["code"])
         cursor = store.connection.execute(
             "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"

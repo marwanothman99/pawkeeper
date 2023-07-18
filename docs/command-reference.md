@@ -182,6 +182,27 @@ Completing late advances from the scheduled date (no drift) and counts
 the occurrences skipped. Completing a vaccination plan with
 `--administered-by` records the dose itself in the same transaction.
 
+## lab
+
+```text
+vetora lab order --animal-id ID --test-name TEXT --sample-type TEXT
+                 --ordered-by STAFF_ID [--visit-id ID]
+                 [--priority routine|urgent] [--ordered-at ISO8601]
+vetora lab list [--animal-id ID] [--status STATUS] [--priority P] [--limit N]
+vetora lab show ID
+vetora lab collect ID [--collected-at ISO8601]
+vetora lab cancel ID
+vetora lab result ID --analyte TEXT --value TEXT --resulted-by STAFF_ID
+                     [--numeric-value N] [--unit TEXT]
+                     [--reference-low N] [--reference-high N] [--abnormal]
+vetora lab abnormal [--limit N]
+```
+
+Orders move `ordered -> collected -> resulted`; results cannot be
+recorded before collection. Numeric results are flagged low/high
+against their reference range by derivation, never by hand, and
+`lab abnormal` lists every non-normal result with owner contact.
+
 ## price / invoice
 
 ```text

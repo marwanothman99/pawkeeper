@@ -46,6 +46,7 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("snapshot", ""): ("manager",),
     ("import", ""): ("manager",),
     ("backup", ""): ("manager",),
+    ("restore", ""): ("admin",),
 }
 
 _READ_ACTIONS = {
@@ -178,7 +179,7 @@ def authorize(store: Store, *, actor: str, command: str, action: str | None) -> 
     the first admin can be created. Enabling strict mode itself requires
     an admin to exist, and in strict mode only an admin can change it.
     """
-    if command in ("init", "health", "restore"):
+    if command in ("init", "health"):
         return
     verb = action or ""
     if verb in _READ_ACTIONS or command in ("report", "audit"):

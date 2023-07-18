@@ -151,6 +151,10 @@ vetora --db clinic.db --actor reception boarding reserve \
 vetora --db clinic.db kennel occupancy --date 2026-02-02
 ```
 
+Laboratory orders (`lab order/collect/result`) track samples through
+to results, flagging numeric analytes against their reference ranges;
+`lab abnormal` lists every non-normal result with owner contact.
+
 ## Medicine inventory
 
 Stock lives in batches with lot numbers and expiry dates and changes
