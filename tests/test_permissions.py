@@ -100,3 +100,15 @@ def test_actor_registration_validation(store: Store, clinic: dict[str, int]) -> 
     )
     assert actor["active"] is True
     assert json.loads(json.dumps(actor))["role"] == "veterinarian"
+
+
+def test_actor_and_settings_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    assert cli(db, "root", "init") == 0
+    assert cli(db, "root", "actor", "add", "--name", "root", "--role", "admin") == 0
+    assert cli(db, "root", "actor", "add", "--name", "temp", "--role", "nurse") == 0
+    assert cli(db, "root", "actor", "list") == 0
+    assert cli(db, "root", "settings", "strict-actor") == 0
+    assert cli(db, "root", "actor", "deactivate", "temp") == 0
+    out = capsys.readouterr().out
+    assert "strict_actor=False" in out
