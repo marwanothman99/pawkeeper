@@ -11,6 +11,17 @@ from vetora.registry import create_animal, create_owner, create_room, create_sta
 from vetora.store import Store
 
 ACTOR = "reception"
+# Shared CLI argv for creating the fixture veterinarian.
+STAFF_ADD = (
+    "staff",
+    "add",
+    "--name",
+    "Grace",
+    "--role",
+    "veterinarian",
+    "--email",
+    "grace@example.com",
+)
 
 
 @pytest.fixture()

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests.conftest import STAFF_ADD
 
 from vetora.cli import main
 
@@ -39,14 +40,7 @@ def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[s
         run_cli(
             db,
             "--json",
-            "staff",
-            "add",
-            "--name",
-            "Grace",
-            "--role",
-            "veterinarian",
-            "--email",
-            "grace@example.com",
+            *STAFF_ADD,
         )
         == 0
     )
@@ -131,14 +125,7 @@ def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     run_cli(db, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
     run_cli(
         db,
-        "staff",
-        "add",
-        "--name",
-        "Grace",
-        "--role",
-        "veterinarian",
-        "--email",
-        "grace@example.com",
+        *STAFF_ADD,
     )
     capsys.readouterr()
     assert (

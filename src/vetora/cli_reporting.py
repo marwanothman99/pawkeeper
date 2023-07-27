@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.audit import list_audit_log
+from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
 from vetora.reporting import (
     clinical_report,
     operations_summary,
@@ -49,8 +50,38 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--until", help="ISO-8601 with timezone")
     listing.add_argument("--limit", type=int, default=200)
 
+    reminder = commands.add_parser("reminder", help="reminder outbox").add_subparsers(
+        dest="action", required=True
+    )
+    generate = reminder.add_parser("generate", help="collect reminders for due work")
+    generate.add_argument("--on", dest="on_date", required=True, help="YYYY-MM-DD")
+    generate.add_argument("--within-days", type=int, default=7)
+    listing = reminder.add_parser("list", help="list reminders")
+    listing.add_argument("--status", choices=REMINDER_STATUSES, default="pending")
+    listing.add_argument("--limit", type=int, default=200)
+    for verb in ("mark-sent", "mark-failed", "cancel"):
+        step = reminder.add_parser(verb, help=f"mark a reminder {verb}")
+        step.add_argument("reminder_id", type=int)
+        step.set_defaults(outcome=verb.replace("mark-", ""))
+        if verb == "mark-failed":
+            step.add_argument("--error", required=True)
+
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
+    if args.command == "reminder" and args.action == "generate":
+        return generate_reminders(
+            store, actor=args.actor, on_date=args.on_date, within_days=args.within_days
+        )
+    if args.command == "reminder" and args.action == "list":
+        return list_reminders(store, status=args.status, limit=args.limit)
+    if args.command == "reminder":
+        return mark_reminder(
+            store,
+            actor=args.actor,
+            reminder_id=args.reminder_id,
+            outcome=args.outcome,
+            error=args.error if args.action == "mark-failed" else None,
+        )
     if args.command == "audit":
         return list_audit_log(
             store,

@@ -485,4 +485,29 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX lab_results_flag_idx ON lab_results(flag, order_id);
         """,
     ),
+    (
+        14,
+        """
+        CREATE TABLE reminders (
+            id INTEGER PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN
+                ('appointment', 'vaccination', 'care_plan', 'invoice', 'lab_abnormal', 'custom')),
+            entity TEXT NOT NULL,
+            entity_id INTEGER NOT NULL,
+            owner_id INTEGER REFERENCES owners(id),
+            channel TEXT NOT NULL DEFAULT 'email'
+                CHECK (channel IN ('email', 'sms', 'phone')),
+            due_at TEXT NOT NULL,
+            message TEXT NOT NULL,
+            dedupe_key TEXT NOT NULL UNIQUE,
+            status TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'sent', 'failed', 'cancelled')),
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            sent_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX reminders_status_idx ON reminders(status, due_at);
+        """,
+    ),
 )

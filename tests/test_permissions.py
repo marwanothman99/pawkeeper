@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, STAFF_ADD
 
 from vetora.cli import main
 from vetora.errors import InvalidStateError, PermissionDeniedError
@@ -44,14 +44,7 @@ def test_strict_mode_requires_registered_actor_with_role(
         cli(
             db,
             "reception",
-            "staff",
-            "add",
-            "--name",
-            "Grace",
-            "--role",
-            "veterinarian",
-            "--email",
-            "grace@example.com",
+            *STAFF_ADD,
         )
         == 1
     )
@@ -63,14 +56,7 @@ def test_strict_mode_requires_registered_actor_with_role(
         cli(
             db,
             "root",
-            "staff",
-            "add",
-            "--name",
-            "Grace",
-            "--role",
-            "veterinarian",
-            "--email",
-            "grace@example.com",
+            *STAFF_ADD,
         )
         == 0
     )
