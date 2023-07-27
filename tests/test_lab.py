@@ -99,3 +99,72 @@ def test_urgent_orders_list_first(store: Store, clinic: dict[str, int]) -> None:
         ordered_at="2026-01-05T10:00:00Z",
     )
     assert [row["id"] for row in lab.list_lab_orders(store)] == [urgent["id"], routine["id"]]
+
+
+def test_lab_flow_through_cli(tmp_path: object, capsys: object) -> None:
+    from pathlib import Path
+
+    from vetora.cli import main
+
+    db = Path(str(tmp_path)) / "clinic.db"
+
+    def run(*argv: str) -> int:
+        return main(["--db", str(db), "--actor", "reception", *argv])
+
+    assert run("init") == 0
+    assert run("owner", "add", "--name", "Ada", "--email", "ada@example.com") == 0
+    assert run("animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog") == 0
+    assert (
+        run(
+            "staff",
+            "add",
+            "--name",
+            "Grace",
+            "--role",
+            "veterinarian",
+            "--email",
+            "grace@example.com",
+        )
+        == 0
+    )
+    assert (
+        run(
+            "lab",
+            "order",
+            "--animal-id",
+            "1",
+            "--test-name",
+            "blood panel",
+            "--sample-type",
+            "blood",
+            "--ordered-by",
+            "1",
+        )
+        == 0
+    )
+    assert run("lab", "collect", "1") == 0
+    assert (
+        run(
+            "lab",
+            "result",
+            "1",
+            "--analyte",
+            "glucose",
+            "--value",
+            "9.1",
+            "--resulted-by",
+            "1",
+            "--numeric-value",
+            "9.1",
+            "--reference-low",
+            "3.5",
+            "--reference-high",
+            "6.0",
+        )
+        == 0
+    )
+    assert run("lab", "list", "--status", "resulted") == 0
+    assert run("lab", "show", "1") == 0
+    assert run("lab", "abnormal") == 0
+    out = capsys.readouterr().out  # type: ignore[attr-defined]
+    assert "glucose" in out and "high" in out
