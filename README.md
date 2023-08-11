@@ -155,6 +155,11 @@ Laboratory orders (`lab order/collect/result`) track samples through
 to results, flagging numeric analytes against their reference ranges;
 `lab abnormal` lists every non-normal result with owner contact.
 
+Reminders are an outbox (`reminder generate/list/mark-sent/
+mark-failed`): generation collects booked appointments, due care
+plans, unpaid invoices and recent abnormal lab results, deduplicated;
+an external sender delivers them and the outcome is marked back.
+
 ## Medicine inventory
 
 Stock lives in batches with lot numbers and expiry dates and changes

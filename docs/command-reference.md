@@ -350,6 +350,22 @@ an active admin first, and the last active admin cannot be deactivated
 while it is on. Reads are never blocked. This is CLI authorisation,
 not authentication; see SECURITY.md.
 
+## reminder
+
+```text
+vetora reminder generate --on YYYY-MM-DD [--within-days N]
+vetora reminder list [--status pending|sent|failed|cancelled] [--limit N]
+vetora reminder mark-sent ID
+vetora reminder mark-failed ID --error TEXT
+vetora reminder cancel ID
+```
+
+Generation collects reminders for booked appointments, due care
+plans, unpaid invoices and recent abnormal lab results into a pending
+outbox, deduplicated so regenerating never duplicates. Vetora sends
+nothing itself; an external sender delivers pending reminders and the
+outcome is marked back, with failures staying retryable.
+
 ## report
 
 ```text

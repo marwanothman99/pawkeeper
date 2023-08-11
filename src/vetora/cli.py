@@ -151,7 +151,6 @@ def run(args: argparse.Namespace) -> Any:
             cli_boarding,
             cli_inventory,
             cli_lab,
-            cli_lab,
             cli_permissions,
             cli_reporting,
             cli_transfer,

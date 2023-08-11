@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, STAFF_ADD
 
 from vetora import lab
 from vetora.errors import ConflictError, InvalidStateError
@@ -116,14 +116,7 @@ def test_lab_flow_through_cli(tmp_path: object, capsys: object) -> None:
     assert run("animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog") == 0
     assert (
         run(
-            "staff",
-            "add",
-            "--name",
-            "Grace",
-            "--role",
-            "veterinarian",
-            "--email",
-            "grace@example.com",
+            *STAFF_ADD,
         )
         == 0
     )

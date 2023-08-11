@@ -5,6 +5,23 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-22
+
+### Added
+
+- Reminder outbox (migration 14): `reminder generate` collects booked
+  appointments, due care plans, unpaid invoices and recent abnormal
+  lab results into pending reminders with dedupe keys, so regenerating
+  never duplicates; an external sender delivers them and
+  `mark-sent`/`mark-failed` records the outcome, failures retryable.
+
+### Fixed
+
+- Removed a duplicated `cli_lab` entry in the CLI dispatch tuple and
+  a repeated staff-creation argv block across CLI tests (shared
+  `STAFF_ADD` fixture constant), bringing the duplication gate back
+  under its ceilings.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added
