@@ -69,3 +69,54 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
     connection.close()
     with pytest.raises(StorageError, match="newer than this build"):
         Store(path)
+
+
+def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
+    from vetora.migrations import MIGRATIONS
+    from vetora.migrations_early import EARLY_MIGRATIONS
+    from vetora.migrations_late import LATE_MIGRATIONS
+
+    # Era modules partition the sequence with no gap or overlap, so the
+    # assembled order Store applies is exactly 1..latest.
+    assert [version for version, _ in EARLY_MIGRATIONS] == list(
+        range(1, len(EARLY_MIGRATIONS) + 1)
+    )
+    assert [version for version, _ in LATE_MIGRATIONS] == list(
+        range(len(EARLY_MIGRATIONS) + 1, len(MIGRATIONS) + 1)
+    )
+    with Store(tmp_path / "fresh.db") as store:
+        assert store.schema_version == MIGRATIONS[-1][0]
+
+
+def test_existing_database_upgrades_through_late_migrations(tmp_path: Path) -> None:
+    from vetora.migrations import MIGRATIONS
+    from vetora.migrations_early import EARLY_MIGRATIONS
+
+    # Simulate a database created by an older build: only the early era
+    # applied, with live data that must survive the upgrade untouched.
+    path = tmp_path / "old.db"
+    connection = sqlite3.connect(path)
+    for version, script in EARLY_MIGRATIONS:
+        connection.executescript(script)
+        connection.execute(f"PRAGMA user_version = {version}")
+    connection.execute(
+        "INSERT INTO owners (full_name, email, created_at) VALUES (?, ?, ?)",
+        ("Ada", "ada@example.com", "2026-01-01T00:00:00Z"),
+    )
+    connection.commit()
+    connection.close()
+
+    with Store(path) as store:
+        assert store.schema_version == MIGRATIONS[-1][0]
+        owner = store.connection.execute(
+            "SELECT full_name FROM owners WHERE email = ?", ("ada@example.com",)
+        ).fetchone()
+        assert owner[0] == "Ada"
+        # Tables from the late era exist after the upgrade.
+        tables = {
+            row[0]
+            for row in store.connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        assert {"waitlist_entries", "lab_orders", "reminders"} <= tables
