@@ -20,6 +20,7 @@ from vetora.validation import (
     optional_phone,
     optional_text,
     require_actor,
+    require_choice,
     require_email,
     require_positive_id,
     require_text,
@@ -101,8 +102,7 @@ def create_animal(
     clean_name = require_text(name, field="animal name", max_length=80)
     clean_species = require_text(species, field="species", max_length=60).lower()
     clean_breed = optional_text(breed, field="breed", max_length=80)
-    if sex not in SEXES:
-        raise ValidationError(f"sex must be one of {', '.join(SEXES)}, got {sex!r}")
+    require_choice(sex, SEXES, field="sex")
     clean_birth = _validate_birth_date(birth_date)
     clean_chip = optional_text(microchip, field="microchip", max_length=32)
     if weight_grams is not None and weight_grams <= 0:
@@ -191,8 +191,7 @@ def create_staff(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     name = require_text(full_name, field="full name")
-    if role not in STAFF_ROLES:
-        raise ValidationError(f"role must be one of {', '.join(STAFF_ROLES)}, got {role!r}")
+    require_choice(role, STAFF_ROLES, field="role")
     clean_email = require_email(email)
     with store.transaction():
         staff_id = _insert(
@@ -232,8 +231,7 @@ def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
 
 
 def list_staff(store: Store, *, role: str | None = None) -> list[dict[str, Any]]:
-    if role is not None and role not in STAFF_ROLES:
-        raise ValidationError(f"role must be one of {', '.join(STAFF_ROLES)}, got {role!r}")
+    require_choice(role, STAFF_ROLES, field="role")
     rows = store.connection.execute(
         "SELECT id, full_name, role, email, active, created_at FROM staff"
         " WHERE (? IS NULL OR role = ?) ORDER BY full_name, id",
@@ -248,8 +246,7 @@ def list_staff(store: Store, *, role: str | None = None) -> list[dict[str, Any]]
 def create_room(store: Store, *, actor: str, name: str, kind: str) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_name = require_text(name, field="room name", max_length=80)
-    if kind not in ROOM_KINDS:
-        raise ValidationError(f"room kind must be one of {', '.join(ROOM_KINDS)}, got {kind!r}")
+    require_choice(kind, ROOM_KINDS, field="room kind")
     with store.transaction():
         room_id = _insert(
             store,

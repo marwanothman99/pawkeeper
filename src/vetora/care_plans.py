@@ -20,7 +20,7 @@ from vetora.prices import require_active_price_item
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination
-from vetora.validation import optional_text, parse_date, require_actor, require_text
+from vetora.validation import optional_text, parse_date, require_actor, require_choice, require_text
 
 PLAN_KINDS = ("vaccination", "treatment", "checkup", "other")
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
@@ -56,8 +56,7 @@ def create_care_plan(
     notes: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if kind not in PLAN_KINDS:
-        raise ValidationError(f"kind must be one of {', '.join(PLAN_KINDS)}, got {kind!r}")
+    require_choice(kind, PLAN_KINDS, field="kind")
     clean_name = require_text(name, field="name", max_length=200)
     if not 1 <= interval_days <= MAX_INTERVAL_DAYS:
         raise ValidationError(f"interval must be between 1 and {MAX_INTERVAL_DAYS} days")
@@ -111,8 +110,7 @@ def list_care_plans(
     due_on_or_before: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in PLAN_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(PLAN_STATUSES)}")
+    require_choice(status, PLAN_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
     cutoff = (
@@ -226,8 +224,7 @@ def change_care_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if new_status not in PLAN_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(PLAN_STATUSES)}")
+    require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
     with store.transaction():
         plan = get_care_plan(store, plan_id)
         allowed = TRANSITIONS[str(plan["status"])]

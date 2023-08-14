@@ -21,6 +21,7 @@ from vetora.validation import (
     optional_text,
     parse_instant,
     require_actor,
+    require_choice,
     require_text,
 )
 
@@ -70,8 +71,7 @@ def order_lab_test(
     actor = require_actor(actor)
     clean_test = require_text(test_name, field="test name", max_length=200)
     clean_sample = require_text(sample_type, field="sample type", max_length=80)
-    if priority not in LAB_PRIORITIES:
-        raise ValidationError(f"priority must be one of {', '.join(LAB_PRIORITIES)}")
+    require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
     stamp = _stamp(ordered_at, "ordered at")
     with store.transaction():
         get_animal(store, animal_id)
@@ -109,10 +109,8 @@ def list_lab_orders(
     priority: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in LAB_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(LAB_STATUSES)}")
-    if priority is not None and priority not in LAB_PRIORITIES:
-        raise ValidationError(f"priority must be one of {', '.join(LAB_PRIORITIES)}")
+    require_choice(status, LAB_STATUSES, field="status", include_value=False)
+    require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(

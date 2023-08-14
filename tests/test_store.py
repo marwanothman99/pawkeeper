@@ -78,9 +78,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
 
     # Era modules partition the sequence with no gap or overlap, so the
     # assembled order Store applies is exactly 1..latest.
-    assert [version for version, _ in EARLY_MIGRATIONS] == list(
-        range(1, len(EARLY_MIGRATIONS) + 1)
-    )
+    assert [version for version, _ in EARLY_MIGRATIONS] == list(range(1, len(EARLY_MIGRATIONS) + 1))
     assert [version for version, _ in LATE_MIGRATIONS] == list(
         range(len(EARLY_MIGRATIONS) + 1, len(MIGRATIONS) + 1)
     )

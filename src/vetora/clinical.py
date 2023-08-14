@@ -22,6 +22,7 @@ from vetora.validation import (
     optional_text,
     parse_instant,
     require_actor,
+    require_choice,
     require_positive_id,
     require_text,
 )
@@ -38,12 +39,6 @@ _VISIT_SELECT = (
     " v.weight_grams, v.created_at FROM visits v"
     " JOIN animals a ON a.id = v.animal_id JOIN staff s ON s.id = v.veterinarian_id"
 )
-
-
-def _choice(value: str, allowed: tuple[str, ...], field: str) -> str:
-    if value not in allowed:
-        raise ValidationError(f"{field} must be one of {', '.join(allowed)}, got {value!r}")
-    return value
 
 
 def open_visit(
@@ -113,7 +108,7 @@ def list_visits(
     store: Store, *, animal_id: int | None = None, status: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
     if status is not None:
-        _choice(status, ("open", "closed"), "status")
+        require_choice(status, ("open", "closed"), field="status")
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(
@@ -171,7 +166,7 @@ def add_diagnosis(
     actor = require_actor(actor)
     clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
     clean_description = require_text(description, field="description", max_length=500)
-    _choice(severity, SEVERITIES, "severity")
+    require_choice(severity, SEVERITIES, field="severity")
     with store.transaction():
         _require_open_visit(store, visit_id)
         diagnosis_id = insert_or_conflict(
@@ -189,7 +184,7 @@ def set_diagnosis_status(
     store: Store, *, actor: str, diagnosis_id: int, status: str
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    _choice(status, DIAGNOSIS_STATUSES, "status")
+    require_choice(status, DIAGNOSIS_STATUSES, field="status")
     with store.transaction():
         diagnosis = _get_child(store, "diagnoses", diagnosis_id)
         _require_open_visit(store, int(diagnosis["visit_id"]))
@@ -213,7 +208,7 @@ def add_treatment(
     price_code: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    _choice(kind, TREATMENT_KINDS, "treatment kind")
+    require_choice(kind, TREATMENT_KINDS, field="treatment kind")
     clean_description = require_text(description, field="description", max_length=500)
     clean_price_code = optional_text(price_code, field="price code", max_length=64)
     if quantity <= 0:
@@ -240,7 +235,7 @@ def set_treatment_status(
     performed_at: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    _choice(status, TREATMENT_STATUSES, "status")
+    require_choice(status, TREATMENT_STATUSES, field="status")
     with store.transaction():
         treatment = _get_child(store, "treatments", treatment_id)
         _require_open_visit(store, int(treatment["visit_id"]))

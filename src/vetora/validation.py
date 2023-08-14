@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timezone
+from typing import overload
 
 from vetora.errors import ValidationError
 
@@ -35,6 +36,53 @@ def optional_text(value: str | None, *, field: str, max_length: int = 500) -> st
     if len(cleaned) > max_length:
         raise ValidationError(f"{field} must be at most {max_length} characters")
     return cleaned
+
+
+@overload
+def require_choice(
+    value: str,
+    allowed: tuple[str, ...],
+    *,
+    field: str,
+    include_value: bool = True,
+    display: str | None = None,
+) -> str: ...
+
+
+@overload
+def require_choice(
+    value: None,
+    allowed: tuple[str, ...],
+    *,
+    field: str,
+    include_value: bool = True,
+    display: str | None = None,
+) -> None: ...
+
+
+def require_choice(
+    value: str | None,
+    allowed: tuple[str, ...],
+    *,
+    field: str,
+    include_value: bool = True,
+    display: str | None = None,
+) -> str | None:
+    """Return ``value`` if it is one of ``allowed``, else refuse it.
+
+    ``None`` passes through so optional filters share the same guard as
+    required fields. ``display`` lets a caller that validated a cleaned
+    value report the raw input the user actually typed.
+    """
+    if value is None:
+        return None
+    if value not in allowed:
+        choices = ", ".join(allowed)
+        if include_value:
+            shown = value if display is None else display
+            raise ValidationError(f"{field} must be one of {choices}, got {shown!r}")
+        raise ValidationError(f"{field} must be one of {choices}")
+    return value
 
 
 def require_email(value: str, *, field: str = "email") -> str:

@@ -23,6 +23,7 @@ from vetora.validation import (
     optional_text,
     parse_instant,
     require_actor,
+    require_choice,
     require_positive_id,
     require_text,
     utc_midnight,
@@ -201,8 +202,7 @@ def list_stays(
     overlapping_date: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in STAY_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(STAY_STATUSES)}, got {status!r}")
+    require_choice(status, STAY_STATUSES, field="status")
     if limit <= 0:
         raise ValidationError("limit must be positive")
     day_start = day_end = None
@@ -224,10 +224,7 @@ def change_stay_status(
     store: Store, *, actor: str, stay_id: int, new_status: str, at: str | None = None
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if new_status not in STAY_STATUSES:
-        raise ValidationError(
-            f"status must be one of {', '.join(STAY_STATUSES)}, got {new_status!r}"
-        )
+    require_choice(new_status, STAY_STATUSES, field="status")
     stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
     with store.transaction():
         stay = get_stay(store, stay_id)

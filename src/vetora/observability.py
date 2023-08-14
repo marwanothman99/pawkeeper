@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from vetora.errors import ValidationError
+from vetora.validation import require_choice
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 LOG_FORMATS = ("text", "json")
@@ -44,13 +45,9 @@ def configure_logging(
 ) -> logging.Logger:
     """Configure the ``vetora`` logger; invalid options fail loudly."""
     clean_level = level.strip().upper()
-    if clean_level not in LOG_LEVELS:
-        raise ValidationError(f"log level must be one of {', '.join(LOG_LEVELS)}, got {level!r}")
+    require_choice(clean_level, LOG_LEVELS, field="log level", display=level)
     clean_format = log_format.strip().lower()
-    if clean_format not in LOG_FORMATS:
-        raise ValidationError(
-            f"log format must be one of {', '.join(LOG_FORMATS)}, got {log_format!r}"
-        )
+    require_choice(clean_format, LOG_FORMATS, field="log format", display=log_format)
     logger = logging.getLogger(LOGGER_NAME)
     logger.setLevel(clean_level)
     logger.propagate = False

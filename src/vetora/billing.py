@@ -20,7 +20,7 @@ from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
 from vetora.store import Store
-from vetora.validation import require_actor, require_positive_id, require_text
+from vetora.validation import require_actor, require_choice, require_positive_id, require_text
 
 INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 
@@ -110,10 +110,7 @@ def get_invoice(store: Store, invoice_id: int) -> dict[str, Any]:
 def list_invoices(
     store: Store, *, owner_id: int | None = None, status: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in INVOICE_STATUSES:
-        raise ValidationError(
-            f"status must be one of {', '.join(INVOICE_STATUSES)}, got {status!r}"
-        )
+    require_choice(status, INVOICE_STATUSES, field="status")
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(
