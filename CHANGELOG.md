@@ -5,6 +5,26 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-22
+
+### Changed
+
+- Split the 513-line `migrations.py` at an era seam: versions 1-6 in
+  `migrations_early.py`, 7 onwards in `migrations_late.py`, assembled
+  by `migrations.py` with identical SQL and order, so existing
+  databases upgrade exactly as before (pinned by fresh-database and
+  upgrade-from-early-era tests).
+- One shared `require_choice` guard in `validation.py` now backs every
+  "must be one of" choice check across the domain modules (including
+  clinical's former private helper), preserving the exact error
+  messages, codes and exit statuses; duplication ceilings ratcheted
+  down to the measured level.
+
+### Fixed
+
+- Typed `tmp_path`/`capsys` properly in the lab and reminders CLI flow
+  tests instead of `object` with `type: ignore` comments.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added
