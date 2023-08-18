@@ -21,6 +21,7 @@ from vetora.validation import (
     format_instant,
     parse_instant,
     require_actor,
+    require_choice,
     require_text,
     utc_midnight,
 )
@@ -154,8 +155,7 @@ def list_appointments(
     on_date: str | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(STATUSES)}, got {status!r}")
+    require_choice(status, STATUSES, field="status")
     if limit <= 0:
         raise ValidationError("limit must be positive")
     day_start = day_end = None
@@ -177,8 +177,7 @@ def change_status(
     store: Store, *, actor: str, appointment_id: int, new_status: str
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if new_status not in STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(STATUSES)}, got {new_status!r}")
+    require_choice(new_status, STATUSES, field="status")
     with store.transaction():
         current = get_appointment(store, appointment_id)
         allowed = TRANSITIONS[current["status"]]

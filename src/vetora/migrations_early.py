@@ -1,0 +1,289 @@
+"""Early schema migrations (versions 1-6): the core clinic.
+
+Owners, animals, staff, rooms, appointments, visits, billing,
+boarding and medicine stock, plus the derived invoice-totals view.
+Append-only: never edit a shipped entry; new migrations go in
+``migrations_late`` so this era stays frozen.
+"""
+
+from __future__ import annotations
+
+EARLY_MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        1,
+        """
+        CREATE TABLE owners (
+            id INTEGER PRIMARY KEY,
+            full_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE,
+            phone TEXT,
+            address TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE animals (
+            id INTEGER PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            name TEXT NOT NULL,
+            species TEXT NOT NULL,
+            breed TEXT,
+            sex TEXT NOT NULL CHECK (sex IN ('female', 'male', 'unknown')),
+            neutered INTEGER NOT NULL DEFAULT 0 CHECK (neutered IN (0, 1)),
+            birth_date TEXT,
+            microchip TEXT UNIQUE,
+            weight_grams INTEGER CHECK (weight_grams IS NULL OR weight_grams > 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX animals_owner_idx ON animals(owner_id);
+        CREATE TABLE staff (
+            id INTEGER PRIMARY KEY,
+            full_name TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('veterinarian', 'nurse', 'receptionist')),
+            email TEXT NOT NULL UNIQUE,
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE rooms (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            kind TEXT NOT NULL CHECK (kind IN ('consult', 'surgery', 'imaging', 'isolation')),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE appointments (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            veterinarian_id INTEGER NOT NULL REFERENCES staff(id),
+            room_id INTEGER NOT NULL REFERENCES rooms(id),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'booked'
+                CHECK (status IN ('booked', 'checked_in', 'completed', 'cancelled', 'no_show')),
+            created_at TEXT NOT NULL,
+            CHECK (ends_at > starts_at)
+        );
+        CREATE INDEX appointments_vet_time_idx
+            ON appointments(veterinarian_id, starts_at, ends_at);
+        CREATE INDEX appointments_room_time_idx
+            ON appointments(room_id, starts_at, ends_at);
+        CREATE INDEX appointments_animal_time_idx
+            ON appointments(animal_id, starts_at, ends_at);
+        CREATE TABLE audit_log (
+            id INTEGER PRIMARY KEY,
+            actor TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL,
+            entity_id INTEGER NOT NULL,
+            detail TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX audit_entity_idx ON audit_log(entity, entity_id);
+        """,
+    ),
+    (
+        2,
+        """
+        CREATE TABLE visits (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            veterinarian_id INTEGER NOT NULL REFERENCES staff(id),
+            appointment_id INTEGER UNIQUE REFERENCES appointments(id),
+            started_at TEXT NOT NULL,
+            ended_at TEXT,
+            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+            presenting_complaint TEXT NOT NULL,
+            notes TEXT,
+            weight_grams INTEGER CHECK (weight_grams IS NULL OR weight_grams > 0),
+            created_at TEXT NOT NULL,
+            CHECK (ended_at IS NULL OR ended_at >= started_at)
+        );
+        CREATE INDEX visits_animal_idx ON visits(animal_id, started_at);
+        CREATE TABLE diagnoses (
+            id INTEGER PRIMARY KEY,
+            visit_id INTEGER NOT NULL REFERENCES visits(id),
+            code TEXT NOT NULL,
+            description TEXT NOT NULL,
+            severity TEXT NOT NULL
+                CHECK (severity IN ('mild', 'moderate', 'severe', 'critical')),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'resolved', 'ruled_out')),
+            created_at TEXT NOT NULL,
+            UNIQUE (visit_id, code)
+        );
+        CREATE TABLE treatments (
+            id INTEGER PRIMARY KEY,
+            visit_id INTEGER NOT NULL REFERENCES visits(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('procedure', 'medication', 'surgery', 'imaging',
+                                'laboratory', 'other')),
+            description TEXT NOT NULL,
+            price_code TEXT,
+            quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+            status TEXT NOT NULL DEFAULT 'planned'
+                CHECK (status IN ('planned', 'done', 'cancelled')),
+            performed_by INTEGER REFERENCES staff(id),
+            performed_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX treatments_visit_idx ON treatments(visit_id, status);
+        CREATE TABLE vaccinations (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            visit_id INTEGER REFERENCES visits(id),
+            vaccine TEXT NOT NULL,
+            batch TEXT,
+            administered_on TEXT NOT NULL,
+            due_on TEXT NOT NULL,
+            administered_by INTEGER NOT NULL REFERENCES staff(id),
+            created_at TEXT NOT NULL,
+            CHECK (due_on > administered_on),
+            UNIQUE (animal_id, vaccine, administered_on)
+        );
+        CREATE INDEX vaccinations_due_idx ON vaccinations(due_on, animal_id);
+        """,
+    ),
+    (
+        3,
+        """
+        CREATE TABLE price_items (
+            id INTEGER PRIMARY KEY,
+            code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+            active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE invoices (
+            id INTEGER PRIMARY KEY,
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            visit_id INTEGER REFERENCES visits(id),
+            appointment_id INTEGER REFERENCES appointments(id),
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'issued', 'partially_paid', 'paid', 'void')),
+            discount_cents INTEGER NOT NULL DEFAULT 0 CHECK (discount_cents >= 0),
+            tax_rate_bps INTEGER NOT NULL DEFAULT 0
+                CHECK (tax_rate_bps >= 0 AND tax_rate_bps <= 10000),
+            created_by TEXT NOT NULL,
+            issued_by TEXT,
+            issued_at TEXT,
+            void_reason TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX invoices_owner_idx ON invoices(owner_id, status);
+        CREATE TABLE invoice_lines (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            price_code TEXT,
+            description TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK (quantity > 0),
+            unit_cents INTEGER NOT NULL CHECK (unit_cents >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX invoice_lines_invoice_idx ON invoice_lines(invoice_id);
+        CREATE TABLE payments (
+            id INTEGER PRIMARY KEY,
+            invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+            amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+            method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'transfer', 'other')),
+            reference TEXT UNIQUE,
+            recorded_by TEXT NOT NULL,
+            paid_at TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX payments_invoice_idx ON payments(invoice_id);
+        """,
+    ),
+    (
+        4,
+        """
+        CREATE TABLE kennels (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            capacity INTEGER NOT NULL CHECK (capacity > 0),
+            max_weight_grams INTEGER CHECK (max_weight_grams IS NULL OR max_weight_grams > 0),
+            isolation INTEGER NOT NULL DEFAULT 0 CHECK (isolation IN (0, 1)),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE boarding_stays (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            kennel_id INTEGER NOT NULL REFERENCES kennels(id),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'reserved'
+                CHECK (status IN ('reserved', 'checked_in', 'checked_out', 'cancelled')),
+            feeding_notes TEXT,
+            medication_notes TEXT,
+            checked_in_at TEXT,
+            checked_out_at TEXT,
+            created_at TEXT NOT NULL,
+            CHECK (ends_at > starts_at)
+        );
+        CREATE INDEX boarding_kennel_time_idx
+            ON boarding_stays(kennel_id, starts_at, ends_at);
+        CREATE INDEX boarding_animal_time_idx
+            ON boarding_stays(animal_id, starts_at, ends_at);
+        """,
+    ),
+    (
+        5,
+        """
+        CREATE TABLE medicines (
+            id INTEGER PRIMARY KEY,
+            sku TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            unit TEXT NOT NULL,
+            controlled INTEGER NOT NULL DEFAULT 0 CHECK (controlled IN (0, 1)),
+            reorder_level INTEGER NOT NULL DEFAULT 0 CHECK (reorder_level >= 0),
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE medicine_batches (
+            id INTEGER PRIMARY KEY,
+            medicine_id INTEGER NOT NULL REFERENCES medicines(id),
+            lot TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            quantity_on_hand INTEGER NOT NULL DEFAULT 0 CHECK (quantity_on_hand >= 0),
+            created_at TEXT NOT NULL,
+            UNIQUE (medicine_id, lot)
+        );
+        CREATE INDEX medicine_batches_expiry_idx
+            ON medicine_batches(medicine_id, expires_on);
+        CREATE TABLE stock_movements (
+            id INTEGER PRIMARY KEY,
+            batch_id INTEGER NOT NULL REFERENCES medicine_batches(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('receive', 'dispense', 'adjust', 'waste', 'return')),
+            quantity_delta INTEGER NOT NULL CHECK (quantity_delta != 0),
+            balance_after INTEGER NOT NULL CHECK (balance_after >= 0),
+            reason TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            witness TEXT,
+            animal_id INTEGER REFERENCES animals(id),
+            visit_id INTEGER REFERENCES visits(id),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX stock_movements_batch_idx ON stock_movements(batch_id, id);
+        """,
+    ),
+    (
+        6,
+        """
+        CREATE VIEW invoice_totals AS
+        WITH line_totals AS (
+            SELECT i.id, i.owner_id, i.status, i.discount_cents, i.tax_rate_bps,
+                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
+                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM payments
+                          WHERE invoice_id = i.id), 0) AS paid_cents
+            FROM invoices i
+        ), taxed AS (
+            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
+                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
+                     AS INTEGER) AS tax_cents
+            FROM line_totals
+        )
+        SELECT *, taxable_cents + tax_cents AS total_cents,
+            taxable_cents + tax_cents - paid_cents AS balance_cents
+        FROM taxed;
+        """,
+    ),
+)

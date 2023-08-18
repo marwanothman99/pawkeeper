@@ -14,10 +14,10 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError, ValidationError
+from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
-from vetora.validation import require_actor, require_text
+from vetora.validation import require_actor, require_choice, require_text
 
 ACTOR_ROLES = ("admin", "manager", "receptionist", "veterinarian", "nurse", "cashier")
 STRICT_KEY = "strict_actor"
@@ -78,8 +78,7 @@ def create_actor(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_name = require_text(name, field="actor name", max_length=80)
-    if role not in ACTOR_ROLES:
-        raise ValidationError(f"role must be one of {', '.join(ACTOR_ROLES)}, got {role!r}")
+    require_choice(role, ACTOR_ROLES, field="role")
     with store.transaction():
         if staff_id is not None:
             get_staff(store, staff_id)

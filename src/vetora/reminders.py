@@ -15,7 +15,13 @@ from typing import Any
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
-from vetora.validation import format_instant, require_actor, require_text, utc_midnight
+from vetora.validation import (
+    format_instant,
+    require_actor,
+    require_choice,
+    require_text,
+    utc_midnight,
+)
 
 REMINDER_KINDS = ("appointment", "vaccination", "care_plan", "invoice", "lab_abnormal", "custom")
 REMINDER_STATUSES = ("pending", "sent", "failed", "cancelled")
@@ -137,8 +143,7 @@ def generate_reminders(
 def list_reminders(
     store: Store, *, status: str | None = "pending", limit: int = 200
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in REMINDER_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(REMINDER_STATUSES)}")
+    require_choice(status, REMINDER_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(
@@ -162,8 +167,7 @@ def mark_reminder(
 ) -> dict[str, Any]:
     """Record the external sender's outcome; failures stay retryable."""
     actor = require_actor(actor)
-    if outcome not in ("sent", "failed", "cancelled"):
-        raise ValidationError("outcome must be one of sent, failed, cancelled")
+    require_choice(outcome, ("sent", "failed", "cancelled"), field="outcome", include_value=False)
     clean_error = require_text(error, field="error", max_length=500) if error else None
     if outcome == "failed" and clean_error is None:
         raise ValidationError("a failed reminder needs the sender error")

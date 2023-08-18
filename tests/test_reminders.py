@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from tests.conftest import ACTOR
 
+from vetora.cli import main
 from vetora.errors import InvalidStateError
 from vetora.reminders import generate_reminders, list_reminders, mark_reminder
 from vetora.scheduling import book_appointment
@@ -84,12 +87,8 @@ def test_generate_collects_invoice_and_abnormal_lab(store: Store, clinic: dict[s
     assert kinds == {"invoice", "lab_abnormal"}
 
 
-def test_reminder_flow_through_cli(tmp_path: object, capsys: object) -> None:
-    from pathlib import Path
-
-    from vetora.cli import main
-
-    db = Path(str(tmp_path)) / "clinic.db"
+def test_reminder_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
 
     def run(*argv: str) -> int:
         return main(["--db", str(db), "--actor", "reception", *argv])
@@ -97,7 +96,7 @@ def test_reminder_flow_through_cli(tmp_path: object, capsys: object) -> None:
     assert run("init") == 0
     assert run("reminder", "generate", "--on", "2026-01-05") == 0
     assert run("reminder", "list") == 0
-    out = capsys.readouterr().out  # type: ignore[attr-defined]
+    out = capsys.readouterr().out
     assert "created=0" in out
 
 

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from tests.conftest import ACTOR, STAFF_ADD
 
 from vetora import lab
+from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError
 from vetora.store import Store
 
@@ -101,12 +104,8 @@ def test_urgent_orders_list_first(store: Store, clinic: dict[str, int]) -> None:
     assert [row["id"] for row in lab.list_lab_orders(store)] == [urgent["id"], routine["id"]]
 
 
-def test_lab_flow_through_cli(tmp_path: object, capsys: object) -> None:
-    from pathlib import Path
-
-    from vetora.cli import main
-
-    db = Path(str(tmp_path)) / "clinic.db"
+def test_lab_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
 
     def run(*argv: str) -> int:
         return main(["--db", str(db), "--actor", "reception", *argv])
@@ -159,5 +158,5 @@ def test_lab_flow_through_cli(tmp_path: object, capsys: object) -> None:
     assert run("lab", "list", "--status", "resulted") == 0
     assert run("lab", "show", "1") == 0
     assert run("lab", "abnormal") == 0
-    out = capsys.readouterr().out  # type: ignore[attr-defined]
+    out = capsys.readouterr().out
     assert "glucose" in out and "high" in out

@@ -17,7 +17,13 @@ from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
 from vetora.store import Store
-from vetora.validation import format_instant, parse_instant, require_actor, require_text
+from vetora.validation import (
+    format_instant,
+    parse_instant,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 WAITLIST_STATUSES = ("waiting", "booked", "cancelled", "expired")
 
@@ -88,8 +94,7 @@ def list_waitlist(
     store: Store, *, status: str | None = "waiting", limit: int = 200
 ) -> list[dict[str, Any]]:
     """Waiting entries first-come first-served unless a status is given."""
-    if status is not None and status not in WAITLIST_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(WAITLIST_STATUSES)}")
+    require_choice(status, WAITLIST_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(

@@ -20,6 +20,7 @@ from vetora.validation import (
     optional_text,
     parse_instant,
     require_actor,
+    require_choice,
     require_text,
 )
 
@@ -37,8 +38,7 @@ def record_payment(
     paid_at: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if method not in PAYMENT_METHODS:
-        raise ValidationError(f"method must be one of {', '.join(PAYMENT_METHODS)}, got {method!r}")
+    require_choice(method, PAYMENT_METHODS, field="method")
     cents = parse_cents(amount, field="amount")
     if cents <= 0:
         raise ValidationError("payment amount must be positive")
@@ -171,8 +171,7 @@ def record_refund(
     silently reopen a balance the owner still owes.
     """
     actor = require_actor(actor)
-    if method not in PAYMENT_METHODS:
-        raise ValidationError(f"method must be one of {', '.join(PAYMENT_METHODS)}, got {method!r}")
+    require_choice(method, PAYMENT_METHODS, field="method")
     cents = parse_cents(amount, field="amount")
     if cents <= 0:
         raise ValidationError("refund amount must be positive")

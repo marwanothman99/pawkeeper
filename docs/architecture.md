@@ -26,8 +26,9 @@ standard library.
    `backup.py` (validated backup/restore) and `reporting.py`
    (set-based SQL aggregation over validated periods). Domain functions
    validate, write inside one transaction, audit the mutation and return
-   plain dicts. Schema lives in `migrations.py`, shared helpers in
-   `common.py`; CLI surfaces per area live in `cli_*.py` modules.
+   plain dicts. Schema lives in `migrations.py` (assembled from the
+   `migrations_early.py` / `migrations_late.py` era modules), shared
+   helpers in `common.py`; CLI surfaces per area live in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or

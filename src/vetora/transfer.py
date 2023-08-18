@@ -25,7 +25,7 @@ from vetora.inventory import create_medicine
 from vetora.prices import create_price_item
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.store import Store
-from vetora.validation import require_actor
+from vetora.validation import require_actor, require_choice
 
 ENTITY_QUERIES: dict[str, str] = {
     "owners": "SELECT id, full_name, email, phone, address, created_at FROM owners ORDER BY id",
@@ -70,8 +70,7 @@ def _entity_rows(store: Store, entity: str) -> list[dict[str, Any]]:
 def export_entity(
     store: Store, *, entity: str, export_format: str, out_path: str
 ) -> dict[str, Any]:
-    if export_format not in EXPORT_FORMATS:
-        raise ValidationError(f"format must be one of {', '.join(EXPORT_FORMATS)}")
+    require_choice(export_format, EXPORT_FORMATS, field="format", include_value=False)
     rows = _entity_rows(store, entity)
     if export_format == "json":
         text = json.dumps(rows, indent=2, sort_keys=True) + "\n"
@@ -216,6 +215,8 @@ def _read_rows(path: Path, import_format: str) -> list[dict[str, Any]]:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise ValidationError(f"cannot read {path}: {exc}") from exc
+    # Checked after the read so an unreadable file still reports first.
+    require_choice(import_format, EXPORT_FORMATS, field="format", include_value=False)
     if import_format == "json":
         try:
             parsed = json.loads(text)
@@ -224,17 +225,15 @@ def _read_rows(path: Path, import_format: str) -> list[dict[str, Any]]:
         if not isinstance(parsed, list) or not all(isinstance(row, dict) for row in parsed):
             raise ValidationError("JSON import must be a list of objects")
         return parsed
-    if import_format == "csv":
-        reader = csv.DictReader(io.StringIO(text))
-        if reader.fieldnames is None:
-            raise ValidationError(f"{path} has no CSV header row")
-        rows = []
-        for row in reader:
-            if None in row:
-                raise ValidationError("a CSV row has more fields than the header")
-            rows.append(dict(row))
-        return rows
-    raise ValidationError(f"format must be one of {', '.join(EXPORT_FORMATS)}")
+    reader = csv.DictReader(io.StringIO(text))
+    if reader.fieldnames is None:
+        raise ValidationError(f"{path} has no CSV header row")
+    rows = []
+    for row in reader:
+        if None in row:
+            raise ValidationError("a CSV row has more fields than the header")
+        rows.append(dict(row))
+    return rows
 
 
 def import_entity(

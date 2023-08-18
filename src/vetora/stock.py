@@ -18,7 +18,7 @@ from vetora.errors import InvalidStateError, NotFoundError, StorageError, Valida
 from vetora.inventory import get_medicine, require_witness
 from vetora.registry import get_animal
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_text
+from vetora.validation import parse_date, require_actor, require_choice, require_text
 
 MOVEMENT_KINDS = ("receive", "dispense", "adjust", "waste", "return")
 
@@ -194,8 +194,7 @@ def adjust_stock(
 ) -> dict[str, Any]:
     """Waste, return or correction against one named batch, with a reason."""
     actor = require_actor(actor)
-    if kind not in ("adjust", "waste", "return"):
-        raise ValidationError("kind must be one of adjust, waste, return")
+    require_choice(kind, ("adjust", "waste", "return"), field="kind", include_value=False)
     if delta == 0:
         raise ValidationError("delta must not be zero")
     if kind == "waste" and delta > 0:

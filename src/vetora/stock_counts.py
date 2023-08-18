@@ -16,7 +16,7 @@ from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.stock import apply_movement
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_text
+from vetora.validation import parse_date, require_actor, require_choice, require_text
 
 COUNT_STATUSES = ("open", "completed", "cancelled")
 
@@ -74,8 +74,7 @@ def get_stock_count(store: Store, count_id: int) -> dict[str, Any]:
 def list_stock_counts(
     store: Store, *, status: str | None = None, limit: int = 50
 ) -> list[dict[str, Any]]:
-    if status is not None and status not in COUNT_STATUSES:
-        raise ValidationError(f"status must be one of {', '.join(COUNT_STATUSES)}")
+    require_choice(status, COUNT_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
     rows = store.connection.execute(
