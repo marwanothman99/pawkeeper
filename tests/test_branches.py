@@ -109,3 +109,75 @@ def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) 
 def test_fresh_database_starts_with_main_branch(store: Store) -> None:
     rows = store.connection.execute("SELECT code, is_main, status FROM branches").fetchall()
     assert [tuple(row) for row in rows] == [("MAIN", 1, "active")]
+
+
+def test_branch_lifecycle_and_code_rules(store: Store) -> None:
+    from vetora.branches import (
+        activate_branch,
+        create_branch,
+        deactivate_branch,
+        list_branches,
+        resolve_branch,
+    )
+    from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+
+    north = create_branch(
+        store,
+        actor=ACTOR,
+        code="north",
+        name="Northgate",
+        address="1 High Street",
+        timezone="Europe/London",
+    )
+    assert north["code"] == "NORTH"  # codes normalise to upper case
+    assert north["status"] == "active" and north["is_main"] is False
+    assert [b["code"] for b in list_branches(store)] == ["MAIN", "NORTH"]
+    assert resolve_branch(store, None)["code"] == "MAIN"
+    assert resolve_branch(store, "north")["id"] == north["id"]
+    with pytest.raises(ConflictError, match="NORTH"):
+        create_branch(store, actor=ACTOR, code="NORTH", name="Again")
+    with pytest.raises(ValidationError, match="branch code"):
+        create_branch(store, actor=ACTOR, code="bad code!", name="Bad")
+    with pytest.raises(ValidationError, match="timezone"):
+        create_branch(store, actor=ACTOR, code="SOUTH", name="South", timezone="GMT+2 please")
+    with pytest.raises(NotFoundError, match="SOUTH"):
+        resolve_branch(store, "SOUTH")
+    with pytest.raises(InvalidStateError, match="main branch cannot be deactivated"):
+        deactivate_branch(store, actor=ACTOR, ref="MAIN")
+    inactive = deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    assert inactive["status"] == "inactive" and inactive["deactivated_at"] is not None
+    with pytest.raises(InvalidStateError, match="already inactive"):
+        deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    with pytest.raises(InvalidStateError, match="inactive"):
+        resolve_branch(store, "NORTH", require_active=True)
+    assert activate_branch(store, actor=ACTOR, ref="NORTH")["status"] == "active"
+    assert [b["code"] for b in list_branches(store, status="inactive")] == []
+
+
+def test_branch_cli_text_json_and_exit_codes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from vetora.cli import main
+
+    db = str(tmp_path / "clinic.db")
+    assert main(["--db", db, "init"]) == 0
+    capsys.readouterr()
+    argv = ["--db", db, "--actor", ACTOR, "--json", "branch", "add"]
+    assert main([*argv, "--code", "NORTH", "--name", "Northgate"]) == 0
+    created = json.loads(capsys.readouterr().out)
+    assert created["code"] == "NORTH" and created["timezone"] == "UTC"
+    # Duplicate code is a negative answer (1); a malformed code is
+    # unusable input (2); an unknown branch is not found (1).
+    assert main([*argv, "--code", "NORTH", "--name", "Again"]) == 1
+    assert json.loads(capsys.readouterr().err)["error"] == "conflict"
+    assert main([*argv, "--code", "bad code", "--name", "Bad"]) == 2
+    assert json.loads(capsys.readouterr().err)["error"] == "validation_error"
+    assert main(["--db", db, "branch", "show", "SOUTH"]) == 1
+    assert "not_found" in capsys.readouterr().err
+    assert main(["--db", db, "branch", "list"]) == 0
+    listing = capsys.readouterr().out
+    assert "code=MAIN" in listing and "code=NORTH" in listing
+    assert main(["--db", db, "--actor", ACTOR, "branch", "deactivate", "NORTH"]) == 0
+    assert "status=inactive" in capsys.readouterr().out

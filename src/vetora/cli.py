@@ -19,6 +19,7 @@ from vetora import (
     __version__,
     cli_billing,
     cli_boarding,
+    cli_branches,
     cli_clinical,
     cli_inventory,
     cli_lab,
@@ -77,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="create or migrate the database")
     commands.add_parser("health", help="check database integrity, schema and counts")
 
+    cli_branches.add_commands(commands)
     cli_registry.add_commands(commands)
     cli_clinical.add_commands(commands)
     cli_billing.add_commands(commands)
@@ -145,9 +147,11 @@ def run(args: argparse.Namespace) -> Any:
         if args.command == "health":
             return health_report(store)
         for module in (
+            cli_branches,
             cli_registry,
             cli_clinical,
             cli_billing,
+            cli_branches,
             cli_boarding,
             cli_inventory,
             cli_lab,
