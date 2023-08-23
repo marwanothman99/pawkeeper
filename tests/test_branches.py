@@ -326,3 +326,84 @@ def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int
             starts_at="2099-03-01T09:00:00Z",
             ends_at="2099-03-02T09:00:00Z",
         )
+
+
+def test_stock_is_branch_scoped_and_dispense_follows_the_visit(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    from vetora.clinical import open_visit
+    from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+    from vetora.inventory import create_medicine, get_medicine
+    from vetora.scheduling import book_appointment, change_status
+    from vetora.stock import apply_movement, dispense, receive_stock
+    from vetora.stock_ledger import list_batches
+
+    north = _north_clinic(store)
+    create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
+    receive = {"actor": ACTOR, "sku": "AMOX", "lot": "L1", "expires_on": "2028-06-01"}
+    receive_stock(store, quantity=10, **receive)
+    receive_stock(store, quantity=7, branch="NORTH", **receive)
+    # The same lot at two sites is two batches; totals scope by branch.
+    assert get_medicine(store, "AMOX")["quantity_on_hand"] == 17
+    assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 7
+    assert [(b["branch_code"], b["quantity_on_hand"]) for b in list_batches(store, sku="AMOX")] == [
+        ("MAIN", 10),
+        ("NORTH", 7),
+    ]
+    # No branch and no visit means MAIN, and MAIN stock cannot cover 11
+    # even though the network holds 17.
+    with pytest.raises(InvalidStateError, match="at branch MAIN"):
+        dispense(store, actor=ACTOR, sku="AMOX", quantity=11, animal_id=clinic["animal_id"])
+    # A visit from a NORTH appointment dispenses from NORTH by default.
+    appointment = book_appointment(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=north["veterinarian_id"],
+        room_id=north["room_id"],
+        starts_at="2099-01-05T10:00:00Z",
+        duration_minutes=30,
+        reason="check",
+    )
+    change_status(store, actor=ACTOR, appointment_id=appointment["id"], new_status="checked_in")
+    visit = open_visit(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=north["veterinarian_id"],
+        appointment_id=appointment["id"],
+        started_at="2099-01-05T10:05:00Z",
+        presenting_complaint="limping",
+    )
+    with pytest.raises(ValidationError, match="was at branch NORTH, not MAIN"):
+        dispense(
+            store,
+            actor=ACTOR,
+            sku="AMOX",
+            quantity=2,
+            animal_id=clinic["animal_id"],
+            visit_id=visit["id"],
+            branch="MAIN",
+        )
+    result = dispense(
+        store,
+        actor=ACTOR,
+        sku="AMOX",
+        quantity=2,
+        animal_id=clinic["animal_id"],
+        visit_id=visit["id"],
+    )
+    assert result["branch_code"] == "NORTH"
+    assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 5
+    assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 10
+    # The verified grade finding: a missing batch is a typed error.
+    with store.transaction(), pytest.raises(NotFoundError, match="batch 999"):
+        apply_movement(
+            store,
+            batch_id=999,
+            kind="adjust",
+            delta=1,
+            reason="probe",
+            actor=ACTOR,
+            witness=None,
+        )

@@ -8,7 +8,7 @@ from tests.conftest import ACTOR
 from vetora.audit import list_audit_log
 from vetora.errors import InvalidStateError
 from vetora.inventory import create_medicine, get_medicine
-from vetora.stock import movement_history, receive_stock
+from vetora.stock import receive_stock
 from vetora.stock_counts import (
     cancel_stock_count,
     complete_stock_count,
@@ -16,6 +16,7 @@ from vetora.stock_counts import (
     start_stock_count,
     stock_count_lines,
 )
+from vetora.stock_ledger import movement_history
 from vetora.store import Store
 
 

@@ -4,23 +4,26 @@ Stock only ever changes through a movement row. Dispensing is FEFO
 (first expiry, first out) and refuses expired batches; if usable stock
 cannot cover the request the whole dispense refuses rather than
 partially filling. Movements of controlled medicines form the
-controlled-drug register.
+controlled-drug register. Batches belong to a branch and every stock
+command is branch-scoped: dispensing draws only from the named branch,
+or the branch of the visit it is tied to, or the main branch.
 """
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
+from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import now_iso, row_dict
+from vetora.common import now_iso
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.validation import parse_date, require_actor, require_choice, require_text
 
-MOVEMENT_KINDS = ("receive", "dispense", "adjust", "waste", "return")
+MOVEMENT_KINDS = ("receive", "dispense", "adjust", "waste", "return", "transfer_out", "transfer_in")
 
 
 def apply_movement(
@@ -42,6 +45,8 @@ def apply_movement(
     row = store.connection.execute(
         "SELECT quantity_on_hand FROM medicine_batches WHERE id = ?", (batch_id,)
     ).fetchone()
+    if row is None:
+        raise NotFoundError(f"medicine batch {batch_id} does not exist")
     balance = int(row[0]) + delta
     if balance < 0:
         raise InvalidStateError("movement would take stock below zero")
@@ -73,6 +78,7 @@ def receive_stock(
     quantity: int,
     reason: str = "delivery",
     witness: str | None = None,
+    branch: str | int | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_lot = require_text(lot, field="lot", max_length=64)
@@ -83,17 +89,20 @@ def receive_stock(
         raise ValidationError("quantity must be positive")
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
+        site = resolve_branch(store, branch, require_active=True)
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
         row = store.connection.execute(
-            "SELECT id, expires_on FROM medicine_batches WHERE medicine_id = ? AND lot = ?",
-            (medicine["id"], clean_lot),
+            "SELECT id, expires_on FROM medicine_batches"
+            " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
+            (medicine["id"], site["id"], clean_lot),
         ).fetchone()
         if row is None:
             cursor = store.connection.execute(
-                "INSERT INTO medicine_batches (medicine_id, lot, expires_on, created_at)"
-                " VALUES (?, ?, ?, ?)",
-                (medicine["id"], clean_lot, expiry.isoformat(), now_iso()),
+                "INSERT INTO medicine_batches"
+                " (medicine_id, branch_id, lot, expires_on, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (medicine["id"], site["id"], clean_lot, expiry.isoformat(), now_iso()),
             )
             batch_id = int(cursor.lastrowid or 0)
         else:
@@ -111,8 +120,19 @@ def receive_stock(
             actor=actor,
             witness=clean_witness,
         )
-        store.audit(actor, "receive", "medicine", int(medicine["id"]), clean_lot, now_iso())
-    return {"medicine": get_medicine(store, sku), "movement": movement}
+        store.audit(
+            actor,
+            "receive",
+            "medicine",
+            int(medicine["id"]),
+            f"{site['code']} {clean_lot}",
+            now_iso(),
+        )
+    return {
+        "branch_code": site["code"],
+        "medicine": get_medicine(store, sku, branch=int(site["id"])),
+        "movement": movement,
+    }
 
 
 def dispense(
@@ -126,8 +146,16 @@ def dispense(
     reason: str = "treatment",
     witness: str | None = None,
     on_date: str | None = None,
+    branch: str | int | None = None,
 ) -> dict[str, Any]:
-    """Dispense FEFO across unexpired batches, all or nothing."""
+    """Dispense FEFO across unexpired batches at one branch, all or nothing.
+
+    The branch is the explicit ``branch`` if given, else the branch of
+    the visit (its appointment's room, or the veterinarian's home
+    branch for a walk-in visit), else the main branch. An explicit
+    branch that contradicts the visit refuses rather than silently
+    drawing stock from a different site than the animal was seen at.
+    """
     actor = require_actor(actor)
     if quantity <= 0:
         raise ValidationError("quantity must be positive")
@@ -137,21 +165,35 @@ def dispense(
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
         get_animal(store, animal_id)
+        visit_branch_id: int | None = None
         if visit_id is not None:
             visit = get_visit(store, visit_id)
             if visit["animal_id"] != animal_id:
                 raise ValidationError("visit is for a different animal")
+            visit_branch_id = _visit_branch_id(store, visit_id)
+        if branch is not None:
+            site = resolve_branch(store, branch, require_active=True)
+            if visit_branch_id is not None and int(site["id"]) != visit_branch_id:
+                visit_site = resolve_branch(store, visit_branch_id)
+                raise ValidationError(
+                    f"visit {visit_id} was at branch {visit_site['code']},"
+                    f" not {site['code']}; dispense from the visit's branch"
+                )
+        elif visit_branch_id is not None:
+            site = resolve_branch(store, visit_branch_id, require_active=True)
+        else:
+            site = resolve_branch(store, None, require_active=True)
         batches = store.connection.execute(
             "SELECT id, lot, expires_on, quantity_on_hand FROM medicine_batches"
-            " WHERE medicine_id = ? AND quantity_on_hand > 0 AND expires_on >= ?"
-            " ORDER BY expires_on, id",
-            (medicine["id"], today.isoformat()),
+            " WHERE medicine_id = ? AND branch_id = ? AND quantity_on_hand > 0"
+            " AND expires_on >= ? ORDER BY expires_on, id",
+            (medicine["id"], site["id"], today.isoformat()),
         ).fetchall()
         usable = sum(int(row["quantity_on_hand"]) for row in batches)
         if usable < quantity:
             raise InvalidStateError(
                 f"only {usable} usable {medicine['unit']} of {medicine['sku']}"
-                f" in stock; cannot dispense {quantity}"
+                f" in stock at branch {site['code']}; cannot dispense {quantity}"
             )
         remaining = quantity
         movements = []
@@ -177,8 +219,32 @@ def dispense(
                 }
             )
             remaining -= take
-        store.audit(actor, "dispense", "medicine", int(medicine["id"]), str(quantity), now_iso())
-    return {"medicine": get_medicine(store, sku), "movements": movements}
+        store.audit(
+            actor,
+            "dispense",
+            "medicine",
+            int(medicine["id"]),
+            f"{site['code']} {quantity}",
+            now_iso(),
+        )
+    return {
+        "branch_code": site["code"],
+        "medicine": get_medicine(store, sku, branch=int(site["id"])),
+        "movements": movements,
+    }
+
+
+def _visit_branch_id(store: Store, visit_id: int) -> int:
+    """Where a visit happened: its appointment's room branch, else the
+    veterinarian's home branch for a walk-in visit."""
+    row = store.connection.execute(
+        "SELECT COALESCE(r.branch_id, s.branch_id) AS branch_id FROM visits v"
+        " JOIN staff s ON s.id = v.veterinarian_id"
+        " LEFT JOIN appointments ap ON ap.id = v.appointment_id"
+        " LEFT JOIN rooms r ON r.id = ap.room_id WHERE v.id = ?",
+        (visit_id,),
+    ).fetchone()
+    return int(row[0])
 
 
 def adjust_stock(
@@ -191,6 +257,7 @@ def adjust_stock(
     kind: str,
     reason: str,
     witness: str | None = None,
+    branch: str | int | None = None,
 ) -> dict[str, Any]:
     """Waste, return or correction against one named batch, with a reason."""
     actor = require_actor(actor)
@@ -203,14 +270,18 @@ def adjust_stock(
         raise ValidationError("return delta must be positive")
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
+        site = resolve_branch(store, branch, require_active=True)
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
         row = store.connection.execute(
-            "SELECT id FROM medicine_batches WHERE medicine_id = ? AND lot = ?",
-            (medicine["id"], require_text(lot, field="lot", max_length=64)),
+            "SELECT id FROM medicine_batches"
+            " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
+            (medicine["id"], site["id"], require_text(lot, field="lot", max_length=64)),
         ).fetchone()
         if row is None:
-            raise NotFoundError(f"lot {lot} does not exist for {medicine['sku']}")
+            raise NotFoundError(
+                f"lot {lot} does not exist for {medicine['sku']} at branch {site['code']}"
+            )
         movement = apply_movement(
             store,
             batch_id=int(row["id"]),
@@ -220,66 +291,16 @@ def adjust_stock(
             actor=actor,
             witness=clean_witness,
         )
-        store.audit(actor, kind, "medicine", int(medicine["id"]), clean_reason, now_iso())
-    return {"medicine": get_medicine(store, sku), "movement": movement}
-
-
-def list_batches(store: Store, *, sku: str) -> list[dict[str, Any]]:
-    medicine = get_medicine(store, sku)
-    rows = store.connection.execute(
-        "SELECT id, medicine_id, lot, expires_on, quantity_on_hand, created_at"
-        " FROM medicine_batches WHERE medicine_id = ? ORDER BY expires_on, id",
-        (medicine["id"],),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
-
-
-def expiring_batches(
-    store: Store, *, within_days: int, on_date: str | None = None
-) -> list[dict[str, Any]]:
-    if within_days < 0:
-        raise ValidationError("within days must not be negative")
-    today = parse_date(on_date, field="on date") if on_date else datetime.now(timezone.utc).date()
-    cutoff: date = today + timedelta(days=within_days)
-    rows = store.connection.execute(
-        "SELECT b.id AS batch_id, m.sku, m.name, b.lot, b.expires_on, b.quantity_on_hand"
-        " FROM medicine_batches b JOIN medicines m ON m.id = b.medicine_id"
-        " WHERE b.quantity_on_hand > 0 AND b.expires_on <= ?"
-        " ORDER BY b.expires_on, m.sku, b.id",
-        (cutoff.isoformat(),),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
-
-
-def controlled_register(
-    store: Store, *, sku: str | None = None, limit: int = 200
-) -> list[dict[str, Any]]:
-    """Every movement of controlled medicines, oldest first, with balances."""
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    clean_sku = require_text(sku, field="sku", max_length=64).upper() if sku else None
-    rows = store.connection.execute(
-        "SELECT s.id AS movement_id, m.sku, m.name, b.lot, s.kind, s.quantity_delta,"
-        " s.balance_after, s.reason, s.actor, s.witness, s.animal_id, s.visit_id,"
-        " s.created_at FROM stock_movements s"
-        " JOIN medicine_batches b ON b.id = s.batch_id"
-        " JOIN medicines m ON m.id = b.medicine_id"
-        " WHERE m.controlled = 1 AND (? IS NULL OR m.sku = ?)"
-        " ORDER BY s.id LIMIT ?",
-        (clean_sku, clean_sku, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
-
-
-def movement_history(store: Store, *, sku: str, limit: int = 200) -> list[dict[str, Any]]:
-    medicine = get_medicine(store, sku)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
-        "SELECT s.id AS movement_id, b.lot, s.kind, s.quantity_delta, s.balance_after,"
-        " s.reason, s.actor, s.witness, s.animal_id, s.visit_id, s.created_at"
-        " FROM stock_movements s JOIN medicine_batches b ON b.id = s.batch_id"
-        " WHERE b.medicine_id = ? ORDER BY s.id DESC LIMIT ?",
-        (medicine["id"], limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+        store.audit(
+            actor,
+            kind,
+            "medicine",
+            int(medicine["id"]),
+            f"{site['code']} {clean_reason}",
+            now_iso(),
+        )
+    return {
+        "branch_code": site["code"],
+        "medicine": get_medicine(store, sku, branch=int(site["id"])),
+        "movement": movement,
+    }

@@ -1,5 +1,9 @@
 """Medicine catalog: SKUs, reorder levels and derived stock totals.
 
+The catalog is network-wide; batches sit at a branch. Totals are
+network-wide unless a branch is named, in which case they count only
+that site's batches.
+
 Quantities are derived from batches, which only change through the
 movement rows in ``vetora.stock``, so the catalog total and the audit
 trail cannot disagree. Controlled medicines require a witness different
@@ -10,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vetora.branches import resolve_branch
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import NotFoundError, ValidationError
 from vetora.store import Store
@@ -51,6 +56,7 @@ _MEDICINE_SELECT = (
     " COALESCE(SUM(CASE WHEN b.expires_on >= date('now')"
     "              THEN b.quantity_on_hand ELSE 0 END), 0) AS usable_quantity"
     " FROM medicines m LEFT JOIN medicine_batches b ON b.medicine_id = m.id"
+    " AND (? IS NULL OR b.branch_id = ?)"
 )
 
 
@@ -61,19 +67,31 @@ def _medicine_row(row: Any) -> dict[str, Any]:
     return item
 
 
-def get_medicine(store: Store, sku: str) -> dict[str, Any]:
+def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> dict[str, Any]:
     clean_sku = require_text(sku, field="sku", max_length=64).upper()
+    site = resolve_branch(store, branch) if branch is not None else None
+    branch_id = site["id"] if site is not None else None
     row = store.connection.execute(
-        _MEDICINE_SELECT + " WHERE m.sku = ? GROUP BY m.id", (clean_sku,)
+        _MEDICINE_SELECT + " WHERE m.sku = ? GROUP BY m.id", (branch_id, branch_id, clean_sku)
     ).fetchone()
     if row is None:
         raise NotFoundError(f"medicine {clean_sku} does not exist")
-    return _medicine_row(row)
+    medicine = _medicine_row(row)
+    medicine["branch_code"] = site["code"] if site is not None else None
+    return medicine
 
 
-def list_medicines(store: Store, *, low_stock_only: bool = False) -> list[dict[str, Any]]:
-    rows = store.connection.execute(_MEDICINE_SELECT + " GROUP BY m.id ORDER BY m.sku").fetchall()
+def list_medicines(
+    store: Store, *, low_stock_only: bool = False, branch: str | int | None = None
+) -> list[dict[str, Any]]:
+    site = resolve_branch(store, branch) if branch is not None else None
+    branch_id = site["id"] if site is not None else None
+    rows = store.connection.execute(
+        _MEDICINE_SELECT + " GROUP BY m.id ORDER BY m.sku", (branch_id, branch_id)
+    ).fetchall()
     medicines = [_medicine_row(row) for row in rows]
+    for medicine in medicines:
+        medicine["branch_code"] = site["code"] if site is not None else None
     if low_stock_only:
         medicines = [item for item in medicines if item["below_reorder_level"]]
     return medicines

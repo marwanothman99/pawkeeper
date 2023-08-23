@@ -6,15 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.inventory import create_medicine, list_medicines
-from vetora.stock import (
-    adjust_stock,
-    controlled_register,
-    dispense,
-    expiring_batches,
-    list_batches,
-    movement_history,
-    receive_stock,
-)
+from vetora.stock import adjust_stock, dispense, receive_stock
 from vetora.stock_counts import (
     COUNT_STATUSES,
     cancel_stock_count,
@@ -23,6 +15,12 @@ from vetora.stock_counts import (
     record_counted_quantity,
     start_stock_count,
     stock_count_lines,
+)
+from vetora.stock_ledger import (
+    controlled_register,
+    expiring_batches,
+    list_batches,
+    movement_history,
 )
 from vetora.store import Store
 
@@ -39,6 +37,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--reorder-level", type=int, default=0)
     listing = medicine.add_parser("list", help="list medicines with stock levels")
     listing.add_argument("--low-stock-only", action="store_true")
+    listing.add_argument("--branch", help="totals for this branch code only")
     receive = medicine.add_parser("receive", help="receive stock into a batch")
     receive.add_argument("--sku", required=True)
     receive.add_argument("--lot", required=True)
@@ -46,6 +45,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     receive.add_argument("--quantity", type=int, required=True)
     receive.add_argument("--reason", default="delivery")
     receive.add_argument("--witness")
+    receive.add_argument("--branch", help="branch code (default MAIN)")
     dispensing = medicine.add_parser("dispense", help="dispense FEFO to an animal")
     dispensing.add_argument("--sku", required=True)
     dispensing.add_argument("--quantity", type=int, required=True)
@@ -53,6 +53,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     dispensing.add_argument("--visit-id", type=int)
     dispensing.add_argument("--reason", default="treatment")
     dispensing.add_argument("--witness")
+    dispensing.add_argument("--branch", help="branch code (default: visit branch or MAIN)")
     adjust = medicine.add_parser("adjust", help="waste, return or correction on one batch")
     adjust.add_argument("--sku", required=True)
     adjust.add_argument("--lot", required=True)
@@ -60,15 +61,19 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     adjust.add_argument("--kind", choices=("adjust", "waste", "return"), required=True)
     adjust.add_argument("--reason", required=True)
     adjust.add_argument("--witness")
+    adjust.add_argument("--branch", help="branch code (default MAIN)")
     batches = medicine.add_parser("batches", help="list batches for a medicine")
     batches.add_argument("--sku", required=True)
+    batches.add_argument("--branch", help="only this branch code")
     expiring = medicine.add_parser("expiring", help="batches expiring within N days")
     expiring.add_argument("--within-days", type=int, required=True)
+    expiring.add_argument("--branch", help="only this branch code")
     history = medicine.add_parser("history", help="movement history for a medicine")
     history.add_argument("--sku", required=True)
     history.add_argument("--limit", type=int, default=200)
     register = medicine.add_parser("register", help="controlled-drug register")
     register.add_argument("--sku")
+    register.add_argument("--branch", help="only this branch code")
     register.add_argument("--limit", type=int, default=200)
 
     count = commands.add_parser("stock-count", help="physical stock counts").add_subparsers(
@@ -109,7 +114,7 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             reorder_level=args.reorder_level,
         )
     if args.action == "list":
-        return list_medicines(store, low_stock_only=args.low_stock_only)
+        return list_medicines(store, low_stock_only=args.low_stock_only, branch=args.branch)
     if args.action == "receive":
         return receive_stock(
             store,
@@ -120,6 +125,7 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             quantity=args.quantity,
             reason=args.reason,
             witness=args.witness,
+            branch=args.branch,
         )
     if args.action == "dispense":
         return dispense(
@@ -131,6 +137,7 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             visit_id=args.visit_id,
             reason=args.reason,
             witness=args.witness,
+            branch=args.branch,
         )
     if args.action == "adjust":
         return adjust_stock(
@@ -142,14 +149,15 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             kind=args.kind,
             reason=args.reason,
             witness=args.witness,
+            branch=args.branch,
         )
     if args.action == "batches":
-        return list_batches(store, sku=args.sku)
+        return list_batches(store, sku=args.sku, branch=args.branch)
     if args.action == "expiring":
-        return expiring_batches(store, within_days=args.within_days)
+        return expiring_batches(store, within_days=args.within_days, branch=args.branch)
     if args.action == "history":
         return movement_history(store, sku=args.sku, limit=args.limit)
-    return controlled_register(store, sku=args.sku, limit=args.limit)
+    return controlled_register(store, sku=args.sku, limit=args.limit, branch=args.branch)
 
 
 def _handle_count(store: Store, args: argparse.Namespace) -> Any:
