@@ -284,3 +284,45 @@ def test_appointment_room_must_match_veterinarian_home_branch(
     # The future NORTH appointment blocks deactivating NORTH.
     with pytest.raises(InvalidStateError, match="1 future appointment"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
+
+
+def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int]) -> None:
+    from vetora.boarding import create_kennel, list_kennels, list_stays, occupancy, reserve_stay
+    from vetora.branches import create_branch, deactivate_branch
+    from vetora.errors import ConflictError, InvalidStateError
+
+    _north_clinic(store)
+    main_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=2)
+    north_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=1, branch="NORTH")
+    assert main_kennel["branch_code"] == "MAIN" and north_kennel["branch_code"] == "NORTH"
+    with pytest.raises(ConflictError, match="NORTH already has a kennel named Ward A"):
+        create_kennel(store, actor=ACTOR, name="Ward A", capacity=1, branch="NORTH")
+    assert [k["id"] for k in list_kennels(store, branch="NORTH")] == [north_kennel["id"]]
+    stay = reserve_stay(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        kennel_id=north_kennel["id"],
+        starts_at="2099-02-01T09:00:00Z",
+        ends_at="2099-02-03T09:00:00Z",
+    )
+    assert stay["branch_code"] == "NORTH"
+    assert [row["id"] for row in list_stays(store, branch="NORTH")] == [stay["id"]]
+    assert list_stays(store, branch="MAIN") == []
+    present = occupancy(store, on_date="2099-02-02", branch="NORTH")
+    assert [(row["branch_code"], row["animals_present"]) for row in present] == [("NORTH", 1)]
+    with pytest.raises(InvalidStateError, match="1 active boarding stay"):
+        deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    # A kennel at a branch deactivated while empty refuses new stays.
+    create_branch(store, actor=ACTOR, code="SOUTH", name="Southfield")
+    south_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=1, branch="SOUTH")
+    deactivate_branch(store, actor=ACTOR, ref="SOUTH")
+    with pytest.raises(InvalidStateError, match="inactive"):
+        reserve_stay(
+            store,
+            actor=ACTOR,
+            animal_id=clinic["animal_id"],
+            kennel_id=south_kennel["id"],
+            starts_at="2099-03-01T09:00:00Z",
+            ends_at="2099-03-02T09:00:00Z",
+        )
