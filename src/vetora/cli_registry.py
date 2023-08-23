@@ -74,8 +74,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--name", required=True)
     add.add_argument("--role", choices=STAFF_ROLES, required=True)
     add.add_argument("--email", required=True)
+    add.add_argument("--branch", help="home branch code (default MAIN)")
     listing = staff.add_parser("list", help="list staff")
     listing.add_argument("--role", choices=STAFF_ROLES)
+    listing.add_argument("--branch", help="only this branch code")
 
     room = commands.add_parser("room", help="manage rooms").add_subparsers(
         dest="action", required=True
@@ -83,7 +85,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add = room.add_parser("add", help="register a room")
     add.add_argument("--name", required=True)
     add.add_argument("--kind", choices=ROOM_KINDS, required=True)
-    room.add_parser("list", help="list rooms")
+    add.add_argument("--branch", help="branch code (default MAIN)")
+    listing = room.add_parser("list", help="list rooms")
+    listing.add_argument("--branch", help="only this branch code")
 
     appointment = commands.add_parser(
         "appointment", help="book and track appointments"
@@ -99,6 +103,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--status", choices=STATUSES)
     listing.add_argument("--veterinarian-id", type=int)
     listing.add_argument("--date", help="UTC date, YYYY-MM-DD")
+    listing.add_argument("--branch", help="only this branch code")
     listing.add_argument("--limit", type=int, default=200)
     for verb, target in (
         ("check-in", "checked_in"),
@@ -173,14 +178,21 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
         return list_animals(store, owner_id=args.owner_id, limit=args.limit)
     if args.command == "staff" and args.action == "add":
         return create_staff(
-            store, actor=args.actor, full_name=args.name, role=args.role, email=args.email
+            store,
+            actor=args.actor,
+            full_name=args.name,
+            role=args.role,
+            email=args.email,
+            branch=args.branch,
         )
     if args.command == "staff":
-        return list_staff(store, role=args.role)
+        return list_staff(store, role=args.role, branch=args.branch)
     if args.command == "room" and args.action == "add":
-        return create_room(store, actor=args.actor, name=args.name, kind=args.kind)
+        return create_room(
+            store, actor=args.actor, name=args.name, kind=args.kind, branch=args.branch
+        )
     if args.command == "room":
-        return list_rooms(store)
+        return list_rooms(store, branch=args.branch)
     if args.command == "appointment" and args.action == "book":
         return book_appointment(
             store,
@@ -198,6 +210,7 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             status=args.status,
             veterinarian_id=args.veterinarian_id,
             on_date=args.date,
+            branch=args.branch,
             limit=args.limit,
         )
     if args.command == "appointment" and args.action == "summary":

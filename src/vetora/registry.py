@@ -1,5 +1,9 @@
 """Registry domain: owners, animals, staff and rooms.
 
+Owners and animals are network-wide; staff have a home branch and
+rooms belong to a branch, defaulting to the main branch so single-site
+use is unchanged. Room names are unique per branch, not globally.
+
 Functions take a ``Store`` plus plain values, validate, write inside one
 transaction, audit the mutation, and return plain dicts the CLI can render
 without further derivation.
@@ -10,6 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
+from vetora.branches import resolve_branch
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
@@ -188,17 +193,19 @@ def create_staff(
     role: str,
     email: str,
     active: bool | None = None,
+    branch: str | int | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     name = require_text(full_name, field="full name")
     require_choice(role, STAFF_ROLES, field="role")
     clean_email = require_email(email)
     with store.transaction():
+        home = resolve_branch(store, branch, require_active=True)
         staff_id = _insert(
             store,
-            "INSERT INTO staff (full_name, role, email, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (name, role, clean_email, 0 if active is False else 1, _now()),
+            "INSERT INTO staff (branch_id, full_name, role, email, active, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (home["id"], name, role, clean_email, 0 if active is False else 1, _now()),
             conflict=f"a staff member with email {clean_email} already exists",
         )
         store.audit(actor, "create", "staff", staff_id, role, _now())
@@ -208,7 +215,9 @@ def create_staff(
 def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
     require_positive_id(staff_id, field="staff id")
     row = store.connection.execute(
-        "SELECT id, full_name, role, email, active, created_at FROM staff WHERE id = ?",
+        "SELECT s.id, s.branch_id, b.code AS branch_code, s.full_name, s.role,"
+        " s.email, s.active, s.created_at FROM staff s"
+        " JOIN branches b ON b.id = s.branch_id WHERE s.id = ?",
         (staff_id,),
     ).fetchone()
     if row is None:
@@ -230,12 +239,18 @@ def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
     return veterinarian
 
 
-def list_staff(store: Store, *, role: str | None = None) -> list[dict[str, Any]]:
+def list_staff(
+    store: Store, *, role: str | None = None, branch: str | int | None = None
+) -> list[dict[str, Any]]:
     require_choice(role, STAFF_ROLES, field="role")
+    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
     rows = store.connection.execute(
-        "SELECT id, full_name, role, email, active, created_at FROM staff"
-        " WHERE (? IS NULL OR role = ?) ORDER BY full_name, id",
-        (role, role),
+        "SELECT s.id, s.branch_id, b.code AS branch_code, s.full_name, s.role,"
+        " s.email, s.active, s.created_at FROM staff s"
+        " JOIN branches b ON b.id = s.branch_id"
+        " WHERE (? IS NULL OR s.role = ?) AND (? IS NULL OR s.branch_id = ?)"
+        " ORDER BY s.full_name, s.id",
+        (role, role, branch_id, branch_id),
     ).fetchall()
     members = [_row(row) for row in rows]
     for member in members:
@@ -243,16 +258,19 @@ def list_staff(store: Store, *, role: str | None = None) -> list[dict[str, Any]]
     return members
 
 
-def create_room(store: Store, *, actor: str, name: str, kind: str) -> dict[str, Any]:
+def create_room(
+    store: Store, *, actor: str, name: str, kind: str, branch: str | int | None = None
+) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_name = require_text(name, field="room name", max_length=80)
     require_choice(kind, ROOM_KINDS, field="room kind")
     with store.transaction():
+        site = resolve_branch(store, branch, require_active=True)
         room_id = _insert(
             store,
-            "INSERT INTO rooms (name, kind, created_at) VALUES (?, ?, ?)",
-            (clean_name, kind, _now()),
-            conflict=f"a room named {clean_name} already exists",
+            "INSERT INTO rooms (branch_id, name, kind, created_at) VALUES (?, ?, ?, ?)",
+            (site["id"], clean_name, kind, _now()),
+            conflict=f"branch {site['code']} already has a room named {clean_name}",
         )
         store.audit(actor, "create", "room", room_id, kind, _now())
     return get_room(store, room_id)
@@ -261,15 +279,21 @@ def create_room(store: Store, *, actor: str, name: str, kind: str) -> dict[str, 
 def get_room(store: Store, room_id: int) -> dict[str, Any]:
     require_positive_id(room_id, field="room id")
     row = store.connection.execute(
-        "SELECT id, name, kind, created_at FROM rooms WHERE id = ?", (room_id,)
+        "SELECT r.id, r.branch_id, b.code AS branch_code, r.name, r.kind, r.created_at"
+        " FROM rooms r JOIN branches b ON b.id = r.branch_id WHERE r.id = ?",
+        (room_id,),
     ).fetchone()
     if row is None:
         raise NotFoundError(f"room {room_id} does not exist")
     return _row(row)
 
 
-def list_rooms(store: Store) -> list[dict[str, Any]]:
+def list_rooms(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
+    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
     rows = store.connection.execute(
-        "SELECT id, name, kind, created_at FROM rooms ORDER BY name, id"
+        "SELECT r.id, r.branch_id, b.code AS branch_code, r.name, r.kind, r.created_at"
+        " FROM rooms r JOIN branches b ON b.id = r.branch_id"
+        " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
+        (branch_id, branch_id),
     ).fetchall()
     return [_row(row) for row in rows]

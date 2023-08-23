@@ -4,7 +4,9 @@ An appointment occupies three resources at once - the veterinarian, the
 room and the animal - and a clash on any of them refuses the booking.
 Cancelled and no-show appointments free their slot; completed ones keep it,
 because they really happened. Overlap is half-open: an appointment ending
-at 10:00 and another starting at 10:00 do not conflict.
+at 10:00 and another starting at 10:00 do not conflict. The room must be
+at the veterinarian's home branch (see ``vetora.branches``): there is no
+visiting-vet exception, so an appointment's branch is its room's branch.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
+from vetora.branches import resolve_branch
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -41,11 +44,12 @@ MAX_MINUTES = 12 * 60
 _SELECT = (
     "SELECT ap.id, ap.animal_id, a.name AS animal_name, ap.veterinarian_id,"
     " s.full_name AS veterinarian_name, ap.room_id, r.name AS room_name,"
+    " r.branch_id, b.code AS branch_code,"
     " ap.starts_at, ap.ends_at, ap.reason, ap.status, ap.created_at"
     " FROM appointments ap"
     " JOIN animals a ON a.id = ap.animal_id"
     " JOIN staff s ON s.id = ap.veterinarian_id"
-    " JOIN rooms r ON r.id = ap.room_id"
+    " JOIN rooms r ON r.id = ap.room_id JOIN branches b ON b.id = r.branch_id"
 )
 
 
@@ -68,8 +72,16 @@ def book_appointment(
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
-        require_active_veterinarian(store, veterinarian_id)
-        get_room(store, room_id)
+        veterinarian = require_active_veterinarian(store, veterinarian_id)
+        room = get_room(store, room_id)
+        if veterinarian["branch_id"] != room["branch_id"]:
+            raise ValidationError(
+                f"room {room['name']} is at branch {room['branch_code']} but"
+                f" veterinarian {veterinarian_id} is based at branch"
+                f" {veterinarian['branch_code']}; appointments happen at the"
+                " veterinarian's home branch"
+            )
+        resolve_branch(store, int(room["branch_id"]), require_active=True)
         _refuse_conflicts(
             store,
             animal_id=animal_id,
@@ -153,6 +165,7 @@ def list_appointments(
     status: str | None = None,
     veterinarian_id: int | None = None,
     on_date: str | None = None,
+    branch: str | int | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, STATUSES, field="status")
@@ -163,12 +176,25 @@ def list_appointments(
         start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
+    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
     rows = store.connection.execute(
         _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
         " AND (? IS NULL OR ap.veterinarian_id = ?)"
+        " AND (? IS NULL OR r.branch_id = ?)"
         " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
         " ORDER BY ap.starts_at, ap.id LIMIT ?",
-        (status, status, veterinarian_id, veterinarian_id, day_start, day_start, day_end, limit),
+        (
+            status,
+            status,
+            veterinarian_id,
+            veterinarian_id,
+            branch_id,
+            branch_id,
+            day_start,
+            day_start,
+            day_end,
+            limit,
+        ),
     ).fetchall()
     return [dict(row) for row in rows]
 

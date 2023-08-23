@@ -57,10 +57,24 @@ def add_waitlist_entry(
         raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
     with store.transaction():
         get_animal(store, animal_id)
-        if veterinarian_id is not None:
+        veterinarian = (
             require_active_veterinarian(store, veterinarian_id)
-        if room_id is not None:
-            get_room(store, room_id)
+            if veterinarian_id is not None
+            else None
+        )
+        room = get_room(store, room_id) if room_id is not None else None
+        if (
+            veterinarian is not None
+            and room is not None
+            and veterinarian["branch_id"] != room["branch_id"]
+        ):
+            # Refuse now rather than at promotion: the entry could
+            # never book, because appointments stay at the vet's branch.
+            raise ValidationError(
+                f"room {room['name']} is at branch {room['branch_code']} but"
+                f" veterinarian {veterinarian_id} is based at branch"
+                f" {veterinarian['branch_code']}"
+            )
         cursor = store.connection.execute(
             "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"
             " earliest_at, latest_at, duration_minutes, reason, status, created_at)"

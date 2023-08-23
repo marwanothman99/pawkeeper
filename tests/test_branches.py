@@ -181,3 +181,106 @@ def test_branch_cli_text_json_and_exit_codes(
     assert "code=MAIN" in listing and "code=NORTH" in listing
     assert main(["--db", db, "--actor", ACTOR, "branch", "deactivate", "NORTH"]) == 0
     assert "status=inactive" in capsys.readouterr().out
+
+
+def _north_clinic(store: Store) -> dict[str, int]:
+    """A second branch with its own veterinarian and a same-named room."""
+    from vetora.branches import create_branch
+    from vetora.registry import create_room, create_staff
+
+    branch = create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
+    vet = create_staff(
+        store,
+        actor=ACTOR,
+        full_name="Nina North",
+        role="veterinarian",
+        email="nina@example.com",
+        branch="NORTH",
+    )
+    room = create_room(store, actor=ACTOR, name="Consult 1", kind="consult", branch="NORTH")
+    return {"branch_id": branch["id"], "veterinarian_id": vet["id"], "room_id": room["id"]}
+
+
+def test_room_names_unique_per_branch_and_staff_home_branch(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    from vetora.branches import deactivate_branch
+    from vetora.errors import ConflictError, InvalidStateError
+    from vetora.registry import create_room, create_staff, list_rooms, list_staff
+
+    north = _north_clinic(store)
+    # The fixture room is also "Consult 1", at MAIN: same name, two sites.
+    assert [room["branch_code"] for room in list_rooms(store)] == ["MAIN", "NORTH"]
+    assert [room["id"] for room in list_rooms(store, branch="NORTH")] == [north["room_id"]]
+    with pytest.raises(ConflictError, match="NORTH already has a room named Consult 1"):
+        create_room(store, actor=ACTOR, name="Consult 1", kind="surgery", branch="NORTH")
+    assert [member["branch_code"] for member in list_staff(store, branch="MAIN")] == [
+        "MAIN",
+        "MAIN",
+    ]
+    deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    with pytest.raises(InvalidStateError, match="inactive"):
+        create_room(store, actor=ACTOR, name="Consult 2", kind="consult", branch="NORTH")
+    with pytest.raises(InvalidStateError, match="inactive"):
+        create_staff(
+            store,
+            actor=ACTOR,
+            full_name="Late Joiner",
+            role="nurse",
+            email="late@example.com",
+            branch="NORTH",
+        )
+
+
+def test_appointment_room_must_match_veterinarian_home_branch(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    from vetora.branches import deactivate_branch
+    from vetora.errors import InvalidStateError, ValidationError
+    from vetora.scheduling import book_appointment, list_appointments
+    from vetora.waitlist import add_waitlist_entry
+
+    north = _north_clinic(store)
+    booking = {
+        "actor": ACTOR,
+        "animal_id": clinic["animal_id"],
+        "starts_at": "2099-01-05T10:00:00Z",
+        "duration_minutes": 30,
+        "reason": "annual check",
+    }
+    # MAIN veterinarian in a NORTH room, and the mirror image, both refuse.
+    with pytest.raises(ValidationError, match="based at branch MAIN"):
+        book_appointment(
+            store,
+            veterinarian_id=clinic["veterinarian_id"],
+            room_id=north["room_id"],
+            **booking,
+        )
+    with pytest.raises(ValidationError, match="based at branch NORTH"):
+        book_appointment(
+            store,
+            veterinarian_id=north["veterinarian_id"],
+            room_id=clinic["room_id"],
+            **booking,
+        )
+    appointment = book_appointment(
+        store, veterinarian_id=north["veterinarian_id"], room_id=north["room_id"], **booking
+    )
+    assert appointment["branch_code"] == "NORTH"
+    assert [row["id"] for row in list_appointments(store, branch="NORTH")] == [appointment["id"]]
+    assert list_appointments(store, branch="MAIN") == []
+    # A waitlist preference pair that could never book refuses up front.
+    with pytest.raises(ValidationError, match="based at branch MAIN"):
+        add_waitlist_entry(
+            store,
+            actor=ACTOR,
+            animal_id=clinic["animal_id"],
+            earliest_at="2099-01-06T09:00:00Z",
+            latest_at="2099-01-06T17:00:00Z",
+            reason="check",
+            veterinarian_id=clinic["veterinarian_id"],
+            room_id=north["room_id"],
+        )
+    # The future NORTH appointment blocks deactivating NORTH.
+    with pytest.raises(InvalidStateError, match="1 future appointment"):
+        deactivate_branch(store, actor=ACTOR, ref="NORTH")
