@@ -586,3 +586,91 @@ def test_stock_counts_run_per_branch(store: Store) -> None:
     assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 6
     assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 70
     assert [c["id"] for c in list_stock_counts(store, branch="MAIN")] == [main_count["id"]]
+
+
+def test_branch_summary_counts_and_revenue_attribution(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    from vetora.billing import add_invoice_line, create_invoice, issue_invoice
+    from vetora.boarding import create_kennel, reserve_stay
+    from vetora.branches import branch_summary
+    from vetora.errors import ValidationError
+    from vetora.payments import record_payment
+    from vetora.scheduling import book_appointment
+
+    north = _north_clinic(store)
+    from vetora.inventory import create_medicine
+    from vetora.stock import receive_stock
+
+    create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
+    receive_stock(
+        store,
+        actor=ACTOR,
+        sku="AMOX",
+        lot="L1",
+        expires_on="2028-06-01",
+        quantity=9,
+        branch="NORTH",
+    )
+    appointment = book_appointment(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=north["veterinarian_id"],
+        room_id=north["room_id"],
+        starts_at="2026-02-05T10:00:00Z",
+        duration_minutes=30,
+        reason="check",
+    )
+    kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=1, branch="NORTH")
+    reserve_stay(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        kennel_id=kennel["id"],
+        starts_at="2026-02-06T09:00:00Z",
+        ends_at="2026-02-08T09:00:00Z",
+    )
+
+    def paid_invoice(amount: str, **links: int) -> None:
+        invoice = create_invoice(
+            store, actor="creator", owner_id=None if links else clinic["owner_id"], **links
+        )
+        add_invoice_line(
+            store,
+            actor="creator",
+            invoice_id=invoice["id"],
+            description="Consultation",
+            quantity=1,
+            unit_price=amount,
+        )
+        issue_invoice(store, actor="issuer", invoice_id=invoice["id"])
+        record_payment(
+            store,
+            actor="cashier",
+            invoice_id=invoice["id"],
+            amount=amount,
+            method="card",
+            paid_at="2026-02-05T11:00:00Z",
+        )
+
+    paid_invoice("45.00", appointment_id=int(appointment["id"]))
+    paid_invoice("10.00")  # tied to nothing: unattributed, not MAIN's
+    summary = branch_summary(store, from_date="2026-02-01", to_date="2026-02-28")
+    by_code = {row["code"]: row for row in summary["branches"]}
+    assert by_code["NORTH"]["appointments"] == 1
+    assert by_code["NORTH"]["boarding_stays"] == 1
+    assert by_code["NORTH"]["rooms"] == 1 and by_code["NORTH"]["staff"] == 1
+    assert by_code["NORTH"]["kennels"] == 1 and by_code["NORTH"]["stock_units"] == 9
+    assert by_code["NORTH"]["revenue_cents"] == 4500
+    assert by_code["NORTH"]["revenue"] == "45.00"
+    assert by_code["MAIN"]["revenue_cents"] == 0
+    assert summary["unattributed_revenue_cents"] == 1000
+    # Outside the period the appointment and revenue fall away.
+    march = branch_summary(store, from_date="2026-03-01", to_date="2026-03-31")
+    assert {row["code"]: row["appointments"] for row in march["branches"]} == {
+        "MAIN": 0,
+        "NORTH": 0,
+    }
+    with pytest.raises(ValidationError, match="both --from and --to"):
+        branch_summary(store, from_date="2026-02-01")

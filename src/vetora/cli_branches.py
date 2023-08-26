@@ -8,6 +8,7 @@ from typing import Any
 from vetora.branches import (
     BRANCH_STATUSES,
     activate_branch,
+    branch_summary,
     create_branch,
     deactivate_branch,
     get_branch_by_code,
@@ -25,6 +26,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--name", required=True)
     add.add_argument("--address")
     add.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/London")
+    summary = branch.add_parser("summary", help="counts, appointments and revenue per branch")
+    summary.add_argument("--from", dest="from_date", help="YYYY-MM-DD")
+    summary.add_argument("--to", dest="to_date", help="YYYY-MM-DD")
     listing = branch.add_parser("list", help="list branches, main first")
     listing.add_argument("--status", choices=BRANCH_STATUSES)
     for verb, help_text in (
@@ -48,6 +52,8 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             address=args.address,
             timezone=args.timezone,
         )
+    if args.action == "summary":
+        return branch_summary(store, from_date=args.from_date, to_date=args.to_date)
     if args.action == "list":
         return list_branches(store, status=args.status)
     if args.action == "show":

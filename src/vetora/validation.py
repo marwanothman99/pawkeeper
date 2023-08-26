@@ -7,7 +7,7 @@ Nothing is clamped, defaulted or skipped silently.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import overload
 
 from vetora.errors import ValidationError
@@ -148,3 +148,22 @@ def utc_midnight(value: str, *, field: str = "date") -> datetime:
     """Validated calendar date as the UTC instant that starts it."""
     day = parse_date(value, field=field)
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+
+
+def period_bounds(from_date: str, to_date: str) -> tuple[str, str, int]:
+    """A validated reporting period as half-open UTC instants plus its
+    length in days; at most 366 days so a typo cannot scan forever."""
+    start = parse_date(from_date, field="from date")
+    end = parse_date(to_date, field="to date")
+    if end < start:
+        raise ValidationError("to date must not be before from date")
+    days = (end - start).days + 1
+    if days > 366:
+        raise ValidationError("reporting period must be at most 366 days")
+    return (
+        format_instant(datetime(start.year, start.month, start.day, tzinfo=timezone.utc)),
+        format_instant(
+            datetime(end.year, end.month, end.day, tzinfo=timezone.utc) + timedelta(days=1)
+        ),
+        days,
+    )

@@ -15,28 +15,11 @@ from vetora.errors import ValidationError
 from vetora.money import format_cents
 from vetora.store import Store
 from vetora.vaccinations import vaccinations_due
-from vetora.validation import format_instant, parse_date, parse_instant
-
-
-def _period(from_date: str, to_date: str) -> tuple[str, str, int]:
-    start = parse_date(from_date, field="from date")
-    end = parse_date(to_date, field="to date")
-    if end < start:
-        raise ValidationError("to date must not be before from date")
-    days = (end - start).days + 1
-    if days > 366:
-        raise ValidationError("reporting period must be at most 366 days")
-    return (
-        format_instant(parse_instant(f"{start.isoformat()}T00:00:00Z", field="from date")),
-        format_instant(
-            parse_instant(f"{end.isoformat()}T00:00:00Z", field="to date") + timedelta(days=1)
-        ),
-        days,
-    )
+from vetora.validation import parse_date, period_bounds
 
 
 def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
-    start, end, _days = _period(from_date, to_date)
+    start, end, _days = period_bounds(from_date, to_date)
     by_method = store.connection.execute(
         "SELECT method, COUNT(*) AS payments, SUM(amount_cents) AS amount_cents"
         " FROM payments WHERE paid_at >= ? AND paid_at < ?"
@@ -96,7 +79,7 @@ def outstanding_balances(store: Store, *, limit: int = 100) -> list[dict[str, An
 
 
 def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
-    start, end, days = _period(from_date, to_date)
+    start, end, days = period_bounds(from_date, to_date)
     vets = store.connection.execute(
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
         " COUNT(ap.id) AS appointments,"
@@ -145,7 +128,7 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
 
 
 def clinical_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
-    start, end, _days = _period(from_date, to_date)
+    start, end, _days = period_bounds(from_date, to_date)
     visits = store.connection.execute(
         "SELECT status, COUNT(*) AS total FROM visits"
         " WHERE started_at >= ? AND started_at < ? GROUP BY status ORDER BY status",
@@ -194,7 +177,7 @@ def vaccination_report(store: Store, *, on_date: str, within_days: int = 30) -> 
 
 def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
     """One-screen daily summary: appointments, boarding, money, stock."""
-    day_start, day_end, _days = _period(on_date, on_date)
+    day_start, day_end, _days = period_bounds(on_date, on_date)
     appointments = store.connection.execute(
         "SELECT status, COUNT(*) AS total FROM appointments"
         " WHERE starts_at >= ? AND starts_at < ? GROUP BY status ORDER BY status",

@@ -29,8 +29,15 @@ from typing import Any
 
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.money import format_cents
 from vetora.store import Store
-from vetora.validation import optional_text, require_actor, require_choice, require_text
+from vetora.validation import (
+    optional_text,
+    period_bounds,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 BRANCH_STATUSES = ("active", "inactive")
 MAIN_BRANCH_CODE = "MAIN"
@@ -217,3 +224,81 @@ def activate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, An
         )
         store.audit(actor, "activate", "branch", int(branch["id"]), str(branch["code"]), now_iso())
     return get_branch(store, int(branch["id"]))
+
+
+def branch_summary(
+    store: Store, *, from_date: str | None = None, to_date: str | None = None
+) -> dict[str, Any]:
+    """Per-branch counts, appointments, stays, stock and revenue.
+
+    The period bounds appointments (by start), boarding stays (by
+    overlap) and payments (by paid-at); without a period everything
+    counts. Revenue is attributed through the invoice's appointment
+    room, boarding kennel or visit, in that order; a payment on an
+    invoice tied to none of those is reported as unattributed rather
+    than silently assigned to the main branch.
+    """
+    if (from_date is None) != (to_date is None):
+        raise ValidationError("give both --from and --to, or neither")
+    start = end = None
+    if from_date is not None and to_date is not None:
+        start, end, _days = period_bounds(from_date, to_date)
+    rows = store.connection.execute(
+        "WITH invoice_branch AS ("
+        " SELECT i.id AS invoice_id,"
+        "  COALESCE(r.branch_id, k.branch_id, vr.branch_id, s.branch_id) AS branch_id"
+        " FROM invoices i"
+        " LEFT JOIN appointments ap ON ap.id = i.appointment_id"
+        " LEFT JOIN rooms r ON r.id = ap.room_id"
+        " LEFT JOIN boarding_stays bs ON bs.id = i.boarding_stay_id"
+        " LEFT JOIN kennels k ON k.id = bs.kennel_id"
+        " LEFT JOIN visits v ON v.id = i.visit_id"
+        " LEFT JOIN appointments vap ON vap.id = v.appointment_id"
+        " LEFT JOIN rooms vr ON vr.id = vap.room_id"
+        " LEFT JOIN staff s ON s.id = v.veterinarian_id"
+        ")"
+        " SELECT b.id AS branch_id, b.code, b.name, b.status, b.is_main,"
+        "  (SELECT COUNT(*) FROM rooms WHERE branch_id = b.id) AS rooms,"
+        "  (SELECT COUNT(*) FROM staff WHERE branch_id = b.id) AS staff,"
+        "  (SELECT COUNT(*) FROM kennels WHERE branch_id = b.id) AS kennels,"
+        "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "    WHERE r.branch_id = b.id"
+        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))) AS appointments,"
+        "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "    WHERE r.branch_id = b.id AND ap.status = 'completed'"
+        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?)))"
+        "    AS completed_appointments,"
+        "  (SELECT COUNT(*) FROM boarding_stays bs JOIN kennels k ON k.id = bs.kennel_id"
+        "    WHERE k.branch_id = b.id AND bs.status != 'cancelled'"
+        "    AND (? IS NULL OR (bs.starts_at < ? AND bs.ends_at > ?))) AS boarding_stays,"
+        "  (SELECT COALESCE(SUM(quantity_on_hand), 0) FROM medicine_batches"
+        "    WHERE branch_id = b.id) AS stock_units,"
+        "  (SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p"
+        "    JOIN invoice_branch ib ON ib.invoice_id = p.invoice_id"
+        "    WHERE ib.branch_id = b.id"
+        "    AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))) AS revenue_cents"
+        " FROM branches b ORDER BY b.is_main DESC, b.code, b.id",
+        (start, start, end, start, start, end, start, end, start, start, start, end),
+    ).fetchall()
+    unattributed = store.connection.execute(
+        "SELECT COALESCE(SUM(p.amount_cents), 0) AS cents FROM payments p"
+        " JOIN invoices i ON i.id = p.invoice_id"
+        " WHERE i.appointment_id IS NULL AND i.boarding_stay_id IS NULL"
+        " AND i.visit_id IS NULL"
+        " AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))",
+        (start, start, end),
+    ).fetchone()
+    branches = []
+    for row in rows:
+        branch = row_dict(row)
+        branch["is_main"] = bool(branch["is_main"])
+        branch["revenue"] = format_cents(int(branch["revenue_cents"]))
+        branches.append(branch)
+    unattributed_cents = int(unattributed["cents"])
+    return {
+        "from": from_date,
+        "to": to_date,
+        "branches": branches,
+        "unattributed_revenue_cents": unattributed_cents,
+        "unattributed_revenue": format_cents(unattributed_cents),
+    }
