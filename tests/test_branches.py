@@ -674,3 +674,53 @@ def test_branch_summary_counts_and_revenue_attribution(
     }
     with pytest.raises(ValidationError, match="both --from and --to"):
         branch_summary(store, from_date="2026-02-01")
+
+
+def test_branches_round_trip_through_export_import_and_health(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    import json
+
+    from vetora.health import health_report
+    from vetora.registry import list_rooms
+    from vetora.transfer import export_entity, export_snapshot
+    from vetora.transfer_import import import_entity
+
+    north = _north_clinic(store)
+    branches_path = tmp_path / "branches.json"
+    result = export_entity(
+        store, entity="branches", export_format="json", out_path=str(branches_path)
+    )
+    assert result["rows"] == 2
+    exported = json.loads(branches_path.read_text(encoding="utf-8"))
+    assert [row["code"] for row in exported] == ["MAIN", "NORTH"]
+    rooms_path = tmp_path / "rooms.json"
+    export_entity(store, entity="rooms", export_format="json", out_path=str(rooms_path))
+    exported_rooms = json.loads(rooms_path.read_text(encoding="utf-8"))
+    assert {row["branch_id"] for row in exported_rooms} == {1, north["branch_id"]}
+    snapshot = export_snapshot(store, out_path=str(tmp_path / "snapshot.json"))
+    assert snapshot["rows"]["branches"] == 2
+    counts = health_report(store)["counts"]
+    assert counts["branches"] == 2 and counts["kennels"] == 0
+
+    # Import into a fresh database: MAIN already exists there (reported
+    # as a failed row, not silently merged), NORTH and its room land.
+    with Store(tmp_path / "fresh.db") as fresh:
+        imported = import_entity(
+            fresh,
+            actor=ACTOR,
+            entity="branches",
+            import_format="json",
+            in_path=str(branches_path),
+        )
+        assert imported["imported"] == 1 and imported["failed"] == 1
+        assert imported["errors"][0]["row"] == 1
+        rooms = import_entity(
+            fresh,
+            actor=ACTOR,
+            entity="rooms",
+            import_format="json",
+            in_path=str(rooms_path),
+        )
+        assert rooms["imported"] == 2 and rooms["failed"] == 0
+        assert [room["branch_code"] for room in list_rooms(fresh)] == ["MAIN", "NORTH"]

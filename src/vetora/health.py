@@ -14,6 +14,7 @@ from vetora import __version__
 from vetora.store import MIGRATIONS, Store
 
 _COUNTED_TABLES = (
+    "branches",
     "owners",
     "animals",
     "staff",
@@ -21,6 +22,8 @@ _COUNTED_TABLES = (
     "appointments",
     "visits",
     "vaccinations",
+    "kennels",
+    "medicine_batches",
     "audit_log",
 )
 
