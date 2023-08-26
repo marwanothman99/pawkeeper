@@ -543,3 +543,46 @@ def test_transfer_is_atomic_when_a_movement_fails(
     assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 70
     assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 0
     assert {m["kind"] for m in movement_history(store, sku="AMOX")} == {"receive"}
+
+
+def test_stock_counts_run_per_branch(store: Store) -> None:
+    from vetora.branches import deactivate_branch
+    from vetora.errors import InvalidStateError
+    from vetora.inventory import get_medicine
+    from vetora.stock import receive_stock
+    from vetora.stock_counts import (
+        complete_stock_count,
+        list_stock_counts,
+        record_counted_quantity,
+        start_stock_count,
+        stock_count_lines,
+    )
+
+    _stocked_network(store)
+    receive_stock(
+        store,
+        actor=ACTOR,
+        sku="AMOX",
+        lot="L1",
+        expires_on="2027-12-01",
+        quantity=8,
+        branch="NORTH",
+    )
+    main_count = start_stock_count(store, actor=ACTOR, counted_on="2026-12-22")
+    north_count = start_stock_count(store, actor=ACTOR, counted_on="2026-12-22", branch="NORTH")
+    assert main_count["branch_code"] == "MAIN" and north_count["branch_code"] == "NORTH"
+    assert main_count["lines"] == 2 and north_count["lines"] == 1
+    with pytest.raises(InvalidStateError, match="still open at branch NORTH"):
+        start_stock_count(store, actor=ACTOR, counted_on="2026-12-22", branch="NORTH")
+    with pytest.raises(InvalidStateError, match="open stock count"):
+        deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    # Recording lot L1 against the NORTH count touches only NORTH's L1.
+    record_counted_quantity(
+        store, actor=ACTOR, count_id=north_count["id"], sku="AMOX", lot="L1", quantity=6
+    )
+    lines = stock_count_lines(store, count_id=north_count["id"])
+    assert [(line["branch_code"], line["variance"]) for line in lines] == [("NORTH", -2)]
+    complete_stock_count(store, actor=ACTOR, count_id=north_count["id"])
+    assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 6
+    assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 70
+    assert [c["id"] for c in list_stock_counts(store, branch="MAIN")] == [main_count["id"]]

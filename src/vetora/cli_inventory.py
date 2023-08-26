@@ -89,8 +89,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     start = count.add_parser("start", help="snapshot expected quantities")
     start.add_argument("--counted-on", required=True, help="YYYY-MM-DD")
+    start.add_argument("--branch", help="branch code (default MAIN)")
     listing = count.add_parser("list", help="list stock counts")
     listing.add_argument("--status", choices=COUNT_STATUSES)
+    listing.add_argument("--branch", help="only this branch code")
     listing.add_argument("--limit", type=int, default=50)
     lines = count.add_parser("lines", help="count lines with variances")
     lines.add_argument("count_id", type=int)
@@ -181,9 +183,11 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
 
 def _handle_count(store: Store, args: argparse.Namespace) -> Any:
     if args.action == "start":
-        return start_stock_count(store, actor=args.actor, counted_on=args.counted_on)
+        return start_stock_count(
+            store, actor=args.actor, counted_on=args.counted_on, branch=args.branch
+        )
     if args.action == "list":
-        return list_stock_counts(store, status=args.status, limit=args.limit)
+        return list_stock_counts(store, status=args.status, limit=args.limit, branch=args.branch)
     if args.action == "lines":
         return stock_count_lines(store, count_id=args.count_id)
     if args.action == "record":
