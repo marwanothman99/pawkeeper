@@ -407,3 +407,139 @@ def test_stock_is_branch_scoped_and_dispense_follows_the_visit(
             actor=ACTOR,
             witness=None,
         )
+
+
+def _stocked_network(store: Store) -> None:
+    from vetora.inventory import create_medicine
+    from vetora.stock import receive_stock
+
+    _north_clinic(store)
+    create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
+    receive_stock(store, actor=ACTOR, sku="AMOX", lot="L2", expires_on="2028-06-01", quantity=50)
+    receive_stock(store, actor=ACTOR, sku="AMOX", lot="L1", expires_on="2027-12-01", quantity=20)
+
+
+def test_transfer_moves_stock_fefo_with_both_sides_audited(store: Store) -> None:
+    from vetora.errors import InvalidStateError, ValidationError
+    from vetora.inventory import get_medicine
+    from vetora.stock_ledger import list_batches, movement_history
+    from vetora.stock_transfer import transfer_stock
+
+    _stocked_network(store)
+    result = transfer_stock(
+        store, actor=ACTOR, sku="AMOX", quantity=25, from_branch="MAIN", to_branch="NORTH"
+    )
+    # FEFO: all 20 of the earlier-expiring L1, then 5 of L2.
+    assert [(m["lot"], m["quantity"], m["expires_on"]) for m in result["movements"]] == [
+        ("L1", 20, "2027-12-01"),
+        ("L2", 5, "2028-06-01"),
+    ]
+    assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 45
+    assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 25
+    north_batches = list_batches(store, sku="AMOX", branch="NORTH")
+    assert [(b["lot"], b["quantity_on_hand"]) for b in north_batches] == [("L1", 20), ("L2", 5)]
+    kinds = [(m["branch_code"], m["kind"]) for m in movement_history(store, sku="AMOX")]
+    assert kinds[:4] == [
+        ("NORTH", "transfer_in"),
+        ("MAIN", "transfer_out"),
+        ("NORTH", "transfer_in"),
+        ("MAIN", "transfer_out"),
+    ]
+    audits = store.connection.execute(
+        "SELECT action, entity_id FROM audit_log WHERE entity = 'branch'"
+        " AND action LIKE 'transfer%' ORDER BY id"
+    ).fetchall()
+    assert [tuple(row) for row in audits] == [("transfer_out", 1), ("transfer_in", 2)]
+    with pytest.raises(ValidationError, match="both branch MAIN"):
+        transfer_stock(
+            store, actor=ACTOR, sku="AMOX", quantity=1, from_branch="MAIN", to_branch="main"
+        )
+    with pytest.raises(InvalidStateError, match="cannot transfer 46"):
+        transfer_stock(
+            store, actor=ACTOR, sku="AMOX", quantity=46, from_branch="MAIN", to_branch="NORTH"
+        )
+    assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 45
+
+
+def test_transfer_refuses_expired_and_controlled_without_witness(store: Store) -> None:
+    from vetora.errors import InvalidStateError, ValidationError
+    from vetora.inventory import create_medicine
+    from vetora.stock import receive_stock
+    from vetora.stock_transfer import transfer_stock
+
+    _north_clinic(store)
+    create_medicine(store, actor=ACTOR, sku="KETA", name="Ketamine", unit="vials", controlled=True)
+    receive_stock(
+        store,
+        actor=ACTOR,
+        sku="KETA",
+        lot="K1",
+        expires_on="2027-01-01",
+        quantity=10,
+        witness="nurse-jo",
+    )
+    with pytest.raises(ValidationError, match="witness is required"):
+        transfer_stock(
+            store, actor=ACTOR, sku="KETA", quantity=3, from_branch="MAIN", to_branch="NORTH"
+        )
+    with pytest.raises(ValidationError, match="witness must differ"):
+        transfer_stock(
+            store,
+            actor=ACTOR,
+            sku="KETA",
+            quantity=3,
+            from_branch="MAIN",
+            to_branch="NORTH",
+            witness=ACTOR,
+        )
+    # On a date after expiry the stock is unusable and cannot move.
+    with pytest.raises(InvalidStateError, match="expired stock never transfers"):
+        transfer_stock(
+            store,
+            actor=ACTOR,
+            sku="KETA",
+            quantity=3,
+            from_branch="MAIN",
+            to_branch="NORTH",
+            witness="nurse-jo",
+            on_date="2027-06-01",
+        )
+    moved = transfer_stock(
+        store,
+        actor=ACTOR,
+        sku="KETA",
+        quantity=3,
+        from_branch="MAIN",
+        to_branch="NORTH",
+        witness="nurse-jo",
+        on_date="2026-06-01",
+    )
+    assert moved["movements"][0]["to_balance_after"] == 3
+
+
+def test_transfer_is_atomic_when_a_movement_fails(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import vetora.stock_transfer as transfer_module
+    from vetora.inventory import get_medicine
+    from vetora.stock_ledger import movement_history
+
+    _stocked_network(store)
+    real_apply = transfer_module.apply_movement
+    calls = {"count": 0}
+
+    def fail_on_destination(*args: object, **kwargs: object) -> dict[str, object]:
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise RuntimeError("simulated crash landing the transfer")
+        return real_apply(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(transfer_module, "apply_movement", fail_on_destination)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        transfer_module.transfer_stock(
+            store, actor=ACTOR, sku="AMOX", quantity=25, from_branch="MAIN", to_branch="NORTH"
+        )
+    # Neither side moved and no movement rows survived the rollback.
+    assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 70
+    assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 0
+    assert {m["kind"] for m in movement_history(store, sku="AMOX")} == {"receive"}

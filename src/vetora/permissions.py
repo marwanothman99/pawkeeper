@@ -44,6 +44,7 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("medicine", "receive"): ("veterinarian", "nurse", "manager"),
     ("medicine", "dispense"): ("veterinarian", "nurse"),
     ("medicine", "adjust"): ("veterinarian", "nurse", "manager"),
+    ("medicine", "transfer"): ("veterinarian", "nurse", "manager"),
     ("stock-count", "complete"): ("veterinarian", "nurse", "manager"),
     ("export", ""): ("manager",),
     ("snapshot", ""): ("manager",),

@@ -22,6 +22,7 @@ from vetora.stock_ledger import (
     list_batches,
     movement_history,
 )
+from vetora.stock_transfer import transfer_stock
 from vetora.store import Store
 
 
@@ -71,6 +72,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     history = medicine.add_parser("history", help="movement history for a medicine")
     history.add_argument("--sku", required=True)
     history.add_argument("--limit", type=int, default=200)
+    transfer = medicine.add_parser("transfer", help="transfer stock between branches")
+    transfer.add_argument("--sku", required=True)
+    transfer.add_argument("--quantity", type=int, required=True)
+    transfer.add_argument("--from-branch", required=True, help="source branch code")
+    transfer.add_argument("--to-branch", required=True, help="destination branch code")
+    transfer.add_argument("--reason", default="branch transfer")
+    transfer.add_argument("--witness", help="required for controlled medicines")
     register = medicine.add_parser("register", help="controlled-drug register")
     register.add_argument("--sku")
     register.add_argument("--branch", help="only this branch code")
@@ -150,6 +158,17 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             reason=args.reason,
             witness=args.witness,
             branch=args.branch,
+        )
+    if args.action == "transfer":
+        return transfer_stock(
+            store,
+            actor=args.actor,
+            sku=args.sku,
+            quantity=args.quantity,
+            from_branch=args.from_branch,
+            to_branch=args.to_branch,
+            reason=args.reason,
+            witness=args.witness,
         )
     if args.action == "batches":
         return list_batches(store, sku=args.sku, branch=args.branch)
