@@ -11,9 +11,9 @@ from vetora.boarding import (
     create_kennel,
     list_kennels,
     list_stays,
-    occupancy,
     reserve_stay,
 )
+from vetora.reporting import occupancy
 from vetora.store import Store
 
 

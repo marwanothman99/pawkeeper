@@ -10,12 +10,13 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from vetora.branches import resolve_branch
 from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.money import format_cents
 from vetora.store import Store
 from vetora.vaccinations import vaccinations_due
-from vetora.validation import parse_date, period_bounds
+from vetora.validation import format_instant, parse_date, period_bounds, utc_midnight
 
 
 def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
@@ -82,39 +83,44 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
     start, end, days = period_bounds(from_date, to_date)
     vets = store.connection.execute(
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
+        " br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
         " COALESCE(SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440"
         "                   AS INTEGER)), 0) AS booked_minutes,"
         " SUM(CASE WHEN ap.status = 'completed' THEN 1 ELSE 0 END) AS completed,"
         " SUM(CASE WHEN ap.status = 'no_show' THEN 1 ELSE 0 END) AS no_shows,"
         " SUM(CASE WHEN ap.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled"
-        " FROM staff s LEFT JOIN appointments ap"
+        " FROM staff s JOIN branches br ON br.id = s.branch_id"
+        " LEFT JOIN appointments ap"
         "   ON ap.veterinarian_id = s.id AND ap.starts_at >= ? AND ap.starts_at < ?"
         " WHERE s.role = 'veterinarian'"
-        " GROUP BY s.id, s.full_name ORDER BY s.full_name, s.id",
+        " GROUP BY s.id, s.full_name, br.code ORDER BY s.full_name, s.id",
         (start, end),
     ).fetchall()
     rooms = store.connection.execute(
-        "SELECT r.id AS room_id, r.name AS room_name, r.kind,"
+        "SELECT r.id AS room_id, r.name AS room_name, r.kind, br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
         " COALESCE(SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440"
         "                   AS INTEGER)), 0) AS booked_minutes"
-        " FROM rooms r LEFT JOIN appointments ap"
+        " FROM rooms r JOIN branches br ON br.id = r.branch_id"
+        " LEFT JOIN appointments ap"
         "   ON ap.room_id = r.id AND ap.starts_at >= ? AND ap.starts_at < ?"
         "   AND ap.status IN ('booked', 'checked_in', 'completed')"
-        " GROUP BY r.id, r.name, r.kind ORDER BY r.name, r.id",
+        " GROUP BY r.id, r.name, r.kind, br.code ORDER BY br.code, r.name, r.id",
         (start, end),
     ).fetchall()
     kennels = store.connection.execute(
         "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
+        " br.code AS branch_code,"
         " COUNT(b.id) AS stays,"
         " COALESCE(SUM(CAST(julianday(date(MIN(b.ends_at, ?)))"
         "                   - julianday(date(MAX(b.starts_at, ?)))"
         "                   AS INTEGER)), 0) AS animal_nights"
-        " FROM kennels k LEFT JOIN boarding_stays b"
+        " FROM kennels k JOIN branches br ON br.id = k.branch_id"
+        " LEFT JOIN boarding_stays b"
         "   ON b.kennel_id = k.id AND b.status IN ('reserved', 'checked_in', 'checked_out')"
         "   AND b.starts_at < ? AND b.ends_at > ?"
-        " GROUP BY k.id, k.name, k.capacity ORDER BY k.name, k.id",
+        " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
         (end, start, end, start),
     ).fetchall()
     return {
@@ -212,3 +218,52 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "outstanding": format_cents(outstanding),
         "medicines_at_or_below_reorder": int(low_stock["total"]),
     }
+
+
+def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
+    """Counts by status and booked minutes per veterinarian for one UTC day."""
+    start = utc_midnight(on_date)
+    day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
+    status_rows = store.connection.execute(
+        "SELECT status, COUNT(*) AS total FROM appointments"
+        " WHERE starts_at >= ? AND starts_at < ? GROUP BY status ORDER BY status",
+        (day_start, day_end),
+    ).fetchall()
+    vet_rows = store.connection.execute(
+        "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
+        " COUNT(*) AS appointments,"
+        " SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440 AS INTEGER))"
+        "   AS booked_minutes"
+        " FROM appointments ap JOIN staff s ON s.id = ap.veterinarian_id"
+        " WHERE ap.starts_at >= ? AND ap.starts_at < ?"
+        " AND ap.status IN ('booked', 'checked_in', 'completed')"
+        " GROUP BY s.id, s.full_name ORDER BY s.full_name, s.id",
+        (day_start, day_end),
+    ).fetchall()
+    return {
+        "date": on_date,
+        "by_status": {row["status"]: int(row["total"]) for row in status_rows},
+        "by_veterinarian": [dict(row) for row in vet_rows],
+    }
+
+
+def occupancy(
+    store: Store, *, on_date: str, branch: str | int | None = None
+) -> list[dict[str, Any]]:
+    """Animals present per kennel on one UTC date, grouped in SQL."""
+    start = utc_midnight(on_date)
+    day_start = format_instant(start)
+    day_end = format_instant(start + timedelta(days=1))
+    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    rows = store.connection.execute(
+        "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
+        " br.code AS branch_code, COUNT(b.id) AS animals_present"
+        " FROM kennels k JOIN branches br ON br.id = k.branch_id"
+        " LEFT JOIN boarding_stays b"
+        "   ON b.kennel_id = k.id AND b.status IN ('reserved', 'checked_in')"
+        "   AND b.starts_at < ? AND b.ends_at > ?"
+        " WHERE (? IS NULL OR k.branch_id = ?)"
+        " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
+        (day_end, day_start, branch_id, branch_id),
+    ).fetchall()
+    return [row_dict(row) for row in rows]

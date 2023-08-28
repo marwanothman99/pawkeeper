@@ -18,11 +18,11 @@ from vetora.registry import (
     list_rooms,
     list_staff,
 )
+from vetora.reporting import daily_summary
 from vetora.scheduling import (
     STATUSES,
     book_appointment,
     change_status,
-    daily_summary,
     list_appointments,
     reschedule_appointment,
 )

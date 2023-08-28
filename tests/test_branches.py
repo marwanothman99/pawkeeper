@@ -287,9 +287,10 @@ def test_appointment_room_must_match_veterinarian_home_branch(
 
 
 def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int]) -> None:
-    from vetora.boarding import create_kennel, list_kennels, list_stays, occupancy, reserve_stay
+    from vetora.boarding import create_kennel, list_kennels, list_stays, reserve_stay
     from vetora.branches import create_branch, deactivate_branch
     from vetora.errors import ConflictError, InvalidStateError
+    from vetora.reporting import occupancy
 
     _north_clinic(store)
     main_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=2)
@@ -674,6 +675,12 @@ def test_branch_summary_counts_and_revenue_attribution(
     }
     with pytest.raises(ValidationError, match="both --from and --to"):
         branch_summary(store, from_date="2026-02-01")
+    from vetora.reporting import utilisation_report
+
+    utilisation = utilisation_report(store, from_date="2026-02-01", to_date="2026-02-28")
+    assert {row["branch_code"] for row in utilisation["by_room"]} == {"MAIN", "NORTH"}
+    assert {row["branch_code"] for row in utilisation["by_kennel"]} == {"NORTH"}
+    assert {row["branch_code"] for row in utilisation["by_veterinarian"]} == {"MAIN", "NORTH"}
 
 
 def test_branches_round_trip_through_export_import_and_health(

@@ -286,25 +286,3 @@ def change_stay_status(
             now_iso(),
         )
     return get_stay(store, stay_id)
-
-
-def occupancy(
-    store: Store, *, on_date: str, branch: str | int | None = None
-) -> list[dict[str, Any]]:
-    """Animals present per kennel on one UTC date, grouped in SQL."""
-    start = utc_midnight(on_date)
-    day_start = format_instant(start)
-    day_end = format_instant(start + timedelta(days=1))
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
-    rows = store.connection.execute(
-        "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
-        " br.code AS branch_code, COUNT(b.id) AS animals_present"
-        " FROM kennels k JOIN branches br ON br.id = k.branch_id"
-        " LEFT JOIN boarding_stays b"
-        "   ON b.kennel_id = k.id AND b.status IN ('reserved', 'checked_in')"
-        "   AND b.starts_at < ? AND b.ends_at > ?"
-        " WHERE (? IS NULL OR k.branch_id = ?)"
-        " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
-        (day_end, day_start, branch_id, branch_id),
-    ).fetchall()
-    return [row_dict(row) for row in rows]

@@ -227,33 +227,6 @@ def change_status(
     return get_appointment(store, appointment_id)
 
 
-def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
-    """Counts by status and booked minutes per veterinarian for one UTC day."""
-    start = utc_midnight(on_date)
-    day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
-    status_rows = store.connection.execute(
-        "SELECT status, COUNT(*) AS total FROM appointments"
-        " WHERE starts_at >= ? AND starts_at < ? GROUP BY status ORDER BY status",
-        (day_start, day_end),
-    ).fetchall()
-    vet_rows = store.connection.execute(
-        "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
-        " COUNT(*) AS appointments,"
-        " SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440 AS INTEGER))"
-        "   AS booked_minutes"
-        " FROM appointments ap JOIN staff s ON s.id = ap.veterinarian_id"
-        " WHERE ap.starts_at >= ? AND ap.starts_at < ?"
-        " AND ap.status IN ('booked', 'checked_in', 'completed')"
-        " GROUP BY s.id, s.full_name ORDER BY s.full_name, s.id",
-        (day_start, day_end),
-    ).fetchall()
-    return {
-        "date": on_date,
-        "by_status": {row["status"]: int(row["total"]) for row in status_rows},
-        "by_veterinarian": [dict(row) for row in vet_rows],
-    }
-
-
 def reschedule_appointment(
     store: Store,
     *,
