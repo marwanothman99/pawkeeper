@@ -22,7 +22,7 @@ from vetora.store import Store
 from vetora.validation import require_choice
 
 ENTITY_QUERIES: dict[str, str] = {
-    "branches": "SELECT id, code, name, address, timezone, status, is_main,"
+    "branches": "SELECT id, code, name, address, timezone, status, is_main, rota_enforced,"
     " created_at, deactivated_at FROM branches ORDER BY id",
     "owners": "SELECT id, full_name, email, phone, address, created_at FROM owners ORDER BY id",
     "animals": "SELECT id, owner_id, name, species, breed, sex, neutered, birth_date,"
