@@ -168,9 +168,12 @@ def vaccination_report(store: Store, *, on_date: str, within_days: int = 30) -> 
     if within_days < 0:
         raise ValidationError("within days must not be negative")
     horizon = (today + timedelta(days=within_days)).isoformat()
-    due = vaccinations_due(store, on_or_before=horizon, limit=10000)
-    overdue = [row for row in due if str(row["due_on"]) < today.isoformat()]
-    due_soon = [row for row in due if str(row["due_on"]) >= today.isoformat()]
+    # The overdue / due-soon split is a SQL window, not a Python pass
+    # over a capped fetch that could silently drop rows past the cap.
+    overdue = vaccinations_due(
+        store, on_or_before=(today - timedelta(days=1)).isoformat(), limit=None
+    )
+    due_soon = vaccinations_due(store, on_or_before=horizon, limit=None, due_from=today.isoformat())
     return {
         "on": on_date,
         "within_days": within_days,

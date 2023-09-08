@@ -151,7 +151,6 @@ def run(args: argparse.Namespace) -> Any:
             cli_registry,
             cli_clinical,
             cli_billing,
-            cli_branches,
             cli_boarding,
             cli_inventory,
             cli_lab,

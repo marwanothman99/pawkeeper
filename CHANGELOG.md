@@ -25,8 +25,7 @@ Keep a Changelog, and versions follow semantic versioning.
 ### Fixed
 
 - `apply_movement` on a nonexistent batch raises a typed `not_found`
-  error instead of an uncaught `TypeError` (verified from the 0.16.1
-  grade evidence).
+  error instead of an uncaught `TypeError`.
 - Backup validation derives expected tables by replaying migration
   renames and drops, so table rebuilds do not leave temporary names a
   backup would be held to.
@@ -210,7 +209,7 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ### Fixed
 
-- Grade-fix round for the 0.8.0 review: invoice money totals now derive
+- Invoice money totals now derive
   once in the `invoice_totals` view (migration 6) instead of three
   copies of the tax expression; payments and stock movements split out
   of billing/inventory at real seams; the medicine stock aggregate is

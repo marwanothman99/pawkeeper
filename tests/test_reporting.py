@@ -2,12 +2,13 @@ import pytest
 from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.boarding import create_kennel, reserve_stay
+from vetora.boarding import change_stay_status, create_kennel, reserve_stay
 from vetora.clinical import add_diagnosis, add_treatment, set_treatment_status
 from vetora.errors import ValidationError
 from vetora.inventory import create_medicine
 from vetora.payments import record_payment
 from vetora.prices import create_price_item
+from vetora.registry import create_animal
 from vetora.reporting import (
     clinical_report,
     operations_summary,
@@ -113,3 +114,40 @@ def test_period_validation(store: Store) -> None:
         revenue_report(store, from_date="2026-02-01", to_date="2026-01-01")
     with pytest.raises(ValidationError, match="366"):
         utilisation_report(store, from_date="2025-01-01", to_date="2026-12-31")
+
+
+def test_animal_nights_clip_to_the_period_and_skip_cancelled(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    kennel = create_kennel(store, actor=ACTOR, name="Ward B", capacity=3)
+    first = reserve_stay(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        kennel_id=int(kennel["id"]),
+        starts_at="2026-01-03T09:00:00Z",
+        ends_at="2026-01-06T09:00:00Z",
+    )
+    other = create_animal(
+        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="dog"
+    )
+    reserve_stay(
+        store,
+        actor=ACTOR,
+        animal_id=int(other["id"]),
+        kennel_id=int(kennel["id"]),
+        starts_at="2026-01-05T09:00:00Z",
+        ends_at="2026-01-08T09:00:00Z",
+    )
+    # Clipped to 5-6 Jan: first stay contributes the night of the 5th,
+    # second the nights of the 5th and 6th.
+    clipped = utilisation_report(store, from_date="2026-01-05", to_date="2026-01-06")
+    assert clipped["by_kennel"][0]["animal_nights"] == 3
+    assert clipped["by_kennel"][0]["stays"] == 2
+    # The whole span counts every night of both stays: 3 + 3.
+    whole = utilisation_report(store, from_date="2026-01-03", to_date="2026-01-08")
+    assert whole["by_kennel"][0]["animal_nights"] == 6
+    change_stay_status(store, actor=ACTOR, stay_id=int(first["id"]), new_status="cancelled")
+    after = utilisation_report(store, from_date="2026-01-03", to_date="2026-01-08")
+    assert after["by_kennel"][0]["animal_nights"] == 3
+    assert after["by_kennel"][0]["stays"] == 1
