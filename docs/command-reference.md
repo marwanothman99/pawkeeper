@@ -63,21 +63,51 @@ vetora animal list [--owner-id ID] [--limit N]
 The owner must exist. Microchip numbers are unique when present. Birth
 dates must not be in the future; weight must be positive.
 
+## branch
+
+```text
+vetora branch add --code CODE --name NAME [--address TEXT]
+                  [--timezone IANA-NAME]
+vetora branch list [--status active|inactive]
+vetora branch show CODE
+vetora branch deactivate CODE
+vetora branch activate CODE
+vetora branch summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+```
+
+Codes are unique and normalise to upper case. Migration seeds one
+`MAIN` branch; commands that name no branch mean `MAIN`. Rooms,
+kennels, stock batches and stock counts belong to a branch and staff
+have a home branch; owners and animals are network-wide. Deactivation
+refuses while the branch has future appointments, active boarding
+stays or an open stock count, and `MAIN` cannot be deactivated.
+Creating rooms, staff, kennels or stock at an inactive branch, booking
+or boarding there, and transferring stock to or from it all refuse.
+Summary counts rooms, staff and kennels, plus appointments, boarding
+stays, stock units and revenue per branch over the period (all time
+without one); revenue on invoices tied to no appointment, stay or
+visit is reported as unattributed. The timezone is recorded for
+display and planning; instants are stored and compared in UTC.
+
 ## staff
 
 ```text
-vetora staff add --name NAME --role veterinarian|nurse|receptionist --email EMAIL
-vetora staff list [--role ROLE]
+vetora staff add --name NAME --role veterinarian|nurse|receptionist
+                 --email EMAIL [--branch CODE]
+vetora staff list [--role ROLE] [--branch CODE]
 ```
+
+`--branch` is the staff member's home branch (default `MAIN`).
 
 ## room
 
 ```text
 vetora room add --name NAME --kind consult|surgery|imaging|isolation
-vetora room list
+                [--branch CODE]
+vetora room list [--branch CODE]
 ```
 
-Room names are unique.
+Room names are unique per branch, not globally.
 
 ## appointment
 
@@ -86,7 +116,7 @@ vetora appointment book --animal-id ID --veterinarian-id ID --room-id ID
                         --starts-at ISO8601 --reason TEXT
                         [--duration-minutes N]
 vetora appointment list [--status STATUS] [--veterinarian-id ID]
-                        [--date YYYY-MM-DD] [--limit N]
+                        [--date YYYY-MM-DD] [--branch CODE] [--limit N]
 vetora appointment check-in ID
 vetora appointment complete ID
 vetora appointment cancel ID
@@ -121,7 +151,9 @@ preferences and are never guessed.
 `2026-01-05T10:00:00Z`). Duration defaults to 30 minutes and must be
 between 5 minutes and 12 hours. Booking refuses overlaps on the
 veterinarian, the room or the animal, and refuses staff who are not
-active veterinarians. Status moves `booked -> checked_in -> completed`,
+active veterinarians. The room must be at the veterinarian's home
+branch; there is no visiting-vet exception, so an appointment's branch
+is its room's branch. Status moves `booked -> checked_in -> completed`,
 or to `cancelled` / `no_show` from `booked`; anything else is an
 `invalid_state` error with exit code 1.
 
@@ -242,14 +274,14 @@ invoiced once, priced per calendar night.
 
 ```text
 vetora kennel add --name NAME --capacity N [--max-weight-grams N]
-                  [--isolation]
-vetora kennel list
-vetora kennel occupancy --date YYYY-MM-DD
+                  [--isolation] [--branch CODE]
+vetora kennel list [--branch CODE]
+vetora kennel occupancy --date YYYY-MM-DD [--branch CODE]
 vetora boarding reserve --animal-id ID --kennel-id ID
                         --starts-at ISO8601 --ends-at ISO8601
                         [--feeding-notes TEXT] [--medication-notes TEXT]
 vetora boarding list [--kennel-id ID] [--status STATUS]
-                     [--date YYYY-MM-DD] [--limit N]
+                     [--date YYYY-MM-DD] [--branch CODE] [--limit N]
 vetora boarding check-in ID [--at ISO8601]
 vetora boarding check-out ID [--at ISO8601]
 vetora boarding cancel ID [--at ISO8601]
@@ -258,45 +290,60 @@ vetora boarding cancel ID [--at ISO8601]
 Isolation kennels have capacity 1. Stays run at most 90 days and
 refuse overlaps that exceed capacity, mix species, exceed the kennel
 weight limit (an unrecorded animal weight also refuses), or double-book
-the animal. Cancelled and checked-out stays free their space.
+the animal. Cancelled and checked-out stays free their space. Kennel
+names are unique per branch; a stay's branch is its kennel's.
 
 ## medicine
 
 ```text
 vetora medicine add --sku SKU --name NAME --unit UNIT [--controlled]
                     [--reorder-level N]
-vetora medicine list [--low-stock-only]
+vetora medicine list [--low-stock-only] [--branch CODE]
 vetora medicine receive --sku SKU --lot LOT --expires-on YYYY-MM-DD
                         --quantity N [--reason TEXT] [--witness NAME]
+                        [--branch CODE]
 vetora medicine dispense --sku SKU --quantity N --animal-id ID
                          [--visit-id ID] [--reason TEXT] [--witness NAME]
+                         [--branch CODE]
 vetora medicine adjust --sku SKU --lot LOT --delta N
                        --kind adjust|waste|return --reason TEXT
-                       [--witness NAME]
-vetora medicine batches --sku SKU
-vetora medicine expiring --within-days N
+                       [--witness NAME] [--branch CODE]
+vetora medicine transfer --sku SKU --quantity N
+                         --from-branch CODE --to-branch CODE
+                         [--reason TEXT] [--witness NAME]
+vetora medicine batches --sku SKU [--branch CODE]
+vetora medicine expiring --within-days N [--branch CODE]
 vetora medicine history --sku SKU [--limit N]
-vetora medicine register [--sku SKU] [--limit N]
+vetora medicine register [--sku SKU] [--branch CODE] [--limit N]
 ```
 
-Dispensing is FEFO and all-or-nothing against unexpired stock.
-Receiving already-expired stock refuses. Controlled medicines require
-a witness different from the actor on every movement; the register
-lists those movements with running balances.
+Dispensing is FEFO and all-or-nothing against unexpired stock at one
+branch: the `--branch` named, else the branch of the `--visit-id`
+visit, else `MAIN`; an explicit branch that contradicts the visit
+refuses. A lot is unique per branch, so the same lot can be held at
+two sites. Receiving already-expired stock refuses. Controlled
+medicines require a witness different from the actor on every
+movement, transfers included; the register lists those movements with
+running balances and branch codes. A transfer draws FEFO from the
+source branch into same-lot, same-expiry batches at the destination,
+writing `transfer_out` and `transfer_in` movements in one transaction;
+expired stock never transfers.
 
 ## stock-count
 
 ```text
-vetora stock-count start --counted-on YYYY-MM-DD
-vetora stock-count list [--status open|completed|cancelled] [--limit N]
+vetora stock-count start --counted-on YYYY-MM-DD [--branch CODE]
+vetora stock-count list [--status open|completed|cancelled]
+                        [--branch CODE] [--limit N]
 vetora stock-count lines ID
 vetora stock-count record ID --sku SKU --lot LOT --quantity N
 vetora stock-count complete ID [--witness NAME]
 vetora stock-count cancel ID
 ```
 
-Starting a count snapshots expected quantities for every batch (one
-open count at a time). Recording never changes stock; completing
+Starting a count snapshots expected quantities for every batch at the
+branch (one open count per branch at a time, so sites can count
+concurrently). Recording never changes stock; completing
 applies one `adjust` movement per variance in a single transaction and
 refuses while any batch is uncounted. Controlled variances need a
 witness distinct from the actor.
@@ -322,9 +369,11 @@ vetora backup --out PATH [--force]
 vetora restore --from PATH [--force]
 ```
 
-Exportable entities: owners, animals, staff, rooms, appointments,
-visits, vaccinations, price_items, invoices, kennels, boarding_stays,
-medicines, medicine_batches, audit_log. Importable entities: owners,
+Exportable entities: branches, owners, animals, staff, rooms,
+appointments, visits, vaccinations, price_items, invoices, kennels,
+boarding_stays, medicines, medicine_batches, audit_log. Branch-scoped
+rows carry `branch_id`; appointments and boarding stays export the
+branch of their room or kennel. Importable entities: branches, owners,
 animals, staff, rooms, price_items, medicines, kennels. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
@@ -379,5 +428,5 @@ vetora report summary --date YYYY-MM-DD
 
 Periods are inclusive, must not run backwards, and are capped at 366
 days. Utilisation counts booked minutes per veterinarian and room
-plus animal-nights per kennel. Balances list owners owing money on
+plus animal-nights per kennel, each row carrying its branch code. Balances list owners owing money on
 issued invoices, largest first.

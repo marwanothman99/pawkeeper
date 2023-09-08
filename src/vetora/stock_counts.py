@@ -1,5 +1,9 @@
 """Physical stock counts and reconciliation against the movement ledger.
 
+A count belongs to one branch and snapshots only that branch's
+batches, so two sites can count at the same time and a lot name is
+resolved within the count's branch.
+
 Starting a count snapshots every batch's expected quantity. Recording
 counts never changes stock; completing the count applies one ``adjust``
 movement per variance, in one transaction, so the ledger explains every
@@ -11,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
@@ -21,34 +26,48 @@ from vetora.validation import parse_date, require_actor, require_choice, require
 COUNT_STATUSES = ("open", "completed", "cancelled")
 
 
-def start_stock_count(store: Store, *, actor: str, counted_on: str) -> dict[str, Any]:
+def start_stock_count(
+    store: Store, *, actor: str, counted_on: str, branch: str | int | None = None
+) -> dict[str, Any]:
     actor = require_actor(actor)
     day = parse_date(counted_on, field="counted on")
     with store.transaction():
+        site = resolve_branch(store, branch, require_active=True)
         open_count = store.connection.execute(
-            "SELECT id FROM stock_counts WHERE status = 'open' ORDER BY id LIMIT 1"
+            "SELECT id FROM stock_counts WHERE status = 'open' AND branch_id = ?"
+            " ORDER BY id LIMIT 1",
+            (site["id"],),
         ).fetchone()
         if open_count is not None:
             raise InvalidStateError(
-                f"stock count {open_count[0]} is still open; complete or cancel it first"
+                f"stock count {open_count[0]} is still open at branch {site['code']};"
+                " complete or cancel it first"
             )
         cursor = store.connection.execute(
-            "INSERT INTO stock_counts (counted_on, status, created_by, created_at)"
-            " VALUES (?, 'open', ?, ?)",
-            (day.isoformat(), actor, now_iso()),
+            "INSERT INTO stock_counts (branch_id, counted_on, status, created_by, created_at)"
+            " VALUES (?, ?, 'open', ?, ?)",
+            (site["id"], day.isoformat(), actor, now_iso()),
         )
         count_id = int(cursor.lastrowid or 0)
         store.connection.execute(
             "INSERT INTO stock_count_lines (count_id, batch_id, expected_quantity)"
-            " SELECT ?, id, quantity_on_hand FROM medicine_batches",
-            (count_id,),
+            " SELECT ?, id, quantity_on_hand FROM medicine_batches WHERE branch_id = ?",
+            (count_id, site["id"]),
         )
-        store.audit(actor, "start", "stock_count", count_id, day.isoformat(), now_iso())
+        store.audit(
+            actor,
+            "start",
+            "stock_count",
+            count_id,
+            f"{site['code']} {day.isoformat()}",
+            now_iso(),
+        )
     return get_stock_count(store, count_id)
 
 
 _COUNT_SELECT = (
-    "SELECT c.id, c.counted_on, c.status, c.created_by, c.completed_by,"
+    "SELECT c.id, c.branch_id, br.code AS branch_code, c.counted_on, c.status,"
+    " c.created_by, c.completed_by,"
     " c.created_at, c.completed_at, COUNT(l.id) AS lines,"
     " COALESCE(SUM(CASE WHEN l.counted_quantity IS NOT NULL THEN 1 ELSE 0 END), 0)"
     "   AS counted_lines,"
@@ -56,7 +75,8 @@ _COUNT_SELECT = (
     "          AND l.counted_quantity != l.expected_quantity THEN 1 ELSE 0 END), 0)"
     "   AS variance_lines,"
     " COALESCE(SUM(l.counted_quantity - l.expected_quantity), 0) AS net_variance"
-    " FROM stock_counts c LEFT JOIN stock_count_lines l ON l.count_id = c.id"
+    " FROM stock_counts c JOIN branches br ON br.id = c.branch_id"
+    " LEFT JOIN stock_count_lines l ON l.count_id = c.id"
 )
 
 
@@ -72,15 +92,21 @@ def get_stock_count(store: Store, count_id: int) -> dict[str, Any]:
 
 
 def list_stock_counts(
-    store: Store, *, status: str | None = None, limit: int = 50
+    store: Store,
+    *,
+    status: str | None = None,
+    limit: int = 50,
+    branch: str | int | None = None,
 ) -> list[dict[str, Any]]:
     require_choice(status, COUNT_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _COUNT_SELECT + " WHERE (? IS NULL OR c.status = ?)"
+        " AND (? IS NULL OR c.branch_id = ?)"
         " GROUP BY c.id ORDER BY c.id DESC LIMIT ?",
-        (status, status, limit),
+        (status, status, branch_id, branch_id, limit),
     ).fetchall()
     return [row_dict(row) for row in rows]
 
@@ -88,13 +114,15 @@ def list_stock_counts(
 def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
     get_stock_count(store, count_id)
     rows = store.connection.execute(
-        "SELECT l.id, l.count_id, l.batch_id, m.sku, m.name, m.controlled, b.lot,"
+        "SELECT l.id, l.count_id, l.batch_id, m.sku, m.name, m.controlled,"
+        " br.code AS branch_code, b.lot,"
         " b.expires_on, l.expected_quantity, l.counted_quantity,"
         " CASE WHEN l.counted_quantity IS NULL THEN NULL"
         "      ELSE l.counted_quantity - l.expected_quantity END AS variance"
         " FROM stock_count_lines l"
         " JOIN medicine_batches b ON b.id = l.batch_id"
         " JOIN medicines m ON m.id = b.medicine_id"
+        " JOIN branches br ON br.id = b.branch_id"
         " WHERE l.count_id = ? ORDER BY m.sku, b.expires_on, b.id",
         (count_id,),
     ).fetchall()
@@ -121,17 +149,19 @@ def record_counted_quantity(
         raise ValidationError("counted quantity must not be negative")
     clean_lot = require_text(lot, field="lot", max_length=64)
     with store.transaction():
-        _require_open(store, count_id)
+        count = _require_open(store, count_id)
         medicine = get_medicine(store, sku)
         cursor = store.connection.execute(
             "UPDATE stock_count_lines SET counted_quantity = ?"
             " WHERE count_id = ? AND batch_id = ("
-            "   SELECT id FROM medicine_batches WHERE medicine_id = ? AND lot = ?)",
-            (quantity, count_id, medicine["id"], clean_lot),
+            "   SELECT id FROM medicine_batches"
+            "   WHERE medicine_id = ? AND branch_id = ? AND lot = ?)",
+            (quantity, count_id, medicine["id"], count["branch_id"], clean_lot),
         )
         if cursor.rowcount == 0:
             raise NotFoundError(
-                f"lot {clean_lot} of {medicine['sku']} is not part of count {count_id}"
+                f"lot {clean_lot} of {medicine['sku']} at branch {count['branch_code']}"
+                f" is not part of count {count_id}"
             )
         store.audit(
             actor,

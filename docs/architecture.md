@@ -13,22 +13,27 @@ standard library.
    migrations checked for contiguity, `0600` file creation, foreign keys,
    WAL journalling, and the transaction boundary. Nested `transaction()`
    calls join the outer transaction; only depth zero commits.
-3. **Domain** - `registry.py` (owners, animals, staff, rooms),
-   `scheduling.py` (appointments, conflict detection, the status machine,
-   daily summary), `clinical.py` (visits, diagnoses, treatments) and
+3. **Domain** - `branches.py` (practice sites, deactivation guards,
+   per-branch summary), `registry.py` (owners, animals, staff, rooms),
+   `scheduling.py` (appointments, conflict detection, the status
+   machine), `clinical.py` (visits, diagnoses, treatments) and
    `vaccinations.py` (doses and booster due dates), `prices.py` and
    `billing.py` (price list, invoices, payments, segregation of
    duties; totals derived in SQL, never stored) and `boarding.py`
    (kennels, stays, capacity/species/weight conflict rules) and
-   `inventory.py` (medicine batches, FEFO dispensing, controlled
-   register; stock changes only through movement rows),
-   `transfer.py` (CSV/JSON import/export with per-row savepoints) and
-   `backup.py` (validated backup/restore) and `reporting.py`
-   (set-based SQL aggregation over validated periods). Domain functions
-   validate, write inside one transaction, audit the mutation and return
-   plain dicts. Schema lives in `migrations.py` (assembled from the
-   `migrations_early.py` / `migrations_late.py` era modules), shared
-   helpers in `common.py`; CLI surfaces per area live in `cli_*.py` modules.
+   `inventory.py` (medicine catalog and branch-scoped totals),
+   `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
+   dispensing and movements, ledger queries and the controlled
+   register, inter-branch transfers; stock changes only through
+   movement rows), `transfer.py` / `transfer_import.py` (CSV/JSON
+   export and import with per-row savepoints), `backup.py` (validated
+   backup/restore) and `reporting.py` (set-based SQL aggregation over
+   validated periods). Domain functions validate, write inside one
+   transaction, audit the mutation and return plain dicts. Schema
+   lives in `migrations.py`, assembled from era modules
+   (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
+   `migrations_network.py` 15 onwards); shared helpers live in
+   `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or
@@ -53,6 +58,16 @@ for local accountability, not authentication (see `SECURITY.md`).
 - Check-then-write rules re-read state inside `BEGIN IMMEDIATE`, so two
   concurrent bookings cannot both pass the conflict check.
 - Migrations are append-only and applied atomically; a database newer
-  than the build is refused rather than guessed at.
+  than the build is refused rather than guessed at. A table rebuild
+  (migration 15) runs with foreign keys off and legacy rename
+  semantics, and must pass `foreign_key_check` before it commits.
+- Branches: rooms, kennels, stock batches and stock counts belong to
+  one branch and staff have a home branch, all backfilled to the
+  seeded `MAIN` branch by migration 15; owners and animals are
+  network-wide. An appointment's branch is its room's and a stay's is
+  its kennel's, derived rather than stored, and a room must be at the
+  veterinarian's home branch. Dispensing is branch-scoped (explicit
+  branch, else the visit's, else `MAIN`) and inter-branch transfers
+  write both movement sides in one transaction.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

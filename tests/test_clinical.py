@@ -1,5 +1,5 @@
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
 from vetora.clinical import (
     add_diagnosis,
@@ -12,7 +12,7 @@ from vetora.clinical import (
     visit_record,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.scheduling import book_appointment, change_status
+from vetora.scheduling import change_status
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination, vaccinations_due
 
@@ -86,48 +86,21 @@ def test_visit_lifecycle_and_record(store: Store, clinic: dict[str, int]) -> Non
 
 
 def test_visit_must_match_checked_in_appointment(store: Store, clinic: dict[str, int]) -> None:
-    appointment = book_appointment(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        room_id=clinic["room_id"],
-        starts_at="2026-01-05T10:00:00Z",
-        duration_minutes=30,
-        reason="limp",
-    )
+    appointment = book_clinic_appointment(store, clinic)
     with pytest.raises(InvalidStateError, match="check it in"):
-        open_visit(
-            store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            veterinarian_id=clinic["veterinarian_id"],
-            started_at="2026-01-05T10:05:00Z",
-            presenting_complaint="limp",
-            appointment_id=int(appointment["id"]),
-        )
+        open_clinic_visit(store, clinic, int(appointment["id"]))
     change_status(
         store, actor=ACTOR, appointment_id=int(appointment["id"]), new_status="checked_in"
     )
-    visit = open_visit(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        started_at="2026-01-05T10:05:00Z",
-        presenting_complaint="limp",
-        appointment_id=int(appointment["id"]),
-    )
+    visit = open_clinic_visit(store, clinic, int(appointment["id"]))
     assert visit["appointment_id"] == appointment["id"]
     with pytest.raises(ConflictError):
-        open_visit(
+        open_clinic_visit(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            veterinarian_id=clinic["veterinarian_id"],
+            clinic,
+            int(appointment["id"]),
             started_at="2026-01-05T10:10:00Z",
-            presenting_complaint="limp again",
-            appointment_id=int(appointment["id"]),
+            complaint="limp again",
         )
 
 

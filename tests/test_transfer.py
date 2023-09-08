@@ -9,7 +9,8 @@ from vetora.errors import ValidationError
 from vetora.prices import create_price_item, list_price_items
 from vetora.registry import list_animals, list_owners
 from vetora.store import Store
-from vetora.transfer import export_entity, export_snapshot, import_entity
+from vetora.transfer import export_entity, export_snapshot
+from vetora.transfer_import import import_entity
 
 
 def test_export_csv_and_json_round_trip(

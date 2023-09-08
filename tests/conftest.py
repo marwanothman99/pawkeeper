@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from vetora.clinical import open_visit
 from vetora.registry import create_animal, create_owner, create_room, create_staff
+from vetora.scheduling import book_appointment
 from vetora.store import Store
 
 ACTOR = "reception"
@@ -66,3 +68,43 @@ def clinic(store: Store) -> dict[str, int]:
         "nurse_id": nurse["id"],
         "room_id": room["id"],
     }
+
+
+def book_clinic_appointment(
+    store: Store,
+    clinic: dict[str, int],
+    *,
+    starts_at: str = "2026-01-05T10:00:00Z",
+    duration_minutes: int = 30,
+    reason: str = "limp",
+) -> dict[str, object]:
+    """The fixture clinic's standard booking, shared across test modules."""
+    return book_appointment(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        room_id=clinic["room_id"],
+        starts_at=starts_at,
+        duration_minutes=duration_minutes,
+        reason=reason,
+    )
+
+
+def open_clinic_visit(
+    store: Store,
+    clinic: dict[str, int],
+    appointment_id: int,
+    *,
+    started_at: str = "2026-01-05T10:05:00Z",
+    complaint: str = "limp",
+) -> dict[str, object]:
+    return open_visit(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        started_at=started_at,
+        presenting_complaint=complaint,
+        appointment_id=appointment_id,
+    )

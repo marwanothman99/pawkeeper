@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from vetora.branches import require_same_branch
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -57,10 +58,16 @@ def add_waitlist_entry(
         raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
     with store.transaction():
         get_animal(store, animal_id)
-        if veterinarian_id is not None:
+        veterinarian = (
             require_active_veterinarian(store, veterinarian_id)
-        if room_id is not None:
-            get_room(store, room_id)
+            if veterinarian_id is not None
+            else None
+        )
+        room = get_room(store, room_id) if room_id is not None else None
+        if veterinarian is not None and room is not None:
+            # Refuse now rather than at promotion: the entry could
+            # never book, because appointments stay at the vet's branch.
+            require_same_branch(veterinarian, room)
         cursor = store.connection.execute(
             "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"
             " earliest_at, latest_at, duration_minutes, reason, status, created_at)"

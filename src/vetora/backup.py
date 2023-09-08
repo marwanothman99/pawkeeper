@@ -20,7 +20,15 @@ from vetora.errors import StorageError, ValidationError
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
 
-_CREATE_TABLE = re.compile(r"CREATE TABLE (\w+)")
+# Table-shape statements in migration scripts, in order. A rebuild
+# renames the old table aside, creates its replacement and drops the
+# old one; deriving the expected set must replay that sequence rather
+# than collect every CREATE TABLE name ever mentioned.
+_TABLE_SHAPE = re.compile(
+    r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)"
+    r"|DROP TABLE (?:IF EXISTS )?(\w+)"
+    r"|ALTER TABLE (\w+) RENAME TO (\w+)"
+)
 
 
 def _expected_tables(version: int) -> set[str]:
@@ -32,8 +40,16 @@ def _expected_tables(version: int) -> set[str]:
     """
     tables: set[str] = set()
     for migration_version, script in MIGRATIONS:
-        if migration_version <= version:
-            tables.update(_CREATE_TABLE.findall(script))
+        if migration_version > version:
+            continue
+        for created, dropped, renamed_from, renamed_to in _TABLE_SHAPE.findall(script):
+            if created:
+                tables.add(created)
+            elif dropped:
+                tables.discard(dropped)
+            else:
+                tables.discard(renamed_from)
+                tables.add(renamed_to)
     return tables
 
 

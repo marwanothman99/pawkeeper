@@ -2,8 +2,11 @@
 
 Vetora is an operations CLI for veterinary practice networks: owners and
 animals, staff and rooms, and appointment booking with conflict detection
-across the veterinarian, the room and the animal at the same time. Data
-lives in a single SQLite database file, created with `0600` permissions.
+across the veterinarian, the room and the animal at the same time. A
+practice can run several branches (sites) in one database; a single-site
+practice never has to think about them, because everything defaults to
+the seeded `MAIN` branch. Data lives in a single SQLite database file,
+created with `0600` permissions.
 
 Vetora has no runtime dependencies. It needs Python 3.10 or newer.
 
@@ -131,8 +134,8 @@ vetora --db clinic.db invoice list --status issued
 ```
 
 Physical stock counts (`stock-count start/record/complete`) reconcile
-the shelves against the movement ledger, applying variances as audited
-adjustments. `audit list` reads back the trail every mutation writes.
+one branch's shelves against the movement ledger, applying variances
+as audited adjustments; sites can count at the same time. `audit list` reads back the trail every mutation writes.
 
 ## Boarding
 
@@ -180,10 +183,49 @@ vetora --db clinic.db medicine expiring --within-days 60
 vetora --db clinic.db medicine register
 ```
 
+## Branches
+
+Rooms, kennels, stock batches and stock counts belong to a branch, and
+every staff member has a home branch. Owners and animals are
+network-wide: an animal registered at one site can be seen or board at
+another without re-registering. Room and kennel names are unique per
+branch, so every site can have its own "Consult 1". An appointment's
+room must be at the veterinarian's home branch - there is no
+visiting-vet exception - so an appointment's branch is its room's
+branch, and a boarding stay's is its kennel's. Dispensing draws stock
+from the branch named with `--branch`, else the branch of the visit it
+is tied to, else `MAIN`. Stock moves between branches with
+`medicine transfer`: FEFO, expiry preserved, both sides written to the
+movement ledger in one transaction, and expired stock never transfers.
+A branch can be deactivated only when it has no future appointments,
+active boarding stays or open stock counts; `MAIN` cannot be
+deactivated, because it is the default. `branch summary` reports
+counts, appointments, stays, stock and revenue per branch, with
+revenue that belongs to no branch reported as unattributed instead of
+being silently assigned to `MAIN`.
+
+```bash
+vetora --db clinic.db --actor manager branch add \
+  --code NORTH --name Northgate --timezone Europe/London
+vetora --db clinic.db --actor manager staff add \
+  --name "Nina North" --role veterinarian --email nina@example.com \
+  --branch NORTH
+vetora --db clinic.db --actor manager room add \
+  --name "Consult 1" --kind consult --branch NORTH
+vetora --db clinic.db --actor reception appointment book \
+  --animal-id 1 --veterinarian-id 2 --room-id 2 \
+  --starts-at 2026-01-06T10:00:00Z --duration-minutes 30 \
+  --reason "annual check"
+vetora --db clinic.db --actor reception medicine transfer \
+  --sku AMOX --quantity 10 --from-branch MAIN --to-branch NORTH
+vetora --db clinic.db branch summary
+vetora --db clinic.db branch list
+```
+
 ## Import, export and backup
 
 Any entity exports to CSV or JSON, and `snapshot` writes every table
-as one JSON document. Imports (owners, animals, staff, rooms, price
+as one JSON document. Imports (branches, owners, animals, staff, rooms, price
 items, medicines, kennels) apply row by row: bad rows are reported
 with typed errors, good rows commit, and a partial import exits 1.
 Backups are consistent SQLite copies; restore validates the backup

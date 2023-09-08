@@ -4,7 +4,9 @@ An appointment occupies three resources at once - the veterinarian, the
 room and the animal - and a clash on any of them refuses the booking.
 Cancelled and no-show appointments free their slot; completed ones keep it,
 because they really happened. Overlap is half-open: an appointment ending
-at 10:00 and another starting at 10:00 do not conflict.
+at 10:00 and another starting at 10:00 do not conflict. The room must be
+at the veterinarian's home branch (see ``vetora.branches``): there is no
+visiting-vet exception, so an appointment's branch is its room's branch.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
+from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -41,11 +44,12 @@ MAX_MINUTES = 12 * 60
 _SELECT = (
     "SELECT ap.id, ap.animal_id, a.name AS animal_name, ap.veterinarian_id,"
     " s.full_name AS veterinarian_name, ap.room_id, r.name AS room_name,"
+    " r.branch_id, b.code AS branch_code,"
     " ap.starts_at, ap.ends_at, ap.reason, ap.status, ap.created_at"
     " FROM appointments ap"
     " JOIN animals a ON a.id = ap.animal_id"
     " JOIN staff s ON s.id = ap.veterinarian_id"
-    " JOIN rooms r ON r.id = ap.room_id"
+    " JOIN rooms r ON r.id = ap.room_id JOIN branches b ON b.id = r.branch_id"
 )
 
 
@@ -68,8 +72,10 @@ def book_appointment(
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
-        require_active_veterinarian(store, veterinarian_id)
-        get_room(store, room_id)
+        veterinarian = require_active_veterinarian(store, veterinarian_id)
+        room = get_room(store, room_id)
+        require_same_branch(veterinarian, room)
+        resolve_branch(store, int(room["branch_id"]), require_active=True)
         _refuse_conflicts(
             store,
             animal_id=animal_id,
@@ -153,6 +159,7 @@ def list_appointments(
     status: str | None = None,
     veterinarian_id: int | None = None,
     on_date: str | None = None,
+    branch: str | int | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, STATUSES, field="status")
@@ -163,12 +170,25 @@ def list_appointments(
         start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
         " AND (? IS NULL OR ap.veterinarian_id = ?)"
+        " AND (? IS NULL OR r.branch_id = ?)"
         " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
         " ORDER BY ap.starts_at, ap.id LIMIT ?",
-        (status, status, veterinarian_id, veterinarian_id, day_start, day_start, day_end, limit),
+        (
+            status,
+            status,
+            veterinarian_id,
+            veterinarian_id,
+            branch_id,
+            branch_id,
+            day_start,
+            day_start,
+            day_end,
+            limit,
+        ),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -199,33 +219,6 @@ def change_status(
             _now(),
         )
     return get_appointment(store, appointment_id)
-
-
-def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
-    """Counts by status and booked minutes per veterinarian for one UTC day."""
-    start = utc_midnight(on_date)
-    day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
-    status_rows = store.connection.execute(
-        "SELECT status, COUNT(*) AS total FROM appointments"
-        " WHERE starts_at >= ? AND starts_at < ? GROUP BY status ORDER BY status",
-        (day_start, day_end),
-    ).fetchall()
-    vet_rows = store.connection.execute(
-        "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
-        " COUNT(*) AS appointments,"
-        " SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440 AS INTEGER))"
-        "   AS booked_minutes"
-        " FROM appointments ap JOIN staff s ON s.id = ap.veterinarian_id"
-        " WHERE ap.starts_at >= ? AND ap.starts_at < ?"
-        " AND ap.status IN ('booked', 'checked_in', 'completed')"
-        " GROUP BY s.id, s.full_name ORDER BY s.full_name, s.id",
-        (day_start, day_end),
-    ).fetchall()
-    return {
-        "date": on_date,
-        "by_status": {row["status"]: int(row["total"]) for row in status_rows},
-        "by_veterinarian": [dict(row) for row in vet_rows],
-    }
 
 
 def reschedule_appointment(

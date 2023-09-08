@@ -1,0 +1,320 @@
+"""Branches: the sites of a veterinary practice network.
+
+A branch is a physical site with a short unique code. Rooms, kennels,
+stock batches and stock counts belong to exactly one branch, and every
+staff member has a home branch; owners and animals are network-wide,
+so an animal registered at one site can be seen at another without
+re-registering. Migration 15 seeds one main branch and backfills
+everything that predates branches onto it, and commands that name no
+branch mean the main branch, so a single-site practice sees no change.
+
+The cross-branch rule is deliberately strict: an appointment's room
+must be at the veterinarian's home branch. There is no visiting-vet
+exception; a veterinarian who works at two sites is modelled by moving
+their home branch, and the refusal says so. That keeps "where did this
+happen" answerable from the room alone.
+
+A branch is ``active`` or ``inactive``. Deactivation refuses while
+future appointments or active boarding stays still depend on the site,
+and the main branch cannot be deactivated at all, because it is the
+default every branch-less command resolves to. Reactivation is always
+allowed. The timezone is recorded for display and planning; instants
+are still stored and compared in UTC everywhere.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.money import format_cents
+from vetora.store import Store
+from vetora.validation import (
+    optional_text,
+    period_bounds,
+    require_actor,
+    require_choice,
+    require_text,
+)
+
+BRANCH_STATUSES = ("active", "inactive")
+MAIN_BRANCH_CODE = "MAIN"
+
+_CODE = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,15}$")
+# IANA names are validated by shape only: resolving them needs a tz
+# database the stdlib does not bundle on every platform, and nothing
+# converts with this value yet, so a shape check is the honest guard.
+_TIMEZONE = re.compile(r"^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$")
+
+_SELECT = (
+    "SELECT id, code, name, address, timezone, status, is_main,"
+    " created_at, deactivated_at FROM branches"
+)
+
+
+def _branch_row(row: Any) -> dict[str, Any]:
+    branch = row_dict(row)
+    branch["is_main"] = bool(branch["is_main"])
+    return branch
+
+
+def _clean_code(code: str) -> str:
+    cleaned = require_text(code, field="branch code", max_length=16).upper()
+    if not _CODE.match(cleaned):
+        raise ValidationError(
+            "branch code must be 1-16 letters, digits or hyphens, starting"
+            f" with a letter or digit, got {code!r}"
+        )
+    return cleaned
+
+
+def create_branch(
+    store: Store,
+    *,
+    actor: str,
+    code: str,
+    name: str,
+    address: str | None = None,
+    timezone: str = "UTC",
+    status: str = "active",
+) -> dict[str, Any]:
+    actor = require_actor(actor)
+    clean_code = _clean_code(code)
+    clean_name = require_text(name, field="branch name", max_length=120)
+    clean_address = optional_text(address, field="address", max_length=300)
+    clean_timezone = require_text(timezone, field="timezone", max_length=64)
+    if not _TIMEZONE.match(clean_timezone):
+        raise ValidationError(
+            f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
+        )
+    require_choice(status, BRANCH_STATUSES, field="status")
+    with store.transaction():
+        branch_id = insert_or_conflict(
+            store,
+            "INSERT INTO branches (code, name, address, timezone, status, is_main,"
+            " created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+            (
+                clean_code,
+                clean_name,
+                clean_address,
+                clean_timezone,
+                status,
+                now_iso(),
+                now_iso() if status == "inactive" else None,
+            ),
+            conflict=f"a branch with code {clean_code} already exists",
+        )
+        store.audit(actor, "create", "branch", branch_id, clean_code, now_iso())
+    return get_branch(store, branch_id)
+
+
+def get_branch(store: Store, branch_id: int) -> dict[str, Any]:
+    if isinstance(branch_id, bool) or branch_id <= 0:
+        raise ValidationError(f"branch id must be a positive id, got {branch_id}")
+    row = store.connection.execute(_SELECT + " WHERE id = ?", (branch_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"branch {branch_id} does not exist")
+    return _branch_row(row)
+
+
+def get_branch_by_code(store: Store, code: str) -> dict[str, Any]:
+    clean_code = _clean_code(code)
+    row = store.connection.execute(_SELECT + " WHERE code = ?", (clean_code,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"branch {clean_code} does not exist")
+    return _branch_row(row)
+
+
+def main_branch(store: Store) -> dict[str, Any]:
+    row = store.connection.execute(_SELECT + " WHERE is_main = 1").fetchone()
+    if row is None:  # pragma: no cover - migration 15 seeds exactly one
+        raise NotFoundError("no main branch is configured")
+    return _branch_row(row)
+
+
+def resolve_branch(
+    store: Store, ref: str | int | None, *, require_active: bool = False
+) -> dict[str, Any]:
+    """The one branch lookup: ``None`` means main, an int is an id, a
+    string is a code. ``require_active`` refuses an inactive site for
+    work that would create new obligations there."""
+    if ref is None:
+        branch = main_branch(store)
+    elif isinstance(ref, int):
+        branch = get_branch(store, ref)
+    else:
+        branch = get_branch_by_code(store, ref)
+    if require_active and branch["status"] != "active":
+        raise InvalidStateError(f"branch {branch['code']} is inactive")
+    return branch
+
+
+def branch_filter_id(store: Store, branch: str | int | None) -> int | None:
+    """A list filter's branch id, or ``None`` for every branch. Unlike
+    ``resolve_branch`` this never defaults to MAIN: no filter means all."""
+    return int(resolve_branch(store, branch)["id"]) if branch is not None else None
+
+
+def require_same_branch(veterinarian: dict[str, Any], room: dict[str, Any]) -> None:
+    """The home-branch booking rule, shared by scheduling and waitlist."""
+    if veterinarian["branch_id"] != room["branch_id"]:
+        raise ValidationError(
+            f"room {room['name']} is at branch {room['branch_code']} but"
+            f" veterinarian {veterinarian['id']} is based at branch"
+            f" {veterinarian['branch_code']}; appointments happen at the"
+            " veterinarian's home branch"
+        )
+
+
+def list_branches(store: Store, *, status: str | None = None) -> list[dict[str, Any]]:
+    require_choice(status, BRANCH_STATUSES, field="status")
+    rows = store.connection.execute(
+        _SELECT + " WHERE (? IS NULL OR status = ?) ORDER BY is_main DESC, code, id",
+        (status, status),
+    ).fetchall()
+    return [_branch_row(row) for row in rows]
+
+
+def _blocking_work(store: Store, branch_id: int) -> list[str]:
+    """Future obligations that make deactivation a lie, counted in SQL."""
+    now = now_iso()
+    counts = store.connection.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "   WHERE r.branch_id = ? AND ap.status IN ('booked', 'checked_in')"
+        "   AND ap.ends_at > ?) AS appointments,"
+        " (SELECT COUNT(*) FROM boarding_stays b JOIN kennels k ON k.id = b.kennel_id"
+        "   WHERE k.branch_id = ? AND b.status IN ('reserved', 'checked_in')"
+        "   AND b.ends_at > ?) AS stays,"
+        " (SELECT COUNT(*) FROM stock_counts"
+        "   WHERE branch_id = ? AND status = 'open') AS open_counts",
+        (branch_id, now, branch_id, now, branch_id),
+    ).fetchone()
+    blockers = []
+    if int(counts["appointments"]):
+        blockers.append(f"{counts['appointments']} future appointment(s)")
+    if int(counts["stays"]):
+        blockers.append(f"{counts['stays']} active boarding stay(s)")
+    if int(counts["open_counts"]):
+        blockers.append(f"{counts['open_counts']} open stock count(s)")
+    return blockers
+
+
+def _set_status(store: Store, actor: str, branch: dict[str, Any], *, status: str) -> None:
+    store.connection.execute(
+        "UPDATE branches SET status = ?, deactivated_at = ? WHERE id = ?",
+        (status, now_iso() if status == "inactive" else None, branch["id"]),
+    )
+    action = "deactivate" if status == "inactive" else "activate"
+    store.audit(actor, action, "branch", int(branch["id"]), str(branch["code"]), now_iso())
+
+
+def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, Any]:
+    actor = require_actor(actor)
+    with store.transaction():
+        branch = resolve_branch(store, ref)
+        if branch["is_main"]:
+            raise InvalidStateError(
+                "the main branch cannot be deactivated; it is the default"
+                " branch for commands that name none"
+            )
+        if branch["status"] == "inactive":
+            raise InvalidStateError(f"branch {branch['code']} is already inactive")
+        blockers = _blocking_work(store, int(branch["id"]))
+        if blockers:
+            raise InvalidStateError(
+                f"branch {branch['code']} still has {' and '.join(blockers)};"
+                " finish or cancel them before deactivating"
+            )
+        _set_status(store, actor, branch, status="inactive")
+    return get_branch(store, int(branch["id"]))
+
+
+def activate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, Any]:
+    actor = require_actor(actor)
+    with store.transaction():
+        branch = resolve_branch(store, ref)
+        if branch["status"] == "active":
+            raise InvalidStateError(f"branch {branch['code']} is already active")
+        _set_status(store, actor, branch, status="active")
+    return get_branch(store, int(branch["id"]))
+
+
+def branch_summary(
+    store: Store, *, from_date: str | None = None, to_date: str | None = None
+) -> dict[str, Any]:
+    """Per-branch counts, appointments, stays, stock and revenue.
+
+    The period bounds appointments (by start), boarding stays (by
+    overlap) and payments (by paid-at); without a period everything
+    counts. Revenue is attributed through the invoice's appointment
+    room, boarding kennel or visit, in that order; a payment on an
+    invoice tied to none of those is reported as unattributed rather
+    than silently assigned to the main branch.
+    """
+    if (from_date is None) != (to_date is None):
+        raise ValidationError("give both --from and --to, or neither")
+    start = end = None
+    if from_date is not None and to_date is not None:
+        start, end, _days = period_bounds(from_date, to_date)
+    rows = store.connection.execute(
+        "WITH invoice_branch AS ("
+        " SELECT i.id AS invoice_id,"
+        "  COALESCE(r.branch_id, k.branch_id, vr.branch_id, s.branch_id) AS branch_id"
+        " FROM invoices i"
+        " LEFT JOIN appointments ap ON ap.id = i.appointment_id"
+        " LEFT JOIN rooms r ON r.id = ap.room_id"
+        " LEFT JOIN boarding_stays bs ON bs.id = i.boarding_stay_id"
+        " LEFT JOIN kennels k ON k.id = bs.kennel_id"
+        " LEFT JOIN visits v ON v.id = i.visit_id"
+        " LEFT JOIN appointments vap ON vap.id = v.appointment_id"
+        " LEFT JOIN rooms vr ON vr.id = vap.room_id"
+        " LEFT JOIN staff s ON s.id = v.veterinarian_id"
+        ")"
+        " SELECT b.id AS branch_id, b.code, b.name, b.status, b.is_main,"
+        "  (SELECT COUNT(*) FROM rooms WHERE branch_id = b.id) AS rooms,"
+        "  (SELECT COUNT(*) FROM staff WHERE branch_id = b.id) AS staff,"
+        "  (SELECT COUNT(*) FROM kennels WHERE branch_id = b.id) AS kennels,"
+        "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "    WHERE r.branch_id = b.id"
+        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))) AS appointments,"
+        "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "    WHERE r.branch_id = b.id AND ap.status = 'completed'"
+        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?)))"
+        "    AS completed_appointments,"
+        "  (SELECT COUNT(*) FROM boarding_stays bs JOIN kennels k ON k.id = bs.kennel_id"
+        "    WHERE k.branch_id = b.id AND bs.status != 'cancelled'"
+        "    AND (? IS NULL OR (bs.starts_at < ? AND bs.ends_at > ?))) AS boarding_stays,"
+        "  (SELECT COALESCE(SUM(quantity_on_hand), 0) FROM medicine_batches"
+        "    WHERE branch_id = b.id) AS stock_units,"
+        "  (SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p"
+        "    JOIN invoice_branch ib ON ib.invoice_id = p.invoice_id"
+        "    WHERE ib.branch_id = b.id"
+        "    AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))) AS revenue_cents"
+        " FROM branches b ORDER BY b.is_main DESC, b.code, b.id",
+        (start, start, end, start, start, end, start, end, start, start, start, end),
+    ).fetchall()
+    unattributed = store.connection.execute(
+        "SELECT COALESCE(SUM(p.amount_cents), 0) AS cents FROM payments p"
+        " JOIN invoices i ON i.id = p.invoice_id"
+        " WHERE i.appointment_id IS NULL AND i.boarding_stay_id IS NULL"
+        " AND i.visit_id IS NULL"
+        " AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))",
+        (start, start, end),
+    ).fetchone()
+    branches = []
+    for row in rows:
+        branch = row_dict(row)
+        branch["is_main"] = bool(branch["is_main"])
+        branch["revenue"] = format_cents(int(branch["revenue_cents"]))
+        branches.append(branch)
+    unattributed_cents = int(unattributed["cents"])
+    return {
+        "from": from_date,
+        "to": to_date,
+        "branches": branches,
+        "unattributed_revenue_cents": unattributed_cents,
+        "unattributed_revenue": format_cents(unattributed_cents),
+    }

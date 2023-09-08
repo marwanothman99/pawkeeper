@@ -5,7 +5,9 @@ species in the same overlapping window, never takes an animal heavier
 than its limit, and an isolation kennel holds exactly one animal
 regardless of its nominal capacity. An animal cannot be in two places:
 overlapping stays for the same animal conflict across all kennels.
-Cancelled and checked-out stays free their space.
+Cancelled and checked-out stays free their space. Kennels belong to a
+branch (names unique per branch); a stay's branch is its kennel's, and
+animals are network-wide, so an animal can board at any site.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
+from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal
@@ -39,12 +42,19 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_STAY_DAYS = 90
 
+_KENNEL_SELECT = (
+    "SELECT k.id, k.branch_id, b.code AS branch_code, k.name, k.capacity,"
+    " k.max_weight_grams, k.isolation, k.created_at FROM kennels k"
+    " JOIN branches b ON b.id = k.branch_id"
+)
 _STAY_SELECT = (
     "SELECT b.id, b.animal_id, a.name AS animal_name, a.species, a.owner_id,"
-    " b.kennel_id, k.name AS kennel_name, b.starts_at, b.ends_at, b.status,"
+    " b.kennel_id, k.name AS kennel_name, k.branch_id, br.code AS branch_code,"
+    " b.starts_at, b.ends_at, b.status,"
     " b.feeding_notes, b.medication_notes, b.checked_in_at, b.checked_out_at,"
     " b.created_at FROM boarding_stays b"
     " JOIN animals a ON a.id = b.animal_id JOIN kennels k ON k.id = b.kennel_id"
+    " JOIN branches br ON br.id = k.branch_id"
 )
 
 
@@ -56,6 +66,7 @@ def create_kennel(
     capacity: int,
     max_weight_grams: int | None = None,
     isolation: bool = False,
+    branch: str | int | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_name = require_text(name, field="kennel name", max_length=80)
@@ -66,12 +77,13 @@ def create_kennel(
     if max_weight_grams is not None and max_weight_grams <= 0:
         raise ValidationError("max weight must be a positive number of grams")
     with store.transaction():
+        site = resolve_branch(store, branch, require_active=True)
         kennel_id = insert_or_conflict(
             store,
-            "INSERT INTO kennels (name, capacity, max_weight_grams, isolation, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (clean_name, capacity, max_weight_grams, 1 if isolation else 0, now_iso()),
-            conflict=f"a kennel named {clean_name} already exists",
+            "INSERT INTO kennels (branch_id, name, capacity, max_weight_grams,"
+            " isolation, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (site["id"], clean_name, capacity, max_weight_grams, 1 if isolation else 0, now_iso()),
+            conflict=f"branch {site['code']} already has a kennel named {clean_name}",
         )
         store.audit(actor, "create", "kennel", kennel_id, clean_name, now_iso())
     return get_kennel(store, kennel_id)
@@ -79,11 +91,7 @@ def create_kennel(
 
 def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
     require_positive_id(kennel_id, field="kennel id")
-    row = store.connection.execute(
-        "SELECT id, name, capacity, max_weight_grams, isolation, created_at"
-        " FROM kennels WHERE id = ?",
-        (kennel_id,),
-    ).fetchone()
+    row = store.connection.execute(_KENNEL_SELECT + " WHERE k.id = ?", (kennel_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"kennel {kennel_id} does not exist")
     result = row_dict(row)
@@ -91,10 +99,11 @@ def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
     return result
 
 
-def list_kennels(store: Store) -> list[dict[str, Any]]:
+def list_kennels(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
-        "SELECT id, name, capacity, max_weight_grams, isolation, created_at"
-        " FROM kennels ORDER BY name, id"
+        _KENNEL_SELECT + " WHERE (? IS NULL OR k.branch_id = ?) ORDER BY b.code, k.name, k.id",
+        (branch_id, branch_id),
     ).fetchall()
     kennels = [row_dict(row) for row in rows]
     for kennel in kennels:
@@ -125,6 +134,7 @@ def reserve_stay(
     with store.transaction():
         animal = get_animal(store, animal_id)
         kennel = get_kennel(store, kennel_id)
+        resolve_branch(store, int(kennel["branch_id"]), require_active=True)
         limit = kennel["max_weight_grams"]
         if limit is not None:
             if animal["weight_grams"] is None:
@@ -200,6 +210,7 @@ def list_stays(
     kennel_id: int | None = None,
     status: str | None = None,
     overlapping_date: str | None = None,
+    branch: str | int | None = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, STAY_STATUSES, field="status")
@@ -210,12 +221,25 @@ def list_stays(
         start = utc_midnight(overlapping_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"
+        " AND (? IS NULL OR k.branch_id = ?)"
         " AND (? IS NULL OR (b.starts_at < ? AND b.ends_at > ?))"
         " ORDER BY b.starts_at, b.id LIMIT ?",
-        (kennel_id, kennel_id, status, status, day_start, day_end, day_start, limit),
+        (
+            kennel_id,
+            kennel_id,
+            status,
+            status,
+            branch_id,
+            branch_id,
+            day_start,
+            day_end,
+            day_start,
+            limit,
+        ),
     ).fetchall()
     return [row_dict(row) for row in rows]
 
@@ -259,20 +283,3 @@ def change_stay_status(
             now_iso(),
         )
     return get_stay(store, stay_id)
-
-
-def occupancy(store: Store, *, on_date: str) -> list[dict[str, Any]]:
-    """Animals present per kennel on one UTC date, grouped in SQL."""
-    start = utc_midnight(on_date)
-    day_start = format_instant(start)
-    day_end = format_instant(start + timedelta(days=1))
-    rows = store.connection.execute(
-        "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
-        " COUNT(b.id) AS animals_present"
-        " FROM kennels k LEFT JOIN boarding_stays b"
-        "   ON b.kennel_id = k.id AND b.status IN ('reserved', 'checked_in')"
-        "   AND b.starts_at < ? AND b.ends_at > ?"
-        " GROUP BY k.id, k.name, k.capacity ORDER BY k.name, k.id",
-        (day_end, day_start),
-    ).fetchall()
-    return [row_dict(row) for row in rows]

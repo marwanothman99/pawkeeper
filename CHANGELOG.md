@@ -5,6 +5,32 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+### Added
+
+- Multi-branch operations (migration 15): a `branches` table seeded
+  with a `MAIN` branch that every pre-existing room, staff member,
+  kennel, stock batch and stock count is backfilled onto, so existing
+  databases and branch-less commands keep working. `branch
+  add/list/show/deactivate/activate/summary` manage sites; room and
+  kennel names and medicine lots are unique per branch; staff have a
+  home branch and appointments refuse a room outside it. Dispensing is
+  branch-scoped (explicit `--branch`, else the visit's branch, else
+  `MAIN`), `medicine transfer` moves stock between branches FEFO with
+  both movement sides in one transaction, stock counts run per branch,
+  and branches round-trip through export/import, snapshot and health
+  counts. Owners and animals stay network-wide.
+
+### Fixed
+
+- `apply_movement` on a nonexistent batch raises a typed `not_found`
+  error instead of an uncaught `TypeError` (verified from the 0.16.1
+  grade evidence).
+- Backup validation derives expected tables by replaying migration
+  renames and drops, so table rebuilds do not leave temporary names a
+  backup would be held to.
+
 ## [0.16.1] - 2026-12-22
 
 ### Changed

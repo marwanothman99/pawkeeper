@@ -96,15 +96,32 @@ class Store:
         for version, script in MIGRATIONS:
             if version <= current:
                 continue
+            # A table rebuild (rename aside, create, copy, drop) needs
+            # foreign keys off and legacy rename semantics so references
+            # in other tables keep naming the replacement table, not the
+            # renamed original. Both pragmas are no-ops inside a
+            # transaction, so they wrap it; integrity is then proven by
+            # foreign_key_check before the commit, per SQLite's own
+            # procedure for schema rebuilds.
+            self.connection.execute("PRAGMA foreign_keys = OFF")
+            self.connection.execute("PRAGMA legacy_alter_table = ON")
             try:
                 self.connection.execute("BEGIN IMMEDIATE")
                 for statement in _statements(script):
                     self.connection.execute(statement)
+                violations = self.connection.execute("PRAGMA foreign_key_check").fetchall()
+                if violations:
+                    raise sqlite3.IntegrityError(
+                        f"{len(violations)} foreign key violation(s) after rebuild"
+                    )
                 self.connection.execute(f"PRAGMA user_version = {version}")
                 self.connection.execute("COMMIT")
             except sqlite3.Error as exc:
                 self.connection.execute("ROLLBACK")
                 raise StorageError(f"migration {version} failed: {exc}") from exc
+            finally:
+                self.connection.execute("PRAGMA legacy_alter_table = OFF")
+                self.connection.execute("PRAGMA foreign_keys = ON")
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

@@ -3,14 +3,12 @@ from tests.conftest import ACTOR
 
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import create_medicine, get_medicine, list_medicines
-from vetora.stock import (
-    adjust_stock,
+from vetora.stock import adjust_stock, dispense, receive_stock
+from vetora.stock_ledger import (
     controlled_register,
-    dispense,
     expiring_batches,
     list_batches,
     movement_history,
-    receive_stock,
 )
 from vetora.store import Store
 

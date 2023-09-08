@@ -7,13 +7,8 @@ from typing import Any
 
 from vetora.backup import backup_database
 from vetora.store import Store
-from vetora.transfer import (
-    ENTITY_QUERIES,
-    EXPORT_FORMATS,
-    export_entity,
-    export_snapshot,
-    import_entity,
-)
+from vetora.transfer import ENTITY_QUERIES, EXPORT_FORMATS, export_entity, export_snapshot
+from vetora.transfer_import import import_entity
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
