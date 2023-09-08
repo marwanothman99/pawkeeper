@@ -5,6 +5,8 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
 ### Added
 
 - Multi-branch operations (migration 15): a `branches` table seeded
