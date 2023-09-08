@@ -151,6 +151,23 @@ def resolve_branch(
     return branch
 
 
+def branch_filter_id(store: Store, branch: str | int | None) -> int | None:
+    """A list filter's branch id, or ``None`` for every branch. Unlike
+    ``resolve_branch`` this never defaults to MAIN: no filter means all."""
+    return int(resolve_branch(store, branch)["id"]) if branch is not None else None
+
+
+def require_same_branch(veterinarian: dict[str, Any], room: dict[str, Any]) -> None:
+    """The home-branch booking rule, shared by scheduling and waitlist."""
+    if veterinarian["branch_id"] != room["branch_id"]:
+        raise ValidationError(
+            f"room {room['name']} is at branch {room['branch_code']} but"
+            f" veterinarian {veterinarian['id']} is based at branch"
+            f" {veterinarian['branch_code']}; appointments happen at the"
+            " veterinarian's home branch"
+        )
+
+
 def list_branches(store: Store, *, status: str | None = None) -> list[dict[str, Any]]:
     require_choice(status, BRANCH_STATUSES, field="status")
     rows = store.connection.execute(
@@ -185,6 +202,15 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
     return blockers
 
 
+def _set_status(store: Store, actor: str, branch: dict[str, Any], *, status: str) -> None:
+    store.connection.execute(
+        "UPDATE branches SET status = ?, deactivated_at = ? WHERE id = ?",
+        (status, now_iso() if status == "inactive" else None, branch["id"]),
+    )
+    action = "deactivate" if status == "inactive" else "activate"
+    store.audit(actor, action, "branch", int(branch["id"]), str(branch["code"]), now_iso())
+
+
 def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, Any]:
     actor = require_actor(actor)
     with store.transaction():
@@ -202,13 +228,7 @@ def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, 
                 f"branch {branch['code']} still has {' and '.join(blockers)};"
                 " finish or cancel them before deactivating"
             )
-        store.connection.execute(
-            "UPDATE branches SET status = 'inactive', deactivated_at = ? WHERE id = ?",
-            (now_iso(), branch["id"]),
-        )
-        store.audit(
-            actor, "deactivate", "branch", int(branch["id"]), str(branch["code"]), now_iso()
-        )
+        _set_status(store, actor, branch, status="inactive")
     return get_branch(store, int(branch["id"]))
 
 
@@ -218,11 +238,7 @@ def activate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, An
         branch = resolve_branch(store, ref)
         if branch["status"] == "active":
             raise InvalidStateError(f"branch {branch['code']} is already active")
-        store.connection.execute(
-            "UPDATE branches SET status = 'active', deactivated_at = NULL WHERE id = ?",
-            (branch["id"],),
-        )
-        store.audit(actor, "activate", "branch", int(branch["id"]), str(branch["code"]), now_iso())
+        _set_status(store, actor, branch, status="active")
     return get_branch(store, int(branch["id"]))
 
 

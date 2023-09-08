@@ -60,10 +60,11 @@ _MEDICINE_SELECT = (
 )
 
 
-def _medicine_row(row: Any) -> dict[str, Any]:
+def _medicine_row(row: Any, site: dict[str, Any] | None = None) -> dict[str, Any]:
     item = row_dict(row)
     item["controlled"] = bool(item["controlled"])
     item["below_reorder_level"] = int(item["usable_quantity"]) <= int(item["reorder_level"])
+    item["branch_code"] = site["code"] if site is not None else None
     return item
 
 
@@ -76,9 +77,7 @@ def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> 
     ).fetchone()
     if row is None:
         raise NotFoundError(f"medicine {clean_sku} does not exist")
-    medicine = _medicine_row(row)
-    medicine["branch_code"] = site["code"] if site is not None else None
-    return medicine
+    return _medicine_row(row, site)
 
 
 def list_medicines(
@@ -89,9 +88,7 @@ def list_medicines(
     rows = store.connection.execute(
         _MEDICINE_SELECT + " GROUP BY m.id ORDER BY m.sku", (branch_id, branch_id)
     ).fetchall()
-    medicines = [_medicine_row(row) for row in rows]
-    for medicine in medicines:
-        medicine["branch_code"] = site["code"] if site is not None else None
+    medicines = [_medicine_row(row, site) for row in rows]
     if low_stock_only:
         medicines = [item for item in medicines if item["below_reorder_level"]]
     return medicines

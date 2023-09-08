@@ -13,6 +13,7 @@ from vetora.boarding import (
     list_stays,
     reserve_stay,
 )
+from vetora.cli_branches import add_branch_option
 from vetora.reporting import occupancy
 from vetora.store import Store
 
@@ -26,12 +27,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--capacity", type=int, required=True)
     add.add_argument("--max-weight-grams", type=int)
     add.add_argument("--isolation", action="store_true")
-    add.add_argument("--branch", help="branch code (default MAIN)")
+    add_branch_option(add)
     listing = kennel.add_parser("list", help="list kennels")
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
     occ = kennel.add_parser("occupancy", help="animals present per kennel on a date")
     occ.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
-    occ.add_argument("--branch", help="only this branch code")
+    add_branch_option(occ, only=True)
 
     boarding = commands.add_parser("boarding", help="boarding stays").add_subparsers(
         dest="action", required=True
@@ -47,7 +48,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--kennel-id", type=int)
     listing.add_argument("--status", choices=STAY_STATUSES)
     listing.add_argument("--date", help="UTC date the stay overlaps, YYYY-MM-DD")
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
     listing.add_argument("--limit", type=int, default=200)
     for verb, target in (
         ("check-in", "checked_in"),

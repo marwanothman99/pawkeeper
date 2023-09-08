@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id
 from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.inventory import get_medicine
@@ -24,7 +24,7 @@ def list_batches(
     store: Store, *, sku: str, branch: str | int | None = None
 ) -> list[dict[str, Any]]:
     medicine = get_medicine(store, sku)
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         "SELECT b.id, b.medicine_id, b.branch_id, br.code AS branch_code, b.lot,"
         " b.expires_on, b.quantity_on_hand, b.created_at FROM medicine_batches b"
@@ -47,7 +47,7 @@ def expiring_batches(
         raise ValidationError("within days must not be negative")
     today = parse_date(on_date, field="on date") if on_date else datetime.now(timezone.utc).date()
     cutoff: date = today + timedelta(days=within_days)
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         "SELECT b.id AS batch_id, m.sku, m.name, br.code AS branch_code, b.lot,"
         " b.expires_on, b.quantity_on_hand FROM medicine_batches b"
@@ -68,7 +68,7 @@ def controlled_register(
     if limit <= 0:
         raise ValidationError("limit must be positive")
     clean_sku = require_text(sku, field="sku", max_length=64).upper() if sku else None
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         "SELECT s.id AS movement_id, m.sku, m.name, br.code AS branch_code, b.lot,"
         " s.kind, s.quantity_delta, s.balance_after, s.reason, s.actor, s.witness,"

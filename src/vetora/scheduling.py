@@ -15,7 +15,7 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -74,13 +74,7 @@ def book_appointment(
         get_animal(store, animal_id)
         veterinarian = require_active_veterinarian(store, veterinarian_id)
         room = get_room(store, room_id)
-        if veterinarian["branch_id"] != room["branch_id"]:
-            raise ValidationError(
-                f"room {room['name']} is at branch {room['branch_code']} but"
-                f" veterinarian {veterinarian_id} is based at branch"
-                f" {veterinarian['branch_code']}; appointments happen at the"
-                " veterinarian's home branch"
-            )
+        require_same_branch(veterinarian, room)
         resolve_branch(store, int(room["branch_id"]), require_active=True)
         _refuse_conflicts(
             store,
@@ -176,7 +170,7 @@ def list_appointments(
         start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
         " AND (? IS NULL OR ap.veterinarian_id = ?)"

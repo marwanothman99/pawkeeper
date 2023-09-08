@@ -16,7 +16,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal
@@ -42,6 +42,11 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MAX_STAY_DAYS = 90
 
+_KENNEL_SELECT = (
+    "SELECT k.id, k.branch_id, b.code AS branch_code, k.name, k.capacity,"
+    " k.max_weight_grams, k.isolation, k.created_at FROM kennels k"
+    " JOIN branches b ON b.id = k.branch_id"
+)
 _STAY_SELECT = (
     "SELECT b.id, b.animal_id, a.name AS animal_name, a.species, a.owner_id,"
     " b.kennel_id, k.name AS kennel_name, k.branch_id, br.code AS branch_code,"
@@ -86,12 +91,7 @@ def create_kennel(
 
 def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
     require_positive_id(kennel_id, field="kennel id")
-    row = store.connection.execute(
-        "SELECT k.id, k.branch_id, b.code AS branch_code, k.name, k.capacity,"
-        " k.max_weight_grams, k.isolation, k.created_at FROM kennels k"
-        " JOIN branches b ON b.id = k.branch_id WHERE k.id = ?",
-        (kennel_id,),
-    ).fetchone()
+    row = store.connection.execute(_KENNEL_SELECT + " WHERE k.id = ?", (kennel_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"kennel {kennel_id} does not exist")
     result = row_dict(row)
@@ -100,12 +100,9 @@ def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
-        "SELECT k.id, k.branch_id, b.code AS branch_code, k.name, k.capacity,"
-        " k.max_weight_grams, k.isolation, k.created_at FROM kennels k"
-        " JOIN branches b ON b.id = k.branch_id"
-        " WHERE (? IS NULL OR k.branch_id = ?) ORDER BY b.code, k.name, k.id",
+        _KENNEL_SELECT + " WHERE (? IS NULL OR k.branch_id = ?) ORDER BY b.code, k.name, k.id",
         (branch_id, branch_id),
     ).fetchall()
     kennels = [row_dict(row) for row in rows]
@@ -224,7 +221,7 @@ def list_stays(
         start = utc_midnight(overlapping_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"

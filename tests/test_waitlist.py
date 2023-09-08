@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, book_clinic_appointment
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.scheduling import book_appointment, change_status, reschedule_appointment
+from vetora.scheduling import change_status, reschedule_appointment
 from vetora.store import Store
 from vetora.waitlist import (
     add_waitlist_entry,
@@ -18,16 +18,20 @@ from vetora.waitlist import (
 
 
 def book(store: Store, clinic: dict[str, int], starts_at: str) -> dict[str, object]:
-    return book_appointment(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        room_id=clinic["room_id"],
-        starts_at=starts_at,
-        duration_minutes=30,
-        reason="check",
-    )
+    return book_clinic_appointment(store, clinic, starts_at=starts_at, reason="check")
+
+
+def entry_for(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:
+    """A waiting entry for the fixture animal, 09:00-12:00 unless overridden."""
+    values: dict[str, object] = {
+        "actor": ACTOR,
+        "animal_id": clinic["animal_id"],
+        "earliest_at": "2026-01-05T09:00:00Z",
+        "latest_at": "2026-01-05T12:00:00Z",
+        "reason": "check",
+    }
+    values.update(overrides)
+    return add_waitlist_entry(store, **values)  # type: ignore[arg-type]
 
 
 def test_reschedule_moves_slot_and_frees_the_old_one(store: Store, clinic: dict[str, int]) -> None:
@@ -74,12 +78,9 @@ def test_reschedule_refuses_conflicts_and_finished_appointments(
 
 
 def test_waitlist_promotion_books_inside_the_window(store: Store, clinic: dict[str, int]) -> None:
-    entry = add_waitlist_entry(
+    entry = entry_for(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-01-05T09:00:00Z",
-        latest_at="2026-01-05T12:00:00Z",
+        clinic,
         duration_minutes=30,
         reason="dental check",
         veterinarian_id=clinic["veterinarian_id"],
@@ -110,13 +111,9 @@ def test_waitlist_promotion_books_inside_the_window(store: Store, clinic: dict[s
 
 def test_waitlist_conflict_keeps_entry_waiting(store: Store, clinic: dict[str, int]) -> None:
     book(store, clinic, "2026-01-05T10:00:00Z")
-    entry = add_waitlist_entry(
+    entry = entry_for(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-01-05T09:00:00Z",
-        latest_at="2026-01-05T12:00:00Z",
-        reason="check",
+        clinic,
         veterinarian_id=clinic["veterinarian_id"],
         room_id=clinic["room_id"],
     )
@@ -131,21 +128,12 @@ def test_waitlist_conflict_keeps_entry_waiting(store: Store, clinic: dict[str, i
 
 
 def test_waitlist_cancel_and_expire(store: Store, clinic: dict[str, int]) -> None:
-    first = add_waitlist_entry(
+    first = entry_for(store, clinic, latest_at="2026-01-05T10:00:00Z")
+    second = entry_for(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-01-05T09:00:00Z",
-        latest_at="2026-01-05T10:00:00Z",
-        reason="check",
-    )
-    second = add_waitlist_entry(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
+        clinic,
         earliest_at="2026-01-06T09:00:00Z",
         latest_at="2026-01-06T10:00:00Z",
-        reason="check",
     )
     cancelled = cancel_waitlist_entry(store, actor=ACTOR, entry_id=int(first["id"]))
     assert cancelled["status"] == "cancelled"
@@ -154,35 +142,23 @@ def test_waitlist_cancel_and_expire(store: Store, clinic: dict[str, int]) -> Non
     assert list_waitlist(store) == []
     assert list_waitlist(store, status="expired")[0]["id"] == second["id"]
     with pytest.raises(ValidationError, match="latest at must be after"):
-        add_waitlist_entry(
+        entry_for(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
+            clinic,
             earliest_at="2026-01-05T10:00:00Z",
             latest_at="2026-01-05T09:00:00Z",
-            reason="check",
         )
 
 
 def test_waitlist_validation_refuses_bad_preferences(store: Store, clinic: dict[str, int]) -> None:
     with pytest.raises(ValidationError, match="not a veterinarian"):
-        add_waitlist_entry(
+        entry_for(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            earliest_at="2026-01-05T09:00:00Z",
+            clinic,
             latest_at="2026-01-05T10:00:00Z",
-            reason="check",
             veterinarian_id=clinic["nurse_id"],
         )
-    entry = add_waitlist_entry(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-01-05T09:00:00Z",
-        latest_at="2026-01-05T12:00:00Z",
-        reason="check",
-    )
+    entry = entry_for(store, clinic)
     # No preferences on the entry and none from the caller: refuse, never guess.
     with pytest.raises(ValidationError, match="give a veterinarian id"):
         promote_waitlist_entry(

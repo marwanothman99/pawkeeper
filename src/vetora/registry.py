@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
@@ -34,6 +34,16 @@ from vetora.validation import (
 SEXES = ("female", "male", "unknown")
 STAFF_ROLES = ("veterinarian", "nurse", "receptionist")
 ROOM_KINDS = ("consult", "surgery", "imaging", "isolation")
+
+_STAFF_SELECT = (
+    "SELECT s.id, s.branch_id, b.code AS branch_code, s.full_name, s.role,"
+    " s.email, s.active, s.created_at FROM staff s"
+    " JOIN branches b ON b.id = s.branch_id"
+)
+_ROOM_SELECT = (
+    "SELECT r.id, r.branch_id, b.code AS branch_code, r.name, r.kind, r.created_at"
+    " FROM rooms r JOIN branches b ON b.id = r.branch_id"
+)
 
 
 def create_owner(
@@ -214,12 +224,7 @@ def create_staff(
 
 def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
     require_positive_id(staff_id, field="staff id")
-    row = store.connection.execute(
-        "SELECT s.id, s.branch_id, b.code AS branch_code, s.full_name, s.role,"
-        " s.email, s.active, s.created_at FROM staff s"
-        " JOIN branches b ON b.id = s.branch_id WHERE s.id = ?",
-        (staff_id,),
-    ).fetchone()
+    row = store.connection.execute(_STAFF_SELECT + " WHERE s.id = ?", (staff_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"staff member {staff_id} does not exist")
     result = _row(row)
@@ -243,12 +248,9 @@ def list_staff(
     store: Store, *, role: str | None = None, branch: str | int | None = None
 ) -> list[dict[str, Any]]:
     require_choice(role, STAFF_ROLES, field="role")
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
-        "SELECT s.id, s.branch_id, b.code AS branch_code, s.full_name, s.role,"
-        " s.email, s.active, s.created_at FROM staff s"
-        " JOIN branches b ON b.id = s.branch_id"
-        " WHERE (? IS NULL OR s.role = ?) AND (? IS NULL OR s.branch_id = ?)"
+        _STAFF_SELECT + " WHERE (? IS NULL OR s.role = ?) AND (? IS NULL OR s.branch_id = ?)"
         " ORDER BY s.full_name, s.id",
         (role, role, branch_id, branch_id),
     ).fetchall()
@@ -278,22 +280,16 @@ def create_room(
 
 def get_room(store: Store, room_id: int) -> dict[str, Any]:
     require_positive_id(room_id, field="room id")
-    row = store.connection.execute(
-        "SELECT r.id, r.branch_id, b.code AS branch_code, r.name, r.kind, r.created_at"
-        " FROM rooms r JOIN branches b ON b.id = r.branch_id WHERE r.id = ?",
-        (room_id,),
-    ).fetchone()
+    row = store.connection.execute(_ROOM_SELECT + " WHERE r.id = ?", (room_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"room {room_id} does not exist")
     return _row(row)
 
 
 def list_rooms(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
-        "SELECT r.id, r.branch_id, b.code AS branch_code, r.name, r.kind, r.created_at"
-        " FROM rooms r JOIN branches b ON b.id = r.branch_id"
-        " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
+        _ROOM_SELECT + " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
         (branch_id, branch_id),
     ).fetchall()
     return [_row(row) for row in rows]

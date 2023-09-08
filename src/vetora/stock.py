@@ -128,11 +128,7 @@ def receive_stock(
             f"{site['code']} {clean_lot}",
             now_iso(),
         )
-    return {
-        "branch_code": site["code"],
-        "medicine": get_medicine(store, sku, branch=int(site["id"])),
-        "movement": movement,
-    }
+    return _stock_result(store, sku, site, movement=movement)
 
 
 def dispense(
@@ -227,11 +223,7 @@ def dispense(
             f"{site['code']} {quantity}",
             now_iso(),
         )
-    return {
-        "branch_code": site["code"],
-        "medicine": get_medicine(store, sku, branch=int(site["id"])),
-        "movements": movements,
-    }
+    return _stock_result(store, sku, site, movements=movements)
 
 
 def _visit_branch_id(store: Store, visit_id: int) -> int:
@@ -299,8 +291,25 @@ def adjust_stock(
             f"{site['code']} {clean_reason}",
             now_iso(),
         )
-    return {
+    return _stock_result(store, sku, site, movement=movement)
+
+
+def _stock_result(
+    store: Store,
+    sku: str,
+    site: dict[str, Any],
+    *,
+    movement: dict[str, Any] | None = None,
+    movements: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The shared stock-command answer: branch, branch-scoped totals,
+    and the movement(s) that changed them."""
+    result: dict[str, Any] = {
         "branch_code": site["code"],
         "medicine": get_medicine(store, sku, branch=int(site["id"])),
-        "movement": movement,
     }
+    if movement is not None:
+        result["movement"] = movement
+    if movements is not None:
+        result["movements"] = movements
+    return result

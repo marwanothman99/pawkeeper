@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from vetora.cli_branches import add_branch_option
 from vetora.inventory import create_medicine, list_medicines
 from vetora.stock import adjust_stock, dispense, receive_stock
 from vetora.stock_counts import (
@@ -46,7 +47,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     receive.add_argument("--quantity", type=int, required=True)
     receive.add_argument("--reason", default="delivery")
     receive.add_argument("--witness")
-    receive.add_argument("--branch", help="branch code (default MAIN)")
+    add_branch_option(receive)
     dispensing = medicine.add_parser("dispense", help="dispense FEFO to an animal")
     dispensing.add_argument("--sku", required=True)
     dispensing.add_argument("--quantity", type=int, required=True)
@@ -62,13 +63,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     adjust.add_argument("--kind", choices=("adjust", "waste", "return"), required=True)
     adjust.add_argument("--reason", required=True)
     adjust.add_argument("--witness")
-    adjust.add_argument("--branch", help="branch code (default MAIN)")
+    add_branch_option(adjust)
     batches = medicine.add_parser("batches", help="list batches for a medicine")
     batches.add_argument("--sku", required=True)
-    batches.add_argument("--branch", help="only this branch code")
+    add_branch_option(batches, only=True)
     expiring = medicine.add_parser("expiring", help="batches expiring within N days")
     expiring.add_argument("--within-days", type=int, required=True)
-    expiring.add_argument("--branch", help="only this branch code")
+    add_branch_option(expiring, only=True)
     history = medicine.add_parser("history", help="movement history for a medicine")
     history.add_argument("--sku", required=True)
     history.add_argument("--limit", type=int, default=200)
@@ -81,7 +82,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     transfer.add_argument("--witness", help="required for controlled medicines")
     register = medicine.add_parser("register", help="controlled-drug register")
     register.add_argument("--sku")
-    register.add_argument("--branch", help="only this branch code")
+    add_branch_option(register, only=True)
     register.add_argument("--limit", type=int, default=200)
 
     count = commands.add_parser("stock-count", help="physical stock counts").add_subparsers(
@@ -89,10 +90,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     start = count.add_parser("start", help="snapshot expected quantities")
     start.add_argument("--counted-on", required=True, help="YYYY-MM-DD")
-    start.add_argument("--branch", help="branch code (default MAIN)")
+    add_branch_option(start)
     listing = count.add_parser("list", help="list stock counts")
     listing.add_argument("--status", choices=COUNT_STATUSES)
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
     listing.add_argument("--limit", type=int, default=50)
     lines = count.add_parser("lines", help="count lines with variances")
     lines.add_argument("count_id", type=int)

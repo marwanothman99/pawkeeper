@@ -17,6 +17,14 @@ from vetora.branches import (
 from vetora.store import Store
 
 
+def add_branch_option(parser: argparse.ArgumentParser, *, only: bool = False) -> None:
+    """The shared ``--branch CODE`` flag: a filter (``only``) or the
+    branch a new record belongs to, defaulting to MAIN."""
+    parser.add_argument(
+        "--branch", help="only this branch code" if only else "branch code (default MAIN)"
+    )
+
+
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     branch = commands.add_parser("branch", help="practice branches (sites)").add_subparsers(
         dest="action", required=True

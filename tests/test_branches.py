@@ -479,42 +479,21 @@ def test_transfer_refuses_expired_and_controlled_without_witness(store: Store) -
         quantity=10,
         witness="nurse-jo",
     )
+    move = {
+        "actor": ACTOR,
+        "sku": "KETA",
+        "quantity": 3,
+        "from_branch": "MAIN",
+        "to_branch": "NORTH",
+    }
     with pytest.raises(ValidationError, match="witness is required"):
-        transfer_stock(
-            store, actor=ACTOR, sku="KETA", quantity=3, from_branch="MAIN", to_branch="NORTH"
-        )
+        transfer_stock(store, **move)
     with pytest.raises(ValidationError, match="witness must differ"):
-        transfer_stock(
-            store,
-            actor=ACTOR,
-            sku="KETA",
-            quantity=3,
-            from_branch="MAIN",
-            to_branch="NORTH",
-            witness=ACTOR,
-        )
+        transfer_stock(store, witness=ACTOR, **move)
     # On a date after expiry the stock is unusable and cannot move.
     with pytest.raises(InvalidStateError, match="expired stock never transfers"):
-        transfer_stock(
-            store,
-            actor=ACTOR,
-            sku="KETA",
-            quantity=3,
-            from_branch="MAIN",
-            to_branch="NORTH",
-            witness="nurse-jo",
-            on_date="2027-06-01",
-        )
-    moved = transfer_stock(
-        store,
-        actor=ACTOR,
-        sku="KETA",
-        quantity=3,
-        from_branch="MAIN",
-        to_branch="NORTH",
-        witness="nurse-jo",
-        on_date="2026-06-01",
-    )
+        transfer_stock(store, witness="nurse-jo", on_date="2027-06-01", **move)
+    moved = transfer_stock(store, witness="nurse-jo", on_date="2026-06-01", **move)
     assert moved["movements"][0]["to_balance_after"] == 3
 
 

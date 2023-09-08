@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
@@ -101,7 +101,7 @@ def list_stock_counts(
     require_choice(status, COUNT_STATUSES, field="status", include_value=False)
     if limit <= 0:
         raise ValidationError("limit must be positive")
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         _COUNT_SELECT + " WHERE (? IS NULL OR c.status = ?)"
         " AND (? IS NULL OR c.branch_id = ?)"

@@ -152,18 +152,10 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             reason=args.reason,
             reference=args.reference,
         )
-    if args.command == "invoice" and args.action == "refund":
-        return record_refund(
-            store,
-            actor=args.actor,
-            invoice_id=args.invoice_id,
-            amount=args.amount,
-            method=args.method,
-            reference=args.reference,
-            paid_at=args.paid_at,
-        )
     if args.command == "invoice":
-        return record_payment(
+        # Pay and refund take identical arguments; only the ledger differs.
+        record = record_refund if args.action == "refund" else record_payment
+        return record(
             store,
             actor=args.actor,
             invoice_id=args.invoice_id,

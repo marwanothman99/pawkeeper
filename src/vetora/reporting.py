@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.branches import resolve_branch
+from vetora.branches import branch_filter_id
 from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.money import format_cents
@@ -254,7 +254,7 @@ def occupancy(
     start = utc_midnight(on_date)
     day_start = format_instant(start)
     day_end = format_instant(start + timedelta(days=1))
-    branch_id = resolve_branch(store, branch)["id"] if branch is not None else None
+    branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
         "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
         " br.code AS branch_code, COUNT(b.id) AS animals_present"

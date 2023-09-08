@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from vetora.cli_branches import add_branch_option
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -77,7 +78,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--branch", help="home branch code (default MAIN)")
     listing = staff.add_parser("list", help="list staff")
     listing.add_argument("--role", choices=STAFF_ROLES)
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
 
     room = commands.add_parser("room", help="manage rooms").add_subparsers(
         dest="action", required=True
@@ -85,9 +86,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add = room.add_parser("add", help="register a room")
     add.add_argument("--name", required=True)
     add.add_argument("--kind", choices=ROOM_KINDS, required=True)
-    add.add_argument("--branch", help="branch code (default MAIN)")
+    add_branch_option(add)
     listing = room.add_parser("list", help="list rooms")
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
 
     appointment = commands.add_parser(
         "appointment", help="book and track appointments"
@@ -103,7 +104,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--status", choices=STATUSES)
     listing.add_argument("--veterinarian-id", type=int)
     listing.add_argument("--date", help="UTC date, YYYY-MM-DD")
-    listing.add_argument("--branch", help="only this branch code")
+    add_branch_option(listing, only=True)
     listing.add_argument("--limit", type=int, default=200)
     for verb, target in (
         ("check-in", "checked_in"),

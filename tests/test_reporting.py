@@ -1,9 +1,9 @@
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.boarding import create_kennel, reserve_stay
-from vetora.clinical import add_diagnosis, add_treatment, open_visit, set_treatment_status
+from vetora.clinical import add_diagnosis, add_treatment, set_treatment_status
 from vetora.errors import ValidationError
 from vetora.inventory import create_medicine
 from vetora.payments import record_payment
@@ -16,34 +16,17 @@ from vetora.reporting import (
     utilisation_report,
     vaccination_report,
 )
-from vetora.scheduling import book_appointment, change_status
+from vetora.scheduling import change_status
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination
 
 
 def scenario(store: Store, clinic: dict[str, int]) -> None:
-    appointment = book_appointment(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        room_id=clinic["room_id"],
-        starts_at="2026-01-05T10:00:00Z",
-        duration_minutes=60,
-        reason="limp",
-    )
+    appointment = book_clinic_appointment(store, clinic, duration_minutes=60)
     change_status(
         store, actor=ACTOR, appointment_id=int(appointment["id"]), new_status="checked_in"
     )
-    visit = open_visit(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        started_at="2026-01-05T10:05:00Z",
-        presenting_complaint="limp",
-        appointment_id=int(appointment["id"]),
-    )
+    visit = open_clinic_visit(store, clinic, int(appointment["id"]))
     add_diagnosis(
         store, actor=ACTOR, visit_id=int(visit["id"]), code="M25.5", description="joint pain"
     )
