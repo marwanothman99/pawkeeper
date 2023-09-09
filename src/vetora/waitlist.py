@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.branches import require_same_branch
+from vetora.branches import require_same_branch, resolve_branch
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -64,9 +64,15 @@ def add_waitlist_entry(
             else None
         )
         room = get_room(store, room_id) if room_id is not None else None
-        if veterinarian is not None and room is not None:
-            # Refuse now rather than at promotion: the entry could
-            # never book, because appointments stay at the vet's branch.
+        # Refuse now rather than at promotion when the entry could
+        # never book. A rota-enforced room branch is the exception:
+        # a published shift there can authorise a visiting vet, and
+        # promotion re-checks cover through the booking rules.
+        if (
+            veterinarian is not None
+            and room is not None
+            and not resolve_branch(store, int(room["branch_id"]))["rota_enforced"]
+        ):
             require_same_branch(veterinarian, room)
         cursor = store.connection.execute(
             "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"

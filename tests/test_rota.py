@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from tests.conftest import ACTOR
+
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.migrations import MIGRATIONS
-from vetora.registry import create_staff
+from vetora.registry import create_room, create_staff
 from vetora.rota import (
     list_weeks,
     publish_week,
@@ -34,9 +34,10 @@ from vetora.rota_shifts import (
     list_shifts,
     update_shift,
 )
-from vetora.scheduling import book_appointment
+from vetora.scheduling import book_appointment, change_status, reschedule_appointment
 from vetora.store import Store
 from vetora.validation import parse_instant
+from vetora.waitlist import add_waitlist_entry, promote_waitlist_entry
 
 
 def add(
@@ -315,3 +316,84 @@ def test_upgrade_from_schema_15_keeps_live_data_and_defaults_off(tmp_path: Path)
             reason="follow-up",
         )
         assert booked["status"] == "booked"
+
+
+def _book(store: Store, clinic: dict[str, int], room_id: int, starts_at: str) -> dict[str, Any]:
+    return book_appointment(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        room_id=room_id,
+        starts_at=starts_at,
+        duration_minutes=30,
+        reason="check",
+    )
+
+
+def test_enforced_branch_books_only_against_published_cover(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    create_branch(store, actor=ACTOR, code="NORTH", name="North site")
+    north_room = create_room(store, actor=ACTOR, name="Consult 1", kind="consult", branch="NORTH")
+    # Enforcement off: the home-branch rule refuses a visiting vet.
+    with pytest.raises(ValidationError, match="home branch"):
+        _book(store, clinic, int(north_room["id"]), "2026-01-05T10:00:00Z")
+    set_rota_enforcement(store, actor="manager", branch="NORTH", enabled=True)
+    # Enforced but no shift, then only a planned shift: still refused.
+    with pytest.raises(ConflictError, match="enforces its rota"):
+        _book(store, clinic, int(north_room["id"]), "2026-01-05T10:00:00Z")
+    shift = add(
+        store, clinic["veterinarian_id"], "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z", "NORTH"
+    )
+    with pytest.raises(ConflictError, match="enforces its rota"):
+        _book(store, clinic, int(north_room["id"]), "2026-01-05T10:00:00Z")
+    publish_week(store, actor="manager", branch="NORTH", week_start="2026-01-05")
+    booked = _book(store, clinic, int(north_room["id"]), "2026-01-05T10:00:00Z")
+    assert booked["branch_code"] == "NORTH" and booked["status"] == "booked"
+    # Rescheduling outside the shift refuses; inside it moves.
+    with pytest.raises(ConflictError, match="enforces its rota"):
+        reschedule_appointment(
+            store, actor=ACTOR, appointment_id=int(booked["id"]), starts_at="2026-01-06T10:00:00Z"
+        )
+    moved = reschedule_appointment(
+        store, actor=ACTOR, appointment_id=int(booked["id"]), starts_at="2026-01-05T11:00:00Z"
+    )
+    assert moved["starts_at"] == "2026-01-05T11:00:00Z"
+    # The covering shift cannot be cancelled under the booking.
+    with pytest.raises(InvalidStateError, match="covers 1 booked appointment"):
+        cancel_shift(store, actor=ACTOR, shift_id=int(shift["id"]), reason="sick")
+    change_status(store, actor=ACTOR, appointment_id=int(booked["id"]), new_status="cancelled")
+    assert (
+        cancel_shift(store, actor=ACTOR, shift_id=int(shift["id"]), reason="sick")["status"]
+        == "cancelled"
+    )
+
+
+def test_waitlist_promotion_respects_rota_enforcement(store: Store, clinic: dict[str, int]) -> None:
+    create_branch(store, actor=ACTOR, code="NORTH", name="North site")
+    north_room = create_room(store, actor=ACTOR, name="Consult 1", kind="consult", branch="NORTH")
+    set_rota_enforcement(store, actor="manager", branch="NORTH", enabled=True)
+    # A visiting vet preference is allowed to wait at an enforced branch.
+    entry = add_waitlist_entry(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        earliest_at="2026-01-05T09:00:00Z",
+        latest_at="2026-01-05T12:00:00Z",
+        duration_minutes=30,
+        reason="limp",
+        veterinarian_id=clinic["veterinarian_id"],
+        room_id=int(north_room["id"]),
+    )
+    with pytest.raises(ConflictError, match="enforces its rota"):
+        promote_waitlist_entry(
+            store, actor=ACTOR, entry_id=int(entry["id"]), starts_at="2026-01-05T10:00:00Z"
+        )
+    add(store, clinic["veterinarian_id"], "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z", "NORTH")
+    publish_week(store, actor="manager", branch="NORTH", week_start="2026-01-05")
+    promoted = promote_waitlist_entry(
+        store, actor=ACTOR, entry_id=int(entry["id"]), starts_at="2026-01-05T10:00:00Z"
+    )
+    assert promoted["entry"]["status"] == "booked"
+    assert promoted["appointment"]["branch_code"] == "NORTH"

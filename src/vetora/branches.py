@@ -9,10 +9,11 @@ everything that predates branches onto it, and commands that name no
 branch mean the main branch, so a single-site practice sees no change.
 
 The cross-branch rule is deliberately strict: an appointment's room
-must be at the veterinarian's home branch. There is no visiting-vet
-exception; a veterinarian who works at two sites is modelled by moving
-their home branch, and the refusal says so. That keeps "where did this
-happen" answerable from the room alone.
+must be at the veterinarian's home branch. The one exception is a
+branch that enforces its rota (``rota_enforced``, off by default):
+there a published shift covering the appointment authorises a visiting
+veterinarian, because the rota is the record of who works where. That
+keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
 future appointments or active boarding stays still depend on the site,
