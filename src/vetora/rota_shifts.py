@@ -193,7 +193,7 @@ def cancel_shift(store: Store, *, actor: str, shift_id: int, reason: str) -> dic
         if shift["status"] not in ("planned", "published"):
             raise InvalidStateError(f"shift {shift_id} is {shift['status']} and final")
         if shift["status"] == "published":
-            _refuse_orphaning_appointments(store, shift)
+            refuse_orphaning_appointments(store, shift)
         store.connection.execute(
             "UPDATE shifts SET status = 'cancelled', cancel_reason = ? WHERE id = ?",
             (clean_reason, shift_id),
@@ -209,7 +209,7 @@ def cancel_shift(store: Store, *, actor: str, shift_id: int, reason: str) -> dic
     return get_shift(store, shift_id)
 
 
-def _refuse_orphaning_appointments(store: Store, shift: dict[str, Any]) -> None:
+def refuse_orphaning_appointments(store: Store, shift: dict[str, Any]) -> None:
     """Cancelling cover under booked appointments would strand them."""
     branch = resolve_branch(store, int(shift["branch_id"]))
     if not branch["rota_enforced"]:

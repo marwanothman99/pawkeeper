@@ -34,6 +34,14 @@ from vetora.rota_shifts import (
     list_shifts,
     update_shift,
 )
+from vetora.rota_swaps import (
+    cancel_swap,
+    decide_swap,
+    get_swap,
+    list_swaps,
+    request_swap,
+    respond_swap,
+)
 from vetora.scheduling import book_appointment, change_status, reschedule_appointment
 from vetora.store import Store
 from vetora.validation import parse_instant
@@ -397,3 +405,98 @@ def test_waitlist_promotion_respects_rota_enforcement(store: Store, clinic: dict
     )
     assert promoted["entry"]["status"] == "booked"
     assert promoted["appointment"]["branch_code"] == "NORTH"
+
+
+def _published_pair(store: Store, clinic: dict[str, int]) -> tuple[int, int, int]:
+    """Two vets, published shifts on consecutive days; returns ids."""
+    second = create_staff(
+        store,
+        actor=ACTOR,
+        full_name="Second Vet",
+        role="veterinarian",
+        email="second@example.com",
+    )
+    mine = add(store, clinic["veterinarian_id"], "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z")
+    theirs = add(store, int(second["id"]), "2026-01-06T08:00:00Z", "2026-01-06T16:00:00Z")
+    publish_week(store, actor="manager", branch="MAIN", week_start="2026-01-05")
+    return int(mine["id"]), int(theirs["id"]), int(second["id"])
+
+
+def test_swap_lifecycle_exchanges_staff_atomically(store: Store, clinic: dict[str, int]) -> None:
+    mine, theirs, second_id = _published_pair(store, clinic)
+    swap = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    assert swap["status"] == "pending_counterpart"
+    assert swap["requested_by_staff_id"] == clinic["veterinarian_id"]
+    assert swap["counterpart_staff_id"] == second_id
+    with pytest.raises(ConflictError, match="already pending"):
+        request_swap(store, actor=ACTOR, shift_id=theirs, counterpart_shift_id=mine)
+    with pytest.raises(ValidationError, match="only counterpart"):
+        respond_swap(
+            store,
+            actor=ACTOR,
+            swap_id=int(swap["id"]),
+            staff_id=clinic["veterinarian_id"],
+            accept=True,
+        )
+    with pytest.raises(InvalidStateError, match="not awaiting a manager"):
+        decide_swap(store, actor="manager", swap_id=int(swap["id"]), approve=True)
+    accepted = respond_swap(
+        store, actor=ACTOR, swap_id=int(swap["id"]), staff_id=second_id, accept=True
+    )
+    assert accepted["status"] == "pending_manager"
+    approved = decide_swap(store, actor="manager", swap_id=int(swap["id"]), approve=True)
+    assert approved["status"] == "approved" and approved["decided_by"] == "manager"
+    assert get_shift(store, mine)["staff_id"] == second_id
+    assert get_shift(store, theirs)["staff_id"] == clinic["veterinarian_id"]
+    assert [s["id"] for s in list_swaps(store, staff_id=second_id)] == [swap["id"]]
+    with pytest.raises(InvalidStateError, match="is approved and final"):
+        cancel_swap(store, actor=ACTOR, swap_id=int(swap["id"]), staff_id=clinic["veterinarian_id"])
+
+
+def test_swap_decline_reject_and_cancel_paths(store: Store, clinic: dict[str, int]) -> None:
+    mine, theirs, second_id = _published_pair(store, clinic)
+    declined = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    result = respond_swap(
+        store, actor=ACTOR, swap_id=int(declined["id"]), staff_id=second_id, accept=False
+    )
+    assert result["status"] == "rejected"
+    cancelled = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    with pytest.raises(ValidationError, match="only the requester"):
+        cancel_swap(store, actor=ACTOR, swap_id=int(cancelled["id"]), staff_id=second_id)
+    result = cancel_swap(
+        store,
+        actor=ACTOR,
+        swap_id=int(cancelled["id"]),
+        staff_id=clinic["veterinarian_id"],
+    )
+    assert result["status"] == "cancelled"
+    rejected = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    respond_swap(store, actor=ACTOR, swap_id=int(rejected["id"]), staff_id=second_id, accept=True)
+    result = decide_swap(store, actor="manager", swap_id=int(rejected["id"]), approve=False)
+    assert result["status"] == "rejected"
+    # Nothing moved through any of the refused paths.
+    assert get_shift(store, mine)["staff_id"] == clinic["veterinarian_id"]
+
+
+def test_swap_request_rules_and_approval_revalidation(store: Store, clinic: dict[str, int]) -> None:
+    mine, theirs, second_id = _published_pair(store, clinic)
+    nurse_shift = add(store, clinic["nurse_id"], "2026-01-07T08:00:00Z", "2026-01-07T16:00:00Z")
+    # nurse_shift was added to the published week, so it is published.
+    with pytest.raises(ValidationError, match="cannot swap with a nurse"):
+        request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=int(nurse_shift["id"]))
+    with pytest.raises(ValidationError, match="swapped with itself"):
+        request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=mine)
+    draft = add(store, clinic["veterinarian_id"], "2026-01-12T08:00:00Z", "2026-01-12T16:00:00Z")
+    with pytest.raises(InvalidStateError, match="only published shifts swap"):
+        request_swap(store, actor=ACTOR, shift_id=int(draft["id"]), counterpart_shift_id=theirs)
+    # Approval re-checks rest: give the second vet a shift ending 1h
+    # before the requester's Monday shift starts... in the prior week.
+    add(store, second_id, "2026-01-04T20:00:00Z", "2026-01-05T07:00:00Z")
+    swap = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    respond_swap(store, actor=ACTOR, swap_id=int(swap["id"]), staff_id=second_id, accept=True)
+    with pytest.raises(ConflictError, match="minutes of rest"):
+        decide_swap(store, actor="manager", swap_id=int(swap["id"]), approve=True)
+    # The failed approval changed nothing and left the swap pending.
+    assert get_shift(store, mine)["staff_id"] == clinic["veterinarian_id"]
+
+    assert get_swap(store, int(swap["id"]))["status"] == "pending_manager"
