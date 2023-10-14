@@ -26,6 +26,7 @@ from vetora.rota import (
     set_rota_enforcement,
     week_start_for,
 )
+from vetora.rota_report import coverage_report, staff_hours_report
 from vetora.rota_shifts import (
     cancel_shift,
     complete_shift,
@@ -500,3 +501,64 @@ def test_swap_request_rules_and_approval_revalidation(store: Store, clinic: dict
     assert get_shift(store, mine)["staff_id"] == clinic["veterinarian_id"]
 
     assert get_swap(store, int(swap["id"]))["status"] == "pending_manager"
+
+
+def test_coverage_report_exact_gaps_and_role_minutes(store: Store, clinic: dict[str, int]) -> None:
+    create_branch(store, actor=ACTOR, code="NORTH", name="North site")
+    # Vet 08:00-12:00 and nurse 09:00-17:00 at MAIN on Monday, published.
+    add(store, clinic["veterinarian_id"], "2026-01-05T08:00:00Z", "2026-01-05T12:00:00Z")
+    add(store, clinic["nurse_id"], "2026-01-05T09:00:00Z", "2026-01-05T17:00:00Z")
+    publish_week(store, actor="manager", branch="MAIN", week_start="2026-01-05")
+    # A planned (unpublished) NORTH vet shift covers nobody.
+    add(store, clinic["veterinarian_id"], "2026-01-06T08:00:00Z", "2026-01-06T20:00:00Z", "NORTH")
+    report = coverage_report(store, from_date="2026-01-05", to_date="2026-01-06")
+    assert report["operating_window"] == {"opens": "08:00", "closes": "20:00"}
+    main_monday = next(
+        d for d in report["days"] if d["branch_code"] == "MAIN" and d["date"] == "2026-01-05"
+    )
+    assert main_monday["shifts"] == 2
+    assert main_monday["staff_by_role"] == {
+        "veterinarian": 1,
+        "nurse": 1,
+        "receptionist": 0,
+    }
+    assert main_monday["minutes_by_role"] == {
+        "veterinarian": 240,
+        "nurse": 480,
+        "receptionist": 0,
+    }
+    # Window is 720 minutes; the vet covers 08:00-12:00, gap is 480.
+    assert main_monday["vet_covered_minutes"] == 240
+    assert main_monday["vet_gap_minutes"] == 480
+    north_monday = next(
+        d for d in report["days"] if d["branch_code"] == "NORTH" and d["date"] == "2026-01-05"
+    )
+    assert north_monday["vet_gap_minutes"] == 720 and north_monday["shifts"] == 0
+    assert {"branch_code": "NORTH", "date": "2026-01-06"} in report["days_without_vet"]
+    assert report["total_vet_gap_minutes"] == 480 + 720 + 720 + 720
+    only_north = coverage_report(
+        store, from_date="2026-01-05", to_date="2026-01-05", branch="NORTH"
+    )
+    assert [d["branch_code"] for d in only_north["days"]] == ["NORTH"]
+
+
+def test_staff_hours_report_overtime_and_week_split(store: Store, clinic: dict[str, int]) -> None:
+    vet = clinic["veterinarian_id"]
+    for day in range(5, 10):  # 40 hours Monday to Friday
+        add(store, vet, f"2026-01-{day:02d}T08:00:00Z", f"2026-01-{day:02d}T16:00:00Z")
+    add(store, vet, "2026-01-10T08:00:00Z", "2026-01-10T12:00:00Z")  # +4h Saturday
+    # Sunday night crossing into next week: 3h here, 4h there.
+    add(store, vet, "2026-01-11T21:00:00Z", "2026-01-12T04:00:00Z")
+    add(store, clinic["nurse_id"], "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z")
+    report = staff_hours_report(store, week_start="2026-01-08")  # Thursday, same week
+    assert report["week_start"] == "2026-01-05"
+    by_name = {item["staff_name"]: item for item in report["staff"]}
+    grace = by_name["Grace Hopper"]
+    assert grace["minutes"] == 47 * 60 and grace["overtime_minutes"] == 7 * 60
+    assert grace["shifts"] == 7 and grace["branches"] == ["MAIN"]
+    assert by_name["Alan Turing"]["minutes"] == 480
+    assert by_name["Alan Turing"]["overtime_minutes"] == 0
+    assert report["total_minutes"] == 47 * 60 + 480
+    next_week = staff_hours_report(store, week_start="2026-01-12")
+    assert next_week["staff"][0]["minutes"] == 240
+    assert next_week["total_overtime_minutes"] == 0
