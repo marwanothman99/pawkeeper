@@ -7,15 +7,17 @@ before rota tables existed.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, STAFF_ADD
 
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
+from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.migrations import MIGRATIONS
 from vetora.registry import create_room, create_staff
@@ -562,3 +564,75 @@ def test_staff_hours_report_overtime_and_week_split(store: Store, clinic: dict[s
     next_week = staff_hours_report(store, week_start="2026-01-12")
     assert next_week["staff"][0]["minutes"] == 240
     assert next_week["total_overtime_minutes"] == 0
+
+
+def test_rota_cli_text_json_and_exit_codes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "clinic.db"
+
+    def cli(*argv: str, actor: str = "manager") -> int:
+        return main(["--db", str(db), "--actor", actor, *argv])
+
+    def rota_add(starts_at: str, ends_at: str) -> int:
+        return cli(
+            "--json",
+            "rota",
+            "add",
+            "--staff-id",
+            "1",
+            "--starts-at",
+            starts_at,
+            "--ends-at",
+            ends_at,
+        )
+
+    assert cli("init") == 0
+    capsys.readouterr()
+    assert cli(*STAFF_ADD) == 0
+    assert "full_name=Grace" in capsys.readouterr().out
+    assert rota_add("2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z") == 0
+    shift = json.loads(capsys.readouterr().out)
+    assert shift["status"] == "planned" and shift["branch_code"] == "MAIN"
+    # Overlap is a conflict: exit 1, typed JSON error on stderr.
+    assert rota_add("2026-01-05T10:00:00Z", "2026-01-05T12:00:00Z") == 1
+    assert json.loads(capsys.readouterr().err)["error"] == "conflict"
+    # Bad input is exit 2.
+    assert rota_add("not-a-time", "2026-01-05T12:00:00Z") == 2
+    assert "validation_error" in capsys.readouterr().err
+    assert cli("rota", "publish", "--week", "2026-01-05") == 0
+    assert "shifts_published=1" in capsys.readouterr().out
+    assert cli("rota", "enforcement", "MAIN", "on") == 0
+    assert "rota_enforced=True" in capsys.readouterr().out
+    assert cli("--json", "rota", "coverage", "--from", "2026-01-05", "--to", "2026-01-05") == 0
+    coverage = json.loads(capsys.readouterr().out)
+    assert coverage["days"][0]["vet_gap_minutes"] == 240
+    assert cli("--json", "rota", "hours", "--week", "2026-01-05") == 0
+    hours = json.loads(capsys.readouterr().out)
+    assert hours["staff"][0]["minutes"] == 480
+    assert cli("rota", "list", "--status", "published") == 0
+    assert "status=published" in capsys.readouterr().out
+    assert cli("rota", "show", "999") == 1
+    assert "not_found" in capsys.readouterr().err
+
+
+def test_rota_publish_is_manager_only_in_strict_mode(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    db = tmp_path / "clinic.db"
+
+    def cli(actor: str, *argv: str) -> int:
+        return main(["--db", str(db), "--actor", actor, *argv])
+
+    assert cli("root", "init") == 0
+    assert cli("root", "actor", "add", "--name", "root", "--role", "admin") == 0
+    assert cli("root", "actor", "add", "--name", "desk", "--role", "receptionist") == 0
+    assert cli("root", "settings", "strict-actor", "--on") == 0
+    capsys.readouterr()
+    assert cli("desk", "rota", "publish", "--week", "2026-01-05") == 1
+    assert "cannot run 'rota publish'" in capsys.readouterr().err
+    assert cli("desk", "rota", "enforcement", "MAIN", "on") == 1
+    assert "cannot run 'rota enforcement'" in capsys.readouterr().err
+    # Reads stay open to anyone, registered or not.
+    assert cli("mallory", "rota", "coverage", "--from", "2026-01-05", "--to", "2026-01-05") == 0
+    capsys.readouterr()
