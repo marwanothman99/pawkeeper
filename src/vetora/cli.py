@@ -26,6 +26,7 @@ from vetora import (
     cli_permissions,
     cli_registry,
     cli_reporting,
+    cli_rota,
     cli_transfer,
 )
 from vetora.backup import restore_database
@@ -88,6 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_permissions.add_commands(commands)
     cli_transfer.add_commands(commands)
     cli_reporting.add_commands(commands)
+    cli_rota.add_commands(commands)
     return parser
 
 
@@ -151,12 +153,12 @@ def run(args: argparse.Namespace) -> Any:
             cli_registry,
             cli_clinical,
             cli_billing,
-            cli_branches,
             cli_boarding,
             cli_inventory,
             cli_lab,
             cli_permissions,
             cli_reporting,
+            cli_rota,
             cli_transfer,
         ):
             handled = module.handle(store, args)

@@ -9,10 +9,11 @@ everything that predates branches onto it, and commands that name no
 branch mean the main branch, so a single-site practice sees no change.
 
 The cross-branch rule is deliberately strict: an appointment's room
-must be at the veterinarian's home branch. There is no visiting-vet
-exception; a veterinarian who works at two sites is modelled by moving
-their home branch, and the refusal says so. That keeps "where did this
-happen" answerable from the room alone.
+must be at the veterinarian's home branch. The one exception is a
+branch that enforces its rota (``rota_enforced``, off by default):
+there a published shift covering the appointment authorises a visiting
+veterinarian, because the rota is the record of who works where. That
+keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
 future appointments or active boarding stays still depend on the site,
@@ -49,7 +50,7 @@ _CODE = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,15}$")
 _TIMEZONE = re.compile(r"^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$")
 
 _SELECT = (
-    "SELECT id, code, name, address, timezone, status, is_main,"
+    "SELECT id, code, name, address, timezone, status, is_main, rota_enforced,"
     " created_at, deactivated_at FROM branches"
 )
 
@@ -57,6 +58,7 @@ _SELECT = (
 def _branch_row(row: Any) -> dict[str, Any]:
     branch = row_dict(row)
     branch["is_main"] = bool(branch["is_main"])
+    branch["rota_enforced"] = bool(branch["rota_enforced"])
     return branch
 
 
@@ -79,6 +81,7 @@ def create_branch(
     address: str | None = None,
     timezone: str = "UTC",
     status: str = "active",
+    rota_enforced: bool = False,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_code = _clean_code(code)
@@ -93,14 +96,15 @@ def create_branch(
     with store.transaction():
         branch_id = insert_or_conflict(
             store,
-            "INSERT INTO branches (code, name, address, timezone, status, is_main,"
-            " created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+            "INSERT INTO branches (code, name, address, timezone, status, is_main, rota_enforced,"
+            " created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
             (
                 clean_code,
                 clean_name,
                 clean_address,
                 clean_timezone,
                 status,
+                1 if rota_enforced else 0,
                 now_iso(),
                 now_iso() if status == "inactive" else None,
             ),
@@ -189,8 +193,11 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         "   WHERE k.branch_id = ? AND b.status IN ('reserved', 'checked_in')"
         "   AND b.ends_at > ?) AS stays,"
         " (SELECT COUNT(*) FROM stock_counts"
-        "   WHERE branch_id = ? AND status = 'open') AS open_counts",
-        (branch_id, now, branch_id, now, branch_id),
+        "   WHERE branch_id = ? AND status = 'open') AS open_counts,"
+        " (SELECT COUNT(*) FROM shifts"
+        "   WHERE branch_id = ? AND status IN ('planned', 'published')"
+        "   AND ends_at > ?) AS shifts",
+        (branch_id, now, branch_id, now, branch_id, branch_id, now),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -199,6 +206,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['stays']} active boarding stay(s)")
     if int(counts["open_counts"]):
         blockers.append(f"{counts['open_counts']} open stock count(s)")
+    if int(counts["shifts"]):
+        blockers.append(f"{counts['shifts']} future rota shift(s)")
     return blockers
 
 

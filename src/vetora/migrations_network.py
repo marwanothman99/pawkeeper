@@ -1,4 +1,4 @@
-"""Network schema migrations (versions 15 onwards): multi-branch.
+"""Network schema migrations (versions 15 onwards): branches, rotas.
 
 Migration 15 turns the single clinic into a network: a ``branches``
 table seeded with one main branch, and a ``branch_id`` on every
@@ -152,6 +152,59 @@ NETWORK_MIGRATIONS: tuple[tuple[int, str], ...] = (
             FROM stock_counts_old;
         DROP TABLE stock_counts_old;
         CREATE INDEX stock_counts_branch_idx ON stock_counts(branch_id, status);
+        """,
+    ),
+    (
+        16,
+        """
+        ALTER TABLE branches ADD COLUMN rota_enforced INTEGER NOT NULL DEFAULT 0
+            CHECK (rota_enforced IN (0, 1));
+        CREATE TABLE rota_weeks (
+            id INTEGER PRIMARY KEY,
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            week_start TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'published')),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            published_by TEXT,
+            published_at TEXT,
+            UNIQUE (branch_id, week_start)
+        );
+        CREATE TABLE shifts (
+            id INTEGER PRIMARY KEY,
+            rota_week_id INTEGER NOT NULL REFERENCES rota_weeks(id),
+            branch_id INTEGER NOT NULL REFERENCES branches(id),
+            staff_id INTEGER NOT NULL REFERENCES staff(id),
+            role_on_shift TEXT NOT NULL
+                CHECK (role_on_shift IN ('veterinarian', 'nurse', 'receptionist')),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+            status TEXT NOT NULL DEFAULT 'planned'
+                CHECK (status IN ('planned', 'published', 'cancelled', 'completed')),
+            cancel_reason TEXT,
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX shifts_staff_idx ON shifts(staff_id, starts_at);
+        CREATE INDEX shifts_branch_idx ON shifts(branch_id, starts_at, status);
+        CREATE TABLE shift_swaps (
+            id INTEGER PRIMARY KEY,
+            shift_id INTEGER NOT NULL REFERENCES shifts(id),
+            counterpart_shift_id INTEGER NOT NULL REFERENCES shifts(id),
+            requested_by_staff_id INTEGER NOT NULL REFERENCES staff(id),
+            counterpart_staff_id INTEGER NOT NULL REFERENCES staff(id),
+            status TEXT NOT NULL DEFAULT 'pending_counterpart'
+                CHECK (status IN ('pending_counterpart', 'pending_manager',
+                                  'approved', 'rejected', 'cancelled')),
+            reason TEXT,
+            decided_by TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK (shift_id != counterpart_shift_id),
+            CHECK (requested_by_staff_id != counterpart_staff_id)
+        );
+        CREATE INDEX shift_swaps_shift_idx ON shift_swaps(shift_id, status);
         """,
     ),
 )

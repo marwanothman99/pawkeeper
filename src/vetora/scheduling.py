@@ -5,8 +5,11 @@ room and the animal - and a clash on any of them refuses the booking.
 Cancelled and no-show appointments free their slot; completed ones keep it,
 because they really happened. Overlap is half-open: an appointment ending
 at 10:00 and another starting at 10:00 do not conflict. The room must be
-at the veterinarian's home branch (see ``vetora.branches``): there is no
-visiting-vet exception, so an appointment's branch is its room's branch.
+at the veterinarian's home branch (see ``vetora.branches``), unless that
+branch enforces its rota (see ``vetora.rota``): then a published shift
+covering the appointment is the authority, and a visiting veterinarian
+with such a shift may book there. Rescheduling re-checks the same rule.
+An appointment's branch is its room's branch either way.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from vetora.branches import branch_filter_id, require_same_branch, resolve_branc
 from vetora.common import now_iso as _now
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
+from vetora.rota import require_rota_coverage
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -74,8 +78,18 @@ def book_appointment(
         get_animal(store, animal_id)
         veterinarian = require_active_veterinarian(store, veterinarian_id)
         room = get_room(store, room_id)
-        require_same_branch(veterinarian, room)
         resolve_branch(store, int(room["branch_id"]), require_active=True)
+        # A rota-enforced branch books against published shifts, which
+        # is what lets a visiting veterinarian work there; elsewhere
+        # the home-branch rule stands exactly as before.
+        if not require_rota_coverage(
+            store,
+            veterinarian_id=veterinarian_id,
+            branch_id=int(room["branch_id"]),
+            start=start,
+            end=end,
+        ):
+            require_same_branch(veterinarian, room)
         _refuse_conflicts(
             store,
             animal_id=animal_id,
@@ -256,6 +270,13 @@ def reschedule_appointment(
         end = start + timedelta(minutes=minutes)
         if start == old_start and end == old_end:
             raise ValidationError("the new slot is the current slot; nothing to move")
+        require_rota_coverage(
+            store,
+            veterinarian_id=int(current["veterinarian_id"]),
+            branch_id=int(current["branch_id"]),
+            start=start,
+            end=end,
+        )
         _refuse_conflicts(
             store,
             animal_id=int(current["animal_id"]),

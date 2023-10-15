@@ -7,14 +7,13 @@ stay can be invoiced exactly once.
 
 from __future__ import annotations
 
-import sqlite3
 from typing import Any
 
 from vetora.billing import add_invoice_line, create_invoice, invoice_detail
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import now_iso
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.validation import parse_instant, require_actor
 
@@ -84,21 +83,17 @@ def invoice_from_boarding(
         start = parse_instant(str(stay["starts_at"]), field="starts at")
         end = parse_instant(str(stay["ends_at"]), field="ends at")
         nights = max(1, (end.date() - start.date()).days)
+        # The stay link is written by the INSERT itself: an
+        # insert-then-UPDATE pair could leave an unlinked invoice if
+        # the second statement failed outside this transaction's guard.
         invoice = create_invoice(
             store,
             actor=actor,
-            owner_id=int(stay["owner_id"]),
+            boarding_stay_id=stay_id,
             discount=discount,
             tax_rate_bps=tax_rate_bps,
         )
         invoice_id = int(invoice["id"])
-        try:
-            store.connection.execute(
-                "UPDATE invoices SET boarding_stay_id = ? WHERE id = ?",
-                (stay_id, invoice_id),
-            )
-        except sqlite3.IntegrityError as exc:
-            raise ConflictError(f"boarding stay {stay_id} already has an invoice") from exc
         add_invoice_line(
             store,
             actor=actor,

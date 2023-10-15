@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
@@ -59,13 +60,16 @@ def create_invoice(
     owner_id: int | None = None,
     visit_id: int | None = None,
     appointment_id: int | None = None,
+    boarding_stay_id: int | None = None,
     discount: str = "0",
     tax_rate_bps: int = 0,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    given = [value is not None for value in (owner_id, visit_id, appointment_id)]
+    given = [value is not None for value in (owner_id, visit_id, appointment_id, boarding_stay_id)]
     if sum(given) != 1:
-        raise ValidationError("give exactly one of owner id, visit id or appointment id")
+        raise ValidationError(
+            "give exactly one of owner id, visit id, appointment id or boarding stay id"
+        )
     discount_cents = require_non_negative(parse_cents(discount, field="discount"), field="discount")
     if not 0 <= tax_rate_bps <= 10000:
         raise ValidationError("tax rate must be between 0 and 10000 basis points")
@@ -75,25 +79,31 @@ def create_invoice(
         elif appointment_id is not None:
             appointment = get_appointment(store, appointment_id)
             resolved_owner = int(get_animal(store, int(appointment["animal_id"]))["owner_id"])
+        elif boarding_stay_id is not None:
+            resolved_owner = int(get_stay(store, boarding_stay_id)["owner_id"])
         elif owner_id is not None:
             resolved_owner = owner_id
         else:  # pragma: no cover - the exactly-one check above refuses this
-            raise ValidationError("give exactly one of owner id, visit id or appointment id")
+            raise ValidationError(
+                "give exactly one of owner id, visit id, appointment id or boarding stay id"
+            )
         get_owner(store, resolved_owner)
         invoice_id = insert_or_conflict(
             store,
-            "INSERT INTO invoices (owner_id, visit_id, appointment_id, discount_cents,"
-            " tax_rate_bps, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO invoices (owner_id, visit_id, appointment_id, boarding_stay_id,"
+            " discount_cents, tax_rate_bps, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 resolved_owner,
                 visit_id,
                 appointment_id,
+                boarding_stay_id,
                 discount_cents,
                 tax_rate_bps,
                 actor,
                 now_iso(),
             ),
-            conflict="that visit or appointment already has an invoice",
+            conflict="that visit, appointment or boarding stay already has an invoice",
         )
         store.audit(actor, "create", "invoice", invoice_id, "", now_iso())
     return get_invoice(store, invoice_id)

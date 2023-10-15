@@ -32,6 +32,10 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("branch", "add"): ("manager",),
     ("branch", "deactivate"): ("manager",),
     ("branch", "activate"): ("manager",),
+    ("rota", "publish"): ("manager",),
+    ("rota", "enforcement"): ("manager",),
+    ("rota", "swap-approve"): ("manager",),
+    ("rota", "swap-reject"): ("manager",),
     ("staff", "add"): ("manager",),
     ("room", "add"): ("manager",),
     ("price", "add"): ("manager",),
@@ -69,6 +73,11 @@ _READ_ACTIONS = {
     "clinical",
     "balances",
     "vaccinations",
+    "weeks",
+    "coverage",
+    "hours",
+    "swaps",
+    "swap-show",
 }
 
 

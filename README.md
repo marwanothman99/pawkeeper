@@ -190,9 +190,10 @@ every staff member has a home branch. Owners and animals are
 network-wide: an animal registered at one site can be seen or board at
 another without re-registering. Room and kennel names are unique per
 branch, so every site can have its own "Consult 1". An appointment's
-room must be at the veterinarian's home branch - there is no
-visiting-vet exception - so an appointment's branch is its room's
-branch, and a boarding stay's is its kennel's. Dispensing draws stock
+room must be at the veterinarian's home branch, unless that branch
+enforces its rota (below), in which case a published shift there is
+the authority. An appointment's branch is its room's branch, and a
+boarding stay's is its kennel's. Dispensing draws stock
 from the branch named with `--branch`, else the branch of the visit it
 is tied to, else `MAIN`. Stock moves between branches with
 `medicine transfer`: FEFO, expiry preserved, both sides written to the
@@ -222,9 +223,65 @@ vetora --db clinic.db branch summary
 vetora --db clinic.db branch list
 ```
 
+## Staff rotas
+
+Each branch plans one ISO week (Monday to Sunday, UTC) at a time.
+Shifts are added to a draft week as `planned`; publishing the week
+locks them - a published shift can only be cancelled with a reason, or
+completed once it has ended, and cover added to a published week is
+published immediately. A shift's branch need not be the staff
+member's home branch: covering another site is the point of a rota.
+The role on shift must be the person's registered role.
+
+Working-time rules are refusals, not warnings: no overlapping shifts
+for one person, at least 11 hours of rest between shifts, at most 16
+hours per shift and 48 hours per ISO week (a Sunday-night shift is
+split between the two weeks it touches). Cancelled shifts free the
+person; planned, published and completed shifts all count.
+
+Enforcement is opt-in per branch and off by default, so an existing
+database keeps booking exactly as before. With
+`rota enforcement CODE on`, booking, rescheduling and waitlist
+promotion at that branch require a published (or completed)
+veterinarian shift covering the whole appointment - which is also
+what lets a visiting veterinarian work there. Cancelling a shift
+that covers booked appointments at an enforced branch refuses until
+they are moved. Two published shifts of the same role can swap people
+with the counterpart's acceptance and a manager's approval; approval
+re-checks rest, weekly hours and stranded appointments, and the
+exchange is atomic. `rota coverage` reports staff and minutes by role
+per branch and day plus the minutes of the 08:00-20:00 UTC operating
+window with no veterinarian; `rota hours` reports rostered minutes
+and overtime past 40 hours per person for a week.
+
+```bash
+vetora --db clinic.db --actor manager rota add --staff-id 1 \
+  --branch NORTH --starts-at 2026-01-07T08:00:00Z \
+  --ends-at 2026-01-07T16:00:00Z
+vetora --db clinic.db --actor manager rota publish \
+  --branch NORTH --week 2026-01-05
+vetora --db clinic.db --actor manager rota enforcement NORTH on
+vetora --db clinic.db --actor manager rota add --staff-id 2 \
+  --branch NORTH --starts-at 2026-01-08T08:00:00Z \
+  --ends-at 2026-01-08T16:00:00Z
+vetora --db clinic.db --actor reception rota swap-request \
+  --shift-id 1 --counterpart-shift-id 2 --reason "family event"
+vetora --db clinic.db --actor reception rota swap-respond 1 \
+  --staff-id 2 --accept
+vetora --db clinic.db --actor manager rota swap-approve 1
+vetora --db clinic.db --actor reception appointment book \
+  --animal-id 1 --veterinarian-id 2 --room-id 2 \
+  --starts-at 2026-01-07T10:00:00Z --duration-minutes 30 \
+  --reason "rota cover check"
+vetora --db clinic.db rota coverage \
+  --from 2026-01-05 --to 2026-01-11 --branch NORTH
+vetora --db clinic.db rota hours --week 2026-01-05
+```
+
 ## Import, export and backup
 
-Any entity exports to CSV or JSON, and `snapshot` writes every table
+Any entity (including rota weeks, shifts and swaps) exports to CSV or
+JSON, and `snapshot` writes every table
 as one JSON document. Imports (branches, owners, animals, staff, rooms, price
 items, medicines, kennels) apply row by row: bad rows are reported
 with typed errors, good rows commit, and a partial import exits 1.

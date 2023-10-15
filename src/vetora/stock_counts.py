@@ -13,6 +13,7 @@ are reported, never assumed correct.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
@@ -186,20 +187,23 @@ def complete_stock_count(
         if uncounted:
             names = ", ".join(f"{line['sku']} {line['lot']}" for line in uncounted[:5])
             raise InvalidStateError(f"{len(uncounted)} batch(es) not counted yet: {names}")
+        # One batched read of current quantities: stock may have moved
+        # since the snapshot, so reconcile against the counted quantity,
+        # not the stale expected quantity - without a query per line.
+        current = {
+            int(row["id"]): int(row["quantity_on_hand"])
+            for row in store.connection.execute(
+                "SELECT id, quantity_on_hand FROM medicine_batches"
+                " WHERE id IN (SELECT value FROM json_each(?))",
+                (json.dumps([int(line["batch_id"]) for line in lines]),),
+            ).fetchall()
+        }
         adjustments = []
         for line in lines:
-            variance = int(line["variance"])
-            if variance == 0:
+            if int(line["variance"]) == 0:
                 continue
-            medicine = get_medicine(store, str(line["sku"]))
-            clean_witness = require_witness(medicine, actor, witness)
-            # Stock may have moved since the snapshot; reconcile against
-            # the counted quantity, not the stale expected quantity.
-            current = store.connection.execute(
-                "SELECT quantity_on_hand FROM medicine_batches WHERE id = ?",
-                (line["batch_id"],),
-            ).fetchone()
-            delta = int(line["counted_quantity"]) - int(current[0])
+            clean_witness = require_witness(line, actor, witness)
+            delta = int(line["counted_quantity"]) - current[int(line["batch_id"])]
             if delta == 0:
                 continue
             adjustments.append(

@@ -16,7 +16,10 @@ standard library.
 3. **Domain** - `branches.py` (practice sites, deactivation guards,
    per-branch summary), `registry.py` (owners, animals, staff, rooms),
    `scheduling.py` (appointments, conflict detection, the status
-   machine), `clinical.py` (visits, diagnoses, treatments) and
+   machine), `rota.py` / `rota_shifts.py` / `rota_swaps.py` /
+   `rota_report.py` (weekly shift plans per branch, working-time
+   rules, opt-in booking enforcement, approved swaps, coverage and
+   hours), `clinical.py` (visits, diagnoses, treatments) and
    `vaccinations.py` (doses and booster due dates), `prices.py` and
    `billing.py` (price list, invoices, payments, segregation of
    duties; totals derived in SQL, never stored) and `boarding.py`
@@ -66,7 +69,16 @@ for local accountability, not authentication (see `SECURITY.md`).
   seeded `MAIN` branch by migration 15; owners and animals are
   network-wide. An appointment's branch is its room's and a stay's is
   its kennel's, derived rather than stored, and a room must be at the
-  veterinarian's home branch. Dispensing is branch-scoped (explicit
+  veterinarian's home branch unless that branch enforces its rota.
+- Rotas: a week is one branch's ISO-week plan; publishing locks its
+  shifts (cancel with a reason, or complete after the end). Shifts may
+  sit away from the home branch, but the role on shift equals the
+  registered role. Overlap, 11-hour rest, 16-hour shifts and the
+  48-hour week are refusals checked inside the write transaction.
+  Enforcement is per branch and off by default (migration 16); when on,
+  booking, rescheduling and waitlist promotion need a published shift
+  covering the appointment, and swaps re-validate cover and
+  working-time rules at manager approval. Dispensing is branch-scoped (explicit
   branch, else the visit's, else `MAIN`) and inter-branch transfers
   write both movement sides in one transaction.
 - Invalid input raises a typed error. Partial answers are reported as

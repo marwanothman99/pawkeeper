@@ -3,8 +3,10 @@
 Exports read through a closed allowlist of entity queries - identifiers
 never come from user input. Branch-scoped rows carry their branch_id;
 appointments and boarding stays export the branch of their room or
-kennel, derived at read time like everywhere else. Import lives in
-``vetora.transfer_import``.
+kennel, derived at read time like everywhere else. Rota weeks, shifts
+and swaps export for the record; they are not importable, because a
+published rota is a decision with approvals behind it, not reference
+data to recreate row by row. Import lives in ``vetora.transfer_import``.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from vetora.store import Store
 from vetora.validation import require_choice
 
 ENTITY_QUERIES: dict[str, str] = {
-    "branches": "SELECT id, code, name, address, timezone, status, is_main,"
+    "branches": "SELECT id, code, name, address, timezone, status, is_main, rota_enforced,"
     " created_at, deactivated_at FROM branches ORDER BY id",
     "owners": "SELECT id, full_name, email, phone, address, created_at FROM owners ORDER BY id",
     "animals": "SELECT id, owner_id, name, species, breed, sex, neutered, birth_date,"
@@ -50,6 +52,13 @@ ENTITY_QUERIES: dict[str, str] = {
     " FROM medicines ORDER BY id",
     "medicine_batches": "SELECT id, medicine_id, branch_id, lot, expires_on,"
     " quantity_on_hand, created_at FROM medicine_batches ORDER BY id",
+    "rota_weeks": "SELECT id, branch_id, week_start, status, created_by, created_at,"
+    " published_by, published_at FROM rota_weeks ORDER BY id",
+    "shifts": "SELECT id, rota_week_id, branch_id, staff_id, role_on_shift, starts_at,"
+    " ends_at, status, cancel_reason, created_by, created_at FROM shifts ORDER BY id",
+    "shift_swaps": "SELECT id, shift_id, counterpart_shift_id, requested_by_staff_id,"
+    " counterpart_staff_id, status, reason, decided_by, created_at, updated_at"
+    " FROM shift_swaps ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
