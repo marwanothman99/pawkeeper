@@ -83,7 +83,7 @@ refuses while the branch has future appointments, active boarding
 stays or an open stock count, and `MAIN` cannot be deactivated.
 Creating rooms, staff, kennels or stock at an inactive branch, booking
 or boarding there, and transferring stock to or from it all refuse.
-Summary counts rooms, staff and kennels, plus appointments, boarding
+`show` and `list` include `rota_enforced` (see `rota`). Summary counts rooms, staff and kennels, plus appointments, boarding
 stays, stock units and revenue per branch over the period (all time
 without one); revenue on invoices tied to no appointment, stay or
 visit is reported as unattributed. The timezone is recorded for
@@ -414,6 +414,62 @@ plans, unpaid invoices and recent abnormal lab results into a pending
 outbox, deduplicated so regenerating never duplicates. Vetora sends
 nothing itself; an external sender delivers pending reminders and the
 outcome is marked back, with failures staying retryable.
+
+## rota
+
+```text
+vetora rota add --staff-id ID [--branch CODE] --starts-at ISO8601
+                --ends-at ISO8601 [--role ROLE]
+vetora rota list [--branch CODE] [--staff-id ID] [--status STATUS]
+                 [--from YYYY-MM-DD --to YYYY-MM-DD] [--limit N]
+vetora rota show ID
+vetora rota update ID --starts-at ISO8601 --ends-at ISO8601
+vetora rota cancel ID --reason TEXT
+vetora rota complete ID
+vetora rota weeks [--branch CODE] [--status draft|published]
+vetora rota publish [--branch CODE] --week YYYY-MM-DD
+vetora rota enforcement CODE on|off
+vetora rota coverage --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
+vetora rota hours --week YYYY-MM-DD [--branch CODE]
+vetora rota swap-request --shift-id ID --counterpart-shift-id ID
+                         [--reason TEXT]
+vetora rota swaps [--status STATUS] [--staff-id ID]
+vetora rota swap-show ID
+vetora rota swap-respond ID --staff-id ID --accept|--decline
+vetora rota swap-cancel ID --staff-id ID
+vetora rota swap-approve ID
+vetora rota swap-reject ID
+```
+
+A rota week is one branch's ISO week (Monday to Sunday, UTC);
+`--week` accepts any date in the week. Shifts start `planned` in a
+draft week; `publish` locks them as `published`, after which they can
+only be cancelled with a reason or completed once ended. Adding to a
+published week creates a published shift immediately. A shift may be
+at a branch other than the staff member's home branch, but the role
+on shift must equal their registered role, and inactive staff or
+branches refuse. Overlapping shifts, less than 11 hours of rest,
+shifts over 16 hours and weeks over 48 hours all refuse with a
+`conflict` error.
+
+`enforcement` is off by default for every branch. When on, booking,
+rescheduling and waitlist promotion at that branch require a
+published or completed veterinarian shift covering the whole
+appointment; the home-branch rule does not apply there. When off, the
+home-branch rule stands and shifts do not affect booking.
+
+Swaps exchange the people on two published shifts of the same role:
+the counterpart accepts or declines, then a manager approves or
+rejects. Approval re-checks both shifts, working-time rules and
+booked appointments that would lose cover. In strict mode, `publish`,
+`enforcement`, `swap-approve` and `swap-reject` need a manager (or
+admin); rota reads are open.
+
+`coverage` counts published and completed shifts per branch and UTC
+day, with staff and minutes by role and the uncovered minutes of the
+08:00-20:00 UTC operating window. `hours` totals planned, published
+and completed minutes per person for the week, split at the week
+boundary, with overtime past 40 hours.
 
 ## report
 

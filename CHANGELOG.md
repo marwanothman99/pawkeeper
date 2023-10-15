@@ -5,6 +5,30 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- Staff rotas (migration 16): weekly shift plans per branch with a
+  draft-to-published workflow that locks published shifts, cross-branch
+  shifts away from the home branch, and working-time refusals for
+  overlap, under 11 hours of rest, shifts over 16 hours and weeks over
+  48 hours. Enforcement is opt-in per branch (`rota enforcement CODE
+  on`, off by default): when on, booking, rescheduling and waitlist
+  promotion require a published veterinarian shift covering the
+  appointment, which is what authorises a visiting veterinarian.
+  Published shifts swap people with counterpart acceptance and manager
+  approval, re-validated at approval. `rota coverage` reports vet
+  cover and gaps in the 08:00-20:00 UTC window per branch and day;
+  `rota hours` reports weekly minutes and overtime past 40 hours.
+  Rota weeks, shifts and swaps export, snapshot and count in health.
+
+### Fixed
+
+- Duplicate `cli_branches` entry removed from CLI dispatch; stock-count
+  completion reads current quantities in one batched query instead of
+  one per line; the vaccination report splits overdue and due-soon in
+  SQL without an arbitrary row cap; a boarding invoice writes its stay
+  link in the INSERT instead of an insert-then-UPDATE pair.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added
