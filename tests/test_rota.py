@@ -19,6 +19,7 @@ from tests.conftest import ACTOR, STAFF_ADD
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
 from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.health import health_report
 from vetora.migrations import MIGRATIONS
 from vetora.registry import create_room, create_staff
 from vetora.rota import (
@@ -47,6 +48,7 @@ from vetora.rota_swaps import (
 )
 from vetora.scheduling import book_appointment, change_status, reschedule_appointment
 from vetora.store import Store
+from vetora.transfer import export_entity, export_snapshot
 from vetora.validation import parse_instant
 from vetora.waitlist import add_waitlist_entry, promote_waitlist_entry
 
@@ -636,3 +638,23 @@ def test_rota_publish_is_manager_only_in_strict_mode(
     # Reads stay open to anyone, registered or not.
     assert cli("mallory", "rota", "coverage", "--from", "2026-01-05", "--to", "2026-01-05") == 0
     capsys.readouterr()
+
+
+def test_rota_exports_snapshot_and_health_counts(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    mine, theirs, _second = _published_pair(store, clinic)
+    swap = request_swap(store, actor=ACTOR, shift_id=mine, counterpart_shift_id=theirs)
+    shifts_path = tmp_path / "shifts.json"
+    outcome = export_entity(store, entity="shifts", export_format="json", out_path=str(shifts_path))
+    assert outcome["rows"] == 2
+    exported = json.loads(shifts_path.read_text(encoding="utf-8"))
+    assert [row["status"] for row in exported] == ["published", "published"]
+    snapshot_path = tmp_path / "snapshot.json"
+    export_snapshot(store, out_path=str(snapshot_path))
+    tables = json.loads(snapshot_path.read_text(encoding="utf-8"))["tables"]
+    assert tables["rota_weeks"][0]["week_start"] == "2026-01-05"
+    assert tables["shift_swaps"][0]["id"] == swap["id"]
+    assert tables["branches"][0]["rota_enforced"] == 0
+    counts = health_report(store)["counts"]
+    assert counts["rota_weeks"] == 1 and counts["shifts"] == 2 and counts["shift_swaps"] == 1

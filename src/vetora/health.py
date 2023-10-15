@@ -24,6 +24,9 @@ _COUNTED_TABLES = (
     "vaccinations",
     "kennels",
     "medicine_batches",
+    "rota_weeks",
+    "shifts",
+    "shift_swaps",
     "audit_log",
 )
 
