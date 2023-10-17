@@ -5,6 +5,8 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-22
+
 ### Added
 
 - Staff rotas (migration 16): weekly shift plans per branch with a
