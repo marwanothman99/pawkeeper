@@ -204,9 +204,11 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "           WHERE medicine_id = m.id AND expires_on >= ?), 0) <= m.reorder_level",
         (on_date,),
     ).fetchone()
-    balances = outstanding_balances(store, limit=10000)
+    # One aggregate, not a capped owner list fetched only to count it:
+    # the count must stay exact however many owners owe money.
     outstanding_row = store.connection.execute(
-        "SELECT COALESCE(SUM(balance_cents), 0) AS outstanding_cents FROM invoice_totals"
+        "SELECT COUNT(DISTINCT owner_id) AS owners,"
+        " COALESCE(SUM(balance_cents), 0) AS outstanding_cents FROM invoice_totals"
         " WHERE status IN ('issued', 'partially_paid') AND balance_cents > 0"
     ).fetchone()
     outstanding = int(outstanding_row["outstanding_cents"])
@@ -216,7 +218,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "animals_boarding": int(boarding["present"]),
         "revenue_cents": revenue["total_cents"],
         "revenue": revenue["total"],
-        "owners_with_balances": len(balances),
+        "owners_with_balances": int(outstanding_row["owners"]),
         "outstanding_cents": outstanding,
         "outstanding": format_cents(outstanding),
         "medicines_at_or_below_reorder": int(low_stock["total"]),
