@@ -30,13 +30,49 @@ from vetora import (
     cli_transfer,
 )
 from vetora.backup import restore_database
-from vetora.errors import StorageError, VetoraError
+from vetora.errors import StorageError, ValidationError, VetoraError
 from vetora.health import health_report
 from vetora.observability import LOG_FORMATS, LOG_LEVELS, configure_logging
 from vetora.permissions import authorize
 from vetora.store import Store
 
 DEFAULT_DB = "vetora.db"
+
+# Exhaustive dispatch: every top-level command the parser can produce
+# maps to exactly one handler module here (init/health/restore are
+# handled in run() itself). A command added to the parser without a
+# handler fails the exhaustiveness test, not a user at runtime.
+HANDLERS = {
+    "branch": cli_branches,
+    "owner": cli_registry,
+    "animal": cli_registry,
+    "staff": cli_registry,
+    "room": cli_registry,
+    "appointment": cli_registry,
+    "waitlist": cli_registry,
+    "visit": cli_clinical,
+    "diagnosis": cli_clinical,
+    "treatment": cli_clinical,
+    "vaccination": cli_clinical,
+    "plan": cli_clinical,
+    "price": cli_billing,
+    "invoice": cli_billing,
+    "kennel": cli_boarding,
+    "boarding": cli_boarding,
+    "medicine": cli_inventory,
+    "stock-count": cli_inventory,
+    "lab": cli_lab,
+    "actor": cli_permissions,
+    "settings": cli_permissions,
+    "export": cli_transfer,
+    "snapshot": cli_transfer,
+    "import": cli_transfer,
+    "backup": cli_transfer,
+    "report": cli_reporting,
+    "audit": cli_reporting,
+    "reminder": cli_reporting,
+    "rota": cli_rota,
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -148,23 +184,15 @@ def run(args: argparse.Namespace) -> Any:
             return {"database": args.db, "schema_version": store.schema_version}
         if args.command == "health":
             return health_report(store)
-        for module in (
-            cli_branches,
-            cli_registry,
-            cli_clinical,
-            cli_billing,
-            cli_boarding,
-            cli_inventory,
-            cli_lab,
-            cli_permissions,
-            cli_reporting,
-            cli_rota,
-            cli_transfer,
-        ):
-            handled = module.handle(store, args)
-            if handled is not None:
-                return handled
-    raise AssertionError(f"unhandled command {args.command!r}")  # pragma: no cover
+        module = HANDLERS.get(args.command)
+        if module is None:
+            raise ValidationError(f"unhandled command {args.command!r}")
+        handled = module.handle(store, args)
+        if handled is None:
+            raise ValidationError(
+                f"unhandled command {(args.command + ' ' + str(args.action)).strip()!r}"
+            )
+        return handled
 
 
 def main(argv: list[str] | None = None) -> int:

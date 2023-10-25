@@ -409,3 +409,18 @@ def test_missing_database_is_not_created_by_a_read(
     assert code == 2
     assert "does not exist" in capsys.readouterr().err
     assert not db.exists()
+
+
+def test_dispatch_covers_every_parser_command() -> None:
+    import argparse
+
+    from vetora.cli import HANDLERS, build_parser
+
+    parser = build_parser()
+    subparsers = [
+        action
+        for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction) and action.dest == "command"
+    ]
+    commands = set(subparsers[0].choices)
+    assert commands == set(HANDLERS) | {"init", "health", "restore"}
