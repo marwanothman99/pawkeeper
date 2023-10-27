@@ -22,9 +22,12 @@ from vetora.validation import require_actor, require_choice, require_text
 ACTOR_ROLES = ("admin", "manager", "receptionist", "veterinarian", "nurse", "cashier")
 STRICT_KEY = "strict_actor"
 
-# Sensitive (command, action) pairs and the roles allowed to run them in
-# strict mode. Anything not listed needs any registered active actor;
-# admin can run everything. Reads are never role-restricted.
+# Authorisation classification for every (command, action) the parser
+# can produce. Fail-closed: a pair in none of the three sets below is
+# refused outright, so a new command cannot silently default to "any
+# registered actor" - it must be classified here first, and a test pins
+# the classification to the parser surface. Reads are explicit pairs,
+# never inferred from the verb; admin can run every restricted pair.
 _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("actor", "add"): ("admin",),
     ("actor", "deactivate"): ("admin",),
@@ -57,28 +60,76 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("restore", ""): ("admin",),
 }
 
-_READ_ACTIONS = {
-    "list",
-    "show",
-    "due",
-    "summary",
-    "occupancy",
-    "register",
-    "history",
-    "batches",
-    "expiring",
-    "lines",
-    "revenue",
-    "utilisation",
-    "clinical",
-    "balances",
-    "vaccinations",
-    "weeks",
-    "coverage",
-    "hours",
-    "swaps",
-    "swap-show",
-}
+
+def _pairs(spec: dict[str, tuple[str, ...]]) -> frozenset[tuple[str, str]]:
+    return frozenset((command, action) for command, actions in spec.items() for action in actions)
+
+
+# Mutations any registered active actor may run in strict mode.
+_ANY_ACTOR = _pairs(
+    {
+        "owner": ("add",),
+        "animal": ("add",),
+        "appointment": ("book", "check-in", "complete", "cancel", "no-show", "reschedule"),
+        "waitlist": ("add", "cancel", "promote", "expire"),
+        "visit": ("open", "close"),
+        "diagnosis": ("add", "status"),
+        "treatment": ("add", "done", "cancel"),
+        "vaccination": ("record",),
+        "plan": ("add", "complete", "pause", "resume", "cancel"),
+        "invoice": ("create", "from-visit", "add-line", "from-boarding"),
+        "kennel": ("add",),
+        "boarding": ("reserve", "check-in", "check-out", "cancel"),
+        "medicine": ("add",),
+        "stock-count": ("start", "record", "cancel"),
+        "lab": ("order", "collect", "cancel", "result"),
+        "reminder": ("generate", "mark-sent", "mark-failed", "cancel"),
+        "rota": (
+            "add",
+            "update",
+            "cancel",
+            "complete",
+            "swap-request",
+            "swap-respond",
+            "swap-cancel",
+        ),
+    }
+)
+
+# Reads: never role-restricted, listed pair by pair.
+_READS = _pairs(
+    {
+        "init": ("",),
+        "health": ("",),
+        "branch": ("list", "show", "summary"),
+        "owner": ("list",),
+        "animal": ("list",),
+        "staff": ("list",),
+        "room": ("list",),
+        "appointment": ("list", "summary"),
+        "waitlist": ("list",),
+        "visit": ("list", "show"),
+        "vaccination": ("due",),
+        "plan": ("list", "due", "history"),
+        "price": ("list",),
+        "invoice": ("list", "show"),
+        "kennel": ("list", "occupancy"),
+        "boarding": ("list",),
+        "medicine": ("list", "batches", "expiring", "history", "register"),
+        "stock-count": ("list", "lines"),
+        "lab": ("list", "show", "abnormal"),
+        "actor": ("list",),
+        "report": ("revenue", "utilisation", "clinical", "balances", "vaccinations", "summary"),
+        "audit": ("list",),
+        "reminder": ("list",),
+        "rota": ("list", "show", "weeks", "coverage", "hours", "swaps", "swap-show"),
+    }
+)
+
+
+def classified_commands() -> frozenset[tuple[str, str]]:
+    """Every (command, action) pair authorisation knows how to judge."""
+    return _READS | _ANY_ACTOR | frozenset(_RESTRICTED)
 
 
 def create_actor(
@@ -190,14 +241,19 @@ def authorize(store: Store, *, actor: str, command: str, action: str | None) -> 
     Bootstrap: while no actor is registered, ``actor add`` is allowed so
     the first admin can be created. Enabling strict mode itself requires
     an admin to exist, and in strict mode only an admin can change it.
+    An unclassified (command, action) pair is refused in every mode:
+    classification is part of adding a command, not an afterthought.
     """
-    if command in ("init", "health"):
-        return
     verb = action or ""
-    if verb in _READ_ACTIONS or command in ("report", "audit"):
+    pair = (command, verb)
+    if pair in _READS:
         return
+    if pair not in _ANY_ACTOR and pair not in _RESTRICTED:
+        raise PermissionDeniedError(
+            f"unclassified command {(command + ' ' + verb).strip()!r} refused (fail-closed)"
+        )
     registered_count = int(store.connection.execute("SELECT COUNT(*) FROM actors").fetchone()[0])
-    if command == "actor" and verb == "add" and registered_count == 0:
+    if pair == ("actor", "add") and registered_count == 0:
         return
     if not strict_actor_enabled(store):
         return
@@ -209,7 +265,7 @@ def authorize(store: Store, *, actor: str, command: str, action: str | None) -> 
         raise PermissionDeniedError(f"strict mode: actor {actor!r} is not registered") from exc
     if not registered["active"]:
         raise PermissionDeniedError(f"strict mode: actor {actor!r} is inactive")
-    allowed = _RESTRICTED.get((command, verb)) or _RESTRICTED.get((command, ""))
+    allowed = _RESTRICTED.get(pair)
     if allowed is not None and registered["role"] not in (*allowed, "admin"):
         raise PermissionDeniedError(
             f"strict mode: role {registered['role']} cannot run"
