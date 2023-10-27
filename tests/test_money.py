@@ -1,7 +1,7 @@
 import pytest
 
 from vetora.errors import ValidationError
-from vetora.money import format_cents, parse_cents
+from vetora.money import format_cents, parse_cents, split_cents
 
 
 @pytest.mark.parametrize(
@@ -23,3 +23,17 @@ def test_parse_cents_refuses_inexact_or_decorated(text: str) -> None:
 )
 def test_format_cents(cents: int, text: str) -> None:
     assert format_cents(cents) == text
+
+
+def test_split_cents_largest_remainder_exact() -> None:
+    assert split_cents(100, [1, 1, 1]) == [34, 33, 33]
+    assert split_cents(101, [50, 50]) == [51, 50]
+    assert split_cents(7, [2, 1, 0]) == [5, 2, 0]
+    assert split_cents(0, [0, 0]) == [0, 0]
+    assert sum(split_cents(99991, [12345, 678, 90, 1])) == 99991
+    with pytest.raises(ValidationError, match="zero weights"):
+        split_cents(1, [0, 0])
+    with pytest.raises(ValidationError, match="negative"):
+        split_cents(-1, [1])
+    with pytest.raises(ValidationError, match="negative"):
+        split_cents(1, [2, -1])

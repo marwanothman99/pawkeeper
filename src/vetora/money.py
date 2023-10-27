@@ -43,3 +43,31 @@ def require_non_negative(cents: int, *, field: str) -> int:
     if cents < 0:
         raise ValidationError(f"{field} must not be negative, got {format_cents(cents)}")
     return cents
+
+
+def split_cents(total_cents: int, weights: list[int]) -> list[int]:
+    """Split ``total_cents`` across ``weights`` by largest remainder.
+
+    Each share starts at the floor of its exact proportion; the cents
+    left over go one each to the largest fractional remainders, ties
+    broken by earlier position, so shares always sum to the total
+    exactly and the split is deterministic. Zero-weight entries get
+    zero. A positive total over all-zero weights is refused rather
+    than assigned arbitrarily.
+    """
+    if total_cents < 0:
+        raise ValidationError("split total must not be negative")
+    if any(weight < 0 for weight in weights):
+        raise ValidationError("split weights must not be negative")
+    weight_sum = sum(weights)
+    if total_cents == 0:
+        return [0] * len(weights)
+    if weight_sum == 0:
+        raise ValidationError("cannot split a positive total over zero weights")
+    shares = [total_cents * weight // weight_sum for weight in weights]
+    remainders = [total_cents * weight % weight_sum for weight in weights]
+    leftover = total_cents - sum(shares)
+    order = sorted(range(len(weights)), key=lambda index: (-remainders[index], index))
+    for index in order[:leftover]:
+        shares[index] += 1
+    return shares
