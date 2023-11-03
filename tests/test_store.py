@@ -75,6 +75,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations import MIGRATIONS
     from vetora.migrations_early import EARLY_MIGRATIONS
     from vetora.migrations_late import LATE_MIGRATIONS
+    from vetora.migrations_insurance import INSURANCE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
 
     # Era modules partition the sequence with no gap or overlap, so the
@@ -84,8 +85,12 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     assert [version for version, _ in LATE_MIGRATIONS] == list(
         range(len(EARLY_MIGRATIONS) + 1, late_end + 1)
     )
+    network_end = late_end + len(NETWORK_MIGRATIONS)
     assert [version for version, _ in NETWORK_MIGRATIONS] == list(
-        range(late_end + 1, len(MIGRATIONS) + 1)
+        range(late_end + 1, network_end + 1)
+    )
+    assert [version for version, _ in INSURANCE_MIGRATIONS] == list(
+        range(network_end + 1, len(MIGRATIONS) + 1)
     )
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
