@@ -262,7 +262,8 @@ def policy_detail(store: Store, policy_id: int) -> dict[str, Any]:
         "   THEN eligible_cents WHEN approved_cents IS NOT NULL"
         "   THEN approved_cents ELSE 0 END), 0) AS committed_cents,"
         " COALESCE(SUM(deductible_applied_cents), 0) AS deductible_applied_cents"
-        " FROM claims WHERE policy_id = ? AND status NOT IN ('draft', 'denied')",
+        " FROM claims WHERE policy_id = ? AND status NOT IN ('draft', 'denied')"
+        " AND NOT (status = 'closed' AND approved_cents IS NULL)",
         (policy_id,),
     ).fetchone()
     return {
