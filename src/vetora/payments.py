@@ -24,7 +24,11 @@ from vetora.validation import (
     require_text,
 )
 
+# Manual methods the CLI offers. "insurance" payments exist too, but
+# only as claim payouts recorded through vetora.claim_payouts, so the
+# money is always linked to the claim that produced it.
 PAYMENT_METHODS = ("cash", "card", "transfer", "other")
+ALL_PAYMENT_METHODS = (*PAYMENT_METHODS, "insurance")
 
 
 def record_payment(
@@ -38,7 +42,7 @@ def record_payment(
     paid_at: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    require_choice(method, PAYMENT_METHODS, field="method")
+    require_choice(method, ALL_PAYMENT_METHODS, field="method")
     cents = parse_cents(amount, field="amount")
     if cents <= 0:
         raise ValidationError("payment amount must be positive")
@@ -78,7 +82,9 @@ def record_payment(
             f"payment {payment_id}: {format_cents(cents)}",
             now_iso(),
         )
-    return get_invoice(store, invoice_id)
+    invoice = get_invoice(store, invoice_id)
+    invoice["payment_id"] = payment_id
+    return invoice
 
 
 def _refresh_status(store: Store, invoice_id: int) -> dict[str, Any]:
