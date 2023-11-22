@@ -59,6 +59,24 @@ ENTITY_QUERIES: dict[str, str] = {
     "shift_swaps": "SELECT id, shift_id, counterpart_shift_id, requested_by_staff_id,"
     " counterpart_staff_id, status, reason, decided_by, created_at, updated_at"
     " FROM shift_swaps ORDER BY id",
+    "insurers": "SELECT id, name, email, phone, active, created_at FROM insurers ORDER BY id",
+    "policies": "SELECT id, insurer_id, animal_id, policy_number, coverage_percent,"
+    " annual_limit_cents, deductible_cents, excess_cents, copay_percent, starts_on,"
+    " ends_on, status, status_reason, created_by, created_at FROM policies ORDER BY id",
+    "policy_exclusions": "SELECT id, policy_id, kind, pattern, created_at"
+    " FROM policy_exclusions ORDER BY id",
+    "claims": "SELECT id, policy_id, visit_id, status, incident_on, diagnosis_code,"
+    " description, requires_lab, claimed_cents, excluded_cents,"
+    " deductible_applied_cents, excess_applied_cents, eligible_cents, approved_cents,"
+    " denial_reason, created_by, submitted_by, submitted_at, reviewed_by, decided_by,"
+    " decided_at, closed_by, closed_at, created_at FROM claims ORDER BY id",
+    "claim_lines": "SELECT id, claim_id, invoice_id, invoice_line_id, description,"
+    " amount_cents, excluded, exclusion_reason, eligible_cents, created_at"
+    " FROM claim_lines ORDER BY id",
+    "claim_documents": "SELECT id, claim_id, kind, reference, received_on, recorded_by,"
+    " created_at FROM claim_documents ORDER BY id",
+    "claim_payouts": "SELECT id, claim_id, invoice_id, payment_id, amount_cents,"
+    " recorded_by, paid_at, created_at FROM claim_payouts ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

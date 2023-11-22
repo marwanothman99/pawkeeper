@@ -212,6 +212,18 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         " WHERE status IN ('issued', 'partially_paid') AND balance_cents > 0"
     ).fetchone()
     outstanding = int(outstanding_row["outstanding_cents"])
+    insurance_row = store.connection.execute(
+        "SELECT COUNT(*) AS open_claims,"
+        " COALESCE(SUM(COALESCE(approved_cents, 0) - COALESCE((SELECT SUM(amount_cents)"
+        "   FROM claim_payouts WHERE claim_id = claims.id), 0)), 0) AS approved_outstanding"
+        " FROM claims WHERE status IN"
+        " ('submitted', 'under_review', 'approved', 'partially_approved')"
+    ).fetchone()
+    expiring = store.connection.execute(
+        "SELECT COUNT(*) AS total FROM policies WHERE status = 'active'"
+        " AND ends_on >= ? AND ends_on <= date(?, '+30 days')",
+        (on_date, on_date),
+    ).fetchone()
     return {
         "date": on_date,
         "appointments_by_status": {row["status"]: int(row["total"]) for row in appointments},
@@ -222,6 +234,10 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "outstanding_cents": outstanding,
         "outstanding": format_cents(outstanding),
         "medicines_at_or_below_reorder": int(low_stock["total"]),
+        "insurance_open_claims": int(insurance_row["open_claims"]),
+        "insurance_approved_outstanding_cents": int(insurance_row["approved_outstanding"]),
+        "insurance_approved_outstanding": format_cents(int(insurance_row["approved_outstanding"])),
+        "policies_expiring_within_30_days": int(expiring["total"]),
     }
 
 
