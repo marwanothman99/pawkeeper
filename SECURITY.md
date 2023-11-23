@@ -9,8 +9,8 @@ for an unpatched vulnerability.
 
 ## Posture
 
-- The database file is created with `0600` permissions; it holds client
-  contact details and medical notes.
+- The database file and its `-wal`/`-shm` sidecars are tightened to
+  `0600` on open; they hold client contact details and medical notes.
 - Every mutation requires a non-blank `--actor` and is written to the
   audit log in the same transaction as the change. By default the
   actor is attribution, not authentication: Vetora trusts the local
@@ -21,7 +21,10 @@ for an unpatched vulnerability.
   refuses mutations from unregistered or inactive actors and enforces
   a role matrix for sensitive commands (issuing/crediting invoices,
   taking payments and refunds, dispensing, exports, actor and settings
-  administration). This is CLI authorisation, still not authentication:
+  administration, insurer/policy administration, claim decisions and
+  payouts). Every command is classified read / any-registered-actor /
+  role-restricted, and an unclassified command is refused fail-closed
+  rather than defaulting to any registered actor. This is CLI authorisation, still not authentication:
   anyone who can read or write the database file directly can bypass
   it, so file permissions remain the real boundary.
 - SQL values are always bound parameters. IN-lists are bound as one JSON

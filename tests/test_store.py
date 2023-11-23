@@ -74,8 +74,8 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
 def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations import MIGRATIONS
     from vetora.migrations_early import EARLY_MIGRATIONS
-    from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_insurance import INSURANCE_MIGRATIONS
+    from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
 
     # Era modules partition the sequence with no gap or overlap, so the

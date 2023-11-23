@@ -28,14 +28,18 @@ standard library.
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
    register, inter-branch transfers; stock changes only through
-   movement rows), `transfer.py` / `transfer_import.py` (CSV/JSON
+   movement rows), `insurance.py` (insurers, per-animal policies, exclusions),
+   `claims.py` / `claim_eligibility.py` / `claim_lifecycle.py` /
+   `claim_payouts.py` (claims from invoice lines, exact eligible
+   arithmetic, document-gated lifecycle, payout reconciliation and
+   insurer reports), `transfer.py` / `transfer_import.py` (CSV/JSON
    export and import with per-row savepoints), `backup.py` (validated
    backup/restore) and `reporting.py` (set-based SQL aggregation over
    validated periods). Domain functions validate, write inside one
    transaction, audit the mutation and return plain dicts. Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
-   `migrations_network.py` 15 onwards); shared helpers live in
+   `migrations_network.py` 15-16, `migrations_insurance.py` 17 onwards); shared helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -81,5 +85,14 @@ for local accountability, not authentication (see `SECURITY.md`).
   working-time rules at manager approval. Dispensing is branch-scoped (explicit
   branch, else the visit's, else `MAIN`) and inter-branch transfers
   write both movement sides in one transaction.
+- Insurance: a claim's eligible amount is floored integer-cent
+  arithmetic (exclusions, deductible remaining, excess, coverage,
+  co-pay, annual-limit remaining in the incident's policy year),
+  allocated to lines by largest remainder; submission freezes it
+  behind a document checklist, and payouts reconcile as `insurance`
+  payments against the claim's invoices. Authorisation classification
+  is fail-closed: every (command, action) pair is explicitly a read,
+  any-registered-actor, or role-restricted, and an unclassified pair
+  is refused. CLI dispatch is an explicit command-to-module map.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

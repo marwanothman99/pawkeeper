@@ -64,7 +64,8 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
         connection.execute(f"PRAGMA user_version = {version}")
     stamp = "2026-01-01T00:00:00Z"
     connection.execute(
-        "INSERT INTO owners (id, full_name, email, created_at) VALUES (1, 'Ada', 'ada@example.com', ?)",
+        "INSERT INTO owners (id, full_name, email, created_at)"
+        " VALUES (1, 'Ada', 'ada@example.com', ?)",
         (stamp,),
     )
     connection.execute(
