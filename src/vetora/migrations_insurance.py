@@ -127,12 +127,10 @@ INSURANCE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             id INTEGER PRIMARY KEY,
             invoice_id INTEGER NOT NULL REFERENCES invoices(id),
             amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
-            method TEXT NOT NULL
-                CHECK (method IN ('cash', 'card', 'transfer', 'other', 'insurance')),
-            reference TEXT UNIQUE,
-            recorded_by TEXT NOT NULL,
-            paid_at TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            method TEXT NOT NULL CHECK (method IN
+                ('cash', 'card', 'transfer', 'other', 'insurance')),
+            reference TEXT UNIQUE, recorded_by TEXT NOT NULL,
+            paid_at TEXT NOT NULL, created_at TEXT NOT NULL
         );
         INSERT INTO payments (id, invoice_id, amount_cents, method, reference,
                               recorded_by, paid_at, created_at)
@@ -143,23 +141,18 @@ INSURANCE_MIGRATIONS: tuple[tuple[int, str], ...] = (
         ALTER TABLE reminders RENAME TO reminders_old;
         CREATE TABLE reminders (
             id INTEGER PRIMARY KEY,
-            kind TEXT NOT NULL CHECK (kind IN
-                ('appointment', 'vaccination', 'care_plan', 'invoice',
-                 'lab_abnormal', 'policy_expiry', 'custom')),
-            entity TEXT NOT NULL,
-            entity_id INTEGER NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('appointment', 'vaccination',
+                'care_plan', 'invoice', 'lab_abnormal', 'policy_expiry', 'custom')),
+            entity TEXT NOT NULL, entity_id INTEGER NOT NULL,
             owner_id INTEGER REFERENCES owners(id),
             channel TEXT NOT NULL DEFAULT 'email'
                 CHECK (channel IN ('email', 'sms', 'phone')),
-            due_at TEXT NOT NULL,
-            message TEXT NOT NULL,
+            due_at TEXT NOT NULL, message TEXT NOT NULL,
             dedupe_key TEXT NOT NULL UNIQUE,
             status TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'sent', 'failed', 'cancelled')),
-            attempts INTEGER NOT NULL DEFAULT 0,
-            last_error TEXT,
-            sent_at TEXT,
-            created_at TEXT NOT NULL
+            attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
+            sent_at TEXT, created_at TEXT NOT NULL
         );
         INSERT INTO reminders (id, kind, entity, entity_id, owner_id, channel,
                                due_at, message, dedupe_key, status, attempts,

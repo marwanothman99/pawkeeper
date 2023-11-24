@@ -21,7 +21,12 @@ from vetora.store import Store
 
 
 def make_policy(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:
-    insurer = create_insurer(store, actor=ACTOR, name="PetCover", email="claims@petcover.example")
+    insurer = create_insurer(
+        store,
+        actor=ACTOR,
+        name=str(overrides.pop("insurer_name", "PetCover")),
+        email="claims@petcover.example",
+    )
     terms: dict[str, object] = {
         "actor": ACTOR,
         "insurer_id": insurer["id"],
@@ -39,6 +44,20 @@ def make_policy(store: Store, clinic: dict[str, int], **overrides: object) -> di
     }
     terms.update(overrides)
     return create_policy(store, **terms)  # type: ignore[arg-type]
+
+
+def bare_policy(store: Store, clinic: dict[str, int], insurer_id: int, number: str) -> object:
+    return create_policy(
+        store,
+        actor=ACTOR,
+        insurer_id=insurer_id,
+        animal_id=clinic["animal_id"],
+        policy_number=number,
+        coverage_percent=50,
+        annual_limit="100.00",
+        starts_on="2026-01-01",
+        ends_on="2026-12-31",
+    )
 
 
 def test_insurer_and_policy_terms_round_trip(store: Store, clinic: dict[str, int]) -> None:
@@ -63,30 +82,10 @@ def test_policy_number_unique_per_insurer_only(store: Store, clinic: dict[str, i
     detail = make_policy(store, clinic)
     insurer_id = detail["policy"]["insurer_id"]  # type: ignore[index]
     with pytest.raises(ConflictError, match="already has policy number"):
-        create_policy(
-            store,
-            actor=ACTOR,
-            insurer_id=int(insurer_id),
-            animal_id=clinic["animal_id"],
-            policy_number="PC-100",
-            coverage_percent=50,
-            annual_limit="100.00",
-            starts_on="2026-01-01",
-            ends_on="2026-12-31",
-        )
+        bare_policy(store, clinic, int(insurer_id), "PC-100")
     other = create_insurer(store, actor=ACTOR, name="AnimalShield")
-    same_number = create_policy(
-        store,
-        actor=ACTOR,
-        insurer_id=int(other["id"]),
-        animal_id=clinic["animal_id"],
-        policy_number="PC-100",
-        coverage_percent=50,
-        annual_limit="100.00",
-        starts_on="2026-01-01",
-        ends_on="2026-12-31",
-    )
-    assert same_number["policy"]["insurer_name"] == "AnimalShield"  # type: ignore[index]
+    same_number = bare_policy(store, clinic, int(other["id"]), "PC-100")
+    assert same_number["policy"]["insurer_name"] == "AnimalShield"  # type: ignore[index,union-attr]
     with pytest.raises(ConflictError, match="already exists"):
         create_insurer(store, actor=ACTOR, name="PetCover")
 
@@ -150,14 +149,4 @@ def test_deactivate_insurer_guards(store: Store, clinic: dict[str, int]) -> None
     with pytest.raises(InvalidStateError, match="already inactive"):
         deactivate_insurer(store, actor=ACTOR, insurer_id=insurer_id)
     with pytest.raises(InvalidStateError, match="is inactive"):
-        create_policy(
-            store,
-            actor=ACTOR,
-            insurer_id=insurer_id,
-            animal_id=clinic["animal_id"],
-            policy_number="PC-200",
-            coverage_percent=50,
-            annual_limit="100.00",
-            starts_on="2026-01-01",
-            ends_on="2026-12-31",
-        )
+        bare_policy(store, clinic, insurer_id, "PC-200")

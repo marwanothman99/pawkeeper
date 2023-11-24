@@ -101,7 +101,7 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
             row[0]
             for row in store.connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
-            ).fetchall()
+            )
         }
         assert {"insurers", "policies", "claims", "claim_payouts"} <= tables
         # The widened CHECK accepts the insurance method after upgrade.

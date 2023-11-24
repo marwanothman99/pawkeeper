@@ -31,6 +31,18 @@ PAYMENT_METHODS = ("cash", "card", "transfer", "other")
 ALL_PAYMENT_METHODS = (*PAYMENT_METHODS, "insurance")
 
 
+def _money_input(
+    amount: str, *, noun: str, reference: str | None, paid_at: str | None = None
+) -> tuple[int, str | None, str]:
+    """Shared exact-money preamble for payments, credits and refunds."""
+    cents = parse_cents(amount, field="amount")
+    if cents <= 0:
+        raise ValidationError(f"{noun} amount must be positive")
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    return cents, clean_reference, stamp
+
+
 def record_payment(
     store: Store,
     *,
@@ -43,11 +55,9 @@ def record_payment(
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     require_choice(method, ALL_PAYMENT_METHODS, field="method")
-    cents = parse_cents(amount, field="amount")
-    if cents <= 0:
-        raise ValidationError("payment amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    cents, clean_reference, stamp = _money_input(
+        amount, noun="payment", reference=reference, paid_at=paid_at
+    )
     with store.transaction():
         invoice = get_invoice(store, invoice_id)
         if invoice["status"] not in ("issued", "partially_paid"):
@@ -119,10 +129,7 @@ def issue_credit_note(
     """
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="credit reason", max_length=500)
-    cents = parse_cents(amount, field="amount")
-    if cents <= 0:
-        raise ValidationError("credit amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
+    cents, clean_reference, _stamp = _money_input(amount, noun="credit", reference=reference)
     with store.transaction():
         invoice = get_invoice(store, invoice_id)
         if invoice["status"] not in ("issued", "partially_paid", "paid"):
@@ -178,11 +185,9 @@ def record_refund(
     """
     actor = require_actor(actor)
     require_choice(method, PAYMENT_METHODS, field="method")
-    cents = parse_cents(amount, field="amount")
-    if cents <= 0:
-        raise ValidationError("refund amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    cents, clean_reference, stamp = _money_input(
+        amount, noun="refund", reference=reference, paid_at=paid_at
+    )
     with store.transaction():
         invoice = get_invoice(store, invoice_id)
         if invoice["status"] not in ("issued", "partially_paid", "paid"):

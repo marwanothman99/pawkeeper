@@ -285,3 +285,52 @@ def test_denial_requires_reason_and_closes(store: Store, clinic: dict[str, int])
     )
     assert denied["status"] == "denied" and denied["approved"] == "0.00"
     assert close_claim(store, actor=MANAGER, claim_id=claim_id)["status"] == "closed"
+
+
+def test_more_claim_refusals(store: Store, clinic: dict[str, int]) -> None:
+    from vetora.insurance import deactivate_insurer, set_policy_status
+    from vetora.claims import list_claims as _list
+
+    detail = draft_claim(store, clinic, [("Surgery", "100.00")])
+    claim_id = int(detail["claim"]["id"])  # type: ignore[index]
+    policy_id = int(detail["claim"]["policy_id"])  # type: ignore[index]
+    insurer_id = int(detail["claim"]["insurer_id"])  # type: ignore[index]
+    with pytest.raises(ValidationError, match="limit must be positive"):
+        _list(store, limit=0)
+    attach_required(store, claim_id)
+    with pytest.raises(ValidationError, match="before the incident"):
+        submit_claim(store, actor=ACTOR, claim_id=claim_id, submitted_at="2026-02-01T09:00:00Z")
+    set_policy_status(store, actor=ACTOR, policy_id=policy_id, status="cancelled", reason="fraud")
+    with pytest.raises(InvalidStateError, match="cancelled; claim cannot submit"):
+        submit_claim(store, actor=ACTOR, claim_id=claim_id)
+    invoice_id = issued_invoice(store, clinic["owner_id"], [("X-ray", "10.00")])
+    with pytest.raises(InvalidStateError, match="cancelled; no new claims"):
+        create_claim(
+            store,
+            actor=ACTOR,
+            policy_id=policy_id,
+            invoice_ids=(invoice_id,),
+            incident_on="2026-03-01",
+            description="x",
+        )
+    # A submitted claim blocks insurer deactivation.
+    other = draft_claim(
+        store, clinic, [("Surgery", "100.00")], policy_number="PC-101", insurer_name="AnimalShield"
+    )
+    other_id = int(other["claim"]["id"])  # type: ignore[index]
+    attach_required(store, other_id)
+    submit_claim(store, actor=ACTOR, claim_id=other_id, submitted_at="2026-03-03T09:00:00Z")
+    with pytest.raises(InvalidStateError, match="open claim"):
+        deactivate_insurer(store, actor=ACTOR, insurer_id=int(other["claim"]["insurer_id"]))  # type: ignore[index]
+    review_claim(store, actor=MANAGER, claim_id=other_id)
+    with pytest.raises(ValidationError, match="must not be negative"):
+        decide_claim(store, actor=MANAGER, claim_id=other_id, approved="-1.00")
+    with pytest.raises(ValidationError, match="before submission"):
+        decide_claim(
+            store,
+            actor=MANAGER,
+            claim_id=other_id,
+            approved="1.00",
+            decided_at="2026-03-01T09:00:00Z",
+        )
+    assert insurer_id >= 1
