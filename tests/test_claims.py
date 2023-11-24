@@ -15,6 +15,7 @@ from vetora.claim_lifecycle import (
     submit_claim,
 )
 from vetora.claims import claim_detail, create_claim, list_claims
+from vetora.insurance import deactivate_insurer, set_policy_status
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_owner
 from vetora.store import Store
@@ -288,15 +289,12 @@ def test_denial_requires_reason_and_closes(store: Store, clinic: dict[str, int])
 
 
 def test_more_claim_refusals(store: Store, clinic: dict[str, int]) -> None:
-    from vetora.insurance import deactivate_insurer, set_policy_status
-    from vetora.claims import list_claims as _list
-
     detail = draft_claim(store, clinic, [("Surgery", "100.00")])
     claim_id = int(detail["claim"]["id"])  # type: ignore[index]
     policy_id = int(detail["claim"]["policy_id"])  # type: ignore[index]
     insurer_id = int(detail["claim"]["insurer_id"])  # type: ignore[index]
     with pytest.raises(ValidationError, match="limit must be positive"):
-        _list(store, limit=0)
+        list_claims(store, limit=0)
     attach_required(store, claim_id)
     with pytest.raises(ValidationError, match="before the incident"):
         submit_claim(store, actor=ACTOR, claim_id=claim_id, submitted_at="2026-02-01T09:00:00Z")
