@@ -2,7 +2,7 @@
 
 Vetora makes no network calls, so reminders are an outbox: generation
 collects what owners should hear about (appointments, boosters, care
-plans, unpaid invoices, abnormal lab results) into pending rows with
+plans, unpaid invoices, abnormal lab results, expiring policies) into pending rows with
 dedupe keys, an external sender delivers them, and the outcome is
 marked back. Regenerating never duplicates a reminder.
 """
@@ -23,7 +23,15 @@ from vetora.validation import (
     utc_midnight,
 )
 
-REMINDER_KINDS = ("appointment", "vaccination", "care_plan", "invoice", "lab_abnormal", "custom")
+REMINDER_KINDS = (
+    "appointment",
+    "vaccination",
+    "care_plan",
+    "invoice",
+    "lab_abnormal",
+    "policy_expiry",
+    "custom",
+)
 REMINDER_STATUSES = ("pending", "sent", "failed", "cancelled")
 REMINDER_CHANNELS = ("email", "sms", "phone")
 
@@ -98,7 +106,15 @@ def generate_reminders(
             " 'lab_abnormal:' || r.id"
             " FROM lab_results r JOIN lab_orders o ON o.id = r.order_id"
             " JOIN animals a ON a.id = o.animal_id"
-            " WHERE r.flag != 'normal' AND r.resulted_at >= ? AND r.resulted_at < ?",
+            " WHERE r.flag != 'normal' AND r.resulted_at >= ? AND r.resulted_at < ?"
+            " UNION ALL"
+            " SELECT 'policy_expiry', 'policy', p.id, a.owner_id,"
+            " p.ends_on || 'T09:00:00Z',"
+            " 'Policy ' || p.policy_number || ' for ' || a.name"
+            " || ' expires on ' || p.ends_on,"
+            " 'policy_expiry:' || p.id || ':' || p.ends_on"
+            " FROM policies p JOIN animals a ON a.id = p.animal_id"
+            " WHERE p.status = 'active' AND p.ends_on >= ? AND p.ends_on < ?",
             (
                 start_stamp,
                 end_stamp,
@@ -109,6 +125,8 @@ def generate_reminders(
                 start_stamp,
                 format_instant(start - timedelta(days=within_days)),
                 end_stamp,
+                on_date,
+                end.date().isoformat(),
             ),
         ).fetchall()
         for row in rows:

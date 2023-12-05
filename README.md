@@ -160,8 +160,65 @@ to results, flagging numeric analytes against their reference ranges;
 
 Reminders are an outbox (`reminder generate/list/mark-sent/
 mark-failed`): generation collects booked appointments, due care
-plans, unpaid invoices and recent abnormal lab results, deduplicated;
+plans, unpaid invoices, recent abnormal lab results and expiring
+policies, deduplicated;
 an external sender delivers them and the outcome is marked back.
+
+## Insurance claims
+
+Insurers and per-animal policies carry the terms as stated: coverage
+percent, annual limit, deductible, per-claim excess and co-pay percent,
+plus pre-existing condition exclusions (a diagnosis code matched
+exactly, or text matched as a substring of a claim line). A claim is
+drafted from the lines of one or more issued invoices for the policy
+animal's owner; an invoice line can only ever be on one claim. The
+eligible amount is exact integer-cent arithmetic in a fixed order:
+excluded lines off, then the policy-year deductible still remaining,
+then the excess, then coverage percent and co-pay percent (each
+floored, the remainder is the owner's), capped at the annual limit
+still remaining. In-flight claims reserve their eligible amount;
+denied claims free theirs again. Submission refuses until the
+document checklist (invoice, clinical notes, and lab results when the
+claim requires them) is attached, and freezes the figures. The claim
+creator cannot record the insurer's decision, approved never exceeds
+eligible, and a denial needs a reason. A payout reconciles to one of
+the claim's invoices as an `insurance` payment, reducing the owner
+balance; cumulative payouts cannot exceed the approved amount, the
+payout recorder differs from both creator and decision recorder, and
+the claim is `paid` when payouts reach the approved amount.
+`claim ageing` buckets open claims by days since submission;
+`claim insurer-summary` reports submitted/approved/paid, approval
+rate and average days to decision per insurer. Active policies
+expiring soon join the reminder outbox.
+
+```bash
+vetora --db clinic.db --actor reception invoice create --owner-id 1
+vetora --db clinic.db --actor reception invoice add-line 2 \
+  --description Surgery --unit-price 1000.00
+vetora --db clinic.db --actor manager invoice issue 2
+vetora --db clinic.db --actor manager insurer add --name PetCover
+vetora --db clinic.db --actor manager policy add --insurer-id 1 \
+  --animal-id 1 --policy-number PC-100 --coverage-percent 80 \
+  --annual-limit 5000.00 --deductible 100.00 --excess 25.00 \
+  --copay-percent 10 --starts-on 2026-01-01 --ends-on 2026-12-31 \
+  --exclusion-text dental
+vetora --db clinic.db --actor reception claim create --policy-id 1 \
+  --invoice-id 2 --incident-on 2026-03-01 --description "limp surgery"
+vetora --db clinic.db --actor reception claim document 1 \
+  --kind invoice --reference inv-2 --received-on 2026-03-02
+vetora --db clinic.db --actor reception claim document 1 \
+  --kind clinical_notes --reference notes-1 --received-on 2026-03-02
+vetora --db clinic.db --actor reception claim submit 1 \
+  --submitted-at 2026-03-03T09:00:00Z
+vetora --db clinic.db --actor manager claim review 1
+vetora --db clinic.db --actor manager claim decide 1 \
+  --approved 630.00 --decided-at 2026-03-13T09:00:00Z
+vetora --db clinic.db --actor cashier claim payout 1 \
+  --invoice-id 2 --amount 630.00 --reference ins-pay-1 \
+  --paid-at 2026-03-20T09:00:00Z
+vetora --db clinic.db claim insurer-summary
+vetora --db clinic.db claim ageing --on 2026-03-21
+```
 
 ## Medicine inventory
 
@@ -280,7 +337,8 @@ vetora --db clinic.db rota hours --week 2026-01-05
 
 ## Import, export and backup
 
-Any entity (including rota weeks, shifts and swaps) exports to CSV or
+Any entity (including rota weeks, shifts, swaps, insurers, policies
+and claims) exports to CSV or
 JSON, and `snapshot` writes every table
 as one JSON document. Imports (branches, owners, animals, staff, rooms, price
 items, medicines, kennels) apply row by row: bad rows are reported

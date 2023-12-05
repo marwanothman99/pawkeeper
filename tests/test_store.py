@@ -74,6 +74,7 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
 def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations import MIGRATIONS
     from vetora.migrations_early import EARLY_MIGRATIONS
+    from vetora.migrations_insurance import INSURANCE_MIGRATIONS
     from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
 
@@ -84,8 +85,12 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     assert [version for version, _ in LATE_MIGRATIONS] == list(
         range(len(EARLY_MIGRATIONS) + 1, late_end + 1)
     )
+    network_end = late_end + len(NETWORK_MIGRATIONS)
     assert [version for version, _ in NETWORK_MIGRATIONS] == list(
-        range(late_end + 1, len(MIGRATIONS) + 1)
+        range(late_end + 1, network_end + 1)
+    )
+    assert [version for version, _ in INSURANCE_MIGRATIONS] == list(
+        range(network_end + 1, len(MIGRATIONS) + 1)
     )
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
@@ -144,3 +149,16 @@ def test_expected_tables_replays_rebuild_renames_and_drops(
     monkeypatch.setattr(backup_module, "MIGRATIONS", scripts)
     assert backup_module._expected_tables(1) == {"rooms", "scratch"}
     assert backup_module._expected_tables(2) == {"rooms"}
+
+
+def test_wal_sidecars_are_tightened_on_open(tmp_path: Path) -> None:
+    import os
+    import stat
+
+    path = tmp_path / "clinic.db"
+    with Store(path) as store:
+        create_owner(store, actor="reception", full_name="Ada", email="ada@example.com")
+        for suffix in ("", "-wal", "-shm"):
+            sidecar = Path(f"{path}{suffix}")
+            assert sidecar.exists(), suffix
+            assert stat.S_IMODE(os.stat(sidecar).st_mode) == 0o600, suffix

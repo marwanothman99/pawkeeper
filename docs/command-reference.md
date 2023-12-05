@@ -270,6 +270,67 @@ against a refundable excess (payments plus credits beyond the total),
 so a refund never reopens a balance still owed. A boarding stay can be
 invoiced once, priced per calendar night.
 
+## insurer / policy / claim
+
+```text
+vetora insurer add --name NAME [--email EMAIL] [--phone PHONE]
+vetora insurer list [--include-inactive]
+vetora insurer show ID
+vetora insurer deactivate ID
+vetora policy add --insurer-id ID --animal-id ID --policy-number TEXT
+                  --coverage-percent N --annual-limit DECIMAL
+                  [--deductible DECIMAL] [--excess DECIMAL]
+                  [--copay-percent N] --starts-on YYYY-MM-DD
+                  --ends-on YYYY-MM-DD [--exclusion-code CODE]...
+                  [--exclusion-text TEXT]...
+vetora policy list [--animal-id ID] [--insurer-id ID] [--status STATUS]
+                   [--limit N]
+vetora policy show ID
+vetora policy lapse ID --reason TEXT
+vetora policy cancel ID --reason TEXT
+vetora policy activate ID
+vetora policy exclusion-add ID --kind diagnosis_code|text --pattern TEXT
+vetora claim create --policy-id ID --invoice-id ID [--invoice-id ID]...
+                    --incident-on YYYY-MM-DD --description TEXT
+                    [--visit-id ID] [--diagnosis-code CODE] [--requires-lab]
+vetora claim list [--policy-id ID] [--insurer-id ID] [--status STATUS]
+                  [--limit N]
+vetora claim show ID
+vetora claim document ID --kind invoice|clinical_notes|lab_results|other
+                         --reference TEXT --received-on YYYY-MM-DD
+vetora claim submit ID [--submitted-at ISO8601]
+vetora claim review ID
+vetora claim decide ID --approved DECIMAL [--denial-reason TEXT]
+                       [--decided-at ISO8601]
+vetora claim payout ID --invoice-id ID --amount DECIMAL
+                       [--reference TEXT] [--paid-at ISO8601]
+vetora claim close ID
+vetora claim ageing --on YYYY-MM-DD
+vetora claim insurer-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+```
+
+A policy number is unique per insurer. Policies move
+`active <-> lapsed`, or to `cancelled` (final); lapse and cancel need
+a reason. Claims move `draft -> submitted -> under_review -> approved
+/ partially_approved / denied -> paid -> closed`, with `denied ->
+closed` directly. Eligible amount: excluded lines off (diagnosis-code
+exclusions match exactly, text exclusions match a case-insensitive
+substring of the line description), then the policy-year deductible
+still remaining, then the per-claim excess, then coverage and co-pay
+percents floored to the cent, capped at the annual limit still
+remaining in the policy year containing the incident. Draft figures
+are estimates; submission recomputes and freezes them, and refuses
+until the checklist (invoice, clinical notes, plus lab results with
+`--requires-lab`) is attached. Approved cannot exceed eligible; a
+zero approval is a denial and needs `--denial-reason`. Payouts record
+an `insurance` payment against one of the claim's invoices, cannot
+exceed the approved amount still outstanding or the invoice balance,
+and mark the claim `paid` when they reach the approved amount. The
+creator cannot record the decision; the payout recorder differs from
+both. In strict mode insurer/policy administration, `review`,
+`decide` and `close` need a manager (or admin) and `payout` a cashier
+or manager; claim reads are open.
+
 ## kennel / boarding
 
 ```text
@@ -410,7 +471,8 @@ vetora reminder cancel ID
 ```
 
 Generation collects reminders for booked appointments, due care
-plans, unpaid invoices and recent abnormal lab results into a pending
+plans, unpaid invoices, recent abnormal lab results and active
+policies expiring in the window into a pending
 outbox, deduplicated so regenerating never duplicates. Vetora sends
 nothing itself; an external sender delivers pending reminders and the
 outcome is marked back, with failures staying retryable.

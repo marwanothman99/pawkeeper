@@ -7,6 +7,15 @@ from tests.conftest import STAFF_ADD
 from vetora.cli import main
 
 
+def ok_cli(db: Path, *argv: str) -> None:
+    assert run_cli(db, *argv) == 0, argv
+
+
+def run_json(db: Path, capsys: pytest.CaptureFixture[str], *argv: str) -> object:
+    assert run_cli(db, "--json", *argv) == 0
+    return json.loads(capsys.readouterr().out)
+
+
 def run_cli(db: Path, *argv: str) -> int:
     if not db.exists() and "init" not in argv:
         assert main(["--db", str(db), "init"]) == 0
@@ -18,35 +27,21 @@ def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert run_cli(db, "init") == 0
     assert "schema_version=" in capsys.readouterr().out
 
-    assert run_cli(db, "--json", "owner", "add", "--name", "Ada", "--email", "ada@example.com") == 0
-    owner = json.loads(capsys.readouterr().out)
-    assert (
-        run_cli(
-            db,
-            "--json",
-            "animal",
-            "add",
-            "--owner-id",
-            str(owner["id"]),
-            "--name",
-            "Biscuit",
-            "--species",
-            "dog",
-        )
-        == 0
+    owner = run_json(db, capsys, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    animal = run_json(
+        db,
+        capsys,
+        "animal",
+        "add",
+        "--owner-id",
+        str(owner["id"]),
+        "--name",
+        "Biscuit",
+        "--species",
+        "dog",
     )
-    animal = json.loads(capsys.readouterr().out)
-    assert (
-        run_cli(
-            db,
-            "--json",
-            *STAFF_ADD,
-        )
-        == 0
-    )
-    vet = json.loads(capsys.readouterr().out)
-    assert run_cli(db, "--json", "room", "add", "--name", "Consult 1", "--kind", "consult") == 0
-    room = json.loads(capsys.readouterr().out)
+    vet = run_json(db, capsys, *STAFF_ADD)
+    room = run_json(db, capsys, "room", "add", "--name", "Consult 1", "--kind", "consult")
 
     booking = [
         "--json",
@@ -128,61 +123,51 @@ def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
         *STAFF_ADD,
     )
     capsys.readouterr()
-    assert (
-        run_cli(
-            db,
-            "--json",
-            "visit",
-            "open",
-            "--animal-id",
-            "1",
-            "--veterinarian-id",
-            "1",
-            "--started-at",
-            "2026-01-05T10:05:00Z",
-            "--complaint",
-            "limping",
-        )
-        == 0
+    visit = run_json(
+        db,
+        capsys,
+        "visit",
+        "open",
+        "--animal-id",
+        "1",
+        "--veterinarian-id",
+        "1",
+        "--started-at",
+        "2026-01-05T10:05:00Z",
+        "--complaint",
+        "limping",
     )
-    visit = json.loads(capsys.readouterr().out)
-    assert (
-        run_cli(
-            db,
-            "diagnosis",
-            "add",
-            "--visit-id",
-            str(visit["id"]),
-            "--code",
-            "M25.5",
-            "--description",
-            "joint pain",
-        )
-        == 0
+    ok_cli(
+        db,
+        "diagnosis",
+        "add",
+        "--visit-id",
+        str(visit["id"]),
+        "--code",
+        "M25.5",
+        "--description",
+        "joint pain",
     )
     capsys.readouterr()
-    assert (
-        run_cli(
-            db,
-            "--json",
-            "vaccination",
-            "record",
-            "--animal-id",
-            "1",
-            "--vaccine",
-            "rabies",
-            "--administered-on",
-            "2026-01-05",
-            "--interval-days",
-            "365",
-            "--administered-by",
-            "1",
-            "--visit-id",
-            str(visit["id"]),
-        )
-        == 0
+    recorded = run_json(
+        db,
+        capsys,
+        "vaccination",
+        "record",
+        "--animal-id",
+        "1",
+        "--vaccine",
+        "rabies",
+        "--administered-on",
+        "2026-01-05",
+        "--interval-days",
+        "365",
+        "--administered-by",
+        "1",
+        "--visit-id",
+        str(visit["id"]),
     )
-    assert json.loads(capsys.readouterr().out)["due_on"] == "2027-01-05"
+    assert recorded["due_on"] == "2027-01-05"
     assert run_cli(db, "visit", "show", str(visit["id"])) == 0
     shown = capsys.readouterr().out
     assert "M25.5" in shown and "diagnoses:" in shown
@@ -197,35 +182,14 @@ def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
 def test_billing_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
     run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
-    assert (
-        run_cli(
-            db,
-            "price",
-            "add",
-            "--code",
-            "CONSULT",
-            "--name",
-            "Consultation",
-            "--unit-price",
-            "45.00",
-        )
-        == 0
+    ok_cli(
+        db, "price", "add", "--code", "CONSULT", "--name", "Consultation", "--unit-price", "45.00"
     )
     capsys.readouterr()
     assert run_cli(db, "--json", "invoice", "create", "--owner-id", "1") == 0
     invoice = json.loads(capsys.readouterr().out)
-    assert (
-        run_cli(
-            db,
-            "invoice",
-            "add-line",
-            str(invoice["id"]),
-            "--price-code",
-            "CONSULT",
-            "--quantity",
-            "2",
-        )
-        == 0
+    ok_cli(
+        db, "invoice", "add-line", str(invoice["id"]), "--price-code", "CONSULT", "--quantity", "2"
     )
     capsys.readouterr()
     # Creator (reception) cannot issue; manager issues; cashier takes payment.
@@ -409,3 +373,18 @@ def test_missing_database_is_not_created_by_a_read(
     assert code == 2
     assert "does not exist" in capsys.readouterr().err
     assert not db.exists()
+
+
+def test_dispatch_covers_every_parser_command() -> None:
+    import argparse
+
+    from vetora.cli import HANDLERS, build_parser
+
+    parser = build_parser()
+    subparsers = [
+        action
+        for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction) and action.dest == "command"
+    ]
+    commands = set(subparsers[0].choices)
+    assert commands == set(HANDLERS) | {"init", "health", "restore"}

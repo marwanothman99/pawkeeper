@@ -27,6 +27,9 @@ _COUNTED_TABLES = (
     "rota_weeks",
     "shifts",
     "shift_swaps",
+    "insurers",
+    "policies",
+    "claims",
     "audit_log",
 )
 

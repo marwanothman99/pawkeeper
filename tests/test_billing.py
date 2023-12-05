@@ -21,19 +21,23 @@ ISSUER = "manager"
 CASHIER = "cashier"
 
 
-def priced_visit(store: Store, clinic: dict[str, int]) -> int:
-    create_price_item(store, actor=CREATOR, code="CONSULT", name="Consultation", unit_price="45.00")
-    create_price_item(
-        store, actor=CREATOR, code="IMG-HIP", name="Hip radiograph", unit_price="80.50"
-    )
-    visit = open_visit(
+def open_visit_for(store: Store, clinic: dict[str, int], complaint: str) -> dict[str, object]:
+    return open_visit(
         store,
         actor=CREATOR,
         animal_id=clinic["animal_id"],
         veterinarian_id=clinic["veterinarian_id"],
         started_at="2026-01-05T10:05:00Z",
-        presenting_complaint="limping",
+        presenting_complaint=complaint,
     )
+
+
+def priced_visit(store: Store, clinic: dict[str, int]) -> int:
+    create_price_item(store, actor=CREATOR, code="CONSULT", name="Consultation", unit_price="45.00")
+    create_price_item(
+        store, actor=CREATOR, code="IMG-HIP", name="Hip radiograph", unit_price="80.50"
+    )
+    visit = open_visit_for(store, clinic, "limping")
     for code, description in (("CONSULT", "consultation"), ("IMG-HIP", "hip radiograph")):
         treatment = add_treatment(
             store,
@@ -129,14 +133,7 @@ def test_manual_invoice_lines_and_void(store: Store, clinic: dict[str, int]) -> 
 
 
 def test_unpriced_treatment_refuses_invoice(store: Store, clinic: dict[str, int]) -> None:
-    visit = open_visit(
-        store,
-        actor=CREATOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        started_at="2026-01-05T10:05:00Z",
-        presenting_complaint="check",
-    )
+    visit = open_visit_for(store, clinic, "check")
     treatment = add_treatment(
         store, actor=CREATOR, visit_id=int(visit["id"]), kind="other", description="advice"
     )

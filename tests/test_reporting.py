@@ -105,6 +105,7 @@ def test_reports_over_scenario(store: Store, clinic: dict[str, int]) -> None:
     assert summary["animals_boarding"] == 1
     assert summary["revenue"] == "40.00"
     assert summary["outstanding"] == "50.00"
+    assert summary["owners_with_balances"] == 1
     assert summary["medicines_at_or_below_reorder"] == 1
     assert summary["appointments_by_status"] == {"checked_in": 1}
 

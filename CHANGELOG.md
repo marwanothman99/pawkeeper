@@ -5,6 +5,43 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-22
+
+### Added
+
+- Insurance claims (migration 17): insurers and per-animal policies
+  (policy number unique per insurer, coverage percent, annual limit,
+  deductible, per-claim excess and co-pay percent, active/lapsed/
+  cancelled status, pre-existing condition exclusions by diagnosis
+  code or line text). A claim is drafted from the lines of one or more
+  issued invoices; the eligible amount is exact floored integer-cent
+  arithmetic (exclusions, policy-year deductible remaining, excess,
+  coverage, co-pay, annual-limit remaining), allocated to lines by
+  largest remainder. Lifecycle draft -> submitted -> under_review ->
+  approved/partially_approved/denied -> paid -> closed, with
+  submission gated on a document checklist (invoice, clinical notes,
+  lab results when required) and freezing the figures. Approved never
+  exceeds eligible and a denial needs a reason; payouts reconcile to
+  the claim's invoices as `insurance` payments reducing the owner
+  balance, cannot exceed the approved amount outstanding, and are
+  segregated pairwise from claim creation and decision recording.
+  `claim ageing` and `claim insurer-summary` report open-claim
+  buckets, approval rate and average days to decision; expiring
+  policies join the reminder outbox, and insurance rows export,
+  snapshot and count in health and the daily summary.
+
+### Fixed
+
+- `operations_summary` counts owners with balances with one SQL
+  aggregate instead of fetching a capped owner list to count it; WAL
+  `-wal`/`-shm` sidecars are tightened to `0600` on open; CLI dispatch
+  is an explicit exhaustive command-to-module map refusing unknown
+  commands with a typed error instead of an assertion; authorisation
+  classification is fail-closed - every (command, action) pair is
+  explicitly a read, any-registered-actor or role-restricted, pinned
+  to the parser surface by test, and an unclassified pair is refused
+  instead of defaulting to any registered actor.
+
 ## [0.18.0] - 2026-12-22
 
 ### Added

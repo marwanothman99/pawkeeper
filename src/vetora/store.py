@@ -63,6 +63,15 @@ class Store:
         self.connection.execute("PRAGMA foreign_keys = ON")
         self.connection.execute("PRAGMA journal_mode = WAL")
         self._migrate()
+        if str(path) != ":memory:":
+            # SQLite mirrors the database mode onto sidecars it creates,
+            # but a -wal/-shm left by a crashed process keeps whatever
+            # mode it had; tighten all three so client data cannot leak
+            # through a sidecar under a permissive umask.
+            for suffix in ("", "-wal", "-shm"):
+                sidecar = Path(f"{path}{suffix}")
+                if sidecar.exists():
+                    os.chmod(sidecar, 0o600)
 
     def close(self) -> None:
         self.connection.close()

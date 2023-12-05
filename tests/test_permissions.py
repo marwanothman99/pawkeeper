@@ -98,3 +98,29 @@ def test_actor_and_settings_through_cli(tmp_path: Path, capsys: pytest.CaptureFi
     assert cli(db, "root", "actor", "deactivate", "temp") == 0
     out = capsys.readouterr().out
     assert "strict_actor=False" in out
+
+
+def test_every_parser_command_is_classified_and_unknown_refused(store: Store) -> None:
+    import argparse
+
+    from vetora.cli import build_parser
+    from vetora.permissions import classified_commands
+
+    def leaves(
+        parser: argparse.ArgumentParser, prefix: tuple[str, ...] = ()
+    ) -> set[tuple[str, str]]:
+        found: set[tuple[str, str]] = set()
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    deeper = leaves(sub, (*prefix, name))
+                    found |= deeper or {(prefix[0] if prefix else name, name if prefix else "")}
+        return found
+
+    assert leaves(build_parser()) == set(classified_commands())
+    # Fail-closed even with strict mode off: an unclassified mutation
+    # never defaults to any-registered-actor.
+    with pytest.raises(PermissionDeniedError, match="fail-closed"):
+        authorize(store, actor="root", command="insurance", action="pay-out")
+    with pytest.raises(PermissionDeniedError, match="fail-closed"):
+        authorize(store, actor="root", command="owner", action="delete")
