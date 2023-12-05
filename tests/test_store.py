@@ -162,3 +162,12 @@ def test_wal_sidecars_are_tightened_on_open(tmp_path: Path) -> None:
             sidecar = Path(f"{path}{suffix}")
             assert sidecar.exists(), suffix
             assert stat.S_IMODE(os.stat(sidecar).st_mode) == 0o600, suffix
+
+
+def test_store_refuses_a_directory_instead_of_chmodding_it(tmp_path: Path) -> None:
+    directory = tmp_path / "not-a-database"
+    directory.mkdir()
+    before = directory.stat().st_mode
+    with pytest.raises(StorageError, match="not a regular file"):
+        Store(directory)
+    assert directory.stat().st_mode == before

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from vetora.errors import ValidationError
 
@@ -37,6 +38,18 @@ def format_cents(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     whole, fraction = divmod(abs(cents), 100)
     return f"{sign}{whole}.{fraction:02d}"
+
+
+def add_formatted_cents(row: dict[str, Any], *keys: str) -> dict[str, Any]:
+    """Add the human twin of each ``*_cents`` key, in exactly one place.
+
+    Domain rows carry integer cents plus a formatted string under the
+    key without the suffix; billing, insurance and claims all render
+    that pair, so the derivation lives here rather than per module.
+    """
+    for key in keys:
+        row[key.removesuffix("_cents")] = format_cents(int(row[key]))
+    return row
 
 
 def require_non_negative(cents: int, *, field: str) -> int:

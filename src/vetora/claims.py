@@ -27,7 +27,7 @@ from vetora.clinical import get_visit
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.insurance import get_policy
-from vetora.money import format_cents, split_cents
+from vetora.money import add_formatted_cents, format_cents, split_cents
 from vetora.store import Store
 from vetora.validation import (
     parse_date,
@@ -60,8 +60,7 @@ _CLAIM_SELECT = (
 
 
 def _claim_money(row: dict[str, Any]) -> dict[str, Any]:
-    for key in ("claimed_cents", "excluded_cents", "eligible_cents", "paid_cents"):
-        row[key.removesuffix("_cents")] = format_cents(int(row[key]))
+    add_formatted_cents(row, "claimed_cents", "excluded_cents", "eligible_cents", "paid_cents")
     approved = row["approved_cents"]
     row["approved"] = format_cents(int(approved)) if approved is not None else None
     row["outstanding_approved_cents"] = (
@@ -148,7 +147,7 @@ def create_claim(
         figures = recompute_eligibility(
             store,
             policy,
-            claim_id=0,
+            claim_id=None,
             incident_on=incident.isoformat(),
             claimable_cents=claimed - excluded,
         )

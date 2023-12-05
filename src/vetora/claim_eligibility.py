@@ -38,7 +38,7 @@ def recompute_eligibility(
     store: Store,
     policy: dict[str, Any],
     *,
-    claim_id: int,
+    claim_id: int | None,
     incident_on: str,
     claimable_cents: int,
 ) -> dict[str, int]:
@@ -47,11 +47,11 @@ def recompute_eligibility(
         "SELECT COALESCE(SUM(deductible_applied_cents), 0) AS deductible_used,"
         " COALESCE(SUM(CASE WHEN status IN ('submitted', 'under_review')"
         "   THEN eligible_cents ELSE approved_cents END), 0) AS limit_used"
-        " FROM claims WHERE policy_id = ? AND id != ?"
+        " FROM claims WHERE policy_id = ? AND (? IS NULL OR id != ?)"
         " AND incident_on >= ? AND incident_on < ?"
         " AND status NOT IN ('draft', 'denied')"
         " AND NOT (status = 'closed' AND approved_cents IS NULL)",
-        (policy["id"], claim_id, window_start, window_end),
+        (policy["id"], claim_id, claim_id, window_start, window_end),
     ).fetchone()
     deductible_remaining = max(int(policy["deductible_cents"]) - int(prior["deductible_used"]), 0)
     limit_remaining = max(int(policy["annual_limit_cents"]) - int(prior["limit_used"]), 0)

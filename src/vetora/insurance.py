@@ -17,7 +17,7 @@ from typing import Any
 
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.money import format_cents, parse_cents, require_non_negative
+from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.validation import (
@@ -114,9 +114,7 @@ def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str
 
 
 def _policy_money(row: dict[str, Any]) -> dict[str, Any]:
-    for key in ("annual_limit_cents", "deductible_cents", "excess_cents"):
-        row[key.removesuffix("_cents")] = format_cents(int(row[key]))
-    return row
+    return add_formatted_cents(row, "annual_limit_cents", "deductible_cents", "excess_cents")
 
 
 def create_policy(

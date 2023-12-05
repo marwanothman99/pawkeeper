@@ -16,7 +16,7 @@ from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.money import format_cents, parse_cents, require_non_negative
+from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
@@ -40,7 +40,8 @@ _INVOICE_SELECT = (
 
 
 def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
-    for key in (
+    return add_formatted_cents(
+        row,
         "subtotal_cents",
         "tax_cents",
         "total_cents",
@@ -48,9 +49,7 @@ def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
         "credited_cents",
         "refunded_cents",
         "balance_cents",
-    ):
-        row[key.replace("_cents", "")] = format_cents(int(row[key]))
-    return row
+    )
 
 
 def create_invoice(
