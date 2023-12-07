@@ -161,14 +161,19 @@ def branch_filter_id(store: Store, branch: str | int | None) -> int | None:
     return int(resolve_branch(store, branch)["id"]) if branch is not None else None
 
 
-def require_same_branch(veterinarian: dict[str, Any], room: dict[str, Any]) -> None:
-    """The home-branch booking rule, shared by scheduling and waitlist."""
-    if veterinarian["branch_id"] != room["branch_id"]:
+def require_same_branch(
+    staff: dict[str, Any],
+    room: dict[str, Any],
+    *,
+    role_label: str = "veterinarian",
+    context: str = "appointments happen at the veterinarian's home branch",
+) -> None:
+    """The home-branch booking rule, shared by scheduling and surgery."""
+    if staff["branch_id"] != room["branch_id"]:
         raise ValidationError(
             f"room {room['name']} is at branch {room['branch_code']} but"
-            f" veterinarian {veterinarian['id']} is based at branch"
-            f" {veterinarian['branch_code']}; appointments happen at the"
-            " veterinarian's home branch"
+            f" {role_label} {staff['id']} is based at branch"
+            f" {staff['branch_code']}; {context}"
         )
 
 

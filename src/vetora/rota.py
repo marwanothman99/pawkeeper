@@ -256,28 +256,35 @@ def set_rota_enforcement(
 
 
 def require_rota_coverage(
-    store: Store, *, veterinarian_id: int, branch_id: int, start: datetime, end: datetime
+    store: Store,
+    *,
+    staff_id: int,
+    branch_id: int,
+    start: datetime,
+    end: datetime,
+    role: str = "veterinarian",
 ) -> bool:
     """Enforce the rota for one booking; returns whether it was enforced.
 
     Off (the default) means the caller applies the home-branch rule.
-    On means a published or completed veterinarian shift at this branch
-    must cover the whole appointment, whoever's home branch it is.
+    On means a published or completed shift in ``role`` at this branch
+    must cover the whole window, whoever's home branch it is. Surgery
+    checks its surgeon and its anaesthetist (vet or nurse) this way.
     """
     branch = resolve_branch(store, branch_id)
     if not branch["rota_enforced"]:
         return False
     row = store.connection.execute(
         "SELECT id FROM shifts WHERE staff_id = ? AND branch_id = ?"
-        " AND role_on_shift = 'veterinarian'"
+        " AND role_on_shift = ?"
         " AND status IN ('published', 'completed')"
         " AND starts_at <= ? AND ends_at >= ? ORDER BY starts_at, id LIMIT 1",
-        (veterinarian_id, branch_id, format_instant(start), format_instant(end)),
+        (staff_id, branch_id, role, format_instant(start), format_instant(end)),
     ).fetchone()
     if row is None:
         raise ConflictError(
-            f"branch {branch['code']} enforces its rota and veterinarian"
-            f" {veterinarian_id} has no published shift there covering"
+            f"branch {branch['code']} enforces its rota and {role}"
+            f" {staff_id} has no published shift there covering"
             f" {format_instant(start)} to {format_instant(end)}"
         )
     return True

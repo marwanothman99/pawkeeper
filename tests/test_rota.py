@@ -230,29 +230,24 @@ def test_enforcement_flag_and_coverage_rule(store: Store, clinic: dict[str, int]
     start = parse_instant("2026-01-05T10:00:00Z", field="starts at")
     end = parse_instant("2026-01-05T10:30:00Z", field="ends at")
     assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
-    assert (
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
-        is False
-    )
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end) is False
     branch = set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=True)
     assert branch["rota_enforced"] is True
     with pytest.raises(InvalidStateError, match="already on"):
         set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=True)
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end)
     add(store, vet, "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z")
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end)
     publish_week(store, actor="manager", branch="MAIN", week_start="2026-01-05")
-    assert (
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end) is True
-    )
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end) is True
     # Covering exactly to the shift's end is fine; one minute past is not.
     edge = parse_instant("2026-01-05T16:00:00Z", field="ends at")
-    assert require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=edge)
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=edge)
     past = parse_instant("2026-01-05T16:01:00Z", field="ends at")
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=past)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=past)
     set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=False)
     assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
 
