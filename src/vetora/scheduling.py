@@ -18,12 +18,12 @@ An appointment's branch is its room's branch either way.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import now_iso as _now
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.rota import require_rota_coverage
@@ -38,7 +38,6 @@ from vetora.validation import (
 )
 
 STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show")
-BLOCKING_STATUSES = ("booked", "checked_in", "completed")
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "booked": ("checked_in", "cancelled", "no_show"),
     "checked_in": ("completed", "cancelled"),
@@ -120,17 +119,11 @@ def book_appointment(
     return get_appointment(store, appointment_id)
 
 
-def refuse_resource_conflicts(
-    store: Store,
-    *,
-    animal_id: int,
-    room_id: int,
-    staff: tuple[tuple[int, str], ...],
-    start: datetime,
-    end: datetime,
-    room_label: str = "room",
-    exclude_appointment_id: int | None = None,
-    exclude_surgery_caseow is None:
+def get_appointment(store: Store, appointment_id: int) -> dict[str, Any]:
+    if appointment_id <= 0:
+        raise ValidationError("appointment id must be a positive id")
+    row = store.connection.execute(_SELECT + " WHERE ap.id = ?", (appointment_id,)).fetchone()
+    if row is None:
         raise NotFoundError(f"appointment {appointment_id} does not exist")
     return dict(row)
 
