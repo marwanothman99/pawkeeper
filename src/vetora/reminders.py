@@ -30,6 +30,8 @@ REMINDER_KINDS = (
     "invoice",
     "lab_abnormal",
     "policy_expiry",
+    "surgery",
+    "surgery_followup",
     "custom",
 )
 REMINDER_STATUSES = ("pending", "sent", "failed", "cancelled")
