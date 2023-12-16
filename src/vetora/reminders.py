@@ -45,7 +45,7 @@ _SELECT = (
 )
 
 
-def _insert(
+def create_reminder(
     store: Store,
     *,
     kind: str,
@@ -132,7 +132,7 @@ def generate_reminders(
             ),
         ).fetchall()
         for row in rows:
-            inserted = _insert(
+            inserted = create_reminder(
                 store,
                 kind=str(row["kind"]),
                 entity=str(row["entity"]),
