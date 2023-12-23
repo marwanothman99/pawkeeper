@@ -37,6 +37,7 @@ def apply_movement(
     witness: str | None,
     animal_id: int | None = None,
     visit_id: int | None = None,
+    surgery_case_id: int | None = None,
 ) -> dict[str, Any]:
     if not store.in_transaction:
         # The balance update below is read-then-write; outside BEGIN
@@ -55,9 +56,21 @@ def apply_movement(
     )
     cursor = store.connection.execute(
         "INSERT INTO stock_movements (batch_id, kind, quantity_delta, balance_after,"
-        " reason, actor, witness, animal_id, visit_id, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (batch_id, kind, delta, balance, reason, actor, witness, animal_id, visit_id, now_iso()),
+        " reason, actor, witness, animal_id, visit_id, surgery_case_id, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            batch_id,
+            kind,
+            delta,
+            balance,
+            reason,
+            actor,
+            witness,
+            animal_id,
+            visit_id,
+            surgery_case_id,
+            now_iso(),
+        ),
     )
     return {
         "movement_id": int(cursor.lastrowid or 0),
@@ -143,6 +156,7 @@ def dispense(
     witness: str | None = None,
     on_date: str | None = None,
     branch: str | int | None = None,
+    surgery_case_id: int | None = None,
 ) -> dict[str, Any]:
     """Dispense FEFO across unexpired batches at one branch, all or nothing.
 
@@ -209,6 +223,7 @@ def dispense(
                         witness=clean_witness,
                         animal_id=animal_id,
                         visit_id=visit_id,
+                        surgery_case_id=surgery_case_id,
                     ),
                     "lot": row["lot"],
                     "expires_on": row["expires_on"],
