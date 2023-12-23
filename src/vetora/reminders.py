@@ -2,7 +2,8 @@
 
 Vetora makes no network calls, so reminders are an outbox: generation
 collects what owners should hear about (appointments, boosters, care
-plans, unpaid invoices, abnormal lab results, expiring policies) into pending rows with
+plans, unpaid invoices, abnormal lab results, expiring policies,
+upcoming surgery cases) into pending rows with
 dedupe keys, an external sender delivers them, and the outcome is
 marked back. Regenerating never duplicates a reminder.
 """
@@ -116,7 +117,15 @@ def generate_reminders(
             " || ' expires on ' || p.ends_on,"
             " 'policy_expiry:' || p.id || ':' || p.ends_on"
             " FROM policies p JOIN animals a ON a.id = p.animal_id"
-            " WHERE p.status = 'active' AND p.ends_on >= ? AND p.ends_on < ?",
+            " WHERE p.status = 'active' AND p.ends_on >= ? AND p.ends_on < ?"
+            " UNION ALL"
+            " SELECT 'surgery', 'surgery_case', c.id, a.owner_id, c.starts_at,"
+            " 'Surgery for ' || a.name || ' (' || pr.name || ') at ' || c.starts_at,"
+            " 'surgery:' || c.id || ':' || substr(c.starts_at, 1, 10)"
+            " FROM surgery_cases c JOIN animals a ON a.id = c.animal_id"
+            " JOIN surgery_procedures pr ON pr.id = c.procedure_id"
+            " WHERE c.status IN ('scheduled', 'admitted')"
+            " AND c.starts_at >= ? AND c.starts_at < ?",
             (
                 start_stamp,
                 end_stamp,
@@ -129,6 +138,8 @@ def generate_reminders(
                 end_stamp,
                 on_date,
                 end.date().isoformat(),
+                start_stamp,
+                end_stamp,
             ),
         ).fetchall()
         for row in rows:

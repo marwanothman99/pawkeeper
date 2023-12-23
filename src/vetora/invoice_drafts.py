@@ -1,8 +1,10 @@
-"""Invoice drafts built from clinical and boarding activity.
+"""Invoice drafts built from clinical, boarding and surgery activity.
 
-Both builders refuse rather than silently under-bill: a completed
-treatment without a price code stops the visit draft, and a boarding
-stay can be invoiced exactly once.
+Every builder refuses rather than silently under-bill: a completed
+treatment without a price code stops the visit draft, a boarding stay
+and a surgery case can each be invoiced exactly once, and an
+administered anaesthesia drug without a price code stops the surgery
+draft instead of vanishing from the bill.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from vetora.clinical import get_visit
 from vetora.common import now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
+from vetora.surgery import get_case
 from vetora.validation import parse_instant, require_actor
 
 
@@ -107,4 +110,65 @@ def invoice_from_boarding(
             unit_price=unit_price,
         )
         store.audit(actor, "from_boarding", "invoice", invoice_id, str(stay_id), now_iso())
+    return invoice_detail(store, invoice_id)
+
+
+def invoice_from_surgery(
+    store: Store, *, actor: str, case_id: int, discount: str = "0", tax_rate_bps: int = 0
+) -> dict[str, Any]:
+    """Draft an invoice for a discharged case: procedure plus drugs.
+
+    The procedure line uses the catalogue price link and each
+    administered drug its own price code times units dispensed; a
+    missing price code on either refuses the whole draft.
+    """
+    actor = require_actor(actor)
+    with store.transaction():
+        case = get_case(store, case_id)
+        if case["status"] != "discharged":
+            raise InvalidStateError(
+                f"surgery case {case_id} is {case['status']};"
+                " only a discharged case can be invoiced"
+            )
+        if not case["price_code"]:
+            raise InvalidStateError(
+                f"procedure {case['procedure_code']} has no price code;"
+                " link one before invoicing"
+            )
+        drugs = store.connection.execute(
+            "SELECT m.sku, d.price_code, d.quantity_units, d.administered_dose_mg"
+            " FROM anaesthesia_drugs d JOIN medicines m ON m.id = d.medicine_id"
+            " WHERE d.case_id = ? AND d.status = 'administered' ORDER BY d.id",
+            (case_id,),
+        ).fetchall()
+        unpriced = [str(row["sku"]) for row in drugs if not row["price_code"]]
+        if unpriced:
+            raise InvalidStateError(
+                "administered drugs without a price code cannot be billed: " + ", ".join(unpriced)
+            )
+        invoice = create_invoice(
+            store,
+            actor=actor,
+            surgery_case_id=case_id,
+            discount=discount,
+            tax_rate_bps=tax_rate_bps,
+        )
+        invoice_id = int(invoice["id"])
+        add_invoice_line(
+            store,
+            actor=actor,
+            invoice_id=invoice_id,
+            price_code=str(case["price_code"]),
+            description=f"{case['procedure_name']} for {case['animal_name']}",
+        )
+        for row in drugs:
+            add_invoice_line(
+                store,
+                actor=actor,
+                invoice_id=invoice_id,
+                price_code=str(row["price_code"]),
+                description=f"Anaesthesia {row['sku']} {row['administered_dose_mg']} mg",
+                quantity=int(row["quantity_units"]),
+            )
+        store.audit(actor, "from_surgery", "invoice", invoice_id, str(case_id), now_iso())
     return invoice_detail(store, invoice_id)

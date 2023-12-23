@@ -14,7 +14,7 @@ from vetora.billing import (
     list_invoices,
     void_invoice,
 )
-from vetora.invoice_drafts import invoice_from_boarding, invoice_from_visit
+from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
 from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
 from vetora.store import Store
@@ -75,6 +75,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     from_boarding.add_argument("--unit-price", help="nightly price, decimal")
     from_boarding.add_argument("--discount", default="0")
     from_boarding.add_argument("--tax-rate-bps", type=int, default=0)
+    from_surgery = invoice.add_parser(
+        "from-surgery", help="draft an invoice for a discharged surgery case"
+    )
+    from_surgery.add_argument("--case-id", type=int, required=True)
+    from_surgery.add_argument("--discount", default="0")
+    from_surgery.add_argument("--tax-rate-bps", type=int, default=0)
     credit = invoice.add_parser("credit", help="issue a credit note (not the creator)")
     credit.add_argument("invoice_id", type=int)
     credit.add_argument("--amount", required=True)
@@ -140,6 +146,14 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             stay_id=args.stay_id,
             price_code=args.price_code,
             unit_price=args.unit_price,
+            discount=args.discount,
+            tax_rate_bps=args.tax_rate_bps,
+        )
+    if args.command == "invoice" and args.action == "from-surgery":
+        return invoice_from_surgery(
+            store,
+            actor=args.actor,
+            case_id=args.case_id,
             discount=args.discount,
             tax_rate_bps=args.tax_rate_bps,
         )

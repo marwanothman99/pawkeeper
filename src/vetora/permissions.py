@@ -88,7 +88,7 @@ _ANY_ACTOR = _pairs(
         "treatment": ("add", "done", "cancel"),
         "vaccination": ("record",),
         "plan": ("add", "complete", "pause", "resume", "cancel"),
-        "invoice": ("create", "from-visit", "add-line", "from-boarding"),
+        "invoice": ("create", "from-visit", "add-line", "from-boarding", "from-surgery"),
         "kennel": ("add",),
         "boarding": ("reserve", "check-in", "check-out", "cancel"),
         "medicine": ("add",),

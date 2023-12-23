@@ -125,15 +125,17 @@ def vitals_trend(store: Store, case_id: int) -> dict[str, Any]:
     """Min/max/latest per metric, aggregated in SQL over the timeline."""
     get_case(store, case_id)
     metrics = (*VITAL_RANGES, "temperature_c_tenths")
-    aggregates = ", ".join(
+    aggregates = ", ".join(  # noqa: S608 - metric names from the closed tuple
         f"MIN({metric}) AS {metric}_min, MAX({metric}) AS {metric}_max,"
-        f" COUNT({metric}) AS {metric}_count"
+        f" COUNT({metric}) AS {metric}_count,"
+        f" (SELECT {metric} FROM surgery_vitals WHERE case_id = ?"
+        f"  AND {metric} IS NOT NULL ORDER BY recorded_at DESC, id DESC LIMIT 1)"
+        f" AS {metric}_latest"
         for metric in metrics
     )
     row = store.connection.execute(
-        f"SELECT COUNT(*) AS observations, {aggregates}"  # noqa: S608 - closed metric tuple
-        " FROM surgery_vitals WHERE case_id = ?",
-        (case_id,),
+        f"SELECT COUNT(*) AS observations, {aggregates}" " FROM surgery_vitals WHERE case_id = ?",
+        (*[case_id] * len(metrics), case_id),
     ).fetchone()
     latest = store.connection.execute(
         "SELECT id, case_id, recorded_at, heart_rate_bpm, respiratory_rate,"
@@ -149,7 +151,7 @@ def vitals_trend(store: Store, case_id: int) -> dict[str, Any]:
             "min": _scaled(row[f"{metric}_min"], scale),
             "max": _scaled(row[f"{metric}_max"], scale),
             "count": int(row[f"{metric}_count"]),
-            "latest": _scaled(latest[metric], scale) if latest is not None else None,
+            "latest": _scaled(row[f"{metric}_latest"], scale),
         }
     summary["latest_recorded_at"] = latest["recorded_at"] if latest is not None else None
     return summary
