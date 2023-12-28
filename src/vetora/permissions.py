@@ -53,6 +53,9 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("medicine", "adjust"): ("veterinarian", "nurse", "manager"),
     ("medicine", "transfer"): ("veterinarian", "nurse", "manager"),
     ("stock-count", "complete"): ("veterinarian", "nurse", "manager"),
+    ("procedure", "add"): ("manager",),
+    ("procedure", "deactivate"): ("manager",),
+    ("surgery", "administer-drug"): ("veterinarian", "nurse"),
     ("insurer", "add"): ("manager",),
     ("insurer", "deactivate"): ("manager",),
     ("policy", "add"): ("manager",),
@@ -105,6 +108,23 @@ _ANY_ACTOR = _pairs(
             "swap-cancel",
         ),
         "claim": ("create", "document", "submit"),
+        "surgery": (
+            "schedule",
+            "checklist",
+            "admit",
+            "anaesthetise",
+            "start",
+            "recovery",
+            "discharge",
+            "cancel",
+            "postpone",
+            "reschedule",
+            "plan-drug",
+            "cancel-drug",
+            "vitals",
+            "complication",
+            "complication-resolve",
+        ),
     }
 )
 
@@ -138,6 +158,8 @@ _READS = _pairs(
         "insurer": ("list", "show"),
         "policy": ("list", "show"),
         "claim": ("list", "show", "ageing", "insurer-summary"),
+        "procedure": ("list",),
+        "surgery": ("list", "show", "vitals-trend"),
     }
 )
 

@@ -28,6 +28,7 @@ from vetora import (
     cli_registry,
     cli_reporting,
     cli_rota,
+    cli_surgery,
     cli_transfer,
 )
 from vetora.backup import restore_database
@@ -76,6 +77,8 @@ HANDLERS = {
     "insurer": cli_insurance,
     "policy": cli_insurance,
     "claim": cli_insurance,
+    "procedure": cli_surgery,
+    "surgery": cli_surgery,
 }
 
 
@@ -131,6 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_transfer.add_commands(commands)
     cli_reporting.add_commands(commands)
     cli_rota.add_commands(commands)
+    cli_surgery.add_commands(commands)
     return parser
 
 
