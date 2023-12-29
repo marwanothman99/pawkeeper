@@ -122,7 +122,7 @@ def test_conflict_matrix_across_cases_and_appointments(
             anaesthetist_id=nurse2["id"],
             **overlap,
         )
-    with pytest.raises(ConflictError, match="room is already booked"):
+    with pytest.raises(ConflictError, match="animal is already booked"):
         schedule(
             store,
             theatre,
