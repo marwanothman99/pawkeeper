@@ -25,6 +25,7 @@ def create_procedure(
     name: str,
     typical_duration_minutes: int,
     price_code: str | None = None,
+    active: bool | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_code = require_text(code, field="procedure code", max_length=64).upper()
@@ -40,8 +41,15 @@ def create_procedure(
         procedure_id = insert_or_conflict(
             store,
             "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"
-            " price_code, created_at) VALUES (?, ?, ?, ?, ?)",
-            (clean_code, clean_name, typical_duration_minutes, clean_price, now_iso()),
+            " price_code, active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                clean_code,
+                clean_name,
+                typical_duration_minutes,
+                clean_price,
+                0 if active is False else 1,
+                now_iso(),
+            ),
             conflict=f"procedure code {clean_code} already exists",
         )
         store.audit(actor, "create", "surgery_procedure", procedure_id, clean_code, now_iso())

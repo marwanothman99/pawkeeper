@@ -15,6 +15,7 @@ from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.money import format_cents
 from vetora.store import Store
+from vetora.surgery_reporting import surgery_day_counts
 from vetora.vaccinations import vaccinations_due
 from vetora.validation import format_instant, parse_date, period_bounds, utc_midnight
 
@@ -238,6 +239,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "insurance_approved_outstanding_cents": int(insurance_row["approved_outstanding"]),
         "insurance_approved_outstanding": format_cents(int(insurance_row["approved_outstanding"])),
         "policies_expiring_within_30_days": int(expiring["total"]),
+        **surgery_day_counts(store, day_start=day_start, day_end=day_end),
     }
 
 

@@ -201,8 +201,13 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         "   WHERE branch_id = ? AND status = 'open') AS open_counts,"
         " (SELECT COUNT(*) FROM shifts"
         "   WHERE branch_id = ? AND status IN ('planned', 'published')"
-        "   AND ends_at > ?) AS shifts",
-        (branch_id, now, branch_id, now, branch_id, branch_id, now),
+        "   AND ends_at > ?) AS shifts,"
+        " (SELECT COUNT(*) FROM surgery_cases c JOIN rooms r"
+        "   ON r.id = c.theatre_room_id WHERE r.branch_id = ?"
+        "   AND c.status IN ('scheduled', 'admitted', 'anaesthetised',"
+        "                    'in_progress', 'recovery')"
+        "   AND c.ends_at > ?) AS surgery_cases",
+        (branch_id, now, branch_id, now, branch_id, branch_id, now, branch_id, now),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -213,6 +218,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['open_counts']} open stock count(s)")
     if int(counts["shifts"]):
         blockers.append(f"{counts['shifts']} future rota shift(s)")
+    if int(counts["surgery_cases"]):
+        blockers.append(f"{counts['surgery_cases']} unfinished surgery case(s)")
     return blockers
 
 
@@ -276,12 +283,15 @@ def branch_summary(
     rows = store.connection.execute(
         "WITH invoice_branch AS ("
         " SELECT i.id AS invoice_id,"
-        "  COALESCE(r.branch_id, k.branch_id, vr.branch_id, s.branch_id) AS branch_id"
+        "  COALESCE(r.branch_id, k.branch_id, tr.branch_id, vr.branch_id,"
+        "           s.branch_id) AS branch_id"
         " FROM invoices i"
         " LEFT JOIN appointments ap ON ap.id = i.appointment_id"
         " LEFT JOIN rooms r ON r.id = ap.room_id"
         " LEFT JOIN boarding_stays bs ON bs.id = i.boarding_stay_id"
         " LEFT JOIN kennels k ON k.id = bs.kennel_id"
+        " LEFT JOIN surgery_cases sc ON sc.id = i.surgery_case_id"
+        " LEFT JOIN rooms tr ON tr.id = sc.theatre_room_id"
         " LEFT JOIN visits v ON v.id = i.visit_id"
         " LEFT JOIN appointments vap ON vap.id = v.appointment_id"
         " LEFT JOIN rooms vr ON vr.id = vap.room_id"
@@ -298,6 +308,10 @@ def branch_summary(
         "    WHERE r.branch_id = b.id AND ap.status = 'completed'"
         "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?)))"
         "    AS completed_appointments,"
+        "  (SELECT COUNT(*) FROM surgery_cases sc JOIN rooms tr"
+        "    ON tr.id = sc.theatre_room_id WHERE tr.branch_id = b.id"
+        "    AND (? IS NULL OR (sc.starts_at >= ? AND sc.starts_at < ?)))"
+        "    AS surgery_cases,"
         "  (SELECT COUNT(*) FROM boarding_stays bs JOIN kennels k ON k.id = bs.kennel_id"
         "    WHERE k.branch_id = b.id AND bs.status != 'cancelled'"
         "    AND (? IS NULL OR (bs.starts_at < ? AND bs.ends_at > ?))) AS boarding_stays,"
@@ -308,13 +322,29 @@ def branch_summary(
         "    WHERE ib.branch_id = b.id"
         "    AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))) AS revenue_cents"
         " FROM branches b ORDER BY b.is_main DESC, b.code, b.id",
-        (start, start, end, start, start, end, start, end, start, start, start, end),
+        (
+            start,
+            start,
+            end,
+            start,
+            start,
+            end,
+            start,
+            start,
+            end,
+            start,
+            end,
+            start,
+            start,
+            start,
+            end,
+        ),
     ).fetchall()
     unattributed = store.connection.execute(
         "SELECT COALESCE(SUM(p.amount_cents), 0) AS cents FROM payments p"
         " JOIN invoices i ON i.id = p.invoice_id"
         " WHERE i.appointment_id IS NULL AND i.boarding_stay_id IS NULL"
-        " AND i.visit_id IS NULL"
+        " AND i.surgery_case_id IS NULL AND i.visit_id IS NULL"
         " AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))",
         (start, start, end),
     ).fetchone()

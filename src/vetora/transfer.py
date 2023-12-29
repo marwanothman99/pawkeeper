@@ -2,9 +2,10 @@
 
 Exports read through a closed allowlist of entity queries - identifiers
 never come from user input. Branch-scoped rows carry their branch_id;
-appointments and boarding stays export the branch of their room or
-kennel, derived at read time like everywhere else. Rota weeks, shifts
-and swaps export for the record; they are not importable, because a
+appointments, boarding stays and surgery cases export the branch of
+their room, kennel or theatre, derived at read time like everywhere
+else. Rota weeks, shifts, swaps and surgery cases export for the
+record; they are not importable, because a
 published rota is a decision with approvals behind it, not reference
 data to recreate row by row. Import lives in ``vetora.transfer_import``.
 """
@@ -41,7 +42,8 @@ ENTITY_QUERIES: dict[str, str] = {
     " due_on, administered_by, created_at FROM vaccinations ORDER BY id",
     "price_items": "SELECT id, code, name, unit_cents, active, created_at"
     " FROM price_items ORDER BY id",
-    "invoices": "SELECT id, owner_id, visit_id, appointment_id, status, discount_cents,"
+    "invoices": "SELECT id, owner_id, visit_id, appointment_id, boarding_stay_id,"
+    " surgery_case_id, status, discount_cents,"
     " tax_rate_bps, created_by, issued_by, issued_at, created_at FROM invoices ORDER BY id",
     "kennels": "SELECT id, branch_id, name, capacity, max_weight_grams, isolation,"
     " created_at FROM kennels ORDER BY id",
@@ -77,6 +79,24 @@ ENTITY_QUERIES: dict[str, str] = {
     " created_at FROM claim_documents ORDER BY id",
     "claim_payouts": "SELECT id, claim_id, invoice_id, payment_id, amount_cents,"
     " recorded_by, paid_at, created_at FROM claim_payouts ORDER BY id",
+    "surgery_procedures": "SELECT id, code, name, typical_duration_minutes, price_code,"
+    " active, created_at FROM surgery_procedures ORDER BY id",
+    "surgery_cases": "SELECT c.id, c.animal_id, c.procedure_id, c.surgeon_id,"
+    " c.anaesthetist_id, c.theatre_room_id, r.branch_id, c.starts_at, c.ends_at,"
+    " c.status, c.fasting_confirmed, c.consent_signed, c.bloodwork_done,"
+    " c.weight_grams, c.status_reason, c.post_op_instructions, c.outcome,"
+    " c.follow_up_appointment_id, c.created_by, c.created_at, c.admitted_at,"
+    " c.anaesthetised_at, c.in_progress_at, c.recovery_at, c.discharged_at"
+    " FROM surgery_cases c JOIN rooms r ON r.id = c.theatre_room_id ORDER BY c.id",
+    "anaesthesia_drugs": "SELECT id, case_id, medicine_id, status, dose_mg_per_kg,"
+    " concentration_mg_per_ml, planned_dose_mg, planned_volume_ml,"
+    " administered_dose_mg, quantity_units, price_code, administered_by,"
+    " administered_at, witness, created_at FROM anaesthesia_drugs ORDER BY id",
+    "surgery_vitals": "SELECT id, case_id, recorded_at, heart_rate_bpm,"
+    " respiratory_rate, spo2_percent, temperature_c_tenths, systolic_bp,"
+    " diastolic_bp, recorded_by, created_at FROM surgery_vitals ORDER BY id",
+    "surgery_complications": "SELECT id, case_id, recorded_at, severity, description,"
+    " recorded_by, resolved_at, created_at FROM surgery_complications ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

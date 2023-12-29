@@ -72,7 +72,7 @@ def controlled_register(
     rows = store.connection.execute(
         "SELECT s.id AS movement_id, m.sku, m.name, br.code AS branch_code, b.lot,"
         " s.kind, s.quantity_delta, s.balance_after, s.reason, s.actor, s.witness,"
-        " s.animal_id, s.visit_id, s.created_at FROM stock_movements s"
+        " s.animal_id, s.visit_id, s.surgery_case_id, s.created_at FROM stock_movements s"
         " JOIN medicine_batches b ON b.id = s.batch_id"
         " JOIN medicines m ON m.id = b.medicine_id"
         " JOIN branches br ON br.id = b.branch_id"
@@ -90,7 +90,7 @@ def movement_history(store: Store, *, sku: str, limit: int = 200) -> list[dict[s
     rows = store.connection.execute(
         "SELECT s.id AS movement_id, br.code AS branch_code, b.lot, s.kind,"
         " s.quantity_delta, s.balance_after, s.reason, s.actor, s.witness,"
-        " s.animal_id, s.visit_id, s.created_at FROM stock_movements s"
+        " s.animal_id, s.visit_id, s.surgery_case_id, s.created_at FROM stock_movements s"
         " JOIN medicine_batches b ON b.id = s.batch_id"
         " JOIN branches br ON br.id = b.branch_id"
         " WHERE b.medicine_id = ? ORDER BY s.id DESC LIMIT ?",

@@ -589,6 +589,7 @@ vetora report clinical --from YYYY-MM-DD --to YYYY-MM-DD
 vetora report balances [--limit N]
 vetora report vaccinations --on YYYY-MM-DD [--within-days N]
 vetora report summary --date YYYY-MM-DD
+vetora report surgery --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
 ```
 
 Periods are inclusive, must not run backwards, and are capped at 366

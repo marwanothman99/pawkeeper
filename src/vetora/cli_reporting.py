@@ -16,6 +16,7 @@ from vetora.reporting import (
     vaccination_report,
 )
 from vetora.store import Store
+from vetora.surgery_reporting import surgery_report
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -30,6 +31,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         command = report.add_parser(name, help=help_text)
         command.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
         command.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+    surgery = report.add_parser(
+        "surgery", help="theatre utilisation and case outcomes over a period"
+    )
+    surgery.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
+    surgery.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+    surgery.add_argument("--branch", help="branch code")
     balances = report.add_parser("balances", help="owners with outstanding balances")
     balances.add_argument("--limit", type=int, default=100)
     vaccinations = report.add_parser("vaccinations", help="overdue and due-soon boosters")
@@ -101,6 +108,10 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
         return utilisation_report(store, from_date=args.from_date, to_date=args.to_date)
     if args.action == "clinical":
         return clinical_report(store, from_date=args.from_date, to_date=args.to_date)
+    if args.action == "surgery":
+        return surgery_report(
+            store, from_date=args.from_date, to_date=args.to_date, branch=args.branch
+        )
     if args.action == "balances":
         return outstanding_balances(store, limit=args.limit)
     if args.action == "vaccinations":
