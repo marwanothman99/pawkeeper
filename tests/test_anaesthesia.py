@@ -5,6 +5,11 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+from tests.conftest import (
+    advance_surgery,
+    complete_surgery_checklist,
+    schedule_surgery_case,
+)
 
 from vetora.anaesthesia import (
     administer_drug,
@@ -20,8 +25,8 @@ from vetora.registry import create_animal
 from vetora.stock import receive_stock
 from vetora.stock_ledger import controlled_register
 from vetora.store import Store
-from vetora.surgery import schedule_case, update_checklist
-from vetora.surgery_lifecycle import advance_case, discharge_case
+from vetora.surgery import update_checklist
+from vetora.surgery_lifecycle import discharge_case
 from vetora.surgery_observations import (
     add_complication,
     record_vitals,
@@ -35,18 +40,8 @@ ACTOR = "reception"
 
 
 def admitted_case(store: Store, ids: dict[str, int], **overrides: object) -> int:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": ids["animal_id"],
-        "procedure_code": "SPAY",
-        "surgeon_id": ids["veterinarian_id"],
-        "anaesthetist_id": ids["nurse_id"],
-        "theatre_room_id": ids["theatre_id"],
-        "starts_at": "2026-02-01T09:00:00Z",
-    }
-    values.update(overrides)
-    case = schedule_case(store, **values)  # type: ignore[arg-type]
-    advance_case(store, actor=ACTOR, case_id=int(case["id"]), new_status="admitted")
+    case = schedule_surgery_case(store, ids, **overrides)
+    advance_surgery(store, int(case["id"]), "admitted")
     return int(case["id"])
 
 
@@ -157,16 +152,8 @@ def test_insufficient_stock_rolls_back_administration(
     assert record["drugs"][0]["status"] == "planned"
     assert get_medicine(store, "PROP")["quantity_on_hand"] == 1
     # Discharge refuses while a planned drug is unresolved.
-    update_checklist(
-        store,
-        actor=ACTOR,
-        case_id=case_id,
-        fasting_confirmed=True,
-        consent_signed=True,
-        bloodwork_done=True,
-    )
-    for status in ("anaesthetised", "in_progress", "recovery"):
-        advance_case(store, actor=ACTOR, case_id=case_id, new_status=status)
+    complete_surgery_checklist(store, case_id)
+    advance_surgery(store, case_id, "anaesthetised", "in_progress", "recovery")
     with pytest.raises(InvalidStateError, match="planned drug"):
         discharge_case(store, actor=ACTOR, case_id=case_id, instructions="rest")
     cancel_drug(store, actor=ACTOR, drug_id=int(drug["id"]))
@@ -258,16 +245,8 @@ def test_complications_log_and_resolution(store: Store, theatre: dict[str, int])
 
 def discharged_case(store: Store, ids: dict[str, int]) -> int:
     case_id = admitted_case(store, ids)
-    update_checklist(
-        store,
-        actor=ACTOR,
-        case_id=case_id,
-        fasting_confirmed=True,
-        consent_signed=True,
-        bloodwork_done=True,
-    )
-    for status in ("anaesthetised", "in_progress", "recovery"):
-        advance_case(store, actor=ACTOR, case_id=case_id, new_status=status)
+    complete_surgery_checklist(store, case_id)
+    advance_surgery(store, case_id, "anaesthetised", "in_progress", "recovery")
     discharge_case(store, actor=ACTOR, case_id=case_id, instructions="rest")
     return case_id
 
@@ -312,16 +291,8 @@ def test_invoice_from_surgery_exact_lines_and_once(store: Store, theatre: dict[s
     )
     with pytest.raises(InvalidStateError, match="only a discharged case"):
         invoice_from_surgery(store, actor=ACTOR, case_id=case_id)
-    update_checklist(
-        store,
-        actor=ACTOR,
-        case_id=case_id,
-        fasting_confirmed=True,
-        consent_signed=True,
-        bloodwork_done=True,
-    )
-    for status in ("anaesthetised", "in_progress", "recovery"):
-        advance_case(store, actor=ACTOR, case_id=case_id, new_status=status)
+    complete_surgery_checklist(store, case_id)
+    advance_surgery(store, case_id, "anaesthetised", "in_progress", "recovery")
     discharge_case(store, actor=ACTOR, case_id=case_id, instructions="rest")
     detail = invoice_from_surgery(store, actor=ACTOR, case_id=case_id)
     assert detail["invoice"]["surgery_case_id"] == case_id

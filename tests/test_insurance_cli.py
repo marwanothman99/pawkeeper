@@ -2,25 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
-
-from vetora.cli import main
-
-
-def cli(db: Path, actor: str, *argv: str) -> int:
-    return main(["--db", str(db), "--actor", actor, *argv])
-
-
-def ok(db: Path, actor: str, *argv: str) -> None:
-    assert cli(db, actor, *argv) == 0, argv
-
-
-def ok_json(db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: str) -> object:
-    assert main(["--db", str(db), "--actor", actor, "--json", *argv]) == 0
-    return json.loads(capsys.readouterr().out)
+from tests.conftest import ok_cli_as as ok
+from tests.conftest import ok_json_as as ok_json
+from tests.conftest import run_cli_as as cli
 
 
 def seed_clinic(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -81,31 +68,15 @@ def test_insurance_flow_text_json_and_exits(
     db = tmp_path / "clinic.db"
     seed_clinic(db, capsys)
     add_policy(db)
-    capsys.readouterr()
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--actor",
-                "reception",
-                "--json",
-                "claim",
-                "create",
-                "--policy-id",
-                "1",
-                "--invoice-id",
-                "1",
-                "--incident-on",
-                "2026-03-01",
-                "--description",
-                "limp",
-                "--requires-lab",
-            ]
-        )
-        == 0
+    created = ok_json(
+        db,
+        "reception",
+        capsys,
+        *"claim create --policy-id 1"
+        " --invoice-id 1 --incident-on 2026-03-01"
+        " --description limp --requires-lab".split(),
     )
-    created = json.loads(capsys.readouterr().out)
+    assert isinstance(created, dict)
     assert created["claim"]["eligible"] == "630.00"
     assert created["checklist"]["missing"] == ["invoice", "clinical_notes", "lab_results"]
     # Checklist gate: exit 1 with the missing kinds named.

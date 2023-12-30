@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from tests.conftest import (
+    advance_surgery,
+    complete_surgery_checklist,
+    schedule_surgery_case,
+)
 
 from vetora.branches import create_branch
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
@@ -11,29 +16,15 @@ from vetora.rota import publish_week, set_rota_enforcement
 from vetora.rota_shifts import cancel_shift, create_shift
 from vetora.scheduling import book_appointment
 from vetora.store import Store
-from vetora.surgery import list_cases, schedule_case, update_checklist
+from vetora.surgery import list_cases, update_checklist
 from vetora.surgery_lifecycle import advance_case, discharge_case, reschedule_case
 from vetora.surgery_procedures import create_procedure, deactivate_procedure, list_procedures
 
 ACTOR = "reception"
 
 
-def schedule(store: Store, ids: dict[str, int], **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": ids["animal_id"],
-        "procedure_code": "SPAY",
-        "surgeon_id": ids["veterinarian_id"],
-        "anaesthetist_id": ids["nurse_id"],
-        "theatre_room_id": ids["theatre_id"],
-        "starts_at": "2026-02-01T09:00:00Z",
-    }
-    values.update(overrides)
-    return schedule_case(store, **values)  # type: ignore[arg-type]
-
-
 def test_schedule_uses_typical_duration_and_names(store: Store, theatre: dict[str, int]) -> None:
-    case = schedule(store, theatre)
+    case = schedule_surgery_case(store, theatre)
     assert case["status"] == "scheduled"
     assert case["ends_at"] == "2026-02-01T10:00:00Z"
     assert case["procedure_name"] == "Spay"
@@ -54,31 +45,31 @@ def test_procedure_catalogue_rules(store: Store, theatre: dict[str, int]) -> Non
     deactivate_procedure(store, actor=ACTOR, code="SPAY")
     assert list_procedures(store, active_only=True) == []
     with pytest.raises(InvalidStateError, match="inactive"):
-        schedule(store, theatre)
+        schedule_surgery_case(store, theatre)
     with pytest.raises(InvalidStateError, match="already inactive"):
         deactivate_procedure(store, actor=ACTOR, code="SPAY")
 
 
 def test_team_and_theatre_rules(store: Store, theatre: dict[str, int]) -> None:
     with pytest.raises(ValidationError, match="must differ from the surgeon"):
-        schedule(store, theatre, anaesthetist_id=theatre["veterinarian_id"])
+        schedule_surgery_case(store, theatre, anaesthetist_id=theatre["veterinarian_id"])
     receptionist = create_staff(
         store, actor=ACTOR, full_name="Rita", role="receptionist", email="rita@example.com"
     )
     with pytest.raises(ValidationError, match="veterinarian or nurse"):
-        schedule(store, theatre, anaesthetist_id=receptionist["id"])
+        schedule_surgery_case(store, theatre, anaesthetist_id=receptionist["id"])
     with pytest.raises(ValidationError, match="not a veterinarian"):
-        schedule(
+        schedule_surgery_case(
             store, theatre, surgeon_id=theatre["nurse_id"], anaesthetist_id=theatre["surgeon2_id"]
         )
     with pytest.raises(ValidationError, match="surgery theatre"):
-        schedule(store, theatre, theatre_room_id=theatre["room_id"])
+        schedule_surgery_case(store, theatre, theatre_room_id=theatre["room_id"])
 
 
 def test_conflict_matrix_across_cases_and_appointments(
     store: Store, theatre: dict[str, int]
 ) -> None:
-    schedule(store, theatre)
+    schedule_surgery_case(store, theatre)
     other_animal = create_animal(
         store, actor=ACTOR, owner_id=theatre["owner_id"], name="Milo", species="cat"
     )
@@ -89,9 +80,9 @@ def test_conflict_matrix_across_cases_and_appointments(
     overlap = {"starts_at": "2026-02-01T09:30:00Z"}
     # Surgeon clash wins even though the theatre also clashes.
     with pytest.raises(ConflictError, match="surgeon is already booked by surgery case 1"):
-        schedule(store, theatre, animal_id=other_animal["id"], **overlap)
+        schedule_surgery_case(store, theatre, animal_id=other_animal["id"], **overlap)
     with pytest.raises(ConflictError, match="anaesthetist is already booked"):
-        schedule(
+        schedule_surgery_case(
             store,
             theatre,
             animal_id=other_animal["id"],
@@ -100,7 +91,7 @@ def test_conflict_matrix_across_cases_and_appointments(
             **overlap,
         )
     with pytest.raises(ConflictError, match="theatre is already booked"):
-        schedule(
+        schedule_surgery_case(
             store,
             theatre,
             animal_id=other_animal["id"],
@@ -109,7 +100,7 @@ def test_conflict_matrix_across_cases_and_appointments(
             **overlap,
         )
     with pytest.raises(ConflictError, match="animal is already booked"):
-        schedule(
+        schedule_surgery_case(
             store,
             theatre,
             surgeon_id=theatre["surgeon2_id"],
@@ -130,7 +121,10 @@ def test_conflict_matrix_across_cases_and_appointments(
             reason="check",
         )
     # Back-to-back at 10:00 is half-open and books fine.
-    assert schedule(store, theatre, starts_at="2026-02-01T10:00:00Z")["status"] == "scheduled"
+    assert (
+        schedule_surgery_case(store, theatre, starts_at="2026-02-01T10:00:00Z")["status"]
+        == "scheduled"
+    )
     # A booked appointment blocks a case for its veterinarian and animal.
     book_appointment(
         store,
@@ -143,7 +137,7 @@ def test_conflict_matrix_across_cases_and_appointments(
         reason="check",
     )
     with pytest.raises(ConflictError, match="surgeon is already booked by appointment"):
-        schedule(
+        schedule_surgery_case(
             store,
             theatre,
             surgeon_id=theatre["surgeon2_id"],
@@ -153,13 +147,13 @@ def test_conflict_matrix_across_cases_and_appointments(
 
 
 def test_cancelled_and_postponed_free_the_slot(store: Store, theatre: dict[str, int]) -> None:
-    case = schedule(store, theatre)
+    case = schedule_surgery_case(store, theatre)
     with pytest.raises(ValidationError, match="needs a reason"):
         advance_case(store, actor=ACTOR, case_id=int(case["id"]), new_status="postponed")
     advance_case(
         store, actor=ACTOR, case_id=int(case["id"]), new_status="postponed", reason="owner ill"
     )
-    replacement = schedule(store, theatre)
+    replacement = schedule_surgery_case(store, theatre)
     assert replacement["id"] != case["id"]
     # Rescheduling the postponed case into the replacement's slot clashes.
     with pytest.raises(ConflictError, match="surgeon"):
@@ -177,19 +171,8 @@ def test_cancelled_and_postponed_free_the_slot(store: Store, theatre: dict[str, 
     assert moved["status_reason"] is None
 
 
-def complete_checklist(store: Store, case_id: int) -> None:
-    update_checklist(
-        store,
-        actor=ACTOR,
-        case_id=case_id,
-        fasting_confirmed=True,
-        consent_signed=True,
-        bloodwork_done=True,
-    )
-
-
 def test_checklist_gate_and_lifecycle(store: Store, theatre: dict[str, int]) -> None:
-    case = schedule(store, theatre)
+    case = schedule_surgery_case(store, theatre)
     case_id = int(case["id"])
     with pytest.raises(InvalidStateError, match="cannot become anaesthetised"):
         advance_case(store, actor=ACTOR, case_id=case_id, new_status="anaesthetised")
@@ -217,14 +200,13 @@ def test_checklist_gate_and_lifecycle(store: Store, theatre: dict[str, int]) -> 
 def test_discharge_requires_recovery_instructions_and_follow_up_is_atomic(
     store: Store, theatre: dict[str, int]
 ) -> None:
-    case = schedule(store, theatre)
+    case = schedule_surgery_case(store, theatre)
     case_id = int(case["id"])
     with pytest.raises(InvalidStateError, match="only a case in recovery"):
         discharge_case(store, actor=ACTOR, case_id=case_id, instructions="rest")
     advance_case(store, actor=ACTOR, case_id=case_id, new_status="admitted")
-    complete_checklist(store, case_id)
-    for status in ("anaesthetised", "in_progress", "recovery"):
-        advance_case(store, actor=ACTOR, case_id=case_id, new_status=status)
+    complete_surgery_checklist(store, case_id)
+    advance_surgery(store, case_id, "anaesthetised", "in_progress", "recovery")
     with pytest.raises(ValidationError, match="must not be blank"):
         discharge_case(store, actor=ACTOR, case_id=case_id, instructions="  ")
     # A clashing follow-up rolls the discharge back entirely.
@@ -276,11 +258,11 @@ def test_branch_and_rota_enforcement_for_the_whole_team(
         store, actor=ACTOR, name="Theatre N", kind="surgery", branch="NORTH"
     )
     with pytest.raises(ValidationError, match="surgeon .* based at branch MAIN"):
-        schedule(store, theatre, theatre_room_id=north_theatre["id"])
+        schedule_surgery_case(store, theatre, theatre_room_id=north_theatre["id"])
     # Enforced rota: both surgeon and nurse anaesthetist need cover.
     set_rota_enforcement(store, actor=ACTOR, branch="NORTH", enabled=True)
     with pytest.raises(ConflictError, match="enforces its rota and veterinarian"):
-        schedule(store, theatre, theatre_room_id=north_theatre["id"])
+        schedule_surgery_case(store, theatre, theatre_room_id=north_theatre["id"])
     surgeon_shift = create_shift(
         store,
         actor=ACTOR,
@@ -291,7 +273,7 @@ def test_branch_and_rota_enforcement_for_the_whole_team(
     )
     publish_week(store, actor=ACTOR, branch="NORTH", week_start="2026-01-26")
     with pytest.raises(ConflictError, match="enforces its rota and nurse"):
-        schedule(store, theatre, theatre_room_id=north_theatre["id"])
+        schedule_surgery_case(store, theatre, theatre_room_id=north_theatre["id"])
     create_shift(
         store,
         actor=ACTOR,
@@ -300,7 +282,7 @@ def test_branch_and_rota_enforcement_for_the_whole_team(
         ends_at="2026-02-01T12:00:00Z",
         branch="NORTH",
     )
-    case = schedule(store, theatre, theatre_room_id=north_theatre["id"])
+    case = schedule_surgery_case(store, theatre, theatre_room_id=north_theatre["id"])
     assert case["branch_code"] == "NORTH"
     # The covering shift cannot be cancelled under the booked case.
     with pytest.raises(InvalidStateError, match="1 surgery case"):

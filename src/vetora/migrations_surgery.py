@@ -134,19 +134,18 @@ SURGERY_MIGRATIONS: tuple[tuple[int, str], ...] = (
             owner_id INTEGER REFERENCES owners(id),
             channel TEXT NOT NULL DEFAULT 'email'
                 CHECK (channel IN ('email', 'sms', 'phone')),
-            due_at TEXT NOT NULL, message TEXT NOT NULL,
-            dedupe_key TEXT NOT NULL UNIQUE,
+            due_at TEXT NOT NULL, message TEXT NOT NULL, dedupe_key TEXT NOT NULL UNIQUE,
             status TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'sent', 'failed', 'cancelled')),
-            attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT,
-            sent_at TEXT, created_at TEXT NOT NULL
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT, sent_at TEXT, created_at TEXT NOT NULL
         );
-        INSERT INTO reminders (id, kind, entity, entity_id, owner_id, channel,
-                               due_at, message, dedupe_key, status, attempts,
-                               last_error, sent_at, created_at)
-            SELECT id, kind, entity, entity_id, owner_id, channel,
-                   due_at, message, dedupe_key, status, attempts,
-                   last_error, sent_at, created_at FROM reminders_old;
+        INSERT INTO reminders (id, kind, entity, entity_id, owner_id, channel, due_at,
+                               message, dedupe_key, status, attempts, last_error,
+                               sent_at, created_at)
+            SELECT id, kind, entity, entity_id, owner_id, channel, due_at, message,
+                   dedupe_key, status, attempts, last_error, sent_at, created_at
+            FROM reminders_old;
         DROP TABLE reminders_old;
         CREATE INDEX reminders_status_idx ON reminders(status, due_at);
         """,

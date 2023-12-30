@@ -303,50 +303,36 @@ def branch_summary(
         "  (SELECT COUNT(*) FROM kennels WHERE branch_id = b.id) AS kennels,"
         "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
         "    WHERE r.branch_id = b.id"
-        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))) AS appointments,"
+        "    AND (:start IS NULL OR (ap.starts_at >= :start"
+        " AND ap.starts_at < :end))) AS appointments,"
         "  (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
         "    WHERE r.branch_id = b.id AND ap.status = 'completed'"
-        "    AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?)))"
+        "    AND (:start IS NULL OR (ap.starts_at >= :start AND ap.starts_at < :end)))"
         "    AS completed_appointments,"
         "  (SELECT COUNT(*) FROM surgery_cases sc JOIN rooms tr"
         "    ON tr.id = sc.theatre_room_id WHERE tr.branch_id = b.id"
-        "    AND (? IS NULL OR (sc.starts_at >= ? AND sc.starts_at < ?)))"
+        "    AND (:start IS NULL OR (sc.starts_at >= :start AND sc.starts_at < :end)))"
         "    AS surgery_cases,"
         "  (SELECT COUNT(*) FROM boarding_stays bs JOIN kennels k ON k.id = bs.kennel_id"
         "    WHERE k.branch_id = b.id AND bs.status != 'cancelled'"
-        "    AND (? IS NULL OR (bs.starts_at < ? AND bs.ends_at > ?))) AS boarding_stays,"
+        "    AND (:start IS NULL OR (bs.starts_at < :end"
+        " AND bs.ends_at > :start))) AS boarding_stays,"
         "  (SELECT COALESCE(SUM(quantity_on_hand), 0) FROM medicine_batches"
         "    WHERE branch_id = b.id) AS stock_units,"
         "  (SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p"
         "    JOIN invoice_branch ib ON ib.invoice_id = p.invoice_id"
         "    WHERE ib.branch_id = b.id"
-        "    AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))) AS revenue_cents"
+        "    AND (:start IS NULL OR (p.paid_at >= :start AND p.paid_at < :end))) AS revenue_cents"
         " FROM branches b ORDER BY b.is_main DESC, b.code, b.id",
-        (
-            start,
-            start,
-            end,
-            start,
-            start,
-            end,
-            start,
-            start,
-            end,
-            start,
-            end,
-            start,
-            start,
-            start,
-            end,
-        ),
+        {"start": start, "end": end},
     ).fetchall()
     unattributed = store.connection.execute(
         "SELECT COALESCE(SUM(p.amount_cents), 0) AS cents FROM payments p"
         " JOIN invoices i ON i.id = p.invoice_id"
         " WHERE i.appointment_id IS NULL AND i.boarding_stay_id IS NULL"
         " AND i.surgery_case_id IS NULL AND i.visit_id IS NULL"
-        " AND (? IS NULL OR (p.paid_at >= ? AND p.paid_at < ?))",
-        (start, start, end),
+        " AND (:start IS NULL OR (p.paid_at >= :start AND p.paid_at < :end))",
+        {"start": start, "end": end},
     ).fetchone()
     branches = []
     for row in rows:

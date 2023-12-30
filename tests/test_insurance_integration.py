@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from pathlib import Path
 
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, database_at_schema, seed_legacy_invoice_reminder, table_names
 from tests.test_claim_payouts import approved_claim
 from tests.test_insurance import make_policy
 
 from vetora.health import health_report
-from vetora.migrations import MIGRATIONS
 from vetora.reminders import generate_reminders, list_reminders
 from vetora.reporting import operations_summary
 from vetora.store import Store
@@ -56,37 +54,9 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
     # schema 16 with a live payment and reminder that the migration-17
     # table rebuilds must carry across untouched.
     path = tmp_path / "old.db"
-    connection = sqlite3.connect(path)
-    for version, script in MIGRATIONS:
-        if version > 16:
-            break
-        connection.executescript(script)
-        connection.execute(f"PRAGMA user_version = {version}")
+    connection = database_at_schema(path, 16)
     stamp = "2026-01-01T00:00:00Z"
-    connection.execute(
-        "INSERT INTO owners (id, full_name, email, created_at)"
-        " VALUES (1, 'Ada', 'ada@example.com', ?)",
-        (stamp,),
-    )
-    connection.execute(
-        "INSERT INTO invoices (id, owner_id, status, created_by, created_at)"
-        " VALUES (1, 1, 'issued', 'reception', ?)",
-        (stamp,),
-    )
-    connection.execute(
-        "INSERT INTO payments (id, invoice_id, amount_cents, method, reference,"
-        " recorded_by, paid_at, created_at) VALUES (1, 1, 500, 'card', 'txn-1',"
-        " 'cashier', ?, ?)",
-        (stamp, stamp),
-    )
-    connection.execute(
-        "INSERT INTO reminders (id, kind, entity, entity_id, owner_id, due_at, message,"
-        " dedupe_key, created_at) VALUES (1, 'invoice', 'invoice', 1, 1, ?,"
-        " 'Invoice 1 has an outstanding balance', 'invoice:1:2026-01-01', ?)",
-        (stamp, stamp),
-    )
-    connection.commit()
-    connection.close()
+    seed_legacy_invoice_reminder(connection, stamp, with_payment=True)
     with Store(path) as store:
         assert store.schema_version == 18
         payment = store.connection.execute(
@@ -97,13 +67,7 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
             "SELECT kind, message FROM reminders WHERE id = 1"
         ).fetchone()
         assert reminder[0] == "invoice"
-        tables = {
-            row[0]
-            for row in store.connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
-        assert {"insurers", "policies", "claims", "claim_payouts"} <= tables
+        assert {"insurers", "policies", "claims", "claim_payouts"} <= table_names(store)
         # The widened CHECK accepts the insurance method after upgrade.
         store.connection.execute(
             "INSERT INTO payments (invoice_id, amount_cents, method, recorded_by,"

@@ -8,13 +8,12 @@ before rota tables existed.
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.conftest import ACTOR, STAFF_ADD
+from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
 
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
 from vetora.cli import main
@@ -268,15 +267,7 @@ def test_week_start_for_normalises_to_monday() -> None:
 
 def test_upgrade_from_schema_15_keeps_live_data_and_defaults_off(tmp_path: Path) -> None:
     path = tmp_path / "clinic.db"
-    connection = sqlite3.connect(path)
-    # Migration 15 rebuilds tables; it needs the same pragmas Store
-    # sets when applying it, or references follow the renamed tables.
-    connection.execute("PRAGMA foreign_keys = OFF")
-    connection.execute("PRAGMA legacy_alter_table = ON")
-    for version, script in MIGRATIONS:
-        if version <= 15:
-            connection.executescript(script)
-            connection.execute(f"PRAGMA user_version = {version}")
+    connection = database_at_schema(path, 15)
     stamp = "2026-01-01T00:00:00Z"
     connection.executemany(
         "INSERT INTO owners VALUES (?, ?, ?, NULL, NULL, ?)",

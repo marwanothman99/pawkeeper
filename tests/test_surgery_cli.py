@@ -3,128 +3,59 @@
 from __future__ import annotations
 
 import json
-import sqlite3
+import shlex
 from pathlib import Path
 
 import pytest
+from tests.conftest import database_at_schema, seed_legacy_invoice_reminder, table_names
+from tests.conftest import ok_cli_as as ok
+from tests.conftest import ok_json_as as ok_json
+from tests.conftest import run_cli_as as cli
 
-from vetora.cli import main
-from vetora.migrations import MIGRATIONS
 from vetora.store import Store
 
-
-def cli(db: Path, actor: str, *argv: str) -> int:
-    return main(["--db", str(db), "--actor", actor, *argv])
-
-
-def ok(db: Path, actor: str, *argv: str) -> None:
-    assert cli(db, actor, *argv) == 0, argv
-
-
-def ok_json(db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: str) -> object:
-    capsys.readouterr()
-    assert main(["--db", str(db), "--actor", actor, "--json", *argv]) == 0
-    return json.loads(capsys.readouterr().out)
+SCHEDULE = (
+    "surgery",
+    "schedule",
+    "--animal-id",
+    "1",
+    "--procedure-code",
+    "SPAY",
+    "--surgeon-id",
+    "1",
+    "--anaesthetist-id",
+    "2",
+    "--theatre-room-id",
+    "1",
+    "--starts-at",
+    "2026-02-01T09:00:00Z",
+)
 
 
 def seed(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    ok(db, "reception", "init")
-    ok(db, "reception", "owner", "add", "--name", "Ada", "--email", "ada@example.com")
-    ok(
-        db,
-        "reception",
-        "animal",
-        "add",
-        "--owner-id",
-        "1",
-        "--name",
-        "Biscuit",
-        "--species",
-        "dog",
-        "--weight-grams",
-        "8200",
-    )
-    ok(
-        db,
-        "reception",
-        "staff",
-        "add",
-        "--name",
-        "Grace",
-        "--role",
-        "veterinarian",
-        "--email",
-        "grace@example.com",
-    )
-    ok(
-        db,
-        "reception",
-        "staff",
-        "add",
-        "--name",
-        "Alan",
-        "--role",
-        "nurse",
-        "--email",
-        "alan@example.com",
-    )
-    ok(db, "reception", "room", "add", "--name", "Theatre 1", "--kind", "surgery")
-    ok(db, "reception", "room", "add", "--name", "Consult 1", "--kind", "consult")
-    ok(
-        db,
-        "manager",
-        "price",
-        "add",
-        "--code",
-        "SPAY-FEE",
-        "--name",
-        "Spay",
-        "--unit-price",
-        "450.00",
-    )
-    ok(
-        db,
-        "manager",
-        "procedure",
-        "add",
-        "--code",
-        "SPAY",
-        "--name",
-        "Spay",
-        "--typical-duration-minutes",
-        "60",
-        "--price-code",
-        "SPAY-FEE",
-    )
-    ok(
-        db,
-        "reception",
-        "medicine",
-        "add",
-        "--sku",
-        "KET",
-        "--name",
-        "Ketamine",
-        "--unit",
-        "vials",
-        "--controlled",
-    )
-    ok(
-        db,
-        "reception",
-        "medicine",
-        "receive",
-        "--sku",
-        "KET",
-        "--lot",
-        "L1",
-        "--expires-on",
-        "2027-12-01",
-        "--quantity",
-        "5",
-        "--witness",
-        "wanda",
-    )
+    steps = [
+        ("reception", "init"),
+        ("reception", "owner add --name Ada --email ada@example.com"),
+        ("reception", "animal add --owner-id 1 --name Biscuit --species dog --weight-grams 8200"),
+        ("reception", "staff add --name Grace --role veterinarian --email grace@example.com"),
+        ("reception", "staff add --name Alan --role nurse --email alan@example.com"),
+        ("reception", "room add --name 'Theatre 1' --kind surgery"),
+        ("reception", "room add --name 'Consult 1' --kind consult"),
+        ("manager", "price add --code SPAY-FEE --name Spay --unit-price 450.00"),
+        (
+            "manager",
+            "procedure add --code SPAY --name Spay"
+            " --typical-duration-minutes 60 --price-code SPAY-FEE",
+        ),
+        ("reception", "medicine add --sku KET --name Ketamine --unit vials --controlled"),
+        (
+            "reception",
+            "medicine receive --sku KET --lot L1 --expires-on 2027-12-01"
+            " --quantity 5 --witness wanda",
+        ),
+    ]
+    for actor, argv in steps:
+        ok(db, actor, *shlex.split(argv))
     capsys.readouterr()
 
 
@@ -133,71 +64,15 @@ def test_surgery_end_to_end_text_json_and_exit_codes(
 ) -> None:
     db = tmp_path / "clinic.db"
     seed(db, capsys)
-    case = ok_json(
-        db,
-        "reception",
-        capsys,
-        "surgery",
-        "schedule",
-        "--animal-id",
-        "1",
-        "--procedure-code",
-        "SPAY",
-        "--surgeon-id",
-        "1",
-        "--anaesthetist-id",
-        "2",
-        "--theatre-room-id",
-        "1",
-        "--starts-at",
-        "2026-02-01T09:00:00Z",
-    )
+    case = ok_json(db, "reception", capsys, *SCHEDULE)
     assert isinstance(case, dict) and case["status"] == "scheduled"
     assert case["checklist_missing"] == ["fasting", "consent", "bloodwork"]
     # Conflict and not-found are exit 1; bad input is exit 2.
-    assert (
-        cli(
-            db,
-            "reception",
-            "surgery",
-            "schedule",
-            "--animal-id",
-            "1",
-            "--procedure-code",
-            "SPAY",
-            "--surgeon-id",
-            "1",
-            "--anaesthetist-id",
-            "2",
-            "--theatre-room-id",
-            "1",
-            "--starts-at",
-            "2026-02-01T09:30:00Z",
-        )
-        == 1
-    )
+    clash = SCHEDULE[:-1] + ("2026-02-01T09:30:00Z",)
+    assert cli(db, "reception", *clash) == 1
     assert cli(db, "reception", "surgery", "show", "99") == 1
-    assert (
-        cli(
-            db,
-            "reception",
-            "surgery",
-            "schedule",
-            "--animal-id",
-            "1",
-            "--procedure-code",
-            "SPAY",
-            "--surgeon-id",
-            "1",
-            "--anaesthetist-id",
-            "1",
-            "--theatre-room-id",
-            "1",
-            "--starts-at",
-            "2026-02-02T09:00:00Z",
-        )
-        == 2
-    )
+    same_person = tuple("1" if part == "2" else part for part in SCHEDULE)
+    assert cli(db, "reception", *same_person) == 2
     capsys.readouterr()
     ok(db, "reception", "surgery", "admit", "1")
     assert cli(db, "reception", "surgery", "anaesthetise", "1") == 1
@@ -212,7 +87,6 @@ def test_surgery_end_to_end_text_json_and_exit_codes(
         "--consent-signed",
         "--bloodwork-done",
     )
-    capsys.readouterr()
     drug = ok_json(
         db,
         "alan",
@@ -247,32 +121,11 @@ def test_surgery_end_to_end_text_json_and_exit_codes(
     ok(
         db,
         "alan",
-        "surgery",
-        "vitals",
-        "1",
-        "--recorded-at",
-        "2026-02-01T09:20:00Z",
-        "--heart-rate-bpm",
-        "110",
-        "--spo2-percent",
-        "98",
-        "--temperature-c",
-        "38.4",
+        *"surgery vitals 1 --recorded-at 2026-02-01T09:20:00Z"
+        " --heart-rate-bpm 110 --spo2-percent 98 --temperature-c 38.4".split(),
     )
-    assert (
-        cli(
-            db,
-            "alan",
-            "surgery",
-            "vitals",
-            "1",
-            "--recorded-at",
-            "2026-02-01T09:25:00Z",
-            "--spo2-percent",
-            "101",
-        )
-        == 2
-    )
+    bad_vitals = "surgery vitals 1 --recorded-at 2026-02-01T09:25:00Z --spo2-percent 101"
+    assert cli(db, "alan", *bad_vitals.split()) == 2
     capsys.readouterr()
     trend = ok_json(db, "reception", capsys, "surgery", "vitals-trend", "1")
     assert isinstance(trend, dict) and trend["heart_rate_bpm"]["latest"] == 110  # type: ignore[index]
@@ -309,30 +162,11 @@ def test_surgery_reporting_transfer_health_and_reminders(
 ) -> None:
     db = tmp_path / "clinic.db"
     seed(db, capsys)
-    ok(
-        db,
-        "reception",
-        "surgery",
-        "schedule",
-        "--animal-id",
-        "1",
-        "--procedure-code",
-        "SPAY",
-        "--surgeon-id",
-        "1",
-        "--anaesthetist-id",
-        "2",
-        "--theatre-room-id",
-        "1",
-        "--starts-at",
-        "2026-02-01T09:00:00Z",
-    )
-    capsys.readouterr()
+    ok(db, "reception", *SCHEDULE)
     report = ok_json(
         db, "reception", capsys, "report", "surgery", "--from", "2026-02-01", "--to", "2026-02-01"
     )
-    assert isinstance(report, dict)
-    assert report["by_status"] == {"scheduled": 1}
+    assert isinstance(report, dict) and report["by_status"] == {"scheduled": 1}
     assert report["by_procedure"][0]["procedure_code"] == "SPAY"  # type: ignore[index]
     theatre = report["by_theatre"][0]  # type: ignore[index]
     assert theatre["booked_minutes"] == 60
@@ -369,7 +203,6 @@ def test_surgery_reporting_transfer_health_and_reminders(
         "--unit-price",
         "450.00",
     )
-    capsys.readouterr()
     imported = ok_json(
         other,
         "manager",
@@ -389,42 +222,21 @@ def test_strict_roles_for_procedure_and_administer(
 ) -> None:
     db = tmp_path / "clinic.db"
     seed(db, capsys)
-    ok(db, "root", "actor", "add", "--name", "root", "--role", "admin")
-    ok(db, "root", "actor", "add", "--name", "reception", "--role", "receptionist")
-    ok(db, "root", "actor", "add", "--name", "alan", "--role", "nurse")
-    ok(db, "root", "actor", "add", "--name", "manager", "--role", "manager")
+    for name, role in (
+        ("root", "admin"),
+        ("reception", "receptionist"),
+        ("alan", "nurse"),
+        ("manager", "manager"),
+    ):
+        ok(db, "root", "actor", "add", "--name", name, "--role", role)
     ok(db, "root", "settings", "strict-actor", "--on")
     capsys.readouterr()
     # Catalogue changes are manager work; administering is clinical work.
-    assert (
-        cli(
-            db,
-            "alan",
-            "procedure",
-            "add",
-            "--code",
-            "DENTAL",
-            "--name",
-            "Dental",
-            "--typical-duration-minutes",
-            "45",
-        )
-        == 1
-    )
+    dental = "procedure add --code DENTAL --name Dental --typical-duration-minutes 45"
+    assert cli(db, "alan", *dental.split()) == 1
     assert cli(db, "reception", "surgery", "administer-drug", "1") == 1
     capsys.readouterr()
-    ok(
-        db,
-        "manager",
-        "procedure",
-        "add",
-        "--code",
-        "DENTAL",
-        "--name",
-        "Dental",
-        "--typical-duration-minutes",
-        "45",
-    )
+    ok(db, "manager", *dental.split())
 
 
 def test_upgrade_from_schema_17_preserves_live_data(tmp_path: Path) -> None:
@@ -432,34 +244,9 @@ def test_upgrade_from_schema_17_preserves_live_data(tmp_path: Path) -> None:
     # schema 17 with a live invoice and reminder that migration 18's
     # reminder rebuild and new columns must carry across untouched.
     path = tmp_path / "old.db"
-    connection = sqlite3.connect(path)
-    # Same rebuild pragmas Store applies around each migration.
-    connection.execute("PRAGMA foreign_keys = OFF")
-    connection.execute("PRAGMA legacy_alter_table = ON")
-    for version, script in MIGRATIONS:
-        if version > 17:
-            break
-        connection.executescript(script)
-        connection.execute(f"PRAGMA user_version = {version}")
+    connection = database_at_schema(path, 17)
     stamp = "2026-01-01T00:00:00Z"
-    connection.execute(
-        "INSERT INTO owners (id, full_name, email, created_at)"
-        " VALUES (1, 'Ada', 'ada@example.com', ?)",
-        (stamp,),
-    )
-    connection.execute(
-        "INSERT INTO invoices (id, owner_id, status, created_by, created_at)"
-        " VALUES (1, 1, 'issued', 'reception', ?)",
-        (stamp,),
-    )
-    connection.execute(
-        "INSERT INTO reminders (id, kind, entity, entity_id, owner_id, due_at, message,"
-        " dedupe_key, created_at) VALUES (1, 'invoice', 'invoice', 1, 1, ?,"
-        " 'Invoice 1 has an outstanding balance', 'invoice:1:2026-01-01', ?)",
-        (stamp, stamp),
-    )
-    connection.commit()
-    connection.close()
+    seed_legacy_invoice_reminder(connection, stamp)
     with Store(path) as store:
         assert store.schema_version == 18
         invoice = store.connection.execute(
@@ -470,19 +257,13 @@ def test_upgrade_from_schema_17_preserves_live_data(tmp_path: Path) -> None:
             "SELECT kind, message FROM reminders WHERE id = 1"
         ).fetchone()
         assert reminder[0] == "invoice"
-        tables = {
-            row[0]
-            for row in store.connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
         assert {
             "surgery_procedures",
             "surgery_cases",
             "anaesthesia_drugs",
             "surgery_vitals",
             "surgery_complications",
-        } <= tables
+        } <= table_names(store)
         # The widened CHECK accepts the surgery reminder kinds.
         store.connection.execute(
             "INSERT INTO reminders (kind, entity, entity_id, owner_id, due_at, message,"

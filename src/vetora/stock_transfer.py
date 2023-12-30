@@ -11,16 +11,14 @@ different from the actor, exactly as for any other movement.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
 from vetora.branches import resolve_branch
 from vetora.common import now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine, require_witness
-from vetora.stock import apply_movement
+from vetora.stock import apply_movement, clean_stock_request, fefo_allocations, fefo_batches
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_text
 
 
 def transfer_stock(
@@ -35,11 +33,7 @@ def transfer_stock(
     witness: str | None = None,
     on_date: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    if quantity <= 0:
-        raise ValidationError("quantity must be positive")
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    today = parse_date(on_date, field="on date") if on_date else datetime.now(timezone.utc).date()
+    actor, clean_reason, today = clean_stock_request(actor, quantity, reason, on_date)
     with store.transaction():
         source = resolve_branch(store, from_branch, require_active=True)
         destination = resolve_branch(store, to_branch, require_active=True)
@@ -50,12 +44,9 @@ def transfer_stock(
             )
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
-        batches = store.connection.execute(
-            "SELECT id, lot, expires_on, quantity_on_hand FROM medicine_batches"
-            " WHERE medicine_id = ? AND branch_id = ? AND quantity_on_hand > 0"
-            " AND expires_on >= ? ORDER BY expires_on, id",
-            (medicine["id"], source["id"], today.isoformat()),
-        ).fetchall()
+        batches = fefo_batches(
+            store, medicine_id=int(medicine["id"]), branch_id=int(source["id"]), today=today
+        )
         usable = sum(int(row["quantity_on_hand"]) for row in batches)
         if usable < quantity:
             raise InvalidStateError(
@@ -64,12 +55,8 @@ def transfer_stock(
                 " (expired stock never transfers)"
             )
         detail = f"{clean_reason} ({source['code']} -> {destination['code']})"
-        remaining = quantity
         movements = []
-        for row in batches:
-            if remaining == 0:
-                break
-            take = min(remaining, int(row["quantity_on_hand"]))
+        for row, take in fefo_allocations(batches, quantity):
             destination_batch_id = _destination_batch(
                 store,
                 medicine_id=int(medicine["id"]),
@@ -104,7 +91,6 @@ def transfer_stock(
                     "to_balance_after": into["balance_after"],
                 }
             )
-            remaining -= take
         summary = f"{medicine['sku']} {quantity} {source['code']} -> {destination['code']}"
         store.audit(actor, "transfer_out", "branch", int(source["id"]), summary, now_iso())
         store.audit(actor, "transfer_in", "branch", int(destination["id"]), summary, now_iso())

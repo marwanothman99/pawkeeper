@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from vetora.cli import main as cli_main
 from vetora.clinical import open_visit
+from vetora.migrations import MIGRATIONS
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.scheduling import book_appointment
 from vetora.store import Store
+from vetora.surgery import schedule_case, update_checklist
+from vetora.surgery_lifecycle import advance_case
 from vetora.surgery_procedures import create_procedure
 
 ACTOR = "reception"
@@ -124,3 +130,112 @@ def theatre(store: Store, clinic: dict[str, int]) -> dict[str, int]:
     )
     create_procedure(store, actor=ACTOR, code="SPAY", name="Spay", typical_duration_minutes=60)
     return {**clinic, "theatre_id": room["id"], "surgeon2_id": surgeon2["id"]}
+
+
+def schedule_surgery_case(
+    store: Store, theatre: dict[str, int], **overrides: object
+) -> dict[str, object]:
+    """The fixture theatre's standard case, shared across surgery tests."""
+    values: dict[str, object] = {
+        "actor": ACTOR,
+        "animal_id": theatre["animal_id"],
+        "procedure_code": "SPAY",
+        "surgeon_id": theatre["veterinarian_id"],
+        "anaesthetist_id": theatre["nurse_id"],
+        "theatre_room_id": theatre["theatre_id"],
+        "starts_at": "2026-02-01T09:00:00Z",
+    }
+    values.update(overrides)
+    return schedule_case(store, **values)  # type: ignore[arg-type]
+
+
+def complete_surgery_checklist(store: Store, case_id: int) -> None:
+    update_checklist(
+        store,
+        actor=ACTOR,
+        case_id=case_id,
+        fasting_confirmed=True,
+        consent_signed=True,
+        bloodwork_done=True,
+    )
+
+
+def advance_surgery(store: Store, case_id: int, *statuses: str) -> None:
+    for status in statuses:
+        advance_case(store, actor=ACTOR, case_id=case_id, new_status=status)
+
+
+def run_cli_as(db: Path, actor: str, *argv: str) -> int:
+    """Run the real CLI against ``db`` as ``actor``; returns exit code."""
+    return cli_main(["--db", str(db), "--actor", actor, *argv])
+
+
+def ok_cli_as(db: Path, actor: str, *argv: str) -> None:
+    assert run_cli_as(db, actor, *argv) == 0, argv
+
+
+def ok_json_as(db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: str) -> object:
+    capsys.readouterr()
+    assert cli_main(["--db", str(db), "--actor", actor, "--json", *argv]) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def database_at_schema(path: Path, version: int) -> sqlite3.Connection:
+    """A database as an older build left it, open for raw seeding.
+
+    Applies migrations up to ``version`` with the same rebuild pragmas
+    Store uses, so upgrade tests start from a faithful old schema.
+    """
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA foreign_keys = OFF")
+    connection.execute("PRAGMA legacy_alter_table = ON")
+    for migration_version, script in MIGRATIONS:
+        if migration_version > version:
+            break
+        connection.executescript(script)
+        connection.execute(f"PRAGMA user_version = {migration_version}")
+    return connection
+
+
+def seed_legacy_invoice_reminder(
+    connection: sqlite3.Connection, stamp: str, *, with_payment: bool = False
+) -> None:
+    """Owner 1, issued invoice 1 and its reminder, as an old build left them."""
+    rows = [
+        (
+            "INSERT INTO owners (id, full_name, email, created_at)"
+            " VALUES (1, 'Ada', 'ada@example.com', ?)",
+            (stamp,),
+        ),
+        (
+            "INSERT INTO invoices (id, owner_id, status, created_by, created_at)"
+            " VALUES (1, 1, 'issued', 'reception', ?)",
+            (stamp,),
+        ),
+        (
+            "INSERT INTO reminders (id, kind, entity, entity_id, owner_id, due_at, message,"
+            " dedupe_key, created_at) VALUES (1, 'invoice', 'invoice', 1, 1, ?,"
+            " 'Invoice 1 has an outstanding balance', 'invoice:1:2026-01-01', ?)",
+            (stamp, stamp),
+        ),
+    ]
+    if with_payment:
+        rows.append(
+            (
+                "INSERT INTO payments (id, invoice_id, amount_cents, method, reference,"
+                " recorded_by, paid_at, created_at) VALUES (1, 1, 500, 'card', 'txn-1',"
+                " 'cashier', ?, ?)",
+                (stamp, stamp),
+            )
+        )
+    for sql, params in rows:
+        connection.execute(sql, params)
+    connection.commit()
+    connection.close()
+
+
+def table_names(store: Store) -> set[str]:
+    return {
+        row[0]
+        for row in store.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }

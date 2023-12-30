@@ -119,145 +119,133 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     resolve.add_argument("--resolved-at", help="ISO-8601 with timezone")
 
 
-def _advance(status: str) -> Callable[[Store, argparse.Namespace], Any]:
-    def handler(store: Store, args: argparse.Namespace) -> Any:
-        return surgery_lifecycle.advance_case(
-            store,
-            actor=args.actor,
-            case_id=args.case_id,
-            new_status=status,
-            at=args.at,
-            reason=args.reason,
-        )
-
-    return handler
-
-
-_HANDLERS: dict[tuple[str, str], Callable[[Store, argparse.Namespace], Any]] = {
-    ("procedure", "add"): lambda store, args: create_procedure(
-        store,
-        actor=args.actor,
-        code=args.code,
-        name=args.name,
-        typical_duration_minutes=args.typical_duration_minutes,
-        price_code=args.price_code,
+# Dispatch table: (command, action) -> domain function, the argument
+# names it takes (argparse dests match domain parameters), and whether
+# it is a mutation needing the audited actor. Advance verbs share
+# ``advance_case`` with their target status appended.
+_ADVANCE = {
+    "admit": "admitted",
+    "anaesthetise": "anaesthetised",
+    "start": "in_progress",
+    "recovery": "recovery",
+    "cancel": "cancelled",
+    "postpone": "postponed",
+}
+_Spec = tuple[Callable[..., Any], tuple[str, ...], bool]
+_SPECS: dict[tuple[str, str], _Spec] = {
+    ("procedure", "add"): (
+        create_procedure,
+        ("code", "name", "typical_duration_minutes", "price_code"),
+        True,
     ),
-    ("procedure", "list"): lambda store, args: list_procedures(store, active_only=args.active_only),
-    ("procedure", "deactivate"): lambda store, args: deactivate_procedure(
-        store, actor=args.actor, code=args.code
+    ("procedure", "list"): (list_procedures, ("active_only",), False),
+    ("procedure", "deactivate"): (deactivate_procedure, ("code",), True),
+    ("surgery", "schedule"): (
+        surgery.schedule_case,
+        (
+            "animal_id",
+            "procedure_code",
+            "surgeon_id",
+            "anaesthetist_id",
+            "theatre_room_id",
+            "starts_at",
+            "duration_minutes",
+        ),
+        True,
     ),
-    ("surgery", "schedule"): lambda store, args: surgery.schedule_case(
-        store,
-        actor=args.actor,
-        animal_id=args.animal_id,
-        procedure_code=args.procedure_code,
-        surgeon_id=args.surgeon_id,
-        anaesthetist_id=args.anaesthetist_id,
-        theatre_room_id=args.theatre_room_id,
-        starts_at=args.starts_at,
-        duration_minutes=args.duration_minutes,
+    ("surgery", "list"): (
+        surgery.list_cases,
+        ("status", "animal_id", "surgeon_id", "branch", "limit"),
+        False,
     ),
-    ("surgery", "list"): lambda store, args: surgery.list_cases(
-        store,
-        status=args.status,
-        animal_id=args.animal_id,
-        surgeon_id=args.surgeon_id,
-        on_date=args.date,
-        branch=args.branch,
-        limit=args.limit,
+    ("surgery", "show"): (surgery_observations.surgery_record, ("case_id",), False),
+    ("surgery", "checklist"): (
+        surgery.update_checklist,
+        ("case_id", "fasting_confirmed", "consent_signed", "bloodwork_done", "weight_grams"),
+        True,
     ),
-    ("surgery", "show"): lambda store, args: surgery_observations.surgery_record(
-        store, args.case_id
+    ("surgery", "reschedule"): (
+        surgery_lifecycle.reschedule_case,
+        ("case_id", "starts_at", "duration_minutes"),
+        True,
     ),
-    ("surgery", "checklist"): lambda store, args: surgery.update_checklist(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        fasting_confirmed=args.fasting_confirmed,
-        consent_signed=args.consent_signed,
-        bloodwork_done=args.bloodwork_done,
-        weight_grams=args.weight_grams,
+    ("surgery", "discharge"): (
+        surgery_lifecycle.discharge_case,
+        (
+            "case_id",
+            "instructions",
+            "outcome",
+            "at",
+            "follow_up_at",
+            "follow_up_room_id",
+            "follow_up_duration_minutes",
+        ),
+        True,
     ),
-    ("surgery", "admit"): _advance("admitted"),
-    ("surgery", "anaesthetise"): _advance("anaesthetised"),
-    ("surgery", "start"): _advance("in_progress"),
-    ("surgery", "recovery"): _advance("recovery"),
-    ("surgery", "cancel"): _advance("cancelled"),
-    ("surgery", "postpone"): _advance("postponed"),
-    ("surgery", "reschedule"): lambda store, args: surgery_lifecycle.reschedule_case(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        starts_at=args.starts_at,
-        duration_minutes=args.duration_minutes,
+    ("surgery", "plan-drug"): (
+        anaesthesia.plan_drug,
+        (
+            "case_id",
+            "sku",
+            "dose_mg_per_kg",
+            "concentration_mg_per_ml",
+            "quantity_units",
+            "price_code",
+        ),
+        True,
     ),
-    ("surgery", "discharge"): lambda store, args: surgery_lifecycle.discharge_case(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        instructions=args.instructions,
-        outcome=args.outcome,
-        at=args.at,
-        follow_up_at=args.follow_up_at,
-        follow_up_room_id=args.follow_up_room_id,
-        follow_up_duration_minutes=args.follow_up_duration_minutes,
+    ("surgery", "administer-drug"): (
+        anaesthesia.administer_drug,
+        ("drug_id", "witness", "administered_at", "dose_mg_per_kg", "quantity_units"),
+        True,
     ),
-    ("surgery", "plan-drug"): lambda store, args: anaesthesia.plan_drug(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        sku=args.sku,
-        dose_mg_per_kg=args.dose_mg_per_kg,
-        concentration_mg_per_ml=args.concentration_mg_per_ml,
-        quantity_units=args.quantity_units,
-        price_code=args.price_code,
+    ("surgery", "cancel-drug"): (anaesthesia.cancel_drug, ("drug_id",), True),
+    ("surgery", "vitals"): (
+        surgery_observations.record_vitals,
+        (
+            "case_id",
+            "recorded_at",
+            "heart_rate_bpm",
+            "respiratory_rate",
+            "spo2_percent",
+            "temperature_c",
+            "systolic_bp",
+            "diastolic_bp",
+        ),
+        True,
     ),
-    ("surgery", "administer-drug"): lambda store, args: anaesthesia.administer_drug(
-        store,
-        actor=args.actor,
-        drug_id=args.drug_id,
-        witness=args.witness,
-        administered_at=args.administered_at,
-        dose_mg_per_kg=args.dose_mg_per_kg,
-        quantity_units=args.quantity_units,
+    ("surgery", "vitals-trend"): (surgery_observations.vitals_trend, ("case_id",), False),
+    ("surgery", "complication"): (
+        surgery_observations.add_complication,
+        ("case_id", "description", "severity", "recorded_at"),
+        True,
     ),
-    ("surgery", "cancel-drug"): lambda store, args: anaesthesia.cancel_drug(
-        store, actor=args.actor, drug_id=args.drug_id
-    ),
-    ("surgery", "vitals"): lambda store, args: surgery_observations.record_vitals(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        recorded_at=args.recorded_at,
-        heart_rate_bpm=args.heart_rate_bpm,
-        respiratory_rate=args.respiratory_rate,
-        spo2_percent=args.spo2_percent,
-        temperature_c=args.temperature_c,
-        systolic_bp=args.systolic_bp,
-        diastolic_bp=args.diastolic_bp,
-    ),
-    ("surgery", "vitals-trend"): lambda store, args: surgery_observations.vitals_trend(
-        store, args.case_id
-    ),
-    ("surgery", "complication"): lambda store, args: surgery_observations.add_complication(
-        store,
-        actor=args.actor,
-        case_id=args.case_id,
-        description=args.description,
-        severity=args.severity,
-        recorded_at=args.recorded_at,
-    ),
-    ("surgery", "complication-resolve"): lambda store, args: (
-        surgery_observations.resolve_complication(
-            store,
-            actor=args.actor,
-            complication_id=args.complication_id,
-            resolved_at=args.resolved_at,
-        )
+    ("surgery", "complication-resolve"): (
+        surgery_observations.resolve_complication,
+        ("complication_id", "resolved_at"),
+        True,
     ),
 }
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    handler = _HANDLERS.get((args.command, args.action))
-    return handler(store, args) if handler is not None else None
+    if args.command == "surgery" and args.action in _ADVANCE:
+        return surgery_lifecycle.advance_case(
+            store,
+            actor=args.actor,
+            case_id=args.case_id,
+            new_status=_ADVANCE[args.action],
+            at=args.at,
+            reason=args.reason,
+        )
+    spec = _SPECS.get((args.command, args.action))
+    if spec is None:
+        return None
+    function, names, mutation = spec
+    values = vars(args)
+    kwargs = {name: values[name] for name in names}
+    if args.command == "surgery" and args.action == "list":
+        kwargs["on_date"] = args.date
+    if mutation:
+        kwargs["actor"] = args.actor
+    return function(store, **kwargs)

@@ -17,7 +17,7 @@ from vetora.branches import branch_filter_id, require_same_branch, resolve_branc
 from vetora.common import now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
-from vetora.resource_conflicts import refuse_resource_conflicts
+from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
 from vetora.rota import require_rota_coverage
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
 from vetora.store import Store
@@ -31,16 +31,7 @@ from vetora.validation import (
     utc_midnight,
 )
 
-CASE_STATUSES = (
-    "scheduled",
-    "admitted",
-    "anaesthetised",
-    "in_progress",
-    "recovery",
-    "discharged",
-    "cancelled",
-    "postponed",
-)
+CASE_STATUSES = (*SURGERY_BLOCKING_STATUSES, "cancelled", "postponed")
 _TEAM_CONTEXT = "surgery happens at the team's home branch"
 
 _CASE_SELECT = (
@@ -110,25 +101,22 @@ def list_cases(
         day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
     rows = store.connection.execute(
-        _CASE_SELECT + " WHERE (? IS NULL OR c.status = ?)"
-        " AND (? IS NULL OR c.animal_id = ?) AND (? IS NULL OR c.surgeon_id = ?)"
-        " AND (? IS NULL OR r.branch_id = ?)"
-        " AND (? IS NULL OR (c.starts_at >= ? AND c.starts_at < ?))"
-        " ORDER BY c.starts_at, c.id LIMIT ?",
-        (
-            status,
-            status,
-            animal_id,
-            animal_id,
-            surgeon_id,
-            surgeon_id,
-            branch_id,
-            branch_id,
-            day_start,
-            day_start,
-            day_end,
-            limit,
-        ),
+        _CASE_SELECT + " WHERE (:status IS NULL OR c.status = :status)"
+        " AND (:animal IS NULL OR c.animal_id = :animal)"
+        " AND (:surgeon IS NULL OR c.surgeon_id = :surgeon)"
+        " AND (:branch IS NULL OR r.branch_id = :branch)"
+        " AND (:day_start IS NULL OR (c.starts_at >= :day_start"
+        " AND c.starts_at < :day_end))"
+        " ORDER BY c.starts_at, c.id LIMIT :limit",
+        {
+            "status": status,
+            "animal": animal_id,
+            "surgeon": surgeon_id,
+            "branch": branch_id,
+            "day_start": day_start,
+            "day_end": day_end,
+            "limit": limit,
+        },
     ).fetchall()
     return [_case_row(row) for row in rows]
 
