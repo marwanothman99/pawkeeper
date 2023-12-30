@@ -86,7 +86,7 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
         " br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
-        " COALESCE(SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440"
+        " COALESCE(SUM(CAST(ROUND((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440)"
         "                   AS INTEGER)), 0) AS booked_minutes,"
         " SUM(CASE WHEN ap.status = 'completed' THEN 1 ELSE 0 END) AS completed,"
         " SUM(CASE WHEN ap.status = 'no_show' THEN 1 ELSE 0 END) AS no_shows,"
@@ -101,7 +101,7 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
     rooms = store.connection.execute(
         "SELECT r.id AS room_id, r.name AS room_name, r.kind, br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
-        " COALESCE(SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440"
+        " COALESCE(SUM(CAST(ROUND((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440)"
         "                   AS INTEGER)), 0) AS booked_minutes"
         " FROM rooms r JOIN branches br ON br.id = r.branch_id"
         " LEFT JOIN appointments ap"
@@ -255,7 +255,7 @@ def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
     vet_rows = store.connection.execute(
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
         " COUNT(*) AS appointments,"
-        " SUM(CAST((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440 AS INTEGER))"
+        " SUM(CAST(ROUND((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440) AS INTEGER))"
         "   AS booked_minutes"
         " FROM appointments ap JOIN staff s ON s.id = ap.veterinarian_id"
         " WHERE ap.starts_at >= ? AND ap.starts_at < ?"

@@ -31,7 +31,7 @@ def surgery_report(
     theatres = store.connection.execute(
         "SELECT r.id AS theatre_room_id, r.name AS theatre_name,"
         " br.code AS branch_code, COUNT(c.id) AS cases,"
-        " COALESCE(SUM(CAST((julianday(c.ends_at) - julianday(c.starts_at)) * 1440"
+        " COALESCE(SUM(CAST(ROUND((julianday(c.ends_at) - julianday(c.starts_at)) * 1440)"
         "                   AS INTEGER)), 0) AS booked_minutes"
         " FROM rooms r JOIN branches br ON br.id = r.branch_id"
         " LEFT JOIN surgery_cases c ON c.theatre_room_id = r.id"
