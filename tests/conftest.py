@@ -11,6 +11,7 @@ from vetora.clinical import open_visit
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.scheduling import book_appointment
 from vetora.store import Store
+from vetora.surgery_procedures import create_procedure
 
 ACTOR = "reception"
 # Shared CLI argv for creating the fixture veterinarian.
@@ -108,3 +109,18 @@ def open_clinic_visit(
         presenting_complaint=complaint,
         appointment_id=appointment_id,
     )
+
+
+@pytest.fixture()
+def theatre(store: Store, clinic: dict[str, int]) -> dict[str, int]:
+    """The clinic plus a surgery theatre, second surgeon and a procedure."""
+    room = create_room(store, actor=ACTOR, name="Theatre 1", kind="surgery")
+    surgeon2 = create_staff(
+        store,
+        actor=ACTOR,
+        full_name="Edsger Dijkstra",
+        role="veterinarian",
+        email="edsger@example.com",
+    )
+    create_procedure(store, actor=ACTOR, code="SPAY", name="Spay", typical_duration_minutes=60)
+    return {**clinic, "theatre_id": room["id"], "surgeon2_id": surgeon2["id"]}
