@@ -22,7 +22,8 @@ for an unpatched vulnerability.
   a role matrix for sensitive commands (issuing/crediting invoices,
   taking payments and refunds, dispensing, exports, actor and settings
   administration, insurer/policy administration, claim decisions and
-  payouts). Every command is classified read / any-registered-actor /
+  payouts, surgery procedure administration and anaesthesia drug
+  administration). Every command is classified read / any-registered-actor /
   role-restricted, and an unclassified command is refused fail-closed
   rather than defaulting to any registered actor. This is CLI authorisation, still not authentication:
   anyone who can read or write the database file directly can bypass
@@ -34,7 +35,8 @@ for an unpatched vulnerability.
   Invoice totals are derived from lines and payments, and segregation
   of duties separates invoice creation, issuing and payment recording
   by actor name. Controlled medicines require a second named witness
-  on every stock movement.
+  on every stock movement, including anaesthesia administration,
+  whose movement rows name the surgery case.
 - Invalid input fails loudly with a typed error. Nothing is clamped,
   defaulted or skipped silently.
 - Vetora makes no network calls and reads no secrets from the
