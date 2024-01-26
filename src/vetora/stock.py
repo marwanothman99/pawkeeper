@@ -280,6 +280,10 @@ def _visit_branch_id(store: Store, visit_id: int) -> int:
         " LEFT JOIN rooms r ON r.id = ap.room_id WHERE v.id = ?",
         (visit_id,),
     ).fetchone()
+    if row is None or row[0] is None:
+        # Callers validate the visit first, but a deleted visit or a
+        # veterinarian without a home branch must fail typed, not crash.
+        raise NotFoundError(f"visit {visit_id} does not exist or has no branch")
     return int(row[0])
 
 
