@@ -77,6 +77,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations_insurance import INSURANCE_MIGRATIONS
     from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
+    from vetora.migrations_surgery import SURGERY_MIGRATIONS
 
     # Era modules partition the sequence with no gap or overlap, so the
     # assembled order Store applies is exactly 1..latest.
@@ -89,8 +90,12 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     assert [version for version, _ in NETWORK_MIGRATIONS] == list(
         range(late_end + 1, network_end + 1)
     )
+    insurance_end = network_end + len(INSURANCE_MIGRATIONS)
     assert [version for version, _ in INSURANCE_MIGRATIONS] == list(
-        range(network_end + 1, len(MIGRATIONS) + 1)
+        range(network_end + 1, insurance_end + 1)
+    )
+    assert [version for version, _ in SURGERY_MIGRATIONS] == list(
+        range(insurance_end + 1, len(MIGRATIONS) + 1)
     )
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
@@ -162,3 +167,12 @@ def test_wal_sidecars_are_tightened_on_open(tmp_path: Path) -> None:
             sidecar = Path(f"{path}{suffix}")
             assert sidecar.exists(), suffix
             assert stat.S_IMODE(os.stat(sidecar).st_mode) == 0o600, suffix
+
+
+def test_store_refuses_a_directory_instead_of_chmodding_it(tmp_path: Path) -> None:
+    directory = tmp_path / "not-a-database"
+    directory.mkdir()
+    before = directory.stat().st_mode
+    with pytest.raises(StorageError, match="not a regular file"):
+        Store(directory)
+    assert directory.stat().st_mode == before

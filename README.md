@@ -1,8 +1,9 @@
 # Vetora
 
 Vetora is an operations CLI for veterinary practice networks: owners and
-animals, staff and rooms, and appointment booking with conflict detection
-across the veterinarian, the room and the animal at the same time. A
+animals, staff and rooms, appointment booking and surgery scheduling
+with conflict detection across people, rooms and the animal at the
+same time. A
 practice can run several branches (sites) in one database; a single-site
 practice never has to think about them, because everything defaults to
 the seeded `MAIN` branch. Data lives in a single SQLite database file,
@@ -70,7 +71,9 @@ than the message text.
 ## Scheduling rules
 
 - An appointment occupies the veterinarian, the room and the animal;
-  an overlap on any of the three refuses the booking.
+  an overlap on any of the three refuses the booking. Surgery cases
+  occupy surgeon, anaesthetist, theatre and animal under the same
+  shared conflict rule.
 - Overlap is half-open: ending at 10:00 and starting at 10:00 is fine.
 - Only veterinarians can be booked, and only while active.
 - Status moves `booked -> checked_in -> completed`, or to `cancelled` /
@@ -160,8 +163,8 @@ to results, flagging numeric analytes against their reference ranges;
 
 Reminders are an outbox (`reminder generate/list/mark-sent/
 mark-failed`): generation collects booked appointments, due care
-plans, unpaid invoices, recent abnormal lab results and expiring
-policies, deduplicated;
+plans, unpaid invoices, recent abnormal lab results, expiring
+policies and upcoming surgery cases, deduplicated;
 an external sender delivers them and the outcome is marked back.
 
 ## Insurance claims
@@ -256,7 +259,8 @@ is tied to, else `MAIN`. Stock moves between branches with
 `medicine transfer`: FEFO, expiry preserved, both sides written to the
 movement ledger in one transaction, and expired stock never transfers.
 A branch can be deactivated only when it has no future appointments,
-active boarding stays or open stock counts; `MAIN` cannot be
+active boarding stays, unfinished surgery cases or open stock
+counts; `MAIN` cannot be
 deactivated, because it is the default. `branch summary` reports
 counts, appointments, stays, stock and revenue per branch, with
 revenue that belongs to no branch reported as unattributed instead of
@@ -301,9 +305,10 @@ database keeps booking exactly as before. With
 `rota enforcement CODE on`, booking, rescheduling and waitlist
 promotion at that branch require a published (or completed)
 veterinarian shift covering the whole appointment - which is also
-what lets a visiting veterinarian work there. Cancelling a shift
-that covers booked appointments at an enforced branch refuses until
-they are moved. Two published shifts of the same role can swap people
+what lets a visiting veterinarian work there; surgery requires cover
+for both surgeon and anaesthetist in their own roles. Cancelling a
+shift that covers booked appointments or surgery cases at an
+enforced branch refuses until they are moved. Two published shifts of the same role can swap people
 with the counterpart's acceptance and a manager's approval; approval
 re-checks rest, weekly hours and stranded appointments, and the
 exchange is atomic. `rota coverage` reports staff and minutes by role
@@ -335,13 +340,89 @@ vetora --db clinic.db rota coverage \
 vetora --db clinic.db rota hours --week 2026-01-05
 ```
 
+## Surgery and anaesthesia
+
+The procedure catalogue (`procedure add/list/deactivate`) carries a
+typical duration and an optional price-list link. A surgery case
+occupies four resources at once - surgeon (a veterinarian),
+anaesthetist (a veterinarian or nurse, never the surgeon), a theatre
+room of kind `surgery`, and the animal - and conflicts are checked
+against appointments and other cases through one shared rule, so
+neither can double-book the other. The theatre's branch governs both
+people: home-branch, or published rota cover in each person's own
+role where the branch enforces its rota. Cancelled and postponed
+cases (reason required) free the slot; rescheduling re-checks team,
+branch and clashes.
+
+The lifecycle is `scheduled -> admitted -> anaesthetised ->
+in_progress -> recovery -> discharged`. Anaesthesia refuses until
+the pre-op checklist is complete: fasting confirmed, consent signed,
+bloodwork done and a weight recorded. Protocol drugs are planned
+with an exact Decimal dose (mg/kg x recorded weight; a missing
+weight refuses rather than guessing) and administered by dispensing
+real stock FEFO from the theatre's branch, so controlled medicines
+need their witness and the movement ledger names the case. Vitals
+observations are range-checked per metric, with a min/max/latest
+trend summary; complications are logged with severity and resolved
+explicitly. Discharge needs recovery, written post-op instructions
+and an outcome, refuses while planned drugs are unresolved, and can
+book the follow-up appointment plus its reminder atomically.
+`invoice from-surgery` drafts the procedure charge plus administered
+drugs exactly once, refusing any unpriced item instead of dropping
+it. Upcoming cases join the reminder outbox, and `report surgery`
+shows theatre utilisation and outcomes by procedure and status.
+
+```bash
+vetora --db clinic.db --actor reception staff add \
+  --name "Alan Turing" --role nurse --email alan@example.com
+vetora --db clinic.db --actor reception room add \
+  --name "Theatre 1" --kind surgery
+vetora --db clinic.db --actor manager price add \
+  --code SPAY-FEE --name "Spay" --unit-price 450.00
+vetora --db clinic.db --actor manager price add \
+  --code KET-FEE --name "Ketamine vial" --unit-price 12.50
+vetora --db clinic.db --actor manager procedure add \
+  --code SPAY --name Spay --typical-duration-minutes 60 \
+  --price-code SPAY-FEE
+vetora --db clinic.db --actor reception medicine add \
+  --sku KET --name Ketamine --unit vials --controlled
+vetora --db clinic.db --actor reception medicine receive \
+  --sku KET --lot L1 --expires-on 2027-12-01 --quantity 5 \
+  --witness wanda
+vetora --db clinic.db --actor reception surgery schedule \
+  --animal-id 1 --procedure-code SPAY --surgeon-id 1 \
+  --anaesthetist-id 3 --theatre-room-id 3 \
+  --starts-at 2026-02-01T09:00:00Z
+vetora --db clinic.db --actor reception surgery admit 1
+vetora --db clinic.db --actor reception surgery checklist 1 \
+  --fasting-confirmed --consent-signed --bloodwork-done
+vetora --db clinic.db --actor alan surgery plan-drug 1 --sku KET \
+  --dose-mg-per-kg 5.5 --concentration-mg-per-ml 100 \
+  --price-code KET-FEE
+vetora --db clinic.db --actor alan surgery administer-drug 1 \
+  --witness grace --administered-at 2026-02-01T09:05:00Z
+vetora --db clinic.db --actor reception surgery anaesthetise 1
+vetora --db clinic.db --actor reception surgery start 1
+vetora --db clinic.db --actor alan surgery vitals 1 \
+  --recorded-at 2026-02-01T09:20:00Z --heart-rate-bpm 110 \
+  --spo2-percent 98 --temperature-c 38.4
+vetora --db clinic.db surgery vitals-trend 1
+vetora --db clinic.db --actor reception surgery recovery 1
+vetora --db clinic.db --actor reception surgery discharge 1 \
+  --instructions "rest and lead walks" \
+  --follow-up-at 2026-02-08T09:00:00Z --follow-up-room-id 1
+vetora --db clinic.db --actor reception invoice from-surgery --case-id 1
+vetora --db clinic.db report surgery --from 2026-02-01 --to 2026-02-28
+```
+
 ## Import, export and backup
 
-Any entity (including rota weeks, shifts, swaps, insurers, policies
-and claims) exports to CSV or
+Any entity (including rota weeks, shifts, swaps, insurers, policies,
+claims, surgery procedures, cases, anaesthesia drugs, vitals and
+complications) exports to CSV or
 JSON, and `snapshot` writes every table
 as one JSON document. Imports (branches, owners, animals, staff, rooms, price
-items, medicines, kennels) apply row by row: bad rows are reported
+items, medicines, kennels, surgery procedures) apply row by row: bad rows are reported
 with typed errors, good rows commit, and a partial import exits 1.
 Backups are consistent SQLite copies; restore validates the backup
 before it replaces the live database.
@@ -365,11 +446,13 @@ vetora --db clinic.db report balances
 vetora --db clinic.db report utilisation --from 2026-01-01 --to 2026-01-31
 vetora --db clinic.db report clinical --from 2026-01-01 --to 2026-01-31
 vetora --db clinic.db report vaccinations --on 2026-01-05 --within-days 30
+vetora --db clinic.db report surgery --from 2026-01-01 --to 2026-01-31
 ```
 
-Revenue, balances, utilisation, clinical activity and vaccination
-reminders are aggregated in SQL over a validated period; money is
-reported in cents with a formatted twin.
+Revenue, balances, utilisation, clinical activity, vaccination
+reminders and surgery theatre utilisation/outcomes are aggregated in
+SQL over a validated period; money is reported in cents with a
+formatted twin.
 
 ## Money
 

@@ -210,20 +210,42 @@ def cancel_shift(store: Store, *, actor: str, shift_id: int, reason: str) -> dic
 
 
 def refuse_orphaning_appointments(store: Store, shift: dict[str, Any]) -> None:
-    """Cancelling cover under booked appointments would strand them."""
+    """Cancelling cover under booked work would strand it.
+
+    Appointments and surgery cases (surgeon or anaesthetist) booked
+    against this shift at a rota-enforced branch both count.
+    """
     branch = resolve_branch(store, int(shift["branch_id"]))
     if not branch["rota_enforced"]:
         return
     row = store.connection.execute(
-        "SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
-        " WHERE ap.veterinarian_id = ? AND r.branch_id = ?"
-        " AND ap.status IN ('booked', 'checked_in')"
-        " AND ap.starts_at >= ? AND ap.ends_at <= ?",
-        (shift["staff_id"], shift["branch_id"], shift["starts_at"], shift["ends_at"]),
+        "SELECT"
+        " (SELECT COUNT(*) FROM appointments ap JOIN rooms r ON r.id = ap.room_id"
+        "   WHERE ap.veterinarian_id = ? AND r.branch_id = ?"
+        "   AND ap.status IN ('booked', 'checked_in')"
+        "   AND ap.starts_at >= ? AND ap.ends_at <= ?) AS appointments,"
+        " (SELECT COUNT(*) FROM surgery_cases c JOIN rooms r"
+        "   ON r.id = c.theatre_room_id"
+        "   WHERE (c.surgeon_id = ? OR c.anaesthetist_id = ?) AND r.branch_id = ?"
+        "   AND c.status IN ('scheduled', 'admitted', 'anaesthetised',"
+        "                    'in_progress', 'recovery')"
+        "   AND c.starts_at >= ? AND c.ends_at <= ?) AS surgery_cases",
+        (
+            shift["staff_id"],
+            shift["branch_id"],
+            shift["starts_at"],
+            shift["ends_at"],
+            shift["staff_id"],
+            shift["staff_id"],
+            shift["branch_id"],
+            shift["starts_at"],
+            shift["ends_at"],
+        ),
     ).fetchone()
-    if int(row[0]):
+    if int(row["appointments"]) or int(row["surgery_cases"]):
         raise InvalidStateError(
-            f"shift {shift['id']} covers {row[0]} booked appointment(s) at branch"
+            f"shift {shift['id']} covers {row['appointments']} booked appointment(s)"
+            f" and {row['surgery_cases']} surgery case(s) at branch"
             f" {shift['branch_code']}; move or cancel them before cancelling the shift"
         )
 

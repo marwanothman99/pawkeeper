@@ -3,7 +3,11 @@
 An appointment occupies three resources at once - the veterinarian, the
 room and the animal - and a clash on any of them refuses the booking.
 Cancelled and no-show appointments free their slot; completed ones keep it,
-because they really happened. Overlap is half-open: an appointment ending
+because they really happened. Surgery cases occupy the same resources
+(surgeon, anaesthetist, theatre, animal), so one shared conflict check
+covers both tables: an appointment cannot double-book a surgeon, and a
+case cannot double-book a consulting veterinarian. Overlap is half-open:
+an appointment ending
 at 10:00 and another starting at 10:00 do not conflict. The room must be
 at the veterinarian's home branch (see ``vetora.branches``), unless that
 branch enforces its rota (see ``vetora.rota``): then a published shift
@@ -14,14 +18,14 @@ An appointment's branch is its room's branch either way.
 
 from __future__ import annotations
 
-import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import now_iso as _now
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
+from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.rota import require_rota_coverage
 from vetora.store import Store
 from vetora.validation import (
@@ -34,7 +38,6 @@ from vetora.validation import (
 )
 
 STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show")
-BLOCKING_STATUSES = ("booked", "checked_in", "completed")
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "booked": ("checked_in", "cancelled", "no_show"),
     "checked_in": ("completed", "cancelled"),
@@ -84,16 +87,16 @@ def book_appointment(
         # the home-branch rule stands exactly as before.
         if not require_rota_coverage(
             store,
-            veterinarian_id=veterinarian_id,
+            staff_id=veterinarian_id,
             branch_id=int(room["branch_id"]),
             start=start,
             end=end,
         ):
             require_same_branch(veterinarian, room)
-        _refuse_conflicts(
+        refuse_resource_conflicts(
             store,
             animal_id=animal_id,
-            veterinarian_id=veterinarian_id,
+            staff=((veterinarian_id, "veterinarian"),),
             room_id=room_id,
             start=start,
             end=end,
@@ -114,48 +117,6 @@ def book_appointment(
         appointment_id = int(cursor.lastrowid or 0)
         store.audit(actor, "book", "appointment", appointment_id, clean_reason, _now())
     return get_appointment(store, appointment_id)
-
-
-def _refuse_conflicts(
-    store: Store,
-    *,
-    animal_id: int,
-    veterinarian_id: int,
-    room_id: int,
-    start: datetime,
-    end: datetime,
-    exclude_appointment_id: int | None = None,
-) -> None:
-    rows = store.connection.execute(
-        "SELECT id, animal_id, veterinarian_id, room_id, starts_at, ends_at"
-        " FROM appointments"
-        " WHERE status IN (SELECT value FROM json_each(?))"
-        " AND starts_at < ? AND ends_at > ?"
-        " AND (animal_id = ? OR veterinarian_id = ? OR room_id = ?)"
-        " AND (? IS NULL OR id != ?)"
-        " ORDER BY starts_at, id",
-        (
-            json.dumps(list(BLOCKING_STATUSES)),
-            format_instant(end),
-            format_instant(start),
-            animal_id,
-            veterinarian_id,
-            room_id,
-            exclude_appointment_id,
-            exclude_appointment_id,
-        ),
-    ).fetchall()
-    for row in rows:
-        if row["veterinarian_id"] == veterinarian_id:
-            resource = "veterinarian"
-        elif row["room_id"] == room_id:
-            resource = "room"
-        else:
-            resource = "animal"
-        raise ConflictError(
-            f"{resource} is already booked by appointment {row['id']}"
-            f" from {row['starts_at']} to {row['ends_at']}"
-        )
 
 
 def get_appointment(store: Store, appointment_id: int) -> dict[str, Any]:
@@ -272,15 +233,15 @@ def reschedule_appointment(
             raise ValidationError("the new slot is the current slot; nothing to move")
         require_rota_coverage(
             store,
-            veterinarian_id=int(current["veterinarian_id"]),
+            staff_id=int(current["veterinarian_id"]),
             branch_id=int(current["branch_id"]),
             start=start,
             end=end,
         )
-        _refuse_conflicts(
+        refuse_resource_conflicts(
             store,
             animal_id=int(current["animal_id"]),
-            veterinarian_id=int(current["veterinarian_id"]),
+            staff=((int(current["veterinarian_id"]), "veterinarian"),),
             room_id=int(current["room_id"]),
             start=start,
             end=end,

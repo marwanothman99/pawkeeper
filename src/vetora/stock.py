@@ -11,7 +11,7 @@ or the branch of the visit it is tied to, or the main branch.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from vetora.branches import resolve_branch
@@ -37,6 +37,7 @@ def apply_movement(
     witness: str | None,
     animal_id: int | None = None,
     visit_id: int | None = None,
+    surgery_case_id: int | None = None,
 ) -> dict[str, Any]:
     if not store.in_transaction:
         # The balance update below is read-then-write; outside BEGIN
@@ -55,9 +56,21 @@ def apply_movement(
     )
     cursor = store.connection.execute(
         "INSERT INTO stock_movements (batch_id, kind, quantity_delta, balance_after,"
-        " reason, actor, witness, animal_id, visit_id, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (batch_id, kind, delta, balance, reason, actor, witness, animal_id, visit_id, now_iso()),
+        " reason, actor, witness, animal_id, visit_id, surgery_case_id, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            batch_id,
+            kind,
+            delta,
+            balance,
+            reason,
+            actor,
+            witness,
+            animal_id,
+            visit_id,
+            surgery_case_id,
+            now_iso(),
+        ),
     )
     return {
         "movement_id": int(cursor.lastrowid or 0),
@@ -66,6 +79,50 @@ def apply_movement(
         "quantity_delta": delta,
         "balance_after": balance,
     }
+
+
+def clean_stock_request(
+    actor: str, quantity: int, reason: str, on_date: str | None
+) -> tuple[str, str, date]:
+    """Shared dispense/transfer preamble: actor, quantity, reason, day."""
+    actor = require_actor(actor)
+    if quantity <= 0:
+        raise ValidationError("quantity must be positive")
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    today = parse_date(on_date, field="on date") if on_date else datetime.now(timezone.utc).date()
+    return actor, clean_reason, today
+
+
+def fefo_batches(store: Store, *, medicine_id: int, branch_id: int, today: date) -> list[Any]:
+    """Unexpired batches with stock at a branch, earliest expiry first."""
+    return store.connection.execute(
+        "SELECT id, lot, expires_on, quantity_on_hand FROM medicine_batches"
+        " WHERE medicine_id = ? AND branch_id = ? AND quantity_on_hand > 0"
+        " AND expires_on >= ? ORDER BY expires_on, id",
+        (medicine_id, branch_id, today.isoformat()),
+    ).fetchall()
+
+
+def fefo_allocations(batches: list[Any], quantity: int) -> list[tuple[Any, int]]:
+    """Split ``quantity`` across FEFO batches; caller checked it fits."""
+    allocations = []
+    remaining = quantity
+    for row in batches:
+        if remaining == 0:
+            break
+        take = min(remaining, int(row["quantity_on_hand"]))
+        allocations.append((row, take))
+        remaining -= take
+    return allocations
+
+
+def _site_medicine_witness(
+    store: Store, branch: str | int | None, sku: str, actor: str, witness: str | None
+) -> tuple[dict[str, Any], dict[str, Any], str | None]:
+    """Active branch, medicine and validated witness for a stock write."""
+    site = resolve_branch(store, branch, require_active=True)
+    medicine = get_medicine(store, sku)
+    return site, medicine, require_witness(medicine, actor, witness)
 
 
 def receive_stock(
@@ -89,9 +146,7 @@ def receive_stock(
         raise ValidationError("quantity must be positive")
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
-        site = resolve_branch(store, branch, require_active=True)
-        medicine = get_medicine(store, sku)
-        clean_witness = require_witness(medicine, actor, witness)
+        site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
         row = store.connection.execute(
             "SELECT id, expires_on FROM medicine_batches"
             " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
@@ -143,6 +198,7 @@ def dispense(
     witness: str | None = None,
     on_date: str | None = None,
     branch: str | int | None = None,
+    surgery_case_id: int | None = None,
 ) -> dict[str, Any]:
     """Dispense FEFO across unexpired batches at one branch, all or nothing.
 
@@ -152,11 +208,7 @@ def dispense(
     branch that contradicts the visit refuses rather than silently
     drawing stock from a different site than the animal was seen at.
     """
-    actor = require_actor(actor)
-    if quantity <= 0:
-        raise ValidationError("quantity must be positive")
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    today = parse_date(on_date, field="on date") if on_date else datetime.now(timezone.utc).date()
+    actor, clean_reason, today = clean_stock_request(actor, quantity, reason, on_date)
     with store.transaction():
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
@@ -179,42 +231,34 @@ def dispense(
             site = resolve_branch(store, visit_branch_id, require_active=True)
         else:
             site = resolve_branch(store, None, require_active=True)
-        batches = store.connection.execute(
-            "SELECT id, lot, expires_on, quantity_on_hand FROM medicine_batches"
-            " WHERE medicine_id = ? AND branch_id = ? AND quantity_on_hand > 0"
-            " AND expires_on >= ? ORDER BY expires_on, id",
-            (medicine["id"], site["id"], today.isoformat()),
-        ).fetchall()
+        batches = fefo_batches(
+            store, medicine_id=int(medicine["id"]), branch_id=int(site["id"]), today=today
+        )
         usable = sum(int(row["quantity_on_hand"]) for row in batches)
         if usable < quantity:
             raise InvalidStateError(
                 f"only {usable} usable {medicine['unit']} of {medicine['sku']}"
                 f" in stock at branch {site['code']}; cannot dispense {quantity}"
             )
-        remaining = quantity
-        movements = []
-        for row in batches:
-            if remaining == 0:
-                break
-            take = min(remaining, int(row["quantity_on_hand"]))
-            movements.append(
-                {
-                    **apply_movement(
-                        store,
-                        batch_id=int(row["id"]),
-                        kind="dispense",
-                        delta=-take,
-                        reason=clean_reason,
-                        actor=actor,
-                        witness=clean_witness,
-                        animal_id=animal_id,
-                        visit_id=visit_id,
-                    ),
-                    "lot": row["lot"],
-                    "expires_on": row["expires_on"],
-                }
-            )
-            remaining -= take
+        movements = [
+            {
+                **apply_movement(
+                    store,
+                    batch_id=int(row["id"]),
+                    kind="dispense",
+                    delta=-take,
+                    reason=clean_reason,
+                    actor=actor,
+                    witness=clean_witness,
+                    animal_id=animal_id,
+                    visit_id=visit_id,
+                    surgery_case_id=surgery_case_id,
+                ),
+                "lot": row["lot"],
+                "expires_on": row["expires_on"],
+            }
+            for row, take in fefo_allocations(batches, quantity)
+        ]
         store.audit(
             actor,
             "dispense",
@@ -262,9 +306,7 @@ def adjust_stock(
         raise ValidationError("return delta must be positive")
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
-        site = resolve_branch(store, branch, require_active=True)
-        medicine = get_medicine(store, sku)
-        clean_witness = require_witness(medicine, actor, witness)
+        site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
         row = store.connection.execute(
             "SELECT id FROM medicine_batches"
             " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 from tests.conftest import ACTOR, STAFF_ADD
+from tests.conftest import run_cli_as as cli
 
-from vetora.cli import main
 from vetora.errors import InvalidStateError, PermissionDeniedError
 from vetora.permissions import (
     authorize,
@@ -17,10 +17,6 @@ from vetora.permissions import (
     set_strict_actor,
 )
 from vetora.store import Store
-
-
-def cli(db: Path, actor: str, *argv: str) -> int:
-    return main(["--db", str(db), "--actor", actor, *argv])
 
 
 def test_strict_mode_requires_registered_actor_with_role(

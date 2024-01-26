@@ -1,8 +1,10 @@
-"""Invoice drafts built from clinical and boarding activity.
+"""Invoice drafts built from clinical, boarding and surgery activity.
 
-Both builders refuse rather than silently under-bill: a completed
-treatment without a price code stops the visit draft, and a boarding
-stay can be invoiced exactly once.
+Every builder refuses rather than silently under-bill: a completed
+treatment without a price code stops the visit draft, a boarding stay
+and a surgery case can each be invoiced exactly once, and an
+administered anaesthesia drug without a price code stops the surgery
+draft instead of vanishing from the bill.
 """
 
 from __future__ import annotations
@@ -15,7 +17,31 @@ from vetora.clinical import get_visit
 from vetora.common import now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
+from vetora.surgery import get_case
 from vetora.validation import parse_instant, require_actor
+
+
+def _draft_invoice(
+    store: Store,
+    *,
+    actor: str,
+    anchor: dict[str, Any],
+    discount: str,
+    tax_rate_bps: int,
+    lines: list[dict[str, Any]],
+    audit_action: str,
+    audit_detail: str,
+) -> int:
+    """Create the anchored invoice, its lines and audit row in the
+    caller's transaction; returns the new invoice id."""
+    invoice = create_invoice(
+        store, actor=actor, discount=discount, tax_rate_bps=tax_rate_bps, **anchor
+    )
+    invoice_id = int(invoice["id"])
+    for line in lines:
+        add_invoice_line(store, actor=actor, invoice_id=invoice_id, **line)
+    store.audit(actor, audit_action, "invoice", invoice_id, audit_detail, now_iso())
+    return invoice_id
 
 
 def invoice_from_visit(
@@ -41,20 +67,24 @@ def invoice_from_visit(
             raise InvalidStateError(
                 "completed treatments without a price code cannot be billed: " + "; ".join(unpriced)
             )
-        invoice = create_invoice(
-            store, actor=actor, visit_id=visit_id, discount=discount, tax_rate_bps=tax_rate_bps
+        invoice_id = _draft_invoice(
+            store,
+            actor=actor,
+            anchor={"visit_id": visit_id},
+            discount=discount,
+            tax_rate_bps=tax_rate_bps,
+            audit_action="from_visit",
+            audit_detail=str(visit["id"]),
+            lines=[
+                {
+                    "price_code": str(row["price_code"]),
+                    "description": str(row["description"]),
+                    "quantity": int(row["quantity"]),
+                }
+                for row in treatments
+            ],
         )
-        for row in treatments:
-            add_invoice_line(
-                store,
-                actor=actor,
-                invoice_id=int(invoice["id"]),
-                price_code=str(row["price_code"]),
-                description=str(row["description"]),
-                quantity=int(row["quantity"]),
-            )
-        store.audit(actor, "from_visit", "invoice", int(invoice["id"]), str(visit["id"]), now_iso())
-    return invoice_detail(store, int(invoice["id"]))
+    return invoice_detail(store, invoice_id)
 
 
 def invoice_from_boarding(
@@ -86,25 +116,81 @@ def invoice_from_boarding(
         # The stay link is written by the INSERT itself: an
         # insert-then-UPDATE pair could leave an unlinked invoice if
         # the second statement failed outside this transaction's guard.
-        invoice = create_invoice(
+        invoice_id = _draft_invoice(
             store,
             actor=actor,
-            boarding_stay_id=stay_id,
+            anchor={"boarding_stay_id": stay_id},
             discount=discount,
             tax_rate_bps=tax_rate_bps,
+            audit_action="from_boarding",
+            audit_detail=str(stay_id),
+            lines=[
+                {
+                    "price_code": price_code,
+                    "quantity": nights,
+                    "unit_price": unit_price,
+                    "description": f"Boarding {stay['animal_name']} in"
+                    f" {stay['kennel_name']} ({nights} night{'s' if nights != 1 else ''})",
+                }
+            ],
         )
-        invoice_id = int(invoice["id"])
-        add_invoice_line(
+    return invoice_detail(store, invoice_id)
+
+
+def invoice_from_surgery(
+    store: Store, *, actor: str, case_id: int, discount: str = "0", tax_rate_bps: int = 0
+) -> dict[str, Any]:
+    """Draft an invoice for a discharged case: procedure plus drugs.
+
+    The procedure line uses the catalogue price link and each
+    administered drug its own price code times units dispensed; a
+    missing price code on either refuses the whole draft.
+    """
+    actor = require_actor(actor)
+    with store.transaction():
+        case = get_case(store, case_id)
+        if case["status"] != "discharged":
+            raise InvalidStateError(
+                f"surgery case {case_id} is {case['status']};"
+                " only a discharged case can be invoiced"
+            )
+        if not case["price_code"]:
+            raise InvalidStateError(
+                f"procedure {case['procedure_code']} has no price code;"
+                " link one before invoicing"
+            )
+        drugs = store.connection.execute(
+            "SELECT m.sku, d.price_code, d.quantity_units, d.administered_dose_mg"
+            " FROM anaesthesia_drugs d JOIN medicines m ON m.id = d.medicine_id"
+            " WHERE d.case_id = ? AND d.status = 'administered' ORDER BY d.id",
+            (case_id,),
+        ).fetchall()
+        unpriced = [str(row["sku"]) for row in drugs if not row["price_code"]]
+        if unpriced:
+            raise InvalidStateError(
+                "administered drugs without a price code cannot be billed: " + ", ".join(unpriced)
+            )
+        invoice_id = _draft_invoice(
             store,
             actor=actor,
-            invoice_id=invoice_id,
-            price_code=price_code,
-            description=(
-                f"Boarding {stay['animal_name']} in {stay['kennel_name']}"
-                f" ({nights} night{'s' if nights != 1 else ''})"
-            ),
-            quantity=nights,
-            unit_price=unit_price,
+            anchor={"surgery_case_id": case_id},
+            discount=discount,
+            tax_rate_bps=tax_rate_bps,
+            audit_action="from_surgery",
+            audit_detail=str(case_id),
+            lines=[
+                {
+                    "price_code": str(case["price_code"]),
+                    "description": f"{case['procedure_name']} for {case['animal_name']}",
+                }
+            ]
+            + [
+                {
+                    "price_code": str(row["price_code"]),
+                    "description": f"Anaesthesia {row['sku']} {row['administered_dose_mg']} mg",
+                    "quantity": int(row["quantity_units"]),
+                }
+                for row in drugs
+            ],
         )
-        store.audit(actor, "from_boarding", "invoice", invoice_id, str(stay_id), now_iso())
     return invoice_detail(store, invoice_id)

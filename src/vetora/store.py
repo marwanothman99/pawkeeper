@@ -46,6 +46,10 @@ class Store:
     def __init__(self, path: Path, *, busy_timeout_ms: int = 5000) -> None:
         self.path = path
         self._depth = 0
+        if str(path) != ":memory:" and path.exists() and not path.is_file():
+            # chmod/connect on a directory or device would mangle
+            # something that was never a database; refuse it typed.
+            raise StorageError(f"database path {path} is not a regular file")
         try:
             if path.parent != Path(""):
                 path.parent.mkdir(parents=True, exist_ok=True)

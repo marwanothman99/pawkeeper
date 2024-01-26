@@ -331,6 +331,53 @@ both. In strict mode insurer/policy administration, `review`,
 `decide` and `close` need a manager (or admin) and `payout` a cashier
 or manager; claim reads are open.
 
+## procedure / surgery
+
+- `vetora procedure add --code CODE --name NAME
+  --typical-duration-minutes N [--price-code CODE]` - catalogue entry;
+  the price link is what `invoice from-surgery` charges.
+- `vetora procedure list [--active-only]`,
+  `vetora procedure deactivate CODE`.
+- `vetora surgery schedule --animal-id ID --procedure-code CODE
+  --surgeon-id ID --anaesthetist-id ID --theatre-room-id ID
+  --starts-at ISO [--duration-minutes N]` - the theatre must be a
+  surgery room; surgeon, anaesthetist, theatre and animal are all
+  conflict-checked against appointments and other cases.
+- `vetora surgery list [--status S] [--animal-id ID] [--surgeon-id ID]
+  [--date YYYY-MM-DD] [--branch CODE] [--limit N]`,
+  `vetora surgery show CASE_ID` - case, drugs, vitals, complications.
+- `vetora surgery checklist CASE_ID [--fasting-confirmed]
+  [--consent-signed] [--bloodwork-done] [--weight-grams N]` - each
+  flag also takes a `--no-...` form; anaesthesia refuses until the
+  checklist is complete.
+- `vetora surgery admit|anaesthetise|start|recovery CASE_ID [--at ISO]`,
+  `vetora surgery cancel|postpone CASE_ID --reason TEXT`,
+  `vetora surgery reschedule CASE_ID --starts-at ISO
+  [--duration-minutes N]`.
+- `vetora surgery discharge CASE_ID --instructions TEXT
+  [--outcome recovered|complications] [--at ISO]
+  [--follow-up-at ISO --follow-up-room-id ID
+  [--follow-up-duration-minutes N]]` - from recovery only; a follow-up
+  books the appointment and queues its reminder atomically.
+- `vetora surgery plan-drug CASE_ID --sku SKU --dose-mg-per-kg DECIMAL
+  [--concentration-mg-per-ml DECIMAL] [--quantity-units N]
+  [--price-code CODE]` - exact Decimal dose from the recorded weight.
+- `vetora surgery administer-drug DRUG_ID [--witness NAME]
+  [--administered-at ISO] [--dose-mg-per-kg DECIMAL]
+  [--quantity-units N]` - dispenses FEFO from the theatre branch;
+  controlled medicines need a witness.
+- `vetora surgery cancel-drug DRUG_ID`.
+- `vetora surgery vitals CASE_ID --recorded-at ISO
+  [--heart-rate-bpm N] [--respiratory-rate N] [--spo2-percent N]
+  [--temperature-c DECIMAL] [--systolic-bp N] [--diastolic-bp N]`,
+  `vetora surgery vitals-trend CASE_ID` - min/max/latest per metric.
+- `vetora surgery complication CASE_ID --description TEXT
+  [--severity S] [--recorded-at ISO]`,
+  `vetora surgery complication-resolve COMPLICATION_ID
+  [--resolved-at ISO]`.
+- `vetora invoice from-surgery --case-id ID [--discount D]
+  [--tax-rate-bps N]` - procedure plus administered drugs, once.
+
 ## kennel / boarding
 
 ```text
@@ -542,6 +589,7 @@ vetora report clinical --from YYYY-MM-DD --to YYYY-MM-DD
 vetora report balances [--limit N]
 vetora report vaccinations --on YYYY-MM-DD [--within-days N]
 vetora report summary --date YYYY-MM-DD
+vetora report surgery --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
 ```
 
 Periods are inclusive, must not run backwards, and are capped at 366

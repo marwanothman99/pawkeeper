@@ -11,6 +11,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
+from tests.conftest import database_at_schema
 
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
@@ -22,11 +23,7 @@ STAMP = "2026-01-01T00:00:00Z"
 def _pre_branch_database(path: Path) -> None:
     """A v0.16.1-era database (schema 14) with live data in every table
     migration 15 rebuilds or backfills."""
-    connection = sqlite3.connect(path)
-    for version, script in MIGRATIONS:
-        if version <= 14:
-            connection.executescript(script)
-            connection.execute(f"PRAGMA user_version = {version}")
+    connection = database_at_schema(path, 14)
     rows = [
         ("INSERT INTO owners VALUES (1, 'Ada', 'ada@example.com', NULL, NULL, ?)", (STAMP,)),
         (
@@ -76,7 +73,7 @@ def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) 
     path = tmp_path / "clinic.db"
     _pre_branch_database(path)
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 17
+        assert store.schema_version == MIGRATIONS[-1][0] == 18
         connection = store.connection
         main = connection.execute("SELECT id, code, name, status, is_main FROM branches").fetchall()
         assert [tuple(row) for row in main] == [(1, "MAIN", "Main branch", "active", 1)]
@@ -376,24 +373,16 @@ def test_stock_is_branch_scoped_and_dispense_follows_the_visit(
         started_at="2099-01-05T10:05:00Z",
         presenting_complaint="limping",
     )
+    visit_dispense = {
+        "actor": ACTOR,
+        "sku": "AMOX",
+        "quantity": 2,
+        "animal_id": clinic["animal_id"],
+        "visit_id": visit["id"],
+    }
     with pytest.raises(ValidationError, match="was at branch NORTH, not MAIN"):
-        dispense(
-            store,
-            actor=ACTOR,
-            sku="AMOX",
-            quantity=2,
-            animal_id=clinic["animal_id"],
-            visit_id=visit["id"],
-            branch="MAIN",
-        )
-    result = dispense(
-        store,
-        actor=ACTOR,
-        sku="AMOX",
-        quantity=2,
-        animal_id=clinic["animal_id"],
-        visit_id=visit["id"],
-    )
+        dispense(store, **visit_dispense, branch="MAIN")  # type: ignore[arg-type]
+    result = dispense(store, **visit_dispense)  # type: ignore[arg-type]
     assert result["branch_code"] == "NORTH"
     assert get_medicine(store, "AMOX", branch="NORTH")["quantity_on_hand"] == 5
     assert get_medicine(store, "AMOX", branch="MAIN")["quantity_on_hand"] == 10

@@ -8,13 +8,12 @@ before rota tables existed.
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.conftest import ACTOR, STAFF_ADD
+from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
 
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
 from vetora.cli import main
@@ -230,29 +229,24 @@ def test_enforcement_flag_and_coverage_rule(store: Store, clinic: dict[str, int]
     start = parse_instant("2026-01-05T10:00:00Z", field="starts at")
     end = parse_instant("2026-01-05T10:30:00Z", field="ends at")
     assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
-    assert (
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
-        is False
-    )
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end) is False
     branch = set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=True)
     assert branch["rota_enforced"] is True
     with pytest.raises(InvalidStateError, match="already on"):
         set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=True)
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end)
     add(store, vet, "2026-01-05T08:00:00Z", "2026-01-05T16:00:00Z")
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end)
     publish_week(store, actor="manager", branch="MAIN", week_start="2026-01-05")
-    assert (
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=end) is True
-    )
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=end) is True
     # Covering exactly to the shift's end is fine; one minute past is not.
     edge = parse_instant("2026-01-05T16:00:00Z", field="ends at")
-    assert require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=edge)
+    assert require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=edge)
     past = parse_instant("2026-01-05T16:01:00Z", field="ends at")
     with pytest.raises(ConflictError, match="no published shift"):
-        require_rota_coverage(store, veterinarian_id=vet, branch_id=1, start=start, end=past)
+        require_rota_coverage(store, staff_id=vet, branch_id=1, start=start, end=past)
     set_rota_enforcement(store, actor="manager", branch="MAIN", enabled=False)
     assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
 
@@ -273,15 +267,7 @@ def test_week_start_for_normalises_to_monday() -> None:
 
 def test_upgrade_from_schema_15_keeps_live_data_and_defaults_off(tmp_path: Path) -> None:
     path = tmp_path / "clinic.db"
-    connection = sqlite3.connect(path)
-    # Migration 15 rebuilds tables; it needs the same pragmas Store
-    # sets when applying it, or references follow the renamed tables.
-    connection.execute("PRAGMA foreign_keys = OFF")
-    connection.execute("PRAGMA legacy_alter_table = ON")
-    for version, script in MIGRATIONS:
-        if version <= 15:
-            connection.executescript(script)
-            connection.execute(f"PRAGMA user_version = {version}")
+    connection = database_at_schema(path, 15)
     stamp = "2026-01-01T00:00:00Z"
     connection.executemany(
         "INSERT INTO owners VALUES (?, ?, ?, NULL, NULL, ?)",
@@ -310,7 +296,7 @@ def test_upgrade_from_schema_15_keeps_live_data_and_defaults_off(tmp_path: Path)
     connection.commit()
     connection.close()
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 17
+        assert store.schema_version == MIGRATIONS[-1][0] == 18
         assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
         for table in ("rota_weeks", "shifts", "shift_swaps"):
             count = store.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608

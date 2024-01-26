@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import overload
 
 from vetora.errors import ValidationError
@@ -167,3 +168,29 @@ def period_bounds(from_date: str, to_date: str) -> tuple[str, str, int]:
         ),
         days,
     )
+
+
+_DECIMAL = re.compile(r"^\d+(\.\d+)?$")
+
+
+def parse_decimal(value: str, *, field: str, max_places: int = 6) -> Decimal:
+    """Parse a plain positive decimal exactly; exponents are refused.
+
+    Dose arithmetic must be exact, so the text is gated to digits with
+    an optional fraction and handed to ``Decimal`` untouched - never
+    through a float.
+    """
+    cleaned = value.strip()
+    if not _DECIMAL.match(cleaned):
+        raise ValidationError(f"{field} must be a plain decimal, got {value!r}")
+    if "." in cleaned and len(cleaned.split(".")[1]) > max_places:
+        raise ValidationError(f"{field} allows at most {max_places} decimal places")
+    result = Decimal(cleaned)
+    if result <= 0:
+        raise ValidationError(f"{field} must be positive, got {value!r}")
+    return result
+
+
+def format_decimal(value: Decimal) -> str:
+    """Exact decimal text without exponent or trailing-zero noise."""
+    return format(value.normalize(), "f")

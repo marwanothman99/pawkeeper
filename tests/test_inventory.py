@@ -63,29 +63,18 @@ def test_dispense_refuses_expired_and_short_stock(store: Store, clinic: dict[str
 
 def test_controlled_medicine_needs_witness(store: Store, clinic: dict[str, int]) -> None:
     create_medicine(store, actor=ACTOR, sku="MORPH", name="Morphine", unit="ml", controlled=True)
+    morph = {
+        "actor": ACTOR,
+        "sku": "MORPH",
+        "lot": "M1",
+        "expires_on": "2027-01-01",
+        "quantity": 10,
+    }
     with pytest.raises(ValidationError, match="witness"):
-        receive_stock(
-            store, actor=ACTOR, sku="MORPH", lot="M1", expires_on="2027-01-01", quantity=10
-        )
+        receive_stock(store, **morph)  # type: ignore[arg-type]
     with pytest.raises(ValidationError, match="differ"):
-        receive_stock(
-            store,
-            actor=ACTOR,
-            sku="MORPH",
-            lot="M1",
-            expires_on="2027-01-01",
-            quantity=10,
-            witness=ACTOR,
-        )
-    receive_stock(
-        store,
-        actor=ACTOR,
-        sku="MORPH",
-        lot="M1",
-        expires_on="2027-01-01",
-        quantity=10,
-        witness="nurse",
-    )
+        receive_stock(store, **morph, witness=ACTOR)  # type: ignore[arg-type]
+    receive_stock(store, **morph, witness="nurse")  # type: ignore[arg-type]
     dispense(
         store,
         actor=ACTOR,

@@ -28,7 +28,13 @@ standard library.
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
    register, inter-branch transfers; stock changes only through
-   movement rows), `insurance.py` (insurers, per-animal policies, exclusions),
+   movement rows), `surgery_procedures.py` (procedure catalogue),
+   `surgery.py` / `surgery_lifecycle.py` (cases, checklist, lifecycle,
+   discharge), `anaesthesia.py` (protocol drugs, exact Decimal doses,
+   controlled dispensing), `surgery_observations.py` (vitals,
+   complications), `resource_conflicts.py` (the shared appointment/
+   surgery occupancy rule), `insurance.py` (insurers, policies,
+   exclusions),
    `claims.py` / `claim_eligibility.py` / `claim_lifecycle.py` /
    `claim_payouts.py` (claims from invoice lines, exact eligible
    arithmetic, document-gated lifecycle, payout reconciliation and
@@ -39,7 +45,8 @@ standard library.
    transaction, audit the mutation and return plain dicts. Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
-   `migrations_network.py` 15-16, `migrations_insurance.py` 17 onwards); shared helpers live in
+   `migrations_network.py` 15-16, `migrations_insurance.py` 17,
+   `migrations_surgery.py` 18 onwards); shared helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -61,7 +68,12 @@ for local accountability, not authentication (see `SECURITY.md`).
 - Money is integer cents; fractional cents are refused at parse time.
 - Appointments overlap half-open on veterinarian, room and animal;
   cancelled and no-show appointments free their slot, completed ones do
-  not.
+  not. Surgery cases occupy surgeon, anaesthetist, theatre and animal
+  under the same shared conflict check; cancelled/postponed cases free
+  their slot, discharged ones do not. Anaesthesia requires a complete
+  pre-op checklist, doses are exact Decimal from a recorded weight,
+  and administering a drug dispenses FEFO stock (witnessed when
+  controlled) in the same transaction.
 - Check-then-write rules re-read state inside `BEGIN IMMEDIATE`, so two
   concurrent bookings cannot both pass the conflict check.
 - Migrations are append-only and applied atomically; a database newer

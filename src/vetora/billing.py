@@ -16,7 +16,7 @@ from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.money import format_cents, parse_cents, require_non_negative
+from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
@@ -29,7 +29,8 @@ INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 # derivation shared by billing and reporting; nothing here recomputes tax.
 _INVOICE_SELECT = (
     "SELECT i.id, i.owner_id, o.full_name AS owner_name, i.visit_id,"
-    " i.appointment_id, i.boarding_stay_id, i.status, i.discount_cents, i.tax_rate_bps,"
+    " i.appointment_id, i.boarding_stay_id, i.surgery_case_id, i.status,"
+    " i.discount_cents, i.tax_rate_bps,"
     " t.subtotal_cents, t.tax_cents, t.total_cents, t.paid_cents,"
     " t.credited_cents, t.refunded_cents,"
     " t.balance_cents,"
@@ -40,7 +41,8 @@ _INVOICE_SELECT = (
 
 
 def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
-    for key in (
+    return add_formatted_cents(
+        row,
         "subtotal_cents",
         "tax_cents",
         "total_cents",
@@ -48,9 +50,7 @@ def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
         "credited_cents",
         "refunded_cents",
         "balance_cents",
-    ):
-        row[key.replace("_cents", "")] = format_cents(int(row[key]))
-    return row
+    )
 
 
 def create_invoice(
@@ -61,14 +61,17 @@ def create_invoice(
     visit_id: int | None = None,
     appointment_id: int | None = None,
     boarding_stay_id: int | None = None,
+    surgery_case_id: int | None = None,
     discount: str = "0",
     tax_rate_bps: int = 0,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    given = [value is not None for value in (owner_id, visit_id, appointment_id, boarding_stay_id)]
+    anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
+    given = [value is not None for value in anchors]
     if sum(given) != 1:
         raise ValidationError(
-            "give exactly one of owner id, visit id, appointment id or boarding stay id"
+            "give exactly one of owner id, visit id, appointment id, boarding stay id"
+            " or surgery case id"
         )
     discount_cents = require_non_negative(parse_cents(discount, field="discount"), field="discount")
     if not 0 <= tax_rate_bps <= 10000:
@@ -81,29 +84,41 @@ def create_invoice(
             resolved_owner = int(get_animal(store, int(appointment["animal_id"]))["owner_id"])
         elif boarding_stay_id is not None:
             resolved_owner = int(get_stay(store, boarding_stay_id)["owner_id"])
+        elif surgery_case_id is not None:
+            row = store.connection.execute(
+                "SELECT a.owner_id FROM surgery_cases c"
+                " JOIN animals a ON a.id = c.animal_id WHERE c.id = ?",
+                (surgery_case_id,),
+            ).fetchone()
+            if row is None:
+                raise NotFoundError(f"surgery case {surgery_case_id} does not exist")
+            resolved_owner = int(row[0])
         elif owner_id is not None:
             resolved_owner = owner_id
         else:  # pragma: no cover - the exactly-one check above refuses this
             raise ValidationError(
-                "give exactly one of owner id, visit id, appointment id or boarding stay id"
+                "give exactly one of owner id, visit id, appointment id, boarding stay id"
+                " or surgery case id"
             )
         get_owner(store, resolved_owner)
         invoice_id = insert_or_conflict(
             store,
             "INSERT INTO invoices (owner_id, visit_id, appointment_id, boarding_stay_id,"
-            " discount_cents, tax_rate_bps, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            " surgery_case_id, discount_cents, tax_rate_bps, created_by, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 resolved_owner,
                 visit_id,
                 appointment_id,
                 boarding_stay_id,
+                surgery_case_id,
                 discount_cents,
                 tax_rate_bps,
                 actor,
                 now_iso(),
             ),
-            conflict="that visit, appointment or boarding stay already has an invoice",
+            conflict="that visit, appointment, boarding stay or surgery case"
+            " already has an invoice",
         )
         store.audit(actor, "create", "invoice", invoice_id, "", now_iso())
     return get_invoice(store, invoice_id)

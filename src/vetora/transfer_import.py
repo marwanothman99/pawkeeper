@@ -23,6 +23,7 @@ from vetora.inventory import create_medicine
 from vetora.prices import create_price_item
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.store import Store
+from vetora.surgery_procedures import create_procedure
 from vetora.transfer import EXPORT_FORMATS
 from vetora.validation import require_actor, require_choice
 
@@ -70,6 +71,13 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "unit": "text",
         "controlled": "bool",
         "reorder_level": "int",
+    },
+    "surgery_procedures": {
+        "code": "text",
+        "name": "text",
+        "typical_duration_minutes": "int",
+        "price_code": "text?",
+        "active": "bool?",
     },
     "kennels": {
         "branch_id": "int?",
@@ -141,6 +149,7 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
         "price_items": lambda row: create_price_item(store, actor=actor, **row),
         "medicines": lambda row: create_medicine(store, actor=actor, **row),
         "kennels": lambda row: create_kennel(store, actor=actor, **_with_branch(row)),
+        "surgery_procedures": lambda row: create_procedure(store, actor=actor, **row),
     }
 
 
