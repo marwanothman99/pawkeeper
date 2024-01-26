@@ -5,6 +5,49 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-22
+
+### Added
+
+- Surgery scheduling and anaesthesia (migration 18): a procedure
+  catalogue (typical duration, optional price link) and surgery cases
+  occupying surgeon, anaesthetist (veterinarian or nurse, never the
+  surgeon), theatre room (kind `surgery`) and animal at once, with
+  half-open conflicts checked against appointments and other cases
+  through one shared resource-conflict rule. Theatre branch governs
+  the team: home-branch unless rota enforcement is on, when each
+  person needs a published shift in their own role. Lifecycle
+  scheduled -> admitted -> anaesthetised -> in_progress -> recovery ->
+  discharged, plus cancelled/postponed with a reason and rescheduling
+  that rechecks team, branch and conflicts; anaesthetising is gated
+  on the pre-op checklist (fasting, consent, bloodwork, recorded
+  weight). The anaesthesia record plans protocol drugs with exact
+  Decimal dose arithmetic (mg/kg x weight, volume from concentration,
+  missing weight refused), administers them through FEFO stock
+  dispensing with the controlled-medicine witness rule and movements
+  naming the case, and keeps a vitals timeline (heart/respiratory
+  rate, SpO2, temperature, blood pressure; range-validated, trend
+  min/max/latest in SQL) plus a complications log. Discharge requires
+  recovery and post-op instructions, refuses with planned drugs
+  outstanding, and can book the follow-up appointment and reminder
+  atomically. A discharged case invoices once from the procedure
+  price plus administered drugs; upcoming cases join the reminder
+  outbox, theatre utilisation and case counts by procedure, status
+  and outcome report per branch, and surgery rows export, snapshot
+  and count in health, branch and daily summaries. Branch
+  deactivation and shift cancellation refuse to orphan unfinished
+  cases.
+
+### Fixed
+
+- Money formatting is shared instead of near-copied per domain; the
+  store refuses a non-regular-file database path before connecting
+  or chmodding it; claim eligibility recomputation takes an optional
+  claim id instead of a `0` sentinel; booked-minutes aggregates round
+  instead of truncating a floating-point minute count; invoice
+  drafts, FEFO stock allocation and branch-summary period filters
+  share one implementation each instead of per-domain copies.
+
 ## [0.19.0] - 2026-12-22
 
 ### Added
