@@ -128,7 +128,7 @@ def export_entity(
         for row in rows:
             writer.writerow({key: "" if value is None else value for key, value in row.items()})
         text = buffer.getvalue()
-    _write_private(Path(out_path), text)
+    write_private(Path(out_path), text)
     return {"entity": entity, "format": export_format, "rows": len(rows), "path": out_path}
 
 
@@ -145,7 +145,7 @@ def export_snapshot(store: Store, *, out_path: str) -> dict[str, Any]:
         "exported_at": now_iso(),
         "tables": tables,
     }
-    _write_private(Path(out_path), json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    write_private(Path(out_path), json.dumps(payload, indent=2, sort_keys=True) + "\n")
     return {
         "path": out_path,
         "schema_version": store.schema_version,
@@ -153,7 +153,8 @@ def export_snapshot(store: Store, *, out_path: str) -> dict[str, Any]:
     }
 
 
-def _write_private(path: Path, text: str) -> None:
+def write_private(path: Path, text: str) -> None:
+    """Write a private (0600) export file; shared by every exporter."""
     try:
         if path.parent != Path(""):
             path.parent.mkdir(parents=True, exist_ok=True)
