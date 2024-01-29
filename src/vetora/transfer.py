@@ -7,7 +7,10 @@ their room, kennel or theatre, derived at read time like everywhere
 else. Rota weeks, shifts, swaps and surgery cases export for the
 record; they are not importable, because a
 published rota is a decision with approvals behind it, not reference
-data to recreate row by row. Import lives in ``vetora.transfer_import``.
+data to recreate row by row. Controlled-drug investigations,
+sign-offs and the movement register likewise export for the record
+only; recreating them row by row would forge an audit trail.
+Import lives in ``vetora.transfer_import``.
 """
 
 from __future__ import annotations
@@ -97,6 +100,19 @@ ENTITY_QUERIES: dict[str, str] = {
     " diastolic_bp, recorded_by, created_at FROM surgery_vitals ORDER BY id",
     "surgery_complications": "SELECT id, case_id, recorded_at, severity, description,"
     " recorded_by, resolved_at, created_at FROM surgery_complications ORDER BY id",
+    "stock_movements": "SELECT id, batch_id, kind, quantity_delta, balance_after,"
+    " reason, actor, witness, animal_id, visit_id, surgery_case_id, created_at"
+    " FROM stock_movements ORDER BY id",
+    "controlled_investigations": "SELECT id, branch_id, medicine_id, source,"
+    " stock_count_id, signoff_id, variance_units, status, opened_by, investigator,"
+    " resolved_by, resolution, created_at, updated_at, resolved_at"
+    " FROM controlled_investigations ORDER BY id",
+    "controlled_investigation_notes": "SELECT id, investigation_id, author, note,"
+    " created_at FROM controlled_investigation_notes ORDER BY id",
+    "controlled_signoffs": "SELECT id, branch_id, medicine_id, period_start,"
+    " period_end, counted_quantity, book_quantity, variance_units, unit_cents,"
+    " variance_cents, counted_by, signed_by, created_at"
+    " FROM controlled_signoffs ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
