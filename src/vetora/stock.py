@@ -17,6 +17,7 @@ from typing import Any
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
 from vetora.common import now_iso
+from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.registry import get_animal
@@ -48,6 +49,7 @@ def apply_movement(
     ).fetchone()
     if row is None:
         raise NotFoundError(f"medicine batch {batch_id} does not exist")
+    require_period_open(store, batch_id)
     balance = int(row[0]) + delta
     if balance < 0:
         raise InvalidStateError("movement would take stock below zero")
