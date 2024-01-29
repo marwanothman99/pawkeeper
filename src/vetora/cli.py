@@ -21,6 +21,7 @@ from vetora import (
     cli_boarding,
     cli_branches,
     cli_clinical,
+    cli_controlled,
     cli_insurance,
     cli_inventory,
     cli_lab,
@@ -62,6 +63,7 @@ HANDLERS = {
     "kennel": cli_boarding,
     "boarding": cli_boarding,
     "medicine": cli_inventory,
+    "controlled": cli_controlled,
     "stock-count": cli_inventory,
     "lab": cli_lab,
     "actor": cli_permissions,
@@ -128,6 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_billing.add_commands(commands)
     cli_boarding.add_commands(commands)
     cli_inventory.add_commands(commands)
+    cli_controlled.add_commands(commands)
     cli_insurance.add_commands(commands)
     cli_lab.add_commands(commands)
     cli_permissions.add_commands(commands)

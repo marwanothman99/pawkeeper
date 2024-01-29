@@ -156,7 +156,9 @@ def list_signoffs(
         " ORDER BY s.period_end DESC, s.id DESC LIMIT ?",
         (branch_id, branch_id, clean_sku, clean_sku, limit),
     ).fetchall()
-    return [add_formatted_cents(row_dict(row), "unit_price_cents", "variance_cents") for row in rows]
+    return [
+        add_formatted_cents(row_dict(row), "unit_price_cents", "variance_cents") for row in rows
+    ]
 
 
 def require_period_open(store: Store, batch_id: int) -> None:
