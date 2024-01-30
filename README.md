@@ -241,6 +241,8 @@ vetora --db clinic.db --actor reception medicine dispense \
   --sku AMOX --quantity 14 --animal-id 1
 vetora --db clinic.db medicine expiring --within-days 60
 vetora --db clinic.db medicine register
+vetora --db clinic.db controlled register --from 2026-01-01 --to 2026-01-31
+vetora --db clinic.db controlled witness-audit --from 2026-01-01 --to 2026-01-31
 ```
 
 ## Branches

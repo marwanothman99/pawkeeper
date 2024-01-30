@@ -36,7 +36,23 @@ for an unpatched vulnerability.
   of duties separates invoice creation, issuing and payment recording
   by actor name. Controlled medicines require a second named witness
   on every stock movement, including anaesthesia administration,
-  whose movement rows name the surgery case.
+  whose movement rows name the surgery case. The controlled-drug
+  audit layer adds segregation on top: an investigation's resolver
+  differs from its investigator, a reconciliation sign-off's signer
+  differs from its counter (both manager-only in strict mode, as is
+  register export), and a signed-off period is closed - controlled
+  movements dated inside it are refused, so the register a manager
+  signed cannot be quietly rewritten through the CLI. The register
+  export carries a SHA-256 hash chain over its entries and `verify`
+  recomputes it offline, so an exported register altered after
+  writing is detected at the first broken entry. The honest limits:
+  the chain cannot prove the database was honest at export time, a
+  person with direct database write access can rewrite history and
+  re-export a clean chain, and actor/witness names remain
+  attribution, not authentication. Activity-pattern findings are
+  deterministic review prompts, not evidence of wrongdoing. Exports
+  are written `0600`, and CSV cells that could execute as spreadsheet
+  formulas are neutralised.
 - Invalid input fails loudly with a typed error. Nothing is clamped,
   defaulted or skipped silently.
 - Vetora makes no network calls and reads no secrets from the

@@ -456,6 +456,83 @@ applies one `adjust` movement per variance in a single transaction and
 refuses while any batch is uncounted. Controlled variances need a
 witness distinct from the actor.
 
+## controlled
+
+```text
+vetora controlled register --from YYYY-MM-DD --to YYYY-MM-DD
+                           [--sku SKU] [--branch CODE]
+vetora controlled witness-audit --from YYYY-MM-DD --to YYYY-MM-DD
+                                [--sku SKU] [--branch CODE]
+vetora controlled waste --from YYYY-MM-DD --to YYYY-MM-DD
+                        [--sku SKU] [--branch CODE]
+vetora controlled activity --from YYYY-MM-DD --to YYYY-MM-DD
+                           [--sku SKU] [--branch CODE]
+vetora controlled export --from YYYY-MM-DD --to YYYY-MM-DD
+                         --format csv|json --out PATH
+                         [--sku SKU] [--branch CODE]
+vetora controlled verify --in PATH --format csv|json
+vetora controlled investigation-open --sku SKU --note TEXT
+                                     [--variance-units N]
+                                     [--stock-count-id ID] [--branch CODE]
+vetora controlled investigation-list [--status STATUS] [--sku SKU]
+                                     [--branch CODE] [--limit N]
+vetora controlled investigation-show ID
+vetora controlled investigation-start ID
+vetora controlled investigation-note ID --note TEXT
+vetora controlled investigation-escalate ID --reason TEXT
+vetora controlled investigation-resolve ID --resolution TEXT
+vetora controlled signoff --sku SKU --counted-quantity N
+                          --counted-by NAME --unit-price DECIMAL
+                          --period-start YYYY-MM-DD
+                          --period-end YYYY-MM-DD [--branch CODE]
+vetora controlled signoffs [--sku SKU] [--branch CODE] [--limit N]
+```
+
+The audit surface over the controlled-drug register. `register`
+extracts a period's entries per branch and medicine with a balance
+proof recomputed in SQL (opening + movements = closing); breaks in
+the recorded per-batch balance chain and batches disagreeing with
+their last recorded balance are typed findings. `witness-audit`
+flags every controlled movement without a witness distinct from the
+actor, surgery administrations included, plus administered drugs
+with no matching stock movement. `waste` totals wasted units by
+reason and witness and lists expired stock still on hand at the
+period end. `activity` reports actor/witness patterns for human
+review at fixed thresholds - the same actor/witness pair on 5 or
+more movements, 3 or more movements outside 06:00-22:00 UTC by one
+actor, or one witness covering at least 80% of an actor's 5 or more
+movements; a pattern is a prompt to look, never an accusation. Any
+audit command with findings exits 1 (a negative answer), as does a
+failed `verify`; unusable input exits 2.
+
+`export` writes the register extract (manager-only in strict mode)
+with a SHA-256 hash chain over its entries: each entry's
+`chain_hash` covers the previous hash and the entry's canonical
+JSON, so editing, deleting or reordering an exported entry breaks
+the chain. `verify` recomputes the chain from the file alone and
+names the first broken movement. The chain proves the export was
+not altered after writing; it cannot prove the database was honest
+when exported.
+
+A discrepancy investigation opens manually with `--variance-units`,
+or from a stock count with `--stock-count-id` (branch and variance
+read from the count's lines, never retyped), and moves
+open -> investigating -> resolved or escalated, with a notes
+timeline; an escalated case can be picked up again. Resolution is
+manager-only in strict mode and always refuses the investigator
+resolving their own case. `signoff` is the periodic two-person
+reconciliation for one branch and medicine: the signer (`--actor`,
+manager in strict mode) differs from `--counted-by`, the book
+quantity is recomputed from the ledger to the period end, and the
+variance is reported in units and exact cents at `--unit-price`. A
+non-zero variance opens an investigation in the same transaction.
+Once a period is signed off, controlled movements dated on or
+before its period end are refused at the single movement choke
+point - receiving, dispensing, waste, transfers, stock-count
+adjustments and surgery administrations alike - so a closed period
+cannot change underneath the signature; movements after the period
+end proceed normally.
+
 ## audit
 
 ```text
