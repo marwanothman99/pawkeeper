@@ -141,11 +141,7 @@ def _signoff_row(store: Store, signoff_id: int) -> dict[str, Any]:
 
 
 def list_signoffs(
-    store: Store,
-    *,
-    branch: str | int | None = None,
-    sku: str | None = None,
-    limit: int = 100,
+    store: Store, *, branch: str | int | None = None, sku: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
     if limit <= 0:
         raise ValidationError("limit must be positive")

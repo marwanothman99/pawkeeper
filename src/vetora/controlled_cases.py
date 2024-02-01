@@ -21,12 +21,7 @@ from vetora.common import now_iso, row_dict
 from vetora.controlled_audit import require_controlled_medicine
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
-from vetora.validation import (
-    require_actor,
-    require_choice,
-    require_positive_id,
-    require_text,
-)
+from vetora.validation import require_actor, require_choice, require_positive_id, require_text
 
 INVESTIGATION_STATUSES = ("open", "investigating", "resolved", "escalated")
 
@@ -69,6 +64,10 @@ def insert_investigation(
         ),
     )
     return int(cursor.lastrowid or 0)
+
+
+def _audit_case(store: Store, actor: str, action: str, case_id: int, detail: str) -> None:
+    store.audit(actor, action, "controlled_investigation", case_id, detail, now_iso())
 
 
 def add_note_row(store: Store, investigation_id: int, author: str, note: str) -> None:
@@ -149,14 +148,7 @@ def open_investigation(
             stock_count_id=stock_count_id,
         )
         add_note_row(store, case_id, actor, clean_note)
-        store.audit(
-            actor,
-            "open",
-            "controlled_investigation",
-            case_id,
-            f"{medicine['sku']} {variance:+d}",
-            now_iso(),
-        )
+        _audit_case(store, actor, "open", case_id, f"{medicine['sku']} {variance:+d}")
     return get_investigation(store, case_id)
 
 
@@ -218,14 +210,7 @@ def _transition(
         store.connection.execute(update_sql, (*params, now_iso(), investigation_id))
         if note is not None:
             add_note_row(store, investigation_id, actor, note)
-        store.audit(
-            actor,
-            audit_action,
-            "controlled_investigation",
-            investigation_id,
-            str(case["sku"]),
-            now_iso(),
-        )
+        _audit_case(store, actor, audit_action, investigation_id, str(case["sku"]))
     return get_investigation(store, investigation_id)
 
 
@@ -302,12 +287,5 @@ def resolve_investigation(
             (actor, clean_resolution, now_iso(), now_iso(), investigation_id),
         )
         add_note_row(store, investigation_id, actor, f"Resolved: {clean_resolution}")
-        store.audit(
-            actor,
-            "resolve",
-            "controlled_investigation",
-            investigation_id,
-            str(case["sku"]),
-            now_iso(),
-        )
+        _audit_case(store, actor, "resolve", investigation_id, str(case["sku"]))
     return get_investigation(store, investigation_id)

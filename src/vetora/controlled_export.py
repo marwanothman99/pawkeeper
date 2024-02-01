@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from vetora.common import now_iso
-from vetora.controlled_audit import register_extract
+from vetora.controlled_audit import AuditPeriod, register_extract
 from vetora.errors import ValidationError
 from vetora.store import Store
 from vetora.transfer import write_private
@@ -45,9 +45,7 @@ _GENESIS = "0" * 64
 
 def _chain_hash(previous: str, entry: dict[str, Any]) -> str:
     canonical = json.dumps(
-        {field: entry.get(field) for field in CHAIN_FIELDS},
-        sort_keys=True,
-        separators=(",", ":"),
+        {field: entry.get(field) for field in CHAIN_FIELDS}, sort_keys=True, separators=(",", ":")
     )
     return hashlib.sha256(f"{previous}\n{canonical}".encode()).hexdigest()
 
@@ -62,14 +60,7 @@ def _chained(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str]:
 
 
 def export_register(
-    store: Store,
-    *,
-    from_date: str,
-    to_date: str,
-    export_format: str,
-    out_path: str,
-    branch: str | int | None = None,
-    sku: str | None = None,
+    store: Store, period: AuditPeriod, *, export_format: str, out_path: str
 ) -> dict[str, Any]:
     """Write the register extract with a SHA-256 chain over its entries.
 
@@ -81,16 +72,16 @@ def export_register(
     the database itself was honest when exported (see SECURITY.md).
     """
     require_choice(export_format, ("csv", "json"), field="format", include_value=False)
-    extract = register_extract(store, from_date=from_date, to_date=to_date, branch=branch, sku=sku)
+    extract = register_extract(store, period)
     chained, head = _chained(extract["entries"])
     if export_format == "json":
         payload = {
             "format": "vetora-controlled-register",
             "exported_at": now_iso(),
-            "from_date": from_date,
-            "to_date": to_date,
-            "branch": branch,
-            "sku": sku,
+            "from_date": period.from_date,
+            "to_date": period.to_date,
+            "branch": period.branch,
+            "sku": period.sku,
             "entries": chained,
             "head_hash": head,
         }

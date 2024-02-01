@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, dispatch_spec
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -153,8 +153,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # needing the audited actor. Dests that differ from the domain
 # parameter name are renamed through _RENAMES; appointment status
 # verbs share change_status with their target appended.
-_Spec = tuple[Callable[..., Any], tuple[str, ...], bool]
-_SPECS: dict[tuple[str, str], _Spec] = {
+_SPECS: dict[tuple[str, str], Spec] = {
     ("owner", "add"): (create_owner, ("name", "email", "phone", "address"), True),
     ("owner", "list"): (list_owners, ("search", "limit"), False),
     ("animal", "add"): (
@@ -230,12 +229,5 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
     spec = _SPECS.get((args.command, args.action))
     if spec is None:
         return None
-    function, names, mutation = spec
-    values = vars(args)
-    renames = _RENAMES.get((args.command, args.action), {})
-    kwargs = {renames.get(name, name): values[name] for name in names}
-    if "date" in kwargs:
-        kwargs["on_date"] = kwargs.pop("date")
-    if mutation:
-        kwargs["actor"] = args.actor
-    return function(store, **kwargs)
+    renames = {**_RENAMES.get((args.command, args.action), {}), "date": "on_date"}
+    return dispatch_spec(store, args, spec, renames)

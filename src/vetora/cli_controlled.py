@@ -8,12 +8,12 @@ witness gaps is a negative answer, never a success.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
 from vetora import controlled_cases, controlled_signoffs
 from vetora.cli_branches import add_branch_option
-from vetora.controlled_audit import register_extract, witness_audit
+from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit
 from vetora.controlled_export import export_register, verify_register_export
 from vetora.controlled_reports import activity_report, waste_audit
 from vetora.store import Store
@@ -89,14 +89,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     signoffs.add_argument("--limit", type=int, default=100)
 
 
-_PERIOD = ("from_date", "to_date", "branch", "sku")
-_Spec = tuple[Callable[..., Any], tuple[str, ...], bool]
-_SPECS: dict[str, _Spec] = {
-    "register": (register_extract, _PERIOD, False),
-    "witness-audit": (witness_audit, _PERIOD, False),
-    "waste": (waste_audit, _PERIOD, False),
-    "activity": (activity_report, _PERIOD, False),
-    "export": (export_register, (*_PERIOD, "export_format", "out_path"), False),
+_PERIOD_VERBS = {
+    "register": register_extract,
+    "witness-audit": witness_audit,
+    "waste": waste_audit,
+    "activity": activity_report,
+}
+_SPECS: dict[str, Spec] = {
     "investigation-open": (
         controlled_cases.open_investigation,
         ("sku", "note", "variance_units", "branch", "stock_count_id"),
@@ -144,14 +143,21 @@ _SPECS: dict[str, _Spec] = {
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
     if args.command != "controlled":
         return None
+    if args.action in _PERIOD_VERBS or args.action == "export":
+        period = AuditPeriod(
+            from_date=args.from_date,
+            to_date=args.to_date,
+            branch=args.branch,
+            sku=args.sku,
+        )
+        if args.action == "export":
+            return export_register(
+                store, period, export_format=args.export_format, out_path=args.out_path
+            )
+        return _PERIOD_VERBS[args.action](store, period)
     if args.action == "verify":
         return verify_register_export(in_path=args.in_path, export_format=args.export_format)
     spec = _SPECS.get(args.action)
     if spec is None:  # pragma: no cover - argparse restricts actions
         return None
-    function, names, mutation = spec
-    values = vars(args)
-    kwargs = {name: values[name] for name in names}
-    if mutation:
-        kwargs["actor"] = args.actor
-    return function(store, **kwargs)
+    return dispatch_spec(store, args, spec)

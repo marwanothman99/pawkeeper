@@ -11,7 +11,13 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.common import row_dict
-from vetora.controlled_audit import REGISTER_JOIN, SCOPE_FILTER, audit_scope
+from vetora.controlled_audit import (
+    REGISTER_JOIN,
+    SCOPE_FILTER,
+    AuditPeriod,
+    audit_scope,
+    findings_result,
+)
 from vetora.store import Store
 
 # Deterministic review thresholds, documented in docs/command-reference.md.
@@ -22,17 +28,10 @@ AFTER_HOURS_END = 6
 WITNESS_CONCENTRATION_PERCENT = 80
 
 
-def waste_audit(
-    store: Store,
-    *,
-    from_date: str,
-    to_date: str,
-    branch: str | int | None = None,
-    sku: str | None = None,
-) -> dict[str, Any]:
+def waste_audit(store: Store, period: AuditPeriod) -> dict[str, Any]:
     """Wasted controlled units by reason and witness, plus expired stock
     still on hand at the period end."""
-    start, end, branch_id, clean_sku = audit_scope(store, from_date, to_date, branch, sku)
+    start, end, branch_id, clean_sku = audit_scope(store, period)
     wasted = store.connection.execute(
         "SELECT br.code AS branch_code, m.sku, m.unit, s.reason, s.witness,"
         " COUNT(*) AS movements, COALESCE(SUM(-s.quantity_delta), 0) AS units_wasted"
@@ -51,26 +50,19 @@ def waste_audit(
         " WHERE m.controlled = 1 AND b.quantity_on_hand > 0 AND b.expires_on <= ?"
         " AND (? IS NULL OR b.branch_id = ?) AND (? IS NULL OR m.sku = ?)"
         " ORDER BY b.expires_on, br.code, m.sku, b.id",
-        (to_date, branch_id, branch_id, clean_sku, clean_sku),
+        (period.to_date, branch_id, branch_id, clean_sku, clean_sku),
     ).fetchall()
     wasted_rows = [row_dict(row) for row in wasted]
     return {
-        "from_date": from_date,
-        "to_date": to_date,
+        "from_date": period.from_date,
+        "to_date": period.to_date,
         "wasted": wasted_rows,
         "total_units_wasted": sum(int(row["units_wasted"]) for row in wasted_rows),
         "expired_on_hand": [row_dict(row) for row in expired],
     }
 
 
-def activity_report(
-    store: Store,
-    *,
-    from_date: str,
-    to_date: str,
-    branch: str | int | None = None,
-    sku: str | None = None,
-) -> dict[str, Any]:
+def activity_report(store: Store, period: AuditPeriod) -> dict[str, Any]:
     """Actor/witness patterns for review at documented thresholds.
 
     A finding means "a human should look", never that anything is
@@ -79,7 +71,7 @@ def activity_report(
     actor's controlled movements are each ordinary in a small clinic
     and exactly what an auditor samples first.
     """
-    start, end, branch_id, clean_sku = audit_scope(store, from_date, to_date, branch, sku)
+    start, end, branch_id, clean_sku = audit_scope(store, period)
     scoped = REGISTER_JOIN + " AND s.created_at >= ? AND s.created_at < ?" + SCOPE_FILTER
     params = (start, end, branch_id, branch_id, clean_sku, clean_sku)
     pairs = store.connection.execute(
@@ -141,9 +133,4 @@ def activity_report(
         }
         for row in concentration
     )
-    return {
-        "from_date": from_date,
-        "to_date": to_date,
-        "findings": findings,
-        "failed": len(findings),
-    }
+    return findings_result(period, findings)

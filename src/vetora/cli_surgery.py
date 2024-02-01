@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
 from typing import Any
 
 from vetora import anaesthesia, surgery, surgery_lifecycle, surgery_observations
+from vetora.cli_dispatch import Spec, dispatch_spec
 from vetora.clinical import SEVERITIES
 from vetora.store import Store
 from vetora.surgery_procedures import (
@@ -131,8 +131,7 @@ _ADVANCE = {
     "cancel": "cancelled",
     "postpone": "postponed",
 }
-_Spec = tuple[Callable[..., Any], tuple[str, ...], bool]
-_SPECS: dict[tuple[str, str], _Spec] = {
+_SPECS: dict[tuple[str, str], Spec] = {
     ("procedure", "add"): (
         create_procedure,
         ("code", "name", "typical_duration_minutes", "price_code"),
@@ -241,11 +240,4 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
     spec = _SPECS.get((args.command, args.action))
     if spec is None:
         return None
-    function, names, mutation = spec
-    values = vars(args)
-    kwargs = {name: values[name] for name in names}
-    if args.command == "surgery" and args.action == "list":
-        kwargs["on_date"] = args.date
-    if mutation:
-        kwargs["actor"] = args.actor
-    return function(store, **kwargs)
+    return dispatch_spec(store, args, spec, {"date": "on_date"})

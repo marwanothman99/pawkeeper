@@ -13,6 +13,7 @@ detectable offline by recomputing the chain.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from vetora.branches import branch_filter_id
@@ -43,22 +44,33 @@ def require_controlled_medicine(store: Store, sku: str) -> dict[str, Any]:
     return medicine
 
 
-def audit_scope(
-    store: Store, from_date: str, to_date: str, branch: str | int | None, sku: str | None
-) -> tuple[str, str, int | None, str | None]:
-    start, end, _days = period_bounds(from_date, to_date)
-    clean_sku = str(require_controlled_medicine(store, sku)["sku"]) if sku else None
-    return start, end, branch_filter_id(store, branch), clean_sku
+@dataclass(frozen=True)
+class AuditPeriod:
+    """One audit scope: a date period, optionally one branch/medicine."""
+
+    from_date: str
+    to_date: str
+    branch: str | int | None = None
+    sku: str | None = None
 
 
-def register_extract(
-    store: Store,
-    *,
-    from_date: str,
-    to_date: str,
-    branch: str | int | None = None,
-    sku: str | None = None,
-) -> dict[str, Any]:
+def audit_scope(store: Store, period: AuditPeriod) -> tuple[str, str, int | None, str | None]:
+    start, end, _days = period_bounds(period.from_date, period.to_date)
+    clean_sku = str(require_controlled_medicine(store, period.sku)["sku"]) if period.sku else None
+    return start, end, branch_filter_id(store, period.branch), clean_sku
+
+
+def findings_result(period: AuditPeriod, findings: list[dict[str, Any]]) -> dict[str, Any]:
+    """The shared audit answer: period, typed findings, failed count."""
+    return {
+        "from_date": period.from_date,
+        "to_date": period.to_date,
+        "findings": findings,
+        "failed": len(findings),
+    }
+
+
+def register_extract(store: Store, period: AuditPeriod) -> dict[str, Any]:
     """Register entries for a period with a recomputed balance proof.
 
     Per branch and medicine, opening (movements before the period)
@@ -68,7 +80,7 @@ def register_extract(
     hand disagrees with their last recorded balance, are typed
     findings; ``failed`` counts them so the CLI exits 1.
     """
-    start, end, branch_id, clean_sku = audit_scope(store, from_date, to_date, branch, sku)
+    start, end, branch_id, clean_sku = audit_scope(store, period)
     params = (start, end, branch_id, branch_id, clean_sku, clean_sku)
     entries = [
         row_dict(row)
@@ -105,8 +117,8 @@ def register_extract(
             and (proof["branch_code"], proof["sku"]) not in broken
         )
     return {
-        "from_date": from_date,
-        "to_date": to_date,
+        "from_date": period.from_date,
+        "to_date": period.to_date,
         "entries": entries,
         "proofs": proofs,
         "findings": findings,
@@ -154,21 +166,14 @@ def _balance_findings(
     return findings
 
 
-def witness_audit(
-    store: Store,
-    *,
-    from_date: str,
-    to_date: str,
-    branch: str | int | None = None,
-    sku: str | None = None,
-) -> dict[str, Any]:
+def witness_audit(store: Store, period: AuditPeriod) -> dict[str, Any]:
     """Every controlled movement must name a witness other than the actor.
 
     Surgery administrations are checked on their anaesthesia record
     too, and an administered controlled drug with no matching stock
     movement for its case is a finding in its own right.
     """
-    start, end, branch_id, clean_sku = audit_scope(store, from_date, to_date, branch, sku)
+    start, end, branch_id, clean_sku = audit_scope(store, period)
     rows = store.connection.execute(
         "SELECT s.id AS movement_id, br.code AS branch_code, m.sku, s.kind,"
         " s.actor, s.witness, s.surgery_case_id, s.created_at,"
@@ -205,9 +210,4 @@ def witness_audit(
         (start, end, branch_id, branch_id, clean_sku, clean_sku),
     ).fetchall()
     findings.extend(row_dict(row) for row in administrations)
-    return {
-        "from_date": from_date,
-        "to_date": to_date,
-        "findings": findings,
-        "failed": len(findings),
-    }
+    return findings_result(period, findings)
