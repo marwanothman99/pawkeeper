@@ -438,3 +438,36 @@ def test_migration_19_upgrades_live_schema_18_data(tmp_path: Path) -> None:
             period_end=DAY,
         )
         assert signoff["variance_units"] == 0
+
+
+def test_audit_input_refusals_are_typed(store: Store, tmp_path: Path) -> None:
+    stocked(store)
+    count = start_stock_count(store, actor="nurse-a", counted_on=DAY)
+    with pytest.raises(InvalidStateError, match="no counted lines"):
+        open_investigation(
+            store, actor="mgr", sku="KET", stock_count_id=count["id"], note="not counted yet"
+        )
+    with pytest.raises(NotFoundError, match="stock count 999"):
+        open_investigation(store, actor="mgr", sku="KET", stock_count_id=999, note="missing count")
+    with pytest.raises(ValidationError, match="limit must be positive"):
+        list_investigations(store, limit=0)
+    with pytest.raises(ValidationError, match="limit must be positive"):
+        list_signoffs(store, limit=0)
+    with pytest.raises(ValidationError, match="must not be negative"):
+        sign_off(store, -1)
+    with pytest.raises(ValidationError, match="must not be before"):
+        sign_off(store, 1, period_start=DAY, period_end=YESTERDAY)
+    bad = tmp_path / "bad.csv"
+    bad.write_text("movement_id,quantity_delta\n1,2\n", encoding="utf-8")
+    with pytest.raises(ValidationError, match="missing the branch_code column"):
+        verify_register_export(in_path=str(bad), export_format="csv")
+    bad.write_text("not a register", encoding="utf-8")
+    with pytest.raises(ValidationError, match="missing"):
+        verify_register_export(in_path=str(bad), export_format="csv")
+    payload = tmp_path / "bad.json"
+    payload.write_text('{"entries": [{"movement_id": "x"}]}', encoding="utf-8")
+    with pytest.raises(ValidationError, match="malformed register entry"):
+        verify_register_export(in_path=str(payload), export_format="json")
+    payload.write_text('{"entries": [], "head_hash": "abc"}', encoding="utf-8")
+    result = verify_register_export(in_path=str(payload), export_format="json")
+    assert result["valid"] is False and result["first_break_movement_id"] == 0

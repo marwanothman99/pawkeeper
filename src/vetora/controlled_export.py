@@ -163,7 +163,11 @@ def _read_json_export(text: str, in_path: str) -> tuple[list[dict[str, Any]], st
 
 
 def _read_csv_export(text: str, in_path: str) -> list[dict[str, Any]]:
-    rows = list(csv.DictReader(io.StringIO(text)))
+    reader = csv.DictReader(io.StringIO(text))
+    missing = [f for f in (*CHAIN_FIELDS, "chain_hash") if f not in (reader.fieldnames or [])]
+    if missing:
+        raise ValidationError(f"{in_path} is missing the {missing[0]} column")
+    rows = list(reader)
     entries = []
     for row in rows:
         entry: dict[str, Any] = {}
