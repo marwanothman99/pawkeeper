@@ -30,6 +30,8 @@ _COUNTED_TABLES = (
     "surgery_procedures",
     "surgery_cases",
     "anaesthesia_drugs",
+    "controlled_investigations",
+    "controlled_signoffs",
     "surgery_vitals",
     "surgery_complications",
     "insurers",

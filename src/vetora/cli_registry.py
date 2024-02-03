@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, dispatch_spec
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -147,115 +148,86 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     expire.add_argument("--before", required=True, help="ISO-8601 with timezone")
 
 
+# Dispatch table, as in cli_surgery: (command, action) -> domain
+# function, the argparse dests it takes, and whether it is a mutation
+# needing the audited actor. Dests that differ from the domain
+# parameter name are renamed through _RENAMES; appointment status
+# verbs share change_status with their target appended.
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("owner", "add"): (create_owner, ("name", "email", "phone", "address"), True),
+    ("owner", "list"): (list_owners, ("search", "limit"), False),
+    ("animal", "add"): (
+        create_animal,
+        (
+            "owner_id",
+            "name",
+            "species",
+            "breed",
+            "sex",
+            "neutered",
+            "birth_date",
+            "microchip",
+            "weight_grams",
+        ),
+        True,
+    ),
+    ("animal", "list"): (list_animals, ("owner_id", "limit"), False),
+    ("staff", "add"): (create_staff, ("name", "role", "email", "branch"), True),
+    ("staff", "list"): (list_staff, ("role", "branch"), False),
+    ("room", "add"): (create_room, ("name", "kind", "branch"), True),
+    ("room", "list"): (list_rooms, ("branch",), False),
+    ("appointment", "book"): (
+        book_appointment,
+        ("animal_id", "veterinarian_id", "room_id", "starts_at", "duration_minutes", "reason"),
+        True,
+    ),
+    ("appointment", "list"): (
+        list_appointments,
+        ("status", "veterinarian_id", "date", "branch", "limit"),
+        False,
+    ),
+    ("appointment", "summary"): (daily_summary, ("date",), False),
+    ("appointment", "reschedule"): (
+        reschedule_appointment,
+        ("appointment_id", "starts_at", "duration_minutes"),
+        True,
+    ),
+    ("waitlist", "add"): (
+        add_waitlist_entry,
+        (
+            "animal_id",
+            "earliest_at",
+            "latest_at",
+            "duration_minutes",
+            "reason",
+            "veterinarian_id",
+            "room_id",
+        ),
+        True,
+    ),
+    ("waitlist", "list"): (list_waitlist, ("status", "limit"), False),
+    ("waitlist", "cancel"): (cancel_waitlist_entry, ("entry_id",), True),
+    ("waitlist", "promote"): (
+        promote_waitlist_entry,
+        ("entry_id", "starts_at", "veterinarian_id", "room_id"),
+        True,
+    ),
+    ("waitlist", "expire"): (expire_waitlist, ("before",), True),
+}
+_RENAMES = {("owner", "add"): {"name": "full_name"}, ("staff", "add"): {"name": "full_name"}}
+_STATUS_VERBS = ("check-in", "complete", "cancel", "no-show")
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command not in ("owner", "animal", "staff", "room", "appointment", "waitlist"):
-        return None
-    if args.command == "owner" and args.action == "add":
-        return create_owner(
-            store,
-            actor=args.actor,
-            full_name=args.name,
-            email=args.email,
-            phone=args.phone,
-            address=args.address,
-        )
-    if args.command == "owner":
-        return list_owners(store, search=args.search, limit=args.limit)
-    if args.command == "animal" and args.action == "add":
-        return create_animal(
-            store,
-            actor=args.actor,
-            owner_id=args.owner_id,
-            name=args.name,
-            species=args.species,
-            breed=args.breed,
-            sex=args.sex,
-            neutered=args.neutered,
-            birth_date=args.birth_date,
-            microchip=args.microchip,
-            weight_grams=args.weight_grams,
-        )
-    if args.command == "animal":
-        return list_animals(store, owner_id=args.owner_id, limit=args.limit)
-    if args.command == "staff" and args.action == "add":
-        return create_staff(
-            store,
-            actor=args.actor,
-            full_name=args.name,
-            role=args.role,
-            email=args.email,
-            branch=args.branch,
-        )
-    if args.command == "staff":
-        return list_staff(store, role=args.role, branch=args.branch)
-    if args.command == "room" and args.action == "add":
-        return create_room(
-            store, actor=args.actor, name=args.name, kind=args.kind, branch=args.branch
-        )
-    if args.command == "room":
-        return list_rooms(store, branch=args.branch)
-    if args.command == "appointment" and args.action == "book":
-        return book_appointment(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            veterinarian_id=args.veterinarian_id,
-            room_id=args.room_id,
-            starts_at=args.starts_at,
-            duration_minutes=args.duration_minutes,
-            reason=args.reason,
-        )
-    if args.command == "appointment" and args.action == "list":
-        return list_appointments(
-            store,
-            status=args.status,
-            veterinarian_id=args.veterinarian_id,
-            on_date=args.date,
-            branch=args.branch,
-            limit=args.limit,
-        )
-    if args.command == "appointment" and args.action == "summary":
-        return daily_summary(store, on_date=args.date)
-    if args.command == "appointment" and args.action == "reschedule":
-        return reschedule_appointment(
-            store,
-            actor=args.actor,
-            appointment_id=args.appointment_id,
-            starts_at=args.starts_at,
-            duration_minutes=args.duration_minutes,
-        )
-    if args.command == "appointment":
+    if args.command == "appointment" and args.action in _STATUS_VERBS:
         return change_status(
             store,
             actor=args.actor,
             appointment_id=args.appointment_id,
             new_status=args.target_status,
         )
-    if args.command == "waitlist" and args.action == "add":
-        return add_waitlist_entry(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            earliest_at=args.earliest_at,
-            latest_at=args.latest_at,
-            duration_minutes=args.duration_minutes,
-            reason=args.reason,
-            veterinarian_id=args.veterinarian_id,
-            room_id=args.room_id,
-        )
-    if args.command == "waitlist" and args.action == "list":
-        return list_waitlist(store, status=args.status, limit=args.limit)
-    if args.command == "waitlist" and args.action == "cancel":
-        return cancel_waitlist_entry(store, actor=args.actor, entry_id=args.entry_id)
-    if args.command == "waitlist" and args.action == "promote":
-        return promote_waitlist_entry(
-            store,
-            actor=args.actor,
-            entry_id=args.entry_id,
-            starts_at=args.starts_at,
-            veterinarian_id=args.veterinarian_id,
-            room_id=args.room_id,
-        )
-    if args.command == "waitlist":
-        return expire_waitlist(store, actor=args.actor, before=args.before)
-    return None  # pragma: no cover - argparse restricts actions
+    spec = _SPECS.get((args.command, args.action))
+    if spec is None:
+        return None
+    renames = {**_RENAMES.get((args.command, args.action), {}), "date": "on_date"}
+    return dispatch_spec(store, args, spec, renames)

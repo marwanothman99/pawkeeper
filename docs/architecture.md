@@ -28,7 +28,14 @@ standard library.
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
    register, inter-branch transfers; stock changes only through
-   movement rows), `surgery_procedures.py` (procedure catalogue),
+   movement rows), `controlled_audit.py` / `controlled_reports.py`
+   (register balance proof, witness audit, waste/expiry and
+   actor/witness activity patterns, all set-based SQL with typed
+   findings), `controlled_cases.py` (discrepancy investigations),
+   `controlled_signoffs.py` (two-person reconciliation sign-offs and
+   the closed-period movement guard at the `apply_movement` choke
+   point) and `controlled_export.py` (SHA-256 hash-chained register
+   export and offline verification), `surgery_procedures.py` (procedure catalogue),
    `surgery.py` / `surgery_lifecycle.py` (cases, checklist, lifecycle,
    discharge), `anaesthesia.py` (protocol drugs, exact Decimal doses,
    controlled dispensing), `surgery_observations.py` (vitals,

@@ -225,6 +225,15 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         " AND ends_on >= ? AND ends_on <= date(?, '+30 days')",
         (on_date, on_date),
     ).fetchone()
+    controlled_row = store.connection.execute(
+        "SELECT"
+        " (SELECT COUNT(*) FROM controlled_investigations"
+        "  WHERE status IN ('open', 'investigating', 'escalated'))"
+        "   AS open_investigations,"
+        " (SELECT COUNT(*) FROM controlled_signoffs"
+        "  WHERE period_end >= date(?, '-30 days')) AS recent_signoffs",
+        (on_date,),
+    ).fetchone()
     return {
         "date": on_date,
         "appointments_by_status": {row["status"]: int(row["total"]) for row in appointments},
@@ -239,6 +248,8 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "insurance_approved_outstanding_cents": int(insurance_row["approved_outstanding"]),
         "insurance_approved_outstanding": format_cents(int(insurance_row["approved_outstanding"])),
         "policies_expiring_within_30_days": int(expiring["total"]),
+        "controlled_open_investigations": int(controlled_row["open_investigations"]),
+        "controlled_signoffs_last_30_days": int(controlled_row["recent_signoffs"]),
         **surgery_day_counts(store, day_start=day_start, day_end=day_end),
     }
 

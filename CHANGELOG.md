@@ -5,6 +5,39 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-22
+
+### Added
+
+- Controlled-drug register audit and reconciliation (migration 19):
+  period/branch/medicine register extracts with the running balance
+  recomputed in SQL (opening + movements = closing) and typed
+  findings for balance-chain breaks and batch mismatches; a
+  witness-completeness audit covering surgery administrations and
+  administered drugs with no matching movement; waste by
+  reason/witness plus expired stock on hand; actor/witness activity
+  patterns at documented deterministic thresholds (pair frequency,
+  after-hours, witness concentration) reported as review prompts;
+  discrepancy investigations opened manually, from a stock-count
+  variance or automatically by a sign-off variance, with a notes
+  timeline, open -> investigating -> resolved/escalated lifecycle and
+  resolution segregated from the investigator; two-person periodic
+  reconciliation sign-offs (counted versus ledger-recomputed book,
+  variance in units and exact cents) that close the signed period to
+  controlled movements through the single movement choke point; and
+  a SHA-256 hash-chained register export (CSV/JSON) with offline
+  verification naming the first break. Audit findings exit 1.
+  Manager-only in strict mode: sign-off, investigation resolution
+  and register export. Investigations, sign-offs and the movement
+  register export and snapshot for the record; health and the
+  operations summary count open investigations and recent sign-offs.
+
+### Changed
+
+- Registry CLI dispatch is table-driven like the surgery CLI, and
+  the visit-branch lookup fails typed instead of indexing a possibly
+  missing row.
+
 ## [0.20.0] - 2026-12-22
 
 ### Added
