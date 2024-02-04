@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.audit import list_audit_log
+from vetora.cli_dispatch import Spec, dispatch_spec
 from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
 from vetora.reporting import (
     clinical_report,
@@ -69,51 +70,42 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     for verb in ("mark-sent", "mark-failed", "cancel"):
         step = reminder.add_parser(verb, help=f"mark a reminder {verb}")
         step.add_argument("reminder_id", type=int)
-        step.set_defaults(outcome=verb.replace("mark-", ""))
+        step.set_defaults(outcome=verb.replace("mark-", ""), error=None)
         if verb == "mark-failed":
             step.add_argument("--error", required=True)
 
 
+# Dispatch table, as in cli_registry: (command, action) -> domain
+# function, the argparse dests it takes, and whether it is a mutation
+# needing the audited actor. Dests that differ from the domain
+# parameter name are renamed through _RENAMES.
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("report", "revenue"): (revenue_report, ("from_date", "to_date"), False),
+    ("report", "utilisation"): (utilisation_report, ("from_date", "to_date"), False),
+    ("report", "clinical"): (clinical_report, ("from_date", "to_date"), False),
+    ("report", "surgery"): (surgery_report, ("from_date", "to_date", "branch"), False),
+    ("report", "balances"): (outstanding_balances, ("limit",), False),
+    ("report", "vaccinations"): (vaccination_report, ("on_date", "within_days"), False),
+    ("report", "summary"): (operations_summary, ("date",), False),
+    ("audit", "list"): (
+        list_audit_log,
+        ("actor_filter", "entity", "entity_id", "audit_action", "since", "until", "limit"),
+        False,
+    ),
+    ("reminder", "generate"): (generate_reminders, ("on_date", "within_days"), True),
+    ("reminder", "list"): (list_reminders, ("status", "limit"), False),
+    ("reminder", "mark-sent"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
+    ("reminder", "mark-failed"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
+    ("reminder", "cancel"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
+}
+_RENAMES = {
+    ("report", "summary"): {"date": "on_date"},
+    ("audit", "list"): {"actor_filter": "actor", "audit_action": "action"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "reminder" and args.action == "generate":
-        return generate_reminders(
-            store, actor=args.actor, on_date=args.on_date, within_days=args.within_days
-        )
-    if args.command == "reminder" and args.action == "list":
-        return list_reminders(store, status=args.status, limit=args.limit)
-    if args.command == "reminder":
-        return mark_reminder(
-            store,
-            actor=args.actor,
-            reminder_id=args.reminder_id,
-            outcome=args.outcome,
-            error=args.error if args.action == "mark-failed" else None,
-        )
-    if args.command == "audit":
-        return list_audit_log(
-            store,
-            actor=args.actor_filter,
-            entity=args.entity,
-            entity_id=args.entity_id,
-            action=args.audit_action,
-            since=args.since,
-            until=args.until,
-            limit=args.limit,
-        )
-    if args.command != "report":
+    spec = _SPECS.get((args.command, args.action))
+    if spec is None:
         return None
-    if args.action == "revenue":
-        return revenue_report(store, from_date=args.from_date, to_date=args.to_date)
-    if args.action == "utilisation":
-        return utilisation_report(store, from_date=args.from_date, to_date=args.to_date)
-    if args.action == "clinical":
-        return clinical_report(store, from_date=args.from_date, to_date=args.to_date)
-    if args.action == "surgery":
-        return surgery_report(
-            store, from_date=args.from_date, to_date=args.to_date, branch=args.branch
-        )
-    if args.action == "balances":
-        return outstanding_balances(store, limit=args.limit)
-    if args.action == "vaccinations":
-        return vaccination_report(store, on_date=args.on_date, within_days=args.within_days)
-    return operations_summary(store, on_date=args.date)
+    return dispatch_spec(store, args, spec, _RENAMES.get((args.command, args.action)))
