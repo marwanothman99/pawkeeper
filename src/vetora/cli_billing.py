@@ -14,6 +14,7 @@ from vetora.billing import (
     list_invoices,
     void_invoice,
 )
+from vetora.cli_dispatch import Spec, dispatch_spec
 from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
 from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
@@ -94,88 +95,63 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     refund.add_argument("--paid-at", help="ISO-8601 with timezone")
 
 
+# Dispatch table, as in cli_registry: (command, action) -> domain
+# function, the argparse dests it takes, and whether it is a mutation
+# needing the audited actor. Pay and refund are separate rows even
+# though their arguments match; only the ledger differs.
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("price", "add"): (create_price_item, ("code", "name", "unit_price"), True),
+    ("price", "list"): (list_price_items, ("active_only",), False),
+    ("price", "deactivate"): (deactivate_price_item, ("code",), True),
+    ("invoice", "create"): (
+        create_invoice,
+        ("owner_id", "visit_id", "appointment_id", "discount", "tax_rate_bps"),
+        True,
+    ),
+    ("invoice", "from-visit"): (
+        invoice_from_visit,
+        ("visit_id", "discount", "tax_rate_bps"),
+        True,
+    ),
+    ("invoice", "add-line"): (
+        add_invoice_line,
+        ("invoice_id", "description", "price_code", "quantity", "unit_price"),
+        True,
+    ),
+    ("invoice", "list"): (list_invoices, ("owner_id", "status", "limit"), False),
+    ("invoice", "show"): (invoice_detail, ("invoice_id",), False),
+    ("invoice", "issue"): (issue_invoice, ("invoice_id",), True),
+    ("invoice", "void"): (void_invoice, ("invoice_id", "reason"), True),
+    ("invoice", "from-boarding"): (
+        invoice_from_boarding,
+        ("stay_id", "price_code", "unit_price", "discount", "tax_rate_bps"),
+        True,
+    ),
+    ("invoice", "from-surgery"): (
+        invoice_from_surgery,
+        ("case_id", "discount", "tax_rate_bps"),
+        True,
+    ),
+    ("invoice", "credit"): (
+        issue_credit_note,
+        ("invoice_id", "amount", "reason", "reference"),
+        True,
+    ),
+    ("invoice", "pay"): (
+        record_payment,
+        ("invoice_id", "amount", "method", "reference", "paid_at"),
+        True,
+    ),
+    ("invoice", "refund"): (
+        record_refund,
+        ("invoice_id", "amount", "method", "reference", "paid_at"),
+        True,
+    ),
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "price" and args.action == "add":
-        return create_price_item(
-            store, actor=args.actor, code=args.code, name=args.name, unit_price=args.unit_price
-        )
-    if args.command == "price" and args.action == "list":
-        return list_price_items(store, active_only=args.active_only)
-    if args.command == "price":
-        return deactivate_price_item(store, actor=args.actor, code=args.code)
-    if args.command == "invoice" and args.action == "create":
-        return create_invoice(
-            store,
-            actor=args.actor,
-            owner_id=args.owner_id,
-            visit_id=args.visit_id,
-            appointment_id=args.appointment_id,
-            discount=args.discount,
-            tax_rate_bps=args.tax_rate_bps,
-        )
-    if args.command == "invoice" and args.action == "from-visit":
-        return invoice_from_visit(
-            store,
-            actor=args.actor,
-            visit_id=args.visit_id,
-            discount=args.discount,
-            tax_rate_bps=args.tax_rate_bps,
-        )
-    if args.command == "invoice" and args.action == "add-line":
-        return add_invoice_line(
-            store,
-            actor=args.actor,
-            invoice_id=args.invoice_id,
-            description=args.description,
-            price_code=args.price_code,
-            quantity=args.quantity,
-            unit_price=args.unit_price,
-        )
-    if args.command == "invoice" and args.action == "list":
-        return list_invoices(store, owner_id=args.owner_id, status=args.status, limit=args.limit)
-    if args.command == "invoice" and args.action == "show":
-        return invoice_detail(store, args.invoice_id)
-    if args.command == "invoice" and args.action == "issue":
-        return issue_invoice(store, actor=args.actor, invoice_id=args.invoice_id)
-    if args.command == "invoice" and args.action == "void":
-        return void_invoice(store, actor=args.actor, invoice_id=args.invoice_id, reason=args.reason)
-    if args.command == "invoice" and args.action == "from-boarding":
-        return invoice_from_boarding(
-            store,
-            actor=args.actor,
-            stay_id=args.stay_id,
-            price_code=args.price_code,
-            unit_price=args.unit_price,
-            discount=args.discount,
-            tax_rate_bps=args.tax_rate_bps,
-        )
-    if args.command == "invoice" and args.action == "from-surgery":
-        return invoice_from_surgery(
-            store,
-            actor=args.actor,
-            case_id=args.case_id,
-            discount=args.discount,
-            tax_rate_bps=args.tax_rate_bps,
-        )
-    if args.command == "invoice" and args.action == "credit":
-        return issue_credit_note(
-            store,
-            actor=args.actor,
-            invoice_id=args.invoice_id,
-            amount=args.amount,
-            reason=args.reason,
-            reference=args.reference,
-        )
-    if args.command == "invoice":
-        # Pay and refund take identical arguments; only the ledger differs.
-        record = record_refund if args.action == "refund" else record_payment
-        return record(
-            store,
-            actor=args.actor,
-            invoice_id=args.invoice_id,
-            amount=args.amount,
-            method=args.method,
-            reference=args.reference,
-            paid_at=args.paid_at,
-        )
-    return None
+    spec = _SPECS.get((args.command, args.action))
+    if spec is None:
+        return None
+    return dispatch_spec(store, args, spec)
