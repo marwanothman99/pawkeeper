@@ -20,7 +20,7 @@ from vetora.registry import (
     list_rooms,
     list_staff,
 )
-from vetora.reporting import daily_summary
+from vetora.reporting_daily import daily_summary
 from vetora.scheduling import (
     STATUSES,
     book_appointment,

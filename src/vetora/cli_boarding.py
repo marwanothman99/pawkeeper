@@ -14,7 +14,7 @@ from vetora.boarding import (
     reserve_stay,
 )
 from vetora.cli_branches import add_branch_option
-from vetora.reporting import occupancy
+from vetora.reporting_daily import occupancy
 from vetora.store import Store
 
 
