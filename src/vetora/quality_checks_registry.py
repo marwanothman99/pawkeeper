@@ -12,12 +12,6 @@ from __future__ import annotations
 
 from vetora.quality_types import CheckSpec
 
-_PHONE_DIGITS = (
-    "replace(replace(replace(replace(replace(phone, ' ', ''), '-', ''),"
-    " '(', ''), ')', ''), '+', '')"
-)
-_CHIP_NORM = "upper(replace(replace(trim(microchip), ' ', ''), '-', ''))"
-
 CHECKS: tuple[CheckSpec, ...] = (
     CheckSpec(
         code="owner_duplicate_phone_name",
@@ -25,16 +19,18 @@ CHECKS: tuple[CheckSpec, ...] = (
         entity="owner",
         description="Owners sharing a name (case-insensitive) and phone number",
         sql=(
-            "WITH dup AS (SELECT lower(trim(full_name)) AS n, "
-            + _PHONE_DIGITS
-            + " AS p, COUNT(*) AS c FROM owners WHERE phone IS NOT NULL"
+            "WITH dup AS (SELECT lower(trim(full_name)) AS n,"
+            " replace(replace(replace(replace(replace(phone, ' ', ''), '-', ''),"
+            " '(', ''), ')', ''), '+', '')"
+            " AS p, COUNT(*) AS c FROM owners WHERE phone IS NOT NULL"
             " GROUP BY n, p HAVING c > 1)"
             " SELECT o.id AS entity_id,"
             " 'same name and phone as ' || (dup.c - 1) || ' other owner(s)' AS detail,"
             " NULL AS branch_id FROM owners o JOIN dup"
-            " ON dup.n = lower(trim(o.full_name)) AND dup.p = "
-            + _PHONE_DIGITS.replace("phone", "o.phone")
-            + " WHERE :branch_id IS NULL ORDER BY o.id"
+            " ON dup.n = lower(trim(o.full_name)) AND dup.p ="
+            " replace(replace(replace(replace(replace(o.phone, ' ', ''), '-', ''),"
+            " '(', ''), ')', ''), '+', '')"
+            " WHERE :branch_id IS NULL ORDER BY o.id"
         ),
     ),
     CheckSpec(
@@ -43,16 +39,15 @@ CHECKS: tuple[CheckSpec, ...] = (
         entity="animal",
         description="Animals whose microchips differ only by case, spaces or hyphens",
         sql=(
-            "WITH dup AS (SELECT "
-            + _CHIP_NORM
-            + " AS chip, COUNT(*) AS c FROM animals WHERE microchip IS NOT NULL"
+            "WITH dup AS (SELECT upper(replace(replace(trim(microchip), ' ', ''), '-', ''))"
+            " AS chip, COUNT(*) AS c FROM animals WHERE microchip IS NOT NULL"
             " GROUP BY chip HAVING c > 1)"
             " SELECT a.id AS entity_id,"
             " 'microchip ' || a.microchip || ' matches ' || (dup.c - 1)"
             " || ' other animal(s) ignoring case/spacing' AS detail,"
-            " NULL AS branch_id FROM animals a JOIN dup ON dup.chip = "
-            + _CHIP_NORM.replace("microchip", "a.microchip")
-            + " WHERE :branch_id IS NULL ORDER BY a.id"
+            " NULL AS branch_id FROM animals a JOIN dup ON dup.chip ="
+            " upper(replace(replace(trim(a.microchip), ' ', ''), '-', ''))"
+            " WHERE :branch_id IS NULL ORDER BY a.id"
         ),
     ),
     CheckSpec(
