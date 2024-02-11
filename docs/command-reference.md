@@ -152,8 +152,10 @@ preferences and are never guessed.
 between 5 minutes and 12 hours. Booking refuses overlaps on the
 veterinarian, the room or the animal, and refuses staff who are not
 active veterinarians. The room must be at the veterinarian's home
-branch; there is no visiting-vet exception, so an appointment's branch
-is its room's branch. Status moves `booked -> checked_in -> completed`,
+branch, unless that branch enforces its rota: then a published shift
+covering the appointment authorises a visiting veterinarian there
+(see `rota enforcement`). Either way an appointment's branch is its
+room's branch. Status moves `booked -> checked_in -> completed`,
 or to `cancelled` / `no_show` from `booked`; anything else is an
 `invalid_state` error with exit code 1.
 
