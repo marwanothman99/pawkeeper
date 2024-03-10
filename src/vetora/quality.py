@@ -115,6 +115,7 @@ def run_quality(
         if branch_id is not None and not spec.branch_scoped:
             continue
         ran.append(spec.code)
+        rows: list[dict[str, Any]]
         if spec.probe is not None:
             rows = [
                 {
