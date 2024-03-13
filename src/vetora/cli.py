@@ -26,6 +26,7 @@ from vetora import (
     cli_inventory,
     cli_lab,
     cli_permissions,
+    cli_quality,
     cli_registry,
     cli_reporting,
     cli_rota,
@@ -72,6 +73,7 @@ HANDLERS = {
     "snapshot": cli_transfer,
     "import": cli_transfer,
     "backup": cli_transfer,
+    "quality": cli_quality,
     "report": cli_reporting,
     "audit": cli_reporting,
     "reminder": cli_reporting,
@@ -135,6 +137,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_lab.add_commands(commands)
     cli_permissions.add_commands(commands)
     cli_transfer.add_commands(commands)
+    cli_quality.add_commands(commands)
     cli_reporting.add_commands(commands)
     cli_rota.add_commands(commands)
     cli_surgery.add_commands(commands)
@@ -237,6 +240,15 @@ def main(argv: list[str] | None = None) -> int:
         return error.exit_status
     exit_status = 0
     if args.command == "health" and isinstance(payload, dict) and payload.get("status") != "ok":
+        exit_status = 1
+    if (
+        args.command == "quality"
+        and args.action == "check"
+        and isinstance(payload, dict)
+        and int(payload.get("error_count", 0) or 0) > 0
+    ):
+        # Error-severity findings are a negative answer; warnings and
+        # info alone still answer successfully (documented contract).
         exit_status = 1
     if isinstance(payload, dict) and int(payload.get("failed", 0) or 0) > 0:
         # A partial import is a negative/partial answer, never success.
