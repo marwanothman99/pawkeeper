@@ -13,6 +13,7 @@ from typing import Any
 from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.money import format_cents
+from vetora.quality import quality_counts
 from vetora.store import Store
 from vetora.surgery_reporting import surgery_day_counts
 from vetora.vaccinations import vaccinations_due
@@ -250,4 +251,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         "controlled_open_investigations": int(controlled_row["open_investigations"]),
         "controlled_signoffs_last_30_days": int(controlled_row["recent_signoffs"]),
         **surgery_day_counts(store, day_start=day_start, day_end=day_end),
+        # Quality judged at the end of the summary day, so a summary
+        # for a past date reports the staleness that date had reached.
+        **quality_counts(store, as_of=day_end),
     }
