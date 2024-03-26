@@ -11,8 +11,10 @@ from __future__ import annotations
 from tests.conftest import (
     ACTOR,
     book_clinic_appointment,
+    insert_overlapping_appointment,
     open_clinic_visit,
     quality_findings,
+    raw_sql,
     schedule_surgery_case,
 )
 
@@ -29,10 +31,6 @@ from vetora.scheduling import change_status
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination
 from vetora.waitlist import add_waitlist_entry
-
-
-def raw(store: Store, sql: str, params: tuple[object, ...] = ()) -> None:
-    store.connection.execute(sql, params)
 
 
 def checked_visit(
@@ -103,7 +101,9 @@ def test_staff_email_variant_medicine_and_insurer_duplicates(
     assert quality_findings(store, "staff_duplicate_email_variant") == []
     # Domain lowercases emails, so a case variant can only arrive raw
     # (e.g. a hand-edited import); that is the state being detected.
-    raw(store, "UPDATE staff SET email = 'GRACE@example.com' WHERE id = ?", (clinic["nurse_id"],))
+    raw_sql(
+        store, "UPDATE staff SET email = 'GRACE@example.com' WHERE id = ?", (clinic["nurse_id"],)
+    )
     findings = quality_findings(store, "staff_duplicate_email_variant")
     assert len(findings) == 2
     assert all(f["branch_code"] == "MAIN" for f in findings)
@@ -116,7 +116,7 @@ def test_staff_email_variant_medicine_and_insurer_duplicates(
     create_insurer(store, actor=ACTOR, name="PetCover")
     assert quality_findings(store, "insurer_duplicate_name_variant") == []
     # Insurer names are unique exact-match; the case variant is raw-only.
-    raw(
+    raw_sql(
         store,
         "INSERT INTO insurers (name, active, created_at) VALUES ('petcover', 1, ?)",
         ("2026-01-01T00:00:00Z",),
@@ -167,7 +167,7 @@ def test_inactive_branch_facilities_and_same_name_rooms_legal(
         assert quality_findings(store, code) == []
     # Domain refuses to deactivate a branch with staff/rooms/kennels,
     # so the stranded state is written raw, as a bad import could.
-    raw(store, "UPDATE branches SET status = 'inactive' WHERE id = ?", (north["id"],))
+    raw_sql(store, "UPDATE branches SET status = 'inactive' WHERE id = ?", (north["id"],))
     assert len(quality_findings(store, "staff_at_inactive_branch")) == 1
     assert len(quality_findings(store, "room_at_inactive_branch")) == 1
     assert len(quality_findings(store, "kennel_at_inactive_branch")) == 1
@@ -184,19 +184,7 @@ def test_appointment_stale_states_and_overlap(store: Store, clinic: dict[str, in
     assert [f["entity_id"] for f in stale] == [booked["id"]]
     # Booking refuses overlaps, so a clashing row is raw-only corruption.
     assert quality_findings(store, "appointment_overlap") == []
-    raw(
-        store,
-        "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
-        " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, 'clash', 'booked', ?)",
-        (
-            clinic["animal_id"],
-            clinic["veterinarian_id"],
-            clinic["room_id"],
-            "2026-05-01T10:15:00Z",
-            "2026-05-01T10:45:00Z",
-            "2026-05-01T09:00:00Z",
-        ),
-    )
+    insert_overlapping_appointment(store, clinic)
     overlap = quality_findings(store, "appointment_overlap")
     assert len(overlap) == 1 and overlap[0]["severity"] == "error"
     assert "veterinarian" in str(overlap[0]["detail"])
@@ -218,7 +206,7 @@ def test_visit_treatment_and_link_mismatches(store: Store, clinic: dict[str, int
     # A dangling price code cannot be added through the domain (it
     # validates the price list), so it is written raw.
     assert quality_findings(store, "treatment_dangling_price_code") == []
-    raw(store, "UPDATE treatments SET price_code = 'GONE' WHERE id = ?", (treatment["id"],))
+    raw_sql(store, "UPDATE treatments SET price_code = 'GONE' WHERE id = ?", (treatment["id"],))
     assert len(quality_findings(store, "treatment_dangling_price_code")) == 1
     set_treatment_status(store, actor=ACTOR, treatment_id=int(treatment["id"]), status="cancelled")
     close_visit(store, actor=ACTOR, visit_id=int(visit["id"]), ended_at="2026-01-05T11:00:00Z")
@@ -228,7 +216,7 @@ def test_visit_treatment_and_link_mismatches(store: Store, clinic: dict[str, int
     other = create_animal(
         store, actor=ACTOR, owner_id=clinic["owner_id"], name="Other", species="cat"
     )
-    raw(store, "UPDATE visits SET animal_id = ? WHERE id = ?", (other["id"], visit["id"]))
+    raw_sql(store, "UPDATE visits SET animal_id = ? WHERE id = ?", (other["id"], visit["id"]))
     assert len(quality_findings(store, "visit_appointment_mismatch")) == 1
 
 
@@ -253,7 +241,7 @@ def test_lab_and_surgery_stale_and_mismatch(
     other = create_animal(
         store, actor=ACTOR, owner_id=clinic["owner_id"], name="Other", species="cat"
     )
-    raw(
+    raw_sql(
         store,
         "UPDATE lab_orders SET animal_id = ?, visit_id = ? WHERE id = ?",
         (other["id"], visit["id"], order["id"]),
@@ -265,14 +253,16 @@ def test_lab_and_surgery_stale_and_mismatch(
     assert [f["entity_id"] for f in scheduled] == [case["id"]]
     assert quality_findings(store, "surgery_case_stale_active") == []
     # Lifecycle transitions are gated; a stuck admitted case is raw.
-    raw(store, "UPDATE surgery_cases SET status = 'admitted' WHERE id = ?", (case["id"],))
+    raw_sql(store, "UPDATE surgery_cases SET status = 'admitted' WHERE id = ?", (case["id"],))
     assert quality_findings(store, "surgery_scheduled_past") == []
     assert len(quality_findings(store, "surgery_case_stale_active")) == 1
     # Follow-up for another animal cannot be set through the domain.
     assert quality_findings(store, "surgery_follow_up_mismatch") == []
     follow = book_clinic_appointment(store, clinic, starts_at="2026-05-20T10:00:00Z")
-    raw(store, "UPDATE appointments SET animal_id = ? WHERE id = ?", (other["id"], follow["id"]))
-    raw(
+    raw_sql(
+        store, "UPDATE appointments SET animal_id = ? WHERE id = ?", (other["id"], follow["id"])
+    )
+    raw_sql(
         store,
         "UPDATE surgery_cases SET follow_up_appointment_id = ? WHERE id = ?",
         (follow["id"], case["id"]),
@@ -286,11 +276,11 @@ def test_care_plan_overdue_event_mismatch_weight_and_vaccination(
     plan = create_care_plan(
         store,
         actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        kind="checkup",
         name="Annual check",
+        kind="checkup",
         interval_days=365,
         starts_on="2026-01-01",
+        animal_id=clinic["animal_id"],
     )
     overdue = quality_findings(store, "care_plan_overdue")
     assert [f["entity_id"] for f in overdue] == [plan["id"]]
@@ -303,14 +293,14 @@ def test_care_plan_overdue_event_mismatch_weight_and_vaccination(
     )
     appointment = book_clinic_appointment(store, clinic, starts_at="2026-05-02T10:00:00Z")
     visit = checked_visit(store, clinic, int(appointment["id"]), "2026-05-02T10:05:00Z")
-    raw(store, "UPDATE visits SET animal_id = ? WHERE id = ?", (other["id"], visit["id"]))
-    raw(store, "UPDATE care_plan_events SET visit_id = ?", (visit["id"],))
+    raw_sql(store, "UPDATE visits SET animal_id = ? WHERE id = ?", (other["id"], visit["id"]))
+    raw_sql(store, "UPDATE care_plan_events SET visit_id = ?", (visit["id"],))
     assert len(quality_findings(store, "care_plan_event_link_mismatch")) == 1
 
     # Weight recorded at registration (created now) is fresh; ageing
     # the animal row raw simulates a year without a weigh-in.
     assert quality_findings(store, "animal_weight_stale") == []
-    raw(
+    raw_sql(
         store,
         "UPDATE animals SET created_at = '2024-01-01T00:00:00Z' WHERE id = ?",
         (clinic["animal_id"],),
@@ -354,7 +344,7 @@ def test_waitlist_link_mismatch(store: Store, clinic: dict[str, int]) -> None:
     assert quality_findings(store, "waitlist_link_mismatch") == []
     # Promotion books through the domain; a booked entry with no
     # appointment link can only be written raw.
-    raw(store, "UPDATE waitlist_entries SET status = 'booked' WHERE id = ?", (entry["id"],))
+    raw_sql(store, "UPDATE waitlist_entries SET status = 'booked' WHERE id = ?", (entry["id"],))
     findings = quality_findings(store, "waitlist_link_mismatch")
     assert [f["entity_id"] for f in findings] == [entry["id"]]
     assert findings[0]["severity"] == "error"

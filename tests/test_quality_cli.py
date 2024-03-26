@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, QUALITY_AS_OF, book_clinic_appointment
+from tests.conftest import (
+    ACTOR,
+    QUALITY_AS_OF,
+    book_clinic_appointment,
+    insert_overlapping_appointment,
+)
 
 from vetora.branches import create_branch
 from vetora.cli import main
@@ -51,6 +56,17 @@ def seed_clinic(store: Store) -> dict[str, int]:
         "room_id": int(room["id"]),
         "nurse_id": 0,
     }
+
+
+def cli(db: Path, *argv: str) -> int:
+    return main(["--db", str(db), *argv])
+
+
+def init_db(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    db = tmp_path / "clinic.db"
+    assert cli(db, "init") == 0
+    capsys.readouterr()
+    return db
 
 
 def test_catalogue_invariants() -> None:
@@ -115,18 +131,16 @@ def test_run_quality_bad_input_is_exit_2(store: Store) -> None:
 def test_quality_cli_exit_codes_text_and_json(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
-    capsys.readouterr()
+    db = init_db(tmp_path, capsys)
     # Clean database: exit 0, JSON summary present.
-    assert main(["--db", str(db), "--json", "quality", "check", "--as-of", QUALITY_AS_OF]) == 0
+    assert cli(db, "--json", "quality", "check", "--as-of", QUALITY_AS_OF) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["total"] == 0 and payload["error_count"] == 0
     # Catalogue lists every check in text mode.
-    assert main(["--db", str(db), "quality", "list-checks"]) == 0
+    assert cli(db, "quality", "list-checks") == 0
     assert "appointment_overlap" in capsys.readouterr().out
     # Unknown check is unusable input: exit 2, typed error on stderr.
-    assert main(["--db", str(db), "--json", "quality", "check", "--check", "nope"]) == 2
+    assert cli(db, "--json", "quality", "check", "--check", "nope") == 2
     assert json.loads(capsys.readouterr().err)["error"] == "validation_error"
 
     with Store(db) as store:
@@ -134,18 +148,15 @@ def test_quality_cli_exit_codes_text_and_json(
         book_clinic_appointment(store, clinic, starts_at="2026-05-01T10:00:00Z")
     # Warning-only findings still answer successfully (exit 0).
     assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--json",
-                "quality",
-                "check",
-                "--as-of",
-                QUALITY_AS_OF,
-                "--check",
-                "appointment_booked_past",
-            ]
+        cli(
+            db,
+            "--json",
+            "quality",
+            "check",
+            "--as-of",
+            QUALITY_AS_OF,
+            "--check",
+            "appointment_booked_past",
         )
         == 0
     )
@@ -153,33 +164,9 @@ def test_quality_cli_exit_codes_text_and_json(
     assert payload["warning_count"] == 1 and payload["error_count"] == 0
     # An error-severity finding is a negative answer: exit 1.
     with Store(db) as store:
-        # Overlap is refused by booking; raw corruption for the test.
-        store.connection.execute(
-            "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
-            " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, 'x', 'booked', ?)",
-            (
-                clinic["animal_id"],
-                clinic["veterinarian_id"],
-                clinic["room_id"],
-                "2026-05-01T10:15:00Z",
-                "2026-05-01T10:45:00Z",
-                "2026-05-01T09:00:00Z",
-            ),
-        )
+        insert_overlapping_appointment(store, clinic)
     assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "quality",
-                "check",
-                "--as-of",
-                QUALITY_AS_OF,
-                "--check",
-                "appointment_overlap",
-            ]
-        )
-        == 1
+        cli(db, "quality", "check", "--as-of", QUALITY_AS_OF, "--check", "appointment_overlap") == 1
     )
     assert "appointment_overlap" in capsys.readouterr().out
 
@@ -187,9 +174,7 @@ def test_quality_cli_exit_codes_text_and_json(
 def test_quality_cli_repair_dry_run_and_apply(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
-    capsys.readouterr()
+    db = init_db(tmp_path, capsys)
     with Store(db) as store:
         store.connection.execute(
             "INSERT INTO reminders (kind, entity, entity_id, due_at, message,"
@@ -197,9 +182,7 @@ def test_quality_cli_repair_dry_run_and_apply(
             " '2026-05-01T09:00:00Z', 'ring owner', 'custom:1', 'pending',"
             " '2026-05-01T09:00:00Z')"
         )
-    argv = [
-        "--db",
-        str(db),
+    argv = (
         "--actor",
         "manager",
         "--json",
@@ -209,27 +192,16 @@ def test_quality_cli_repair_dry_run_and_apply(
         "reminder_overdue_unsent",
         "--as-of",
         QUALITY_AS_OF,
-    ]
-    assert main(argv) == 0
+    )
+    assert cli(db, *argv) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is True and payload["candidate_count"] == 1
-    assert main([*argv, "--apply"]) == 0
+    assert cli(db, *argv, "--apply") == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["dry_run"] is False and payload["repaired"] == 1
     # Non-repairable check via CLI is exit 2.
     assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--actor",
-                "manager",
-                "quality",
-                "repair",
-                "--check",
-                "appointment_booked_past",
-            ]
-        )
+        cli(db, "--actor", "manager", "quality", "repair", "--check", "appointment_booked_past")
         == 2
     )
     capsys.readouterr()
@@ -251,46 +223,18 @@ def test_health_and_summary_carry_quality_counts(store: Store) -> None:
 def test_quality_permissions_strict_mode(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
-    capsys.readouterr()
+    db = init_db(tmp_path, capsys)
     with Store(db) as store:
         create_actor(store, actor="bootstrap", name="boss", role="admin")
         create_actor(store, actor="boss", name="mgr", role="manager")
         create_actor(store, actor="boss", name="desk", role="receptionist")
         set_strict_actor(store, actor="boss", enabled=True)
     # Reads are open to any actor; repair is manager-only in strict mode.
-    assert main(["--db", str(db), "--actor", "desk", "quality", "check"]) == 0
+    assert cli(db, "--actor", "desk", "quality", "check") == 0
     capsys.readouterr()
     assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--actor",
-                "desk",
-                "quality",
-                "repair",
-                "--check",
-                "reminder_overdue_unsent",
-            ]
-        )
-        == 1
+        cli(db, "--actor", "desk", "quality", "repair", "--check", "reminder_overdue_unsent") == 1
     )
     capsys.readouterr()
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--actor",
-                "mgr",
-                "quality",
-                "repair",
-                "--check",
-                "reminder_overdue_unsent",
-            ]
-        )
-        == 0
-    )
+    assert cli(db, "--actor", "mgr", "quality", "repair", "--check", "reminder_overdue_unsent") == 0
     capsys.readouterr()

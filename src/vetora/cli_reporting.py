@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.audit import list_audit_log
-from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
 from vetora.reporting import (
     clinical_report,
@@ -105,7 +105,4 @@ _RENAMES = {
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    spec = _SPECS.get((args.command, args.action))
-    if spec is None:
-        return None
-    return dispatch_spec(store, args, spec, _RENAMES.get((args.command, args.action)))
+    return dispatch_table(store, args, _SPECS, _RENAMES)

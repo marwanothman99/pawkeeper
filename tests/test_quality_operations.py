@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, QUALITY_AS_OF, book_clinic_appointment, quality_findings
+from tests.conftest import ACTOR, QUALITY_AS_OF, book_clinic_appointment, quality_findings, raw_sql
 from tests.test_insurance import make_policy
 
 from vetora.boarding import create_kennel, reserve_stay
@@ -17,8 +17,26 @@ from vetora.store import Store
 from vetora.waitlist import add_waitlist_entry
 
 
-def raw(store: Store, sql: str, params: tuple[object, ...] = ()) -> None:
-    store.connection.execute(sql, params)
+def stale_waitlist_entry(store: Store, clinic: dict[str, int]) -> dict[str, object]:
+    return add_waitlist_entry(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        earliest_at="2026-05-20T09:00:00Z",
+        latest_at="2026-05-20T17:00:00Z",
+        reason="checkup",
+        room_id=clinic["room_id"],
+    )
+
+
+def repair_policy(store: Store, *, apply: bool) -> dict[str, object]:
+    return repair_quality(
+        store,
+        actor="manager",
+        check="policy_active_past_end",
+        apply=apply,
+        as_of=QUALITY_AS_OF,
+    )
 
 
 def test_boarding_past_checkout_and_over_capacity(store: Store, clinic: dict[str, int]) -> None:
@@ -39,7 +57,7 @@ def test_boarding_past_checkout_and_over_capacity(store: Store, clinic: dict[str
     )
     # Capacity is enforced at reservation; an over-capacity overlap
     # can only be written raw.
-    raw(
+    raw_sql(
         store,
         "INSERT INTO boarding_stays (animal_id, kennel_id, starts_at, ends_at,"
         " status, created_at) VALUES (?, ?, ?, ?, 'checked_in', ?)",
@@ -73,7 +91,7 @@ def test_rota_published_past_and_shift_overlap(store: Store, clinic: dict[str, i
     week_id = store.connection.execute(
         "SELECT rota_week_id FROM shifts WHERE id = ?", (shift["id"],)
     ).fetchone()[0]
-    raw(
+    raw_sql(
         store,
         "INSERT INTO shifts (rota_week_id, branch_id, staff_id, role_on_shift,"
         " starts_at, ends_at, status, created_by, created_at)"
@@ -99,7 +117,7 @@ def test_reminder_overdue_and_entity_missing(store: Store, clinic: dict[str, int
     assert quality_findings(store, "reminder_entity_missing") == []
     # The polymorphic entity reference has no FK; a reminder naming a
     # deleted appointment is exactly what this check exists to catch.
-    raw(
+    raw_sql(
         store,
         "INSERT INTO reminders (kind, entity, entity_id, owner_id, due_at, message,"
         " dedupe_key, status, created_at) VALUES ('appointment', 'appointment', 9999,"
@@ -111,15 +129,7 @@ def test_reminder_overdue_and_entity_missing(store: Store, clinic: dict[str, int
 
 
 def test_waitlist_waiting_past_window(store: Store, clinic: dict[str, int]) -> None:
-    entry = add_waitlist_entry(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-05-20T09:00:00Z",
-        latest_at="2026-05-20T17:00:00Z",
-        reason="checkup",
-        room_id=clinic["room_id"],
-    )
+    entry = stale_waitlist_entry(store, clinic)
     findings = quality_findings(store, "waitlist_waiting_past_window")
     assert [f["entity_id"] for f in findings] == [entry["id"]]
     assert findings[0]["branch_code"] == "MAIN"
@@ -128,21 +138,13 @@ def test_waitlist_waiting_past_window(store: Store, clinic: dict[str, int]) -> N
 def test_repair_policy_dry_run_then_apply_audited(store: Store, clinic: dict[str, int]) -> None:
     policy = make_policy(store, clinic, starts_on="2025-01-01", ends_on="2025-12-31")
     policy_id = int(policy["policy"]["id"])  # type: ignore[index]
-    dry = repair_quality(
-        store, actor="manager", check="policy_active_past_end", as_of=QUALITY_AS_OF
-    )
+    dry = repair_policy(store, apply=False)
     assert dry["dry_run"] is True and dry["candidate_count"] == 1 and dry["repaired"] == 0
     status = store.connection.execute(
         "SELECT status FROM policies WHERE id = ?", (policy_id,)
     ).fetchone()[0]
     assert status == "active"
-    applied = repair_quality(
-        store,
-        actor="manager",
-        check="policy_active_past_end",
-        apply=True,
-        as_of=QUALITY_AS_OF,
-    )
+    applied = repair_policy(store, apply=True)
     assert applied["repaired"] == 1
     row = store.connection.execute(
         "SELECT status, status_reason FROM policies WHERE id = ?", (policy_id,)
@@ -155,28 +157,14 @@ def test_repair_policy_dry_run_then_apply_audited(store: Store, clinic: dict[str
     assert [(r[0], r[1]) for r in audit] == [("manager", "quality_repair_lapse")]
     assert quality_findings(store, "policy_active_past_end") == []
     # Idempotent: a second apply finds nothing left to repair.
-    again = repair_quality(
-        store,
-        actor="manager",
-        check="policy_active_past_end",
-        apply=True,
-        as_of=QUALITY_AS_OF,
-    )
+    again = repair_policy(store, apply=True)
     assert again["repaired"] == 0
 
 
 def test_repair_reminder_and_waitlist_apply(store: Store, clinic: dict[str, int]) -> None:
     book_clinic_appointment(store, clinic, starts_at="2026-05-30T10:00:00Z")
     generate_reminders(store, actor=ACTOR, on_date="2026-05-29", within_days=7)
-    entry = add_waitlist_entry(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        earliest_at="2026-05-20T09:00:00Z",
-        latest_at="2026-05-20T17:00:00Z",
-        reason="checkup",
-        room_id=clinic["room_id"],
-    )
+    entry = stale_waitlist_entry(store, clinic)
     dry = repair_quality(
         store, actor="manager", check="reminder_overdue_unsent", as_of=QUALITY_AS_OF
     )

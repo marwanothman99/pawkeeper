@@ -7,7 +7,7 @@ the call site; everything else seeds through creators.
 
 from __future__ import annotations
 
-from tests.conftest import ACTOR, book_clinic_appointment, quality_findings
+from tests.conftest import ACTOR, book_clinic_appointment, quality_findings, raw_sql
 from tests.test_claim_payouts import approved_claim
 from tests.test_claims import attach_required, draft_claim, issued_invoice
 from tests.test_insurance import make_policy
@@ -22,10 +22,6 @@ from vetora.stock import receive_stock
 from vetora.store import Store
 
 
-def raw(store: Store, sql: str, params: tuple[object, ...] = ()) -> None:
-    store.connection.execute(sql, params)
-
-
 def test_invoice_link_owner_mismatch(store: Store, clinic: dict[str, int]) -> None:
     appointment = book_clinic_appointment(store, clinic)
     invoice = create_invoice(store, actor=ACTOR, appointment_id=int(appointment["id"]))
@@ -33,7 +29,7 @@ def test_invoice_link_owner_mismatch(store: Store, clinic: dict[str, int]) -> No
     other = create_owner(store, actor=ACTOR, full_name="Other", email="other@example.com")
     # Owner is derived from the appointment at creation; a disagreeing
     # owner can only be written raw.
-    raw(store, "UPDATE invoices SET owner_id = ? WHERE id = ?", (other["id"], invoice["id"]))
+    raw_sql(store, "UPDATE invoices SET owner_id = ? WHERE id = ?", (other["id"], invoice["id"]))
     findings = quality_findings(store, "invoice_link_owner_mismatch")
     assert [f["entity_id"] for f in findings] == [invoice["id"]]
     assert findings[0]["severity"] == "error"
@@ -51,7 +47,7 @@ def test_invoice_money_consistency_checks(store: Store, clinic: dict[str, int]) 
     record_payment(store, actor="cashier", invoice_id=invoice_id, amount="100.00", method="card")
     assert quality_findings(store, "invoice_status_balance_mismatch") == []
     # Overpayment is refused by the domain; raw simulates a bad import.
-    raw(
+    raw_sql(
         store,
         "INSERT INTO payments (invoice_id, amount_cents, method, recorded_by,"
         " paid_at, created_at) VALUES (?, 500, 'cash', 'import', ?, ?)",
@@ -88,12 +84,12 @@ def test_invoice_draft_stale_and_dangling_price_code(store: Store, clinic: dict[
     assert quality_findings(store, "invoice_line_dangling_price_code") == []
     # Ageing the draft and inventing a price code are both raw-only:
     # created_at is stamped by the domain and price codes validated.
-    raw(
+    raw_sql(
         store,
         "UPDATE invoices SET created_at = '2026-01-01T00:00:00Z' WHERE id = ?",
         (invoice["id"],),
     )
-    raw(
+    raw_sql(
         store,
         "UPDATE invoice_lines SET price_code = 'GONE' WHERE id = ?",
         (line["id"],),
@@ -120,11 +116,11 @@ def test_claim_line_and_totals_mismatches(store: Store, clinic: dict[str, int]) 
     other_invoice = issued_invoice(store, clinic["owner_id"], [("Bandage", "10.00")])
     # Claim lines are built from invoice lines by the domain; pointing
     # one at another invoice and inflating it are raw-only corruption.
-    raw(
+    raw_sql(
         store, "UPDATE claim_lines SET invoice_id = ? WHERE claim_id = ?", (other_invoice, claim_id)
     )
     assert len(quality_findings(store, "claim_line_invoice_mismatch")) == 1
-    raw(store, "UPDATE claim_lines SET amount_cents = 200000 WHERE claim_id = ?", (claim_id,))
+    raw_sql(store, "UPDATE claim_lines SET amount_cents = 200000 WHERE claim_id = ?", (claim_id,))
     assert len(quality_findings(store, "claim_line_amount_exceeds_line")) == 1
     totals = quality_findings(store, "claim_totals_mismatch")
     assert [f["entity_id"] for f in totals] == [claim_id]
@@ -132,14 +128,14 @@ def test_claim_line_and_totals_mismatches(store: Store, clinic: dict[str, int]) 
     other = create_animal(
         store, actor=ACTOR, owner_id=clinic["owner_id"], name="Other", species="cat"
     )
-    raw(
+    raw_sql(
         store,
         "INSERT INTO visits (animal_id, veterinarian_id, started_at, status,"
         " presenting_complaint, created_at) VALUES (?, ?, ?, 'closed', 'x', ?)",
         (other["id"], clinic["veterinarian_id"], "2026-03-01T09:00:00Z", "2026-03-01T09:00:00Z"),
     )
     visit_id = store.connection.execute("SELECT MAX(id) FROM visits").fetchone()[0]
-    raw(store, "UPDATE claims SET visit_id = ? WHERE id = ?", (visit_id, claim_id))
+    raw_sql(store, "UPDATE claims SET visit_id = ? WHERE id = ?", (visit_id, claim_id))
     assert len(quality_findings(store, "claim_policy_animal_mismatch")) == 1
 
 
@@ -189,13 +185,13 @@ def test_claim_payout_mismatches(store: Store, clinic: dict[str, int]) -> None:
     other_invoice = issued_invoice(store, clinic["owner_id"], [("Bandage", "10.00")])
     # Payouts settle claim invoices by construction; repointing one
     # and inflating it past approval are raw-only corruption.
-    raw(
+    raw_sql(
         store,
         "UPDATE claim_payouts SET invoice_id = ? WHERE claim_id = ?",
         (other_invoice, claim_id),
     )
     assert len(quality_findings(store, "claim_payout_invoice_mismatch")) == 1
-    raw(store, "UPDATE claim_payouts SET amount_cents = 70000 WHERE claim_id = ?", (claim_id,))
+    raw_sql(store, "UPDATE claim_payouts SET amount_cents = 70000 WHERE claim_id = ?", (claim_id,))
     exceeds = quality_findings(store, "claim_payout_exceeds_approved")
     assert [f["entity_id"] for f in exceeds] == [claim_id]
 
@@ -212,13 +208,13 @@ def test_stock_ledger_chain_and_expiry(store: Store, clinic: dict[str, int]) -> 
         assert quality_findings(store, code) == []
     # On-hand only moves through ledger movements; editing it raw is
     # exactly the tampering the recompute exists to catch.
-    raw(store, "UPDATE medicine_batches SET quantity_on_hand = 7")
+    raw_sql(store, "UPDATE medicine_batches SET quantity_on_hand = 7")
     ledger = quality_findings(store, "stock_batch_ledger_mismatch")
     assert len(ledger) == 1 and "on hand 7" in str(ledger[0]["detail"])
-    raw(store, "UPDATE medicine_batches SET quantity_on_hand = 10, expires_on = '2026-01-01'")
+    raw_sql(store, "UPDATE medicine_batches SET quantity_on_hand = 10, expires_on = '2026-01-01'")
     assert quality_findings(store, "stock_batch_ledger_mismatch") == []
     assert len(quality_findings(store, "stock_batch_expired_on_hand")) == 1
-    raw(store, "UPDATE stock_movements SET balance_after = 9")
+    raw_sql(store, "UPDATE stock_movements SET balance_after = 9")
     chain = quality_findings(store, "stock_balance_chain_break")
     assert len(chain) == 1 and chain[0]["entity"] == "stock_movement"
 
@@ -239,7 +235,7 @@ def test_controlled_balance_break_reuses_proof(store: Store, clinic: dict[str, i
     assert quality_findings(store, "controlled_balance_break") == []
     # The generic chain check excludes controlled medicines, so the
     # break is reported once, by the controlled proof.
-    raw(store, "UPDATE stock_movements SET balance_after = 4")
+    raw_sql(store, "UPDATE stock_movements SET balance_after = 4")
     findings = quality_findings(store, "controlled_balance_break")
     assert len(findings) >= 1
     assert all(f["severity"] == "error" for f in findings)

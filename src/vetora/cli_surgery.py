@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora import anaesthesia, surgery, surgery_lifecycle, surgery_observations
-from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.clinical import SEVERITIES
 from vetora.store import Store
 from vetora.surgery_procedures import (
@@ -237,7 +237,4 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             at=args.at,
             reason=args.reason,
         )
-    spec = _SPECS.get((args.command, args.action))
-    if spec is None:
-        return None
-    return dispatch_spec(store, args, spec, {"date": "on_date"})
+    return dispatch_table(store, args, _SPECS, extra_renames={"date": "on_date"})

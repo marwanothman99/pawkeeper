@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -226,8 +226,4 @@ def handle(store: Store, args: argparse.Namespace) -> Any | None:
             appointment_id=args.appointment_id,
             new_status=args.target_status,
         )
-    spec = _SPECS.get((args.command, args.action))
-    if spec is None:
-        return None
-    renames = {**_RENAMES.get((args.command, args.action), {}), "date": "on_date"}
-    return dispatch_spec(store, args, spec, renames)
+    return dispatch_table(store, args, _SPECS, _RENAMES, {"date": "on_date"})

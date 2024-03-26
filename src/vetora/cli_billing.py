@@ -14,7 +14,7 @@ from vetora.billing import (
     list_invoices,
     void_invoice,
 )
-from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
 from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
@@ -151,7 +151,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    spec = _SPECS.get((args.command, args.action))
-    if spec is None:
-        return None
-    return dispatch_spec(store, args, spec)
+    return dispatch_table(store, args, _SPECS)
