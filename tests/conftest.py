@@ -12,6 +12,7 @@ import pytest
 from vetora.cli import main as cli_main
 from vetora.clinical import open_visit
 from vetora.migrations import MIGRATIONS
+from vetora.quality import run_quality
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.scheduling import book_appointment
 from vetora.store import Store
@@ -239,3 +240,14 @@ def table_names(store: Store) -> set[str]:
         row[0]
         for row in store.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
+
+
+QUALITY_AS_OF = "2026-06-01T12:00:00Z"
+
+
+def quality_findings(
+    store: Store, code: str, *, as_of: str = QUALITY_AS_OF
+) -> list[dict[str, object]]:
+    """Findings for one quality check at a fixed instant, for assertions."""
+    result = run_quality(store, as_of=as_of, checks=[code])
+    return list(result["findings"])
