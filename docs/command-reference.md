@@ -659,6 +659,43 @@ day, with staff and minutes by role and the uncovered minutes of the
 and completed minutes per person for the week, split at the week
 boundary, with overtime past 40 hours.
 
+## quality
+
+```text
+vetora quality check [--as-of ISO8601] [--check CODE ...]
+                     [--severity error|warning|info ...] [--branch CODE]
+                     [--claim-ageing-days N]
+vetora quality list-checks
+vetora quality repair --check CODE [--apply] [--as-of ISO8601] [--branch CODE]
+```
+
+`check` runs the data-quality registry: declarative, set-based
+checks (one SQL statement each, plus probes reusing the controlled
+balance proof and the vaccination latest-dose rule) returning typed
+findings - severity, code, entity, entity id, detail, branch - with
+summary counts by severity and code. Categories: reference
+integrity beyond foreign keys, stale records, duplicate variants,
+ledger-recomputed consistency, and completeness; `list-checks`
+prints the catalogue with each check's severity and repair support.
+`--check` and `--severity` are repeatable filters; `--branch` runs
+only branch-scoped checks and excludes global findings instead of
+attributing them to that branch; `--as-of` defaults to now;
+`--claim-ageing-days` (default 30) sets the submitted-claim ageing
+threshold. Exit status is 1 if any error-severity finding is
+present, 0 if clean or only warnings/info are found, and 2 for
+unusable input (unknown check, bad instant, out-of-range threshold).
+
+`repair` is a dry-run candidate listing by default and mutates
+nothing; `--apply` performs the repair and audits every changed
+row under the actor. Only `policy_active_past_end` (lapse),
+`reminder_overdue_unsent` (cancel) and
+`waitlist_waiting_past_window` (expire) are repairable; any other
+check is refused with exit 2, as is `--branch` for a check whose
+findings no branch owns. Repairs need a manager (or admin) in
+strict mode, including the dry-run; `check` and `list-checks` are
+reads. Judgement-shaped findings (for example a stale booked
+appointment) are reported, never auto-mutated.
+
 ## report
 
 ```text
