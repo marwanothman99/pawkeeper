@@ -5,6 +5,57 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
+### Added
+
+- Data-quality checks (`quality check` / `list-checks` / `repair`):
+  a declarative registry of 51 set-based checks by area (registry,
+  clinical, care, finance, stock, operations) returning typed
+  findings (severity error/warning/info, code, entity, entity id,
+  detail, branch) with summary counts by severity and code.
+  Coverage: reference integrity beyond foreign keys (invoice, claim,
+  surgery follow-up, care-plan event, lab, waitlist and polymorphic
+  reminder links that resolve but disagree; appointment and shift
+  overlaps; kennel over-capacity); stale records (booked or
+  checked-in appointments past their end, open visits, planned
+  treatments older than 30 days, boarding past checkout, published
+  rota shifts never completed, policies active past their end date,
+  submitted claims ageing past a configurable threshold, overdue
+  unsent reminders, stale lab orders, surgery cases, care plans and
+  invoice drafts); duplicates past exact-match unique constraints
+  (owner name+phone, microchip and staff-email case/spacing
+  variants, animal identity, medicine name+unit, insurer name
+  variants - same-named rooms/kennels at different branches are
+  legal and not flagged); ledger-recomputed consistency (invoice
+  discount/balance/status against lines, payments and credits;
+  claim lines, totals and payouts against invoices; batch
+  quantities and balance chains against stock movements, the
+  controlled subset reusing the register balance proof; weights
+  older than a year; overdue boosters by the vaccination report's
+  latest-dose rule; expired stock on hand); and completeness
+  (owner contact, animal record fields, facilities at inactive
+  branches). `--check` and `--severity` filters are repeatable,
+  `--branch` runs only branch-scoped checks, `--as-of` judges
+  staleness at a past instant. Exit 1 on any error-severity
+  finding, 0 when clean or warning/info only, 2 for unusable
+  input. Three safe repairs (lapse expired policies, cancel
+  overdue unsent reminders, expire stale waitlist entries) are
+  dry-run by default; `--apply` re-checks under the write lock and
+  audits every changed row. Repairs are manager-only in strict
+  mode; checks are reads. Health and the daily operations summary
+  carry quality counts without stale data degrading health.
+
+### Changed
+
+- Billing and reporting CLI dispatch is table-driven like the
+  registry and surgery CLIs, and all table-driven modules share one
+  dispatch-table lookup. Period reporting split from point-in-time
+  daily views (`reporting_daily.py`). The command reference now
+  states the visiting-veterinarian rota exception correctly.
+  Duplication ceiling ratcheted down (filtered duplicate share
+  25.1% to 24.9%; repeated blocks held at 30).
+
 ## [0.21.0] - 2026-12-22
 
 ### Added
