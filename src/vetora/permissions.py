@@ -75,6 +75,7 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("import", ""): ("manager",),
     ("backup", ""): ("manager",),
     ("restore", ""): ("admin",),
+    ("quality", "repair"): ("manager",),
 }
 
 
@@ -170,6 +171,7 @@ _READS = _pairs(
         ),
         "lab": ("list", "show", "abnormal"),
         "actor": ("list",),
+        "quality": ("check", "list-checks"),
         "report": (
             "revenue",
             "utilisation",

@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora import __version__
+from vetora.quality import quality_counts
 from vetora.store import MIGRATIONS, Store
 
 _COUNTED_TABLES = (
@@ -53,6 +54,11 @@ def health_report(store: Store) -> dict[str, Any]:
         table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # noqa: S608
         for table in _COUNTED_TABLES
     }
+    # Data-quality counts ride along for monitoring, but they do not
+    # degrade health: health answers "can this database be trusted",
+    # quality answers "is the data in it tidy" - a stale appointment
+    # must not fail a container healthcheck.
+    quality = quality_counts(store)
     checks = {
         "integrity": integrity == ["ok"],
         "foreign_keys": foreign_key_violations == 0,
@@ -68,5 +74,6 @@ def health_report(store: Store) -> dict[str, Any]:
         "integrity": integrity,
         "foreign_key_violations": foreign_key_violations,
         "checks": checks,
+        **quality,
         "counts": counts,
     }

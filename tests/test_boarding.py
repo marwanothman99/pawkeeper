@@ -9,7 +9,7 @@ from vetora.boarding import (
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_owner
-from vetora.reporting import occupancy
+from vetora.reporting_daily import occupancy
 from vetora.store import Store
 
 WINDOW = {"starts_at": "2026-02-01T09:00:00Z", "ends_at": "2026-02-04T09:00:00Z"}

@@ -30,3 +30,23 @@ def dispatch_spec(
     if mutation:
         kwargs["actor"] = args.actor
     return function(store, **kwargs)
+
+
+def dispatch_table(
+    store: Store,
+    args: argparse.Namespace,
+    specs: dict[tuple[str, str], Spec],
+    renames: dict[tuple[str, str], dict[str, str]] | None = None,
+    extra_renames: dict[str, str] | None = None,
+) -> Any | None:
+    """Run the spec for (command, action), or ``None`` if unhandled.
+
+    The one lookup every table-driven CLI module shares, so an
+    unhandled pair falls through to the top-level exhaustiveness
+    error identically everywhere instead of five copied variants.
+    """
+    spec = specs.get((args.command, args.action))
+    if spec is None:
+        return None
+    merged = {**(renames or {}).get((args.command, args.action), {}), **(extra_renames or {})}
+    return dispatch_spec(store, args, spec, merged)

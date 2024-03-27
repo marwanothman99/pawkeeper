@@ -456,6 +456,54 @@ reminders and surgery theatre utilisation/outcomes are aggregated in
 SQL over a validated period; money is reported in cents with a
 formatted twin.
 
+## Data quality
+
+```bash
+vetora --db clinic.db quality list-checks
+vetora --db clinic.db quality check --severity info
+vetora --db clinic.db --actor manager quality repair --check policy_active_past_end
+```
+
+`quality check` runs a declarative registry of set-based checks over
+the whole database and reports typed findings (severity
+`error`/`warning`/`info`, stable code, entity, entity id, detail,
+branch) with summary counts by severity and code. It covers
+reference integrity beyond foreign keys (invoice/claim/surgery/
+reminder links that resolve but disagree), stale records (booked
+appointments in the past, checked-in animals never completed,
+planned treatments older than 30 days, boarding past checkout,
+published rota shifts never completed, policies active past their
+end date, submitted claims ageing past `--claim-ageing-days`
+(default 30), overdue unsent reminders), duplicates that slip past
+exact-match unique constraints (same name and phone, microchip
+case/spacing variants, staff email case variants, same medicine
+name and unit under different SKUs - same-named rooms or kennels at
+different branches are legal and not flagged), consistency
+recomputed from ledgers (invoice totals and status against lines,
+payments and credits; claim lines and payouts against invoices;
+batch quantities and balance chains against stock movements, with
+the controlled subset reusing the register balance proof; weights
+older than a year; overdue boosters by the same latest-dose rule as
+the vaccination report) and completeness (owners with no phone or
+address, animals missing breed/weight/birth date/microchip, staff
+at inactive branches). `--check CODE` and `--severity` filter the
+registry (both repeatable); `--branch CODE` runs only checks whose
+findings a branch owns, excluding global findings rather than
+attributing them to that branch; `--as-of` judges staleness at a
+past instant. Exit status: 1 when any error-severity finding is
+present, 0 when clean or when only warnings/info are found, 2 for
+unusable input such as an unknown check code.
+
+Nothing is auto-mutated. Three checks have a safe repair - lapsing
+policies past their end date, cancelling overdue unsent reminders,
+expiring waitlist entries past their window - and `quality repair
+--check CODE` only lists candidates until `--apply` is given; an
+applied repair re-checks under the write lock and audits every row
+it changes. Repairs are manager-only in strict mode; checks are
+reads. `health` and the daily operations summary carry quality
+error/warning/info counts, but stale data does not degrade health:
+health judges the database, quality judges the data in it.
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

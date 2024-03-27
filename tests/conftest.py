@@ -12,6 +12,7 @@ import pytest
 from vetora.cli import main as cli_main
 from vetora.clinical import open_visit
 from vetora.migrations import MIGRATIONS
+from vetora.quality import run_quality
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.scheduling import book_appointment
 from vetora.store import Store
@@ -239,3 +240,44 @@ def table_names(store: Store) -> set[str]:
         row[0]
         for row in store.connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
+
+
+QUALITY_AS_OF = "2026-06-01T12:00:00Z"
+
+
+def quality_findings(
+    store: Store, code: str, *, as_of: str = QUALITY_AS_OF
+) -> list[dict[str, object]]:
+    """Findings for one quality check at a fixed instant, for assertions."""
+    result = run_quality(store, as_of=as_of, checks=[code])
+    return list(result["findings"])
+
+
+def raw_sql(store: Store, sql: str, params: tuple[object, ...] = ()) -> None:
+    """Write a state the domain refuses, for corruption-detection tests.
+
+    Call sites name why the state cannot be seeded through creators.
+    """
+    store.connection.execute(sql, params)
+
+
+def insert_overlapping_appointment(store: Store, clinic: dict[str, int]) -> None:
+    """A booked appointment clashing with the 10:00 clinic booking.
+
+    Booking refuses overlaps on vet, room and animal, so the clash
+    can only be written raw - which is what quality checks detect.
+    """
+    raw_sql(
+        store,
+        "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
+        " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, 'clash',"
+        " 'booked', ?)",
+        (
+            clinic["animal_id"],
+            clinic["veterinarian_id"],
+            clinic["room_id"],
+            "2026-05-01T10:15:00Z",
+            "2026-05-01T10:45:00Z",
+            "2026-05-01T09:00:00Z",
+        ),
+    )

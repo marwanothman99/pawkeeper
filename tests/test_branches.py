@@ -287,7 +287,7 @@ def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int
     from vetora.boarding import create_kennel, list_kennels, list_stays, reserve_stay
     from vetora.branches import create_branch, deactivate_branch
     from vetora.errors import ConflictError, InvalidStateError
-    from vetora.reporting import occupancy
+    from vetora.reporting_daily import occupancy
 
     _north_clinic(store)
     main_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=2)

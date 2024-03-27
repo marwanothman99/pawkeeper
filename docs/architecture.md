@@ -45,7 +45,16 @@ standard library.
    `claims.py` / `claim_eligibility.py` / `claim_lifecycle.py` /
    `claim_payouts.py` (claims from invoice lines, exact eligible
    arithmetic, document-gated lifecycle, payout reconciliation and
-   insurer reports), `transfer.py` / `transfer_import.py` (CSV/JSON
+   insurer reports), `quality_types.py` plus `quality_checks_registry.py` /
+   `quality_checks_clinical.py` / `quality_checks_care.py` /
+   `quality_checks_finance.py` / `quality_checks_stock.py` /
+   `quality_checks_operations.py` (the declarative data-quality
+   registry: one set-based SQL check per spec, probes only where a
+   proof already exists elsewhere), `quality.py` (the runner:
+   typed findings, severity/code summary, branch/severity/check
+   filters) and `quality_repairs.py` (three safe repairs, dry-run
+   by default, audited per row on `--apply`), `transfer.py` /
+   `transfer_import.py` (CSV/JSON
    export and import with per-row savepoints), `backup.py` (validated
    backup/restore) and `reporting.py` (set-based SQL aggregation over
    validated periods). Domain functions validate, write inside one
@@ -61,7 +70,9 @@ standard library.
    the environment in the CLI layer only and injected downwards.
 5. **Operations** - `observability.py` (structured JSON/text logging to
    stderr) and `health.py` (integrity, foreign-key and schema checks
-   behind the `health` command and the container healthcheck).
+   behind the `health` command and the container healthcheck,
+   carrying data-quality counts without letting stale data degrade
+   the health verdict).
 
 ## Data and egress
 

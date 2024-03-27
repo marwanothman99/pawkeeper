@@ -109,7 +109,7 @@ def register_extract(store: Store, period: AuditPeriod) -> dict[str, Any]:
             (start, start, end, branch_id, branch_id, clean_sku, clean_sku),
         ).fetchall()
     ]
-    findings = _balance_findings(store, end, branch_id, clean_sku)
+    findings = balance_findings(store, end, branch_id, clean_sku)
     broken = {(f["branch_code"], f["sku"]) for f in findings}
     for proof in proofs:
         proof["balanced"] = (
@@ -126,12 +126,20 @@ def register_extract(store: Store, period: AuditPeriod) -> dict[str, Any]:
     }
 
 
-def _balance_findings(
+def balance_findings(
     store: Store, end: str, branch_id: int | None, sku: str | None
 ) -> list[dict[str, Any]]:
+    """The controlled balance proof, shared with data-quality checks.
+
+    Chain breaks (a movement whose recorded balance is not its
+    predecessor plus its delta) and batches whose on-hand quantity
+    disagrees with the last recorded balance, for movements before
+    ``end``. One home for the proof: the register extract and the
+    quality registry both read it from here.
+    """
     breaks = store.connection.execute(
         "WITH chained AS ("
-        " SELECT s.id AS movement_id, br.code AS branch_code, m.sku, b.lot,"
+        " SELECT s.id AS movement_id, b.branch_id, br.code AS branch_code, m.sku, b.lot,"
         " s.balance_after,"
         " COALESCE(LAG(s.balance_after) OVER (PARTITION BY s.batch_id ORDER BY s.id), 0)"
         "   + s.quantity_delta AS expected_balance"
@@ -140,7 +148,7 @@ def _balance_findings(
         " JOIN branches br ON br.id = b.branch_id"
         " WHERE m.controlled = 1 AND s.created_at < ?"
         " AND (? IS NULL OR b.branch_id = ?) AND (? IS NULL OR m.sku = ?))"
-        " SELECT movement_id, branch_code, sku, lot, expected_balance, balance_after"
+        " SELECT movement_id, branch_id, branch_code, sku, lot, expected_balance, balance_after"
         " FROM chained WHERE balance_after != expected_balance ORDER BY movement_id",
         (end, branch_id, branch_id, sku, sku),
     ).fetchall()
@@ -148,7 +156,7 @@ def _balance_findings(
         {"finding": "balance_break", **row_dict(row)} for row in breaks
     ]
     mismatches = store.connection.execute(
-        "SELECT b.id AS batch_id, br.code AS branch_code, m.sku, b.lot,"
+        "SELECT b.id AS batch_id, b.branch_id, br.code AS branch_code, m.sku, b.lot,"
         " b.quantity_on_hand,"
         " COALESCE((SELECT s.balance_after FROM stock_movements s"
         "           WHERE s.batch_id = b.id ORDER BY s.id DESC LIMIT 1), 0)"

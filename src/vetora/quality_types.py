@@ -1,0 +1,86 @@
+"""Shared declarations for the data-quality check registry.
+
+A check is data, not code paths scattered through handlers: a stable
+code, a severity, the entity its findings name, and one set-based SQL
+statement (or, for the two checks that reuse an existing proof, a
+probe callable). Every SQL check binds the same named parameters from
+``QualityContext.params`` and returns ``entity_id, detail, branch_id``
+rows; ``branch_id`` is NULL for findings no branch owns, and those
+checks carry ``WHERE :branch_id IS NULL`` so a branch filter excludes
+them rather than misattributing them to that branch.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from vetora.store import Store
+from vetora.validation import format_instant
+
+SEVERITIES = ("error", "warning", "info")
+SEVERITY_ORDER = {name: rank for rank, name in enumerate(SEVERITIES)}
+
+# Staleness thresholds, in one place so docs and tests cite the same
+# numbers the SQL binds. Claim ageing is the one operator-tunable
+# threshold (insurers differ); the rest are fixed review prompts.
+VISIT_OPEN_STALE_DAYS = 2
+TREATMENT_PLANNED_STALE_DAYS = 30
+LAB_ORDER_STALE_DAYS = 14
+INVOICE_DRAFT_STALE_DAYS = 30
+WEIGHT_STALE_DAYS = 365
+DEFAULT_CLAIM_AGEING_DAYS = 30
+
+# A probe finding: (entity, entity_id, detail, branch_id). Probes exist
+# only where another module already owns the proof (the controlled
+# balance chain, the latest-dose vaccination rule); re-deriving either
+# in check SQL would create a second home for the same rule.
+ProbeFinding = tuple[str, int, str, int | None]
+Probe = Callable[[Store, "QualityContext"], list[ProbeFinding]]
+
+
+@dataclass(frozen=True)
+class QualityContext:
+    """The instant checks judge against, plus the active filters."""
+
+    as_of: datetime
+    branch_id: int | None = None
+    claim_ageing_days: int = DEFAULT_CLAIM_AGEING_DAYS
+
+    def params(self) -> dict[str, Any]:
+        """Every named parameter any check SQL may bind, computed once."""
+        return {
+            "now": format_instant(self.as_of),
+            "today": self.as_of.date().isoformat(),
+            "branch_id": self.branch_id,
+            "visit_open_before": format_instant(self.as_of - timedelta(days=VISIT_OPEN_STALE_DAYS)),
+            "treatment_before": format_instant(
+                self.as_of - timedelta(days=TREATMENT_PLANNED_STALE_DAYS)
+            ),
+            "lab_before": format_instant(self.as_of - timedelta(days=LAB_ORDER_STALE_DAYS)),
+            "draft_before": format_instant(self.as_of - timedelta(days=INVOICE_DRAFT_STALE_DAYS)),
+            "weight_before": format_instant(self.as_of - timedelta(days=WEIGHT_STALE_DAYS)),
+            "claim_before": format_instant(self.as_of - timedelta(days=self.claim_ageing_days)),
+        }
+
+
+@dataclass(frozen=True)
+class CheckSpec:
+    """One declarative data-quality check.
+
+    Exactly one of ``sql`` / ``probe`` is set. ``branch_scoped`` says
+    findings carry a real branch, so the check still runs under a
+    ``--branch`` filter; unscoped checks are skipped there.
+    ``repairable`` marks the few checks with a safe, explicit repair.
+    """
+
+    code: str
+    severity: str
+    entity: str
+    description: str
+    sql: str | None = None
+    probe: Probe | None = None
+    branch_scoped: bool = False
+    repairable: bool = False

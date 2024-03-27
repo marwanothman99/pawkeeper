@@ -2,7 +2,7 @@ import pytest
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff
-from vetora.reporting import daily_summary
+from vetora.reporting_daily import daily_summary
 from vetora.scheduling import (
     book_appointment,
     change_status,
