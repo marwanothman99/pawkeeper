@@ -15,6 +15,7 @@ from vetora.care_plans import (
     create_care_plan,
     list_care_plans,
 )
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.clinical import (
     DIAGNOSIS_STATUSES,
     SEVERITIES,
@@ -82,6 +83,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     done.add_argument("--performed-at", help="ISO-8601 with timezone")
     cancel = treatment.add_parser("cancel", help="cancel a planned treatment")
     cancel.add_argument("treatment_id", type=int)
+    cancel.set_defaults(performed_by=None, performed_at=None)
 
     vaccination = commands.add_parser("vaccination", help="vaccinations").add_subparsers(
         dest="action", required=True
@@ -132,115 +134,93 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     history.add_argument("plan_id", type=int)
 
 
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("visit", "open"): (
+        open_visit,
+        (
+            "animal_id",
+            "veterinarian_id",
+            "started_at",
+            "complaint",
+            "appointment_id",
+            "notes",
+            "weight_grams",
+        ),
+        True,
+    ),
+    ("visit", "list"): (list_visits, ("animal_id", "status", "limit"), False),
+    ("visit", "show"): (visit_record, ("visit_id",), False),
+    ("visit", "close"): (close_visit, ("visit_id", "ended_at", "notes"), True),
+    ("diagnosis", "add"): (
+        add_diagnosis,
+        ("visit_id", "code", "description", "severity"),
+        True,
+    ),
+    ("diagnosis", "status"): (set_diagnosis_status, ("diagnosis_id", "status"), True),
+    ("treatment", "add"): (
+        add_treatment,
+        ("visit_id", "kind", "description", "quantity", "price_code"),
+        True,
+    ),
+    ("treatment", "done"): (
+        set_treatment_status,
+        ("treatment_id", "performed_by", "performed_at"),
+        True,
+        {"status": "done"},
+    ),
+    ("treatment", "cancel"): (
+        set_treatment_status,
+        ("treatment_id", "performed_by", "performed_at"),
+        True,
+        {"status": "cancelled"},
+    ),
+    ("vaccination", "record"): (
+        record_vaccination,
+        (
+            "animal_id",
+            "vaccine",
+            "administered_on",
+            "interval_days",
+            "administered_by",
+            "batch",
+            "visit_id",
+        ),
+        True,
+    ),
+    ("vaccination", "due"): (vaccinations_due, ("on_or_before", "limit"), False),
+    ("plan", "add"): (
+        create_care_plan,
+        (
+            "animal_id",
+            "kind",
+            "name",
+            "interval_days",
+            "starts_on",
+            "ends_on",
+            "price_code",
+            "notes",
+        ),
+        True,
+    ),
+    ("plan", "list"): (list_care_plans, ("animal_id", "status", "limit"), False),
+    ("plan", "due"): (care_plans_due, ("on_or_before", "limit"), False),
+    ("plan", "complete"): (
+        complete_care_plan,
+        ("plan_id", "completed_on", "visit_id", "administered_by", "batch", "notes"),
+        True,
+    ),
+    ("plan", "history"): (care_plan_history, ("plan_id",), False),
+    ("plan", "pause"): (change_care_plan_status, ("plan_id", "target_status"), True),
+    ("plan", "resume"): (change_care_plan_status, ("plan_id", "target_status"), True),
+    ("plan", "cancel"): (change_care_plan_status, ("plan_id", "target_status"), True),
+}
+_RENAMES = {
+    ("visit", "open"): {"complaint": "presenting_complaint"},
+    ("plan", "pause"): {"target_status": "new_status"},
+    ("plan", "resume"): {"target_status": "new_status"},
+    ("plan", "cancel"): {"target_status": "new_status"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "visit" and args.action == "open":
-        return open_visit(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            veterinarian_id=args.veterinarian_id,
-            started_at=args.started_at,
-            presenting_complaint=args.complaint,
-            appointment_id=args.appointment_id,
-            notes=args.notes,
-            weight_grams=args.weight_grams,
-        )
-    if args.command == "visit" and args.action == "list":
-        return list_visits(store, animal_id=args.animal_id, status=args.status, limit=args.limit)
-    if args.command == "visit" and args.action == "show":
-        return visit_record(store, args.visit_id)
-    if args.command == "visit" and args.action == "close":
-        return close_visit(
-            store,
-            actor=args.actor,
-            visit_id=args.visit_id,
-            ended_at=args.ended_at,
-            notes=args.notes,
-        )
-    if args.command == "diagnosis" and args.action == "add":
-        return add_diagnosis(
-            store,
-            actor=args.actor,
-            visit_id=args.visit_id,
-            code=args.code,
-            description=args.description,
-            severity=args.severity,
-        )
-    if args.command == "diagnosis":
-        return set_diagnosis_status(
-            store, actor=args.actor, diagnosis_id=args.diagnosis_id, status=args.status
-        )
-    if args.command == "treatment" and args.action == "add":
-        return add_treatment(
-            store,
-            actor=args.actor,
-            visit_id=args.visit_id,
-            kind=args.kind,
-            description=args.description,
-            quantity=args.quantity,
-            price_code=args.price_code,
-        )
-    if args.command == "treatment" and args.action == "done":
-        return set_treatment_status(
-            store,
-            actor=args.actor,
-            treatment_id=args.treatment_id,
-            status="done",
-            performed_by=args.performed_by,
-            performed_at=args.performed_at,
-        )
-    if args.command == "treatment":
-        return set_treatment_status(
-            store, actor=args.actor, treatment_id=args.treatment_id, status="cancelled"
-        )
-    if args.command == "vaccination" and args.action == "record":
-        return record_vaccination(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            vaccine=args.vaccine,
-            administered_on=args.administered_on,
-            interval_days=args.interval_days,
-            administered_by=args.administered_by,
-            batch=args.batch,
-            visit_id=args.visit_id,
-        )
-    if args.command == "vaccination":
-        return vaccinations_due(store, on_or_before=args.on_or_before, limit=args.limit)
-    if args.command == "plan" and args.action == "add":
-        return create_care_plan(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            kind=args.kind,
-            name=args.name,
-            interval_days=args.interval_days,
-            starts_on=args.starts_on,
-            ends_on=args.ends_on,
-            price_code=args.price_code,
-            notes=args.notes,
-        )
-    if args.command == "plan" and args.action == "list":
-        return list_care_plans(
-            store, animal_id=args.animal_id, status=args.status, limit=args.limit
-        )
-    if args.command == "plan" and args.action == "due":
-        return care_plans_due(store, on_or_before=args.on_or_before, limit=args.limit)
-    if args.command == "plan" and args.action == "complete":
-        return complete_care_plan(
-            store,
-            actor=args.actor,
-            plan_id=args.plan_id,
-            completed_on=args.completed_on,
-            visit_id=args.visit_id,
-            administered_by=args.administered_by,
-            batch=args.batch,
-            notes=args.notes,
-        )
-    if args.command == "plan" and args.action == "history":
-        return care_plan_history(store, plan_id=args.plan_id)
-    if args.command == "plan":
-        return change_care_plan_status(
-            store, actor=args.actor, plan_id=args.plan_id, new_status=args.target_status
-        )
-    return None
+    return dispatch_table(store, args, _SPECS, _RENAMES)

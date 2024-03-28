@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.registry import STAFF_ROLES
 from vetora.rota import (
     SHIFT_STATUSES,
@@ -111,84 +112,52 @@ def _add_swap_commands(rota: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("swap_id", type=int)
 
 
+def _set_enforcement(store: Store, *, actor: str, code: str, state: str) -> Any:
+    return set_rota_enforcement(store, actor=actor, branch=code, enabled=state == "on")
+
+
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("rota", "add"): (
+        create_shift,
+        ("staff_id", "branch", "starts_at", "ends_at", "role"),
+        True,
+    ),
+    ("rota", "list"): (
+        list_shifts,
+        ("branch", "staff_id", "status", "from_date", "to_date", "limit"),
+        False,
+    ),
+    ("rota", "show"): (get_shift, ("shift_id",), False),
+    ("rota", "update"): (update_shift, ("shift_id", "starts_at", "ends_at"), True),
+    ("rota", "cancel"): (cancel_shift, ("shift_id", "reason"), True),
+    ("rota", "complete"): (complete_shift, ("shift_id",), True),
+    ("rota", "weeks"): (list_weeks, ("branch", "status"), False),
+    ("rota", "publish"): (publish_week, ("branch", "week"), True),
+    ("rota", "enforcement"): (_set_enforcement, ("code", "state"), True),
+    ("rota", "coverage"): (coverage_report, ("from_date", "to_date", "branch"), False),
+    ("rota", "hours"): (staff_hours_report, ("week", "branch"), False),
+    ("rota", "swap-request"): (
+        request_swap,
+        ("shift_id", "counterpart_shift_id", "reason"),
+        True,
+    ),
+    ("rota", "swaps"): (list_swaps, ("status", "staff_id"), False),
+    ("rota", "swap-show"): (get_swap, ("swap_id",), False),
+    ("rota", "swap-respond"): (
+        respond_swap,
+        ("swap_id", "staff_id", "accept"),
+        True,
+    ),
+    ("rota", "swap-cancel"): (cancel_swap, ("swap_id", "staff_id"), True),
+    ("rota", "swap-approve"): (decide_swap, ("swap_id",), True, {"approve": True}),
+    ("rota", "swap-reject"): (decide_swap, ("swap_id",), True, {"approve": False}),
+}
+_RENAMES = {
+    ("rota", "add"): {"role": "role_on_shift"},
+    ("rota", "publish"): {"week": "week_start"},
+    ("rota", "hours"): {"week": "week_start"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command != "rota":
-        return None
-    action = args.action
-    if action == "add":
-        return create_shift(
-            store,
-            actor=args.actor,
-            staff_id=args.staff_id,
-            branch=args.branch,
-            starts_at=args.starts_at,
-            ends_at=args.ends_at,
-            role_on_shift=args.role,
-        )
-    if action == "list":
-        return list_shifts(
-            store,
-            branch=args.branch,
-            staff_id=args.staff_id,
-            status=args.status,
-            from_date=args.from_date,
-            to_date=args.to_date,
-            limit=args.limit,
-        )
-    if action == "show":
-        return get_shift(store, args.shift_id)
-    if action == "update":
-        return update_shift(
-            store,
-            actor=args.actor,
-            shift_id=args.shift_id,
-            starts_at=args.starts_at,
-            ends_at=args.ends_at,
-        )
-    if action == "cancel":
-        return cancel_shift(store, actor=args.actor, shift_id=args.shift_id, reason=args.reason)
-    if action == "complete":
-        return complete_shift(store, actor=args.actor, shift_id=args.shift_id)
-    if action == "weeks":
-        return list_weeks(store, branch=args.branch, status=args.status)
-    if action == "publish":
-        return publish_week(store, actor=args.actor, branch=args.branch, week_start=args.week)
-    if action == "enforcement":
-        return set_rota_enforcement(
-            store, actor=args.actor, branch=args.code, enabled=args.state == "on"
-        )
-    if action == "coverage":
-        return coverage_report(
-            store, from_date=args.from_date, to_date=args.to_date, branch=args.branch
-        )
-    if action == "hours":
-        return staff_hours_report(store, week_start=args.week, branch=args.branch)
-    return _handle_swap(store, args)
-
-
-def _handle_swap(store: Store, args: argparse.Namespace) -> Any:
-    if args.action == "swap-request":
-        return request_swap(
-            store,
-            actor=args.actor,
-            shift_id=args.shift_id,
-            counterpart_shift_id=args.counterpart_shift_id,
-            reason=args.reason,
-        )
-    if args.action == "swaps":
-        return list_swaps(store, status=args.status, staff_id=args.staff_id)
-    if args.action == "swap-show":
-        return get_swap(store, args.swap_id)
-    if args.action == "swap-respond":
-        return respond_swap(
-            store,
-            actor=args.actor,
-            swap_id=args.swap_id,
-            staff_id=args.staff_id,
-            accept=args.accept,
-        )
-    if args.action == "swap-cancel":
-        return cancel_swap(store, actor=args.actor, swap_id=args.swap_id, staff_id=args.staff_id)
-    return decide_swap(
-        store, actor=args.actor, swap_id=args.swap_id, approve=args.action == "swap-approve"
-    )
+    return dispatch_table(store, args, _SPECS, _RENAMES)

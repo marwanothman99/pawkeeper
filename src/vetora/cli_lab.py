@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora import lab as lab_domain
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.store import Store
 
 
@@ -48,50 +49,51 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     abnormal.add_argument("--limit", type=int, default=200)
 
 
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("lab", "order"): (
+        lab_domain.order_lab_test,
+        (
+            "animal_id",
+            "test_name",
+            "sample_type",
+            "ordered_by",
+            "visit_id",
+            "priority",
+            "ordered_at",
+        ),
+        True,
+    ),
+    ("lab", "list"): (
+        lab_domain.list_lab_orders,
+        ("animal_id", "status", "priority", "limit"),
+        False,
+    ),
+    ("lab", "show"): (lab_domain.lab_order_detail, ("order_id",), False),
+    ("lab", "collect"): (
+        lab_domain.collect_lab_sample,
+        ("order_id", "collected_at"),
+        True,
+    ),
+    ("lab", "cancel"): (lab_domain.cancel_lab_order, ("order_id",), True),
+    ("lab", "result"): (
+        lab_domain.add_lab_result,
+        (
+            "order_id",
+            "analyte",
+            "value",
+            "resulted_by",
+            "numeric_value",
+            "unit",
+            "reference_low",
+            "reference_high",
+            "abnormal",
+            "resulted_at",
+        ),
+        True,
+    ),
+    ("lab", "abnormal"): (lab_domain.abnormal_results, ("limit",), False),
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command != "lab":
-        return None
-    if args.action == "order":
-        return lab_domain.order_lab_test(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            test_name=args.test_name,
-            sample_type=args.sample_type,
-            ordered_by=args.ordered_by,
-            visit_id=args.visit_id,
-            priority=args.priority,
-            ordered_at=args.ordered_at,
-        )
-    if args.action == "list":
-        return lab_domain.list_lab_orders(
-            store,
-            animal_id=args.animal_id,
-            status=args.status,
-            priority=args.priority,
-            limit=args.limit,
-        )
-    if args.action == "show":
-        return lab_domain.lab_order_detail(store, args.order_id)
-    if args.action == "collect":
-        return lab_domain.collect_lab_sample(
-            store, actor=args.actor, order_id=args.order_id, collected_at=args.collected_at
-        )
-    if args.action == "cancel":
-        return lab_domain.cancel_lab_order(store, actor=args.actor, order_id=args.order_id)
-    if args.action == "result":
-        return lab_domain.add_lab_result(
-            store,
-            actor=args.actor,
-            order_id=args.order_id,
-            analyte=args.analyte,
-            value=args.value,
-            resulted_by=args.resulted_by,
-            numeric_value=args.numeric_value,
-            unit=args.unit,
-            reference_low=args.reference_low,
-            reference_high=args.reference_high,
-            abnormal=args.abnormal,
-            resulted_at=args.resulted_at,
-        )
-    return lab_domain.abnormal_results(store, limit=args.limit)
+    return dispatch_table(store, args, _SPECS)

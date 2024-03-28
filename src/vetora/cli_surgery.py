@@ -122,15 +122,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # Dispatch table: (command, action) -> domain function, the argument
 # names it takes (argparse dests match domain parameters), and whether
 # it is a mutation needing the audited actor. Advance verbs share
-# ``advance_case`` with their target status appended.
-_ADVANCE = {
-    "admit": "admitted",
-    "anaesthetise": "anaesthetised",
-    "start": "in_progress",
-    "recovery": "recovery",
-    "cancel": "cancelled",
-    "postpone": "postponed",
-}
+# ``advance_case`` with their target status as a constant.
 _SPECS: dict[tuple[str, str], Spec] = {
     ("procedure", "add"): (
         create_procedure,
@@ -154,7 +146,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("surgery", "list"): (
         surgery.list_cases,
-        ("status", "animal_id", "surgeon_id", "branch", "limit"),
+        ("status", "animal_id", "surgeon_id", "date", "branch", "limit"),
         False,
     ),
     ("surgery", "show"): (surgery_observations.surgery_record, ("case_id",), False),
@@ -162,6 +154,42 @@ _SPECS: dict[tuple[str, str], Spec] = {
         surgery.update_checklist,
         ("case_id", "fasting_confirmed", "consent_signed", "bloodwork_done", "weight_grams"),
         True,
+    ),
+    ("surgery", "admit"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "admitted"},
+    ),
+    ("surgery", "anaesthetise"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "anaesthetised"},
+    ),
+    ("surgery", "start"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "in_progress"},
+    ),
+    ("surgery", "recovery"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "recovery"},
+    ),
+    ("surgery", "cancel"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "cancelled"},
+    ),
+    ("surgery", "postpone"): (
+        surgery_lifecycle.advance_case,
+        ("case_id", "at", "reason"),
+        True,
+        {"new_status": "postponed"},
     ),
     ("surgery", "reschedule"): (
         surgery_lifecycle.reschedule_case,
@@ -228,13 +256,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "surgery" and args.action in _ADVANCE:
-        return surgery_lifecycle.advance_case(
-            store,
-            actor=args.actor,
-            case_id=args.case_id,
-            new_status=_ADVANCE[args.action],
-            at=args.at,
-            reason=args.reason,
-        )
     return dispatch_table(store, args, _SPECS, extra_renames={"date": "on_date"})

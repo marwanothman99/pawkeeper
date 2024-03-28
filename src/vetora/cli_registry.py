@@ -186,6 +186,26 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("status", "veterinarian_id", "date", "branch", "limit"),
         False,
     ),
+    ("appointment", "check-in"): (
+        change_status,
+        ("appointment_id", "target_status"),
+        True,
+    ),
+    ("appointment", "complete"): (
+        change_status,
+        ("appointment_id", "target_status"),
+        True,
+    ),
+    ("appointment", "cancel"): (
+        change_status,
+        ("appointment_id", "target_status"),
+        True,
+    ),
+    ("appointment", "no-show"): (
+        change_status,
+        ("appointment_id", "target_status"),
+        True,
+    ),
     ("appointment", "summary"): (daily_summary, ("date",), False),
     ("appointment", "reschedule"): (
         reschedule_appointment,
@@ -214,16 +234,15 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("waitlist", "expire"): (expire_waitlist, ("before",), True),
 }
-_RENAMES = {("owner", "add"): {"name": "full_name"}, ("staff", "add"): {"name": "full_name"}}
-_STATUS_VERBS = ("check-in", "complete", "cancel", "no-show")
+_RENAMES = {
+    ("owner", "add"): {"name": "full_name"},
+    ("staff", "add"): {"name": "full_name"},
+    ("appointment", "check-in"): {"target_status": "new_status"},
+    ("appointment", "complete"): {"target_status": "new_status"},
+    ("appointment", "cancel"): {"target_status": "new_status"},
+    ("appointment", "no-show"): {"target_status": "new_status"},
+}
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "appointment" and args.action in _STATUS_VERBS:
-        return change_status(
-            store,
-            actor=args.actor,
-            appointment_id=args.appointment_id,
-            new_status=args.target_status,
-        )
     return dispatch_table(store, args, _SPECS, _RENAMES, {"date": "on_date"})

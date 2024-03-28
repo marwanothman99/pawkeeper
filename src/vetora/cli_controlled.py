@@ -12,7 +12,7 @@ from typing import Any
 
 from vetora import controlled_cases, controlled_signoffs
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_spec
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit
 from vetora.controlled_export import export_register, verify_register_export
 from vetora.controlled_reports import activity_report, waste_audit
@@ -89,41 +89,86 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     signoffs.add_argument("--limit", type=int, default=100)
 
 
-_PERIOD_VERBS = {
-    "register": register_extract,
-    "witness-audit": witness_audit,
-    "waste": waste_audit,
-    "activity": activity_report,
-}
-_SPECS: dict[str, Spec] = {
-    "investigation-open": (
+def _period_report(function: Any) -> Any:
+    """Adapt a (store, AuditPeriod) report to flat CLI dests."""
+
+    def run(
+        store: Store, *, from_date: str, to_date: str, branch: str | None, sku: str | None
+    ) -> Any:
+        period = AuditPeriod(from_date=from_date, to_date=to_date, branch=branch, sku=sku)
+        return function(store, period)
+
+    return run
+
+
+def _export(
+    store: Store,
+    *,
+    from_date: str,
+    to_date: str,
+    branch: str | None,
+    sku: str | None,
+    export_format: str,
+    out_path: str,
+) -> Any:
+    period = AuditPeriod(from_date=from_date, to_date=to_date, branch=branch, sku=sku)
+    return export_register(store, period, export_format=export_format, out_path=out_path)
+
+
+def _verify(store: Store, *, in_path: str, export_format: str) -> Any:
+    # Verification reads the export file alone; the store is unused so
+    # the spec table stays uniform.
+    return verify_register_export(in_path=in_path, export_format=export_format)
+
+
+_PERIOD = ("from_date", "to_date", "branch", "sku")
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("controlled", "register"): (_period_report(register_extract), _PERIOD, False),
+    ("controlled", "witness-audit"): (_period_report(witness_audit), _PERIOD, False),
+    ("controlled", "waste"): (_period_report(waste_audit), _PERIOD, False),
+    ("controlled", "activity"): (_period_report(activity_report), _PERIOD, False),
+    ("controlled", "export"): (
+        _export,
+        (*_PERIOD, "export_format", "out_path"),
+        False,
+    ),
+    ("controlled", "verify"): (_verify, ("in_path", "export_format"), False),
+    ("controlled", "investigation-open"): (
         controlled_cases.open_investigation,
         ("sku", "note", "variance_units", "branch", "stock_count_id"),
         True,
     ),
-    "investigation-list": (
+    ("controlled", "investigation-list"): (
         controlled_cases.list_investigations,
         ("status", "branch", "sku", "limit"),
         False,
     ),
-    "investigation-show": (controlled_cases.get_investigation, ("investigation_id",), False),
-    "investigation-start": (controlled_cases.start_investigation, ("investigation_id",), True),
-    "investigation-note": (
+    ("controlled", "investigation-show"): (
+        controlled_cases.get_investigation,
+        ("investigation_id",),
+        False,
+    ),
+    ("controlled", "investigation-start"): (
+        controlled_cases.start_investigation,
+        ("investigation_id",),
+        True,
+    ),
+    ("controlled", "investigation-note"): (
         controlled_cases.add_investigation_note,
         ("investigation_id", "note"),
         True,
     ),
-    "investigation-escalate": (
+    ("controlled", "investigation-escalate"): (
         controlled_cases.escalate_investigation,
         ("investigation_id", "reason"),
         True,
     ),
-    "investigation-resolve": (
+    ("controlled", "investigation-resolve"): (
         controlled_cases.resolve_investigation,
         ("investigation_id", "resolution"),
         True,
     ),
-    "signoff": (
+    ("controlled", "signoff"): (
         controlled_signoffs.signoff_reconciliation,
         (
             "sku",
@@ -136,28 +181,13 @@ _SPECS: dict[str, Spec] = {
         ),
         True,
     ),
-    "signoffs": (controlled_signoffs.list_signoffs, ("branch", "sku", "limit"), False),
+    ("controlled", "signoffs"): (
+        controlled_signoffs.list_signoffs,
+        ("branch", "sku", "limit"),
+        False,
+    ),
 }
 
 
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command != "controlled":
-        return None
-    if args.action in _PERIOD_VERBS or args.action == "export":
-        period = AuditPeriod(
-            from_date=args.from_date,
-            to_date=args.to_date,
-            branch=args.branch,
-            sku=args.sku,
-        )
-        if args.action == "export":
-            return export_register(
-                store, period, export_format=args.export_format, out_path=args.out_path
-            )
-        return _PERIOD_VERBS[args.action](store, period)
-    if args.action == "verify":
-        return verify_register_export(in_path=args.in_path, export_format=args.export_format)
-    spec = _SPECS.get(args.action)
-    if spec is None:  # pragma: no cover - argparse restricts actions
-        return None
-    return dispatch_spec(store, args, spec)
+    return dispatch_table(store, args, _SPECS)
