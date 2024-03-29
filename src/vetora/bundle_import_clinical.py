@@ -173,6 +173,7 @@ def import_medication_request(imp: _Importer, resource: dict[str, Any]) -> tuple
         description=description,
         quantity=int(quantity),
         price_code=extension_value(resource, "price-code"),
+        recorded_at=resource.get("authoredOn"),
     )
     status = str(extension_value(resource, "vetora-status") or "planned")
     if status != "planned":

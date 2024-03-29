@@ -23,6 +23,7 @@ from vetora import (
     cli_clinical,
     cli_controlled,
     cli_insurance,
+    cli_interop,
     cli_inventory,
     cli_lab,
     cli_permissions,
@@ -83,6 +84,8 @@ HANDLERS = {
     "claim": cli_insurance,
     "procedure": cli_surgery,
     "surgery": cli_surgery,
+    "bundle": cli_interop,
+    "hl7": cli_interop,
 }
 
 
@@ -141,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_reporting.add_commands(commands)
     cli_rota.add_commands(commands)
     cli_surgery.add_commands(commands)
+    cli_interop.add_commands(commands)
     return parser
 
 
