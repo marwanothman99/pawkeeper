@@ -13,6 +13,7 @@ import pytest
 
 from conftest import ACTOR, run_cli_as
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
+from vetora.branches import create_branch
 from vetora.bundle_export import bundle_text, export_bundle
 from vetora.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
 from vetora.bundle_import import import_bundle
@@ -247,3 +248,107 @@ def test_malformed_bundle_files_refuse_typed(store: Store, tmp_path: Path) -> No
         validate_bundle_file(store, in_path=str(duplicate))
     with pytest.raises(ValidationError, match="cannot read"):
         validate_bundle_file(store, in_path=str(tmp_path / "missing.json"))
+
+
+def test_since_and_branch_filters_keep_bundle_valid(store: Store, clinic: dict[str, int]) -> None:
+    seed_record(store, clinic)
+    recent = export_bundle(store, animal_id=clinic["animal_id"], since="2026-01-05T10:12:00Z")
+    validate_bundle(recent)
+    types = [entry["resource"]["resourceType"] for entry in recent["entry"]]
+    assert "Patient" in types
+    assert "Condition" not in types or "Encounter" in types
+    main = export_bundle(store, animal_id=clinic["animal_id"], branch="MAIN")
+    validate_bundle(main)
+    assert main["total"] >= 5
+    with pytest.raises(Exception, match="branch|does not exist"):
+        export_bundle(store, animal_id=clinic["animal_id"], branch="NOPE")
+    with pytest.raises(Exception, match="does not exist"):
+        export_bundle(store, animal_id=999)
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda b: b.update(surprise=True),
+        lambda b: b.update(resourceType="Patient"),
+        lambda b: b.update(type="transaction"),
+        lambda b: b.update(meta={"profile": []}),
+        lambda b: b.update(entry=[]),
+        lambda b: b.update(total=99),
+        lambda b: b["entry"][1].update(fullUrl=b["entry"][0]["fullUrl"]),
+        lambda b: b["entry"][0].update(fullUrl="https://example.com/x"),
+        lambda b: b["entry"][0]["resource"].pop("name"),
+        lambda b: b["entry"][0]["resource"].update(id=""),
+        lambda b: b["entry"][0]["resource"].update(meta={}),
+        lambda b: b["entry"][0]["resource"].update(
+            extension=[{"url": "urn:other:x", "valueString": "y"}]
+        ),
+        lambda b: b["entry"][0]["resource"].update(
+            extension=[{"url": "urn:vetora:extension:nope", "valueString": "y"}]
+        ),
+        lambda b: b["entry"][0]["resource"].update(
+            extension=[{"url": "urn:vetora:extension:kind"}]
+        ),
+    ],
+)
+def test_validate_refuses_structural_mutations(
+    store: Store, clinic: dict[str, int], mutate: Any
+) -> None:
+    seed_record(store, clinic)
+    bundle = export_bundle(store, animal_id=clinic["animal_id"])
+    mutate(bundle)
+    with pytest.raises(ValidationError, match="invalid bundle"):
+        validate_bundle(bundle)
+
+
+def test_import_conflicts_are_partial_failures(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    seed_record(store, clinic)
+    bundle = export_bundle(store, animal_id=clinic["animal_id"])
+    owner = next(
+        entry["resource"]
+        for entry in bundle["entry"]
+        if entry["resource"]["resourceType"] == "RelatedPerson"
+    )
+    owner["name"] = [{"text": "Someone Else"}]
+    with Store(tmp_path / "target.db") as target:
+        create_owner(target, actor=ACTOR, full_name="Ada Lovelace", email="ada@example.com")
+        result = import_bundle(target, actor=ACTOR, bundle=bundle)
+    assert result["failed"] >= 1
+    assert any(error["error"] == "conflict" for error in result["errors"])
+
+
+def test_import_creates_branch_organisation(
+    store: Store, clinic: dict[str, int], tmp_path: Path
+) -> None:
+    create_branch(store, actor=ACTOR, code="EAST", name="East clinic")
+    vet = create_staff(
+        store,
+        actor=ACTOR,
+        full_name="East Vet",
+        role="veterinarian",
+        email="east@example.com",
+        branch="EAST",
+    )
+    open_visit(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=vet["id"],
+        started_at="2026-01-06T09:00:00Z",
+        presenting_complaint="checkup",
+    )
+    bundle = export_bundle(store, animal_id=clinic["animal_id"])
+    codes = [
+        entry["resource"]["identifier"][0]["value"]
+        for entry in bundle["entry"]
+        if entry["resource"]["resourceType"] == "Organization"
+        and entry["resource"].get("identifier")
+    ]
+    assert "EAST" in codes
+    with Store(tmp_path / "target.db") as target:
+        result = import_bundle(target, actor=ACTOR, bundle=bundle)
+        assert result["failed"] == 0, result["errors"]
+        row = target.connection.execute("SELECT name FROM branches WHERE code = 'EAST'").fetchone()
+    assert row[0] == "East clinic"
