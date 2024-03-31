@@ -76,7 +76,12 @@ standard library.
 
 ## Data and egress
 
-All data stays in the local database file. Vetora makes no network calls,
+All data stays in the local database file unless an operator exports
+it: entity CSV/JSON, snapshots, the FHIR-inspired animal bundle
+(`bundle_*.py`) and HL7-style messages (`hl7.py`) are explicit,
+`0600` file egress with strict, fail-closed validation on the way
+back in (see `docs/interoperability.md` for the non-certification
+scope). Vetora makes no network calls,
 sends no telemetry and reads no secrets from the environment. The audit
 log records the `--actor` supplied on each mutation; that is attribution
 for local accountability, not authentication (see `SECURITY.md`).
