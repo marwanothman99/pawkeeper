@@ -187,3 +187,21 @@ def write_private(path: Path, text: str) -> None:
                 os.close(descriptor)
     except OSError as exc:
         raise ValidationError(f"cannot write {path}: {exc}") from exc
+
+
+def read_bounded_text(path: Path, *, limit: int) -> str:
+    """Read an import/validate file, refusing oversize or non-UTF-8 input.
+
+    The size check runs before the read so a hostile or accidental huge
+    file is refused from its metadata, not loaded into memory first.
+    """
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ValidationError(f"cannot read {path}: {exc}") from exc
+    if size > limit:
+        raise ValidationError(f"{path} is {size} bytes; the limit is {limit}")
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValidationError(f"cannot read {path}: {exc}") from exc

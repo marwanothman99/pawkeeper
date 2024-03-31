@@ -14,6 +14,7 @@ from vetora.branches import (
     get_branch_by_code,
     list_branches,
 )
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.store import Store
 
 
@@ -48,24 +49,19 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("code", help="branch code, e.g. NORTH")
 
 
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("branch", "add"): (create_branch, ("code", "name", "address", "timezone"), True),
+    ("branch", "summary"): (branch_summary, ("from_date", "to_date"), False),
+    ("branch", "list"): (list_branches, ("status",), False),
+    ("branch", "show"): (get_branch_by_code, ("code",), False),
+    ("branch", "deactivate"): (deactivate_branch, ("code",), True),
+    ("branch", "activate"): (activate_branch, ("code",), True),
+}
+_RENAMES = {
+    ("branch", "deactivate"): {"code": "ref"},
+    ("branch", "activate"): {"code": "ref"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command != "branch":
-        return None
-    if args.action == "add":
-        return create_branch(
-            store,
-            actor=args.actor,
-            code=args.code,
-            name=args.name,
-            address=args.address,
-            timezone=args.timezone,
-        )
-    if args.action == "summary":
-        return branch_summary(store, from_date=args.from_date, to_date=args.to_date)
-    if args.action == "list":
-        return list_branches(store, status=args.status)
-    if args.action == "show":
-        return get_branch_by_code(store, args.code)
-    if args.action == "deactivate":
-        return deactivate_branch(store, actor=args.actor, ref=args.code)
-    return activate_branch(store, actor=args.actor, ref=args.code)
+    return dispatch_table(store, args, _SPECS, _RENAMES)

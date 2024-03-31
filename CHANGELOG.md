@@ -5,6 +5,36 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-22
+
+### Added
+
+- Interoperability export formats (`docs/interoperability.md`, with
+  the honest scope stated there: inspired by the standards, not
+  certified implementations). `bundle export/import/validate`
+  exchanges one animal's record as a deterministic FHIR-inspired
+  JSON bundle under a closed Vetora profile: references resolve
+  inside the bundle, unknown resource types, fields and extensions
+  refuse with typed errors, `--since`/`--branch` filters keep
+  reference closure, import recreates the clinical record through
+  the domain creators with natural-key duplicate skipping and
+  per-resource savepoints, and financial/audit resources are
+  exported for the record and reported not-importable (partial
+  import exits 1). `hl7 lab` writes an HL7-style `ORU^R01` for a lab
+  order, `hl7 animal` an `ADT^A08` demographics message, and
+  `hl7 validate` parses that documented subset strictly; delimiter
+  escaping (`|^~\&` and CR/LF) round-trips exactly. Export files
+  are `0600`; in strict mode exports need a manager or veterinarian
+  and bundle import a manager.
+
+### Changed
+
+- Every CLI dispatch chain is table-driven through the shared
+  dispatch table; invoice status derivation moved into SQL over the
+  `invoice_totals` view; health table counts are one literal
+  `UNION ALL` query with no assembled SQL. Coverage floor raised to
+  93.1% and the duplication ceiling ratcheted to 23.9%.
+
 ## [0.22.0] - 2026-12-22
 
 ### Added

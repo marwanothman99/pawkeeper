@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora import claim_lifecycle, claim_payouts, claims, insurance
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.store import Store
 
 
@@ -53,6 +54,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("--reason", required=True)
     activate = policy.add_parser("activate", help="reinstate a lapsed policy")
     activate.add_argument("policy_id", type=int)
+    activate.set_defaults(reason=None)
     exclusion = policy.add_parser("exclusion-add", help="add a pre-existing exclusion")
     exclusion.add_argument("policy_id", type=int)
     exclusion.add_argument("--kind", choices=insurance.EXCLUSION_KINDS, required=True)
@@ -106,129 +108,120 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     summary.add_argument("--to", dest="to_date", help="YYYY-MM-DD")
 
 
+def _create_policy(store: Store, **kwargs: Any) -> Any:
+    # Argparse appends into lists; the domain takes tuples so a policy
+    # cannot be mutated through the caller's list after creation.
+    kwargs["exclusion_codes"] = tuple(kwargs.pop("exclusion_code"))
+    kwargs["exclusion_texts"] = tuple(kwargs.pop("exclusion_text"))
+    return insurance.create_policy(store, **kwargs)
+
+
+def _create_claim(store: Store, **kwargs: Any) -> Any:
+    kwargs["invoice_ids"] = tuple(kwargs.pop("invoice_id"))
+    return claims.create_claim(store, **kwargs)
+
+
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("insurer", "add"): (insurance.create_insurer, ("name", "email", "phone"), True),
+    ("insurer", "list"): (insurance.list_insurers, ("include_inactive",), False),
+    ("insurer", "show"): (insurance.get_insurer, ("insurer_id",), False),
+    ("insurer", "deactivate"): (insurance.deactivate_insurer, ("insurer_id",), True),
+    ("policy", "add"): (
+        _create_policy,
+        (
+            "insurer_id",
+            "animal_id",
+            "policy_number",
+            "coverage_percent",
+            "annual_limit",
+            "deductible",
+            "excess",
+            "copay_percent",
+            "starts_on",
+            "ends_on",
+            "exclusion_code",
+            "exclusion_text",
+        ),
+        True,
+    ),
+    ("policy", "list"): (
+        insurance.list_policies,
+        ("animal_id", "insurer_id", "status", "limit"),
+        False,
+    ),
+    ("policy", "show"): (insurance.policy_detail, ("policy_id",), False),
+    ("policy", "exclusion-add"): (
+        insurance.add_exclusion,
+        ("policy_id", "kind", "pattern"),
+        True,
+    ),
+    ("policy", "lapse"): (
+        insurance.set_policy_status,
+        ("policy_id", "reason"),
+        True,
+        {"status": "lapsed"},
+    ),
+    ("policy", "cancel"): (
+        insurance.set_policy_status,
+        ("policy_id", "reason"),
+        True,
+        {"status": "cancelled"},
+    ),
+    ("policy", "activate"): (
+        insurance.set_policy_status,
+        ("policy_id", "reason"),
+        True,
+        {"status": "active"},
+    ),
+    ("claim", "create"): (
+        _create_claim,
+        (
+            "policy_id",
+            "invoice_id",
+            "incident_on",
+            "description",
+            "visit_id",
+            "diagnosis_code",
+            "requires_lab",
+        ),
+        True,
+    ),
+    ("claim", "list"): (
+        claims.list_claims,
+        ("policy_id", "insurer_id", "status", "limit"),
+        False,
+    ),
+    ("claim", "show"): (claims.claim_detail, ("claim_id",), False),
+    ("claim", "document"): (
+        claim_lifecycle.add_document,
+        ("claim_id", "kind", "reference", "received_on"),
+        True,
+    ),
+    ("claim", "submit"): (
+        claim_lifecycle.submit_claim,
+        ("claim_id", "submitted_at"),
+        True,
+    ),
+    ("claim", "review"): (claim_lifecycle.review_claim, ("claim_id",), True),
+    ("claim", "decide"): (
+        claim_lifecycle.decide_claim,
+        ("claim_id", "approved", "denial_reason", "decided_at"),
+        True,
+    ),
+    ("claim", "payout"): (
+        claim_payouts.record_payout,
+        ("claim_id", "invoice_id", "amount", "reference", "paid_at"),
+        True,
+    ),
+    ("claim", "close"): (claim_lifecycle.close_claim, ("claim_id",), True),
+    ("claim", "ageing"): (claim_payouts.claim_ageing, ("on_date",), False),
+    ("claim", "insurer-summary"): (
+        claim_payouts.insurer_summary,
+        ("from_date", "to_date"),
+        False,
+    ),
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "insurer":
-        return _handle_insurer(store, args)
-    if args.command == "policy":
-        return _handle_policy(store, args)
-    if args.command != "claim":
-        return None
-    return _handle_claim(store, args)
-
-
-def _handle_insurer(store: Store, args: argparse.Namespace) -> Any:
-    if args.action == "add":
-        return insurance.create_insurer(
-            store, actor=args.actor, name=args.name, email=args.email, phone=args.phone
-        )
-    if args.action == "list":
-        return insurance.list_insurers(store, include_inactive=args.include_inactive)
-    if args.action == "show":
-        return insurance.get_insurer(store, args.insurer_id)
-    return insurance.deactivate_insurer(store, actor=args.actor, insurer_id=args.insurer_id)
-
-
-def _handle_policy(store: Store, args: argparse.Namespace) -> Any:
-    if args.action == "add":
-        return insurance.create_policy(
-            store,
-            actor=args.actor,
-            insurer_id=args.insurer_id,
-            animal_id=args.animal_id,
-            policy_number=args.policy_number,
-            coverage_percent=args.coverage_percent,
-            annual_limit=args.annual_limit,
-            deductible=args.deductible,
-            excess=args.excess,
-            copay_percent=args.copay_percent,
-            starts_on=args.starts_on,
-            ends_on=args.ends_on,
-            exclusion_codes=tuple(args.exclusion_code),
-            exclusion_texts=tuple(args.exclusion_text),
-        )
-    if args.action == "list":
-        return insurance.list_policies(
-            store,
-            animal_id=args.animal_id,
-            insurer_id=args.insurer_id,
-            status=args.status,
-            limit=args.limit,
-        )
-    if args.action == "show":
-        return insurance.policy_detail(store, args.policy_id)
-    if args.action == "exclusion-add":
-        return insurance.add_exclusion(
-            store, actor=args.actor, policy_id=args.policy_id, kind=args.kind, pattern=args.pattern
-        )
-    status = {"lapse": "lapsed", "cancel": "cancelled", "activate": "active"}[args.action]
-    return insurance.set_policy_status(
-        store,
-        actor=args.actor,
-        policy_id=args.policy_id,
-        status=status,
-        reason=args.reason if args.action in ("lapse", "cancel") else None,
-    )
-
-
-def _handle_claim(store: Store, args: argparse.Namespace) -> Any:
-    if args.action == "create":
-        return claims.create_claim(
-            store,
-            actor=args.actor,
-            policy_id=args.policy_id,
-            invoice_ids=tuple(args.invoice_id),
-            incident_on=args.incident_on,
-            description=args.description,
-            visit_id=args.visit_id,
-            diagnosis_code=args.diagnosis_code,
-            requires_lab=args.requires_lab,
-        )
-    if args.action == "list":
-        return claims.list_claims(
-            store,
-            policy_id=args.policy_id,
-            insurer_id=args.insurer_id,
-            status=args.status,
-            limit=args.limit,
-        )
-    if args.action == "show":
-        return claims.claim_detail(store, args.claim_id)
-    if args.action == "document":
-        return claim_lifecycle.add_document(
-            store,
-            actor=args.actor,
-            claim_id=args.claim_id,
-            kind=args.kind,
-            reference=args.reference,
-            received_on=args.received_on,
-        )
-    if args.action == "submit":
-        return claim_lifecycle.submit_claim(
-            store, actor=args.actor, claim_id=args.claim_id, submitted_at=args.submitted_at
-        )
-    if args.action == "review":
-        return claim_lifecycle.review_claim(store, actor=args.actor, claim_id=args.claim_id)
-    if args.action == "decide":
-        return claim_lifecycle.decide_claim(
-            store,
-            actor=args.actor,
-            claim_id=args.claim_id,
-            approved=args.approved,
-            denial_reason=args.denial_reason,
-            decided_at=args.decided_at,
-        )
-    if args.action == "payout":
-        return claim_payouts.record_payout(
-            store,
-            actor=args.actor,
-            claim_id=args.claim_id,
-            invoice_id=args.invoice_id,
-            amount=args.amount,
-            reference=args.reference,
-            paid_at=args.paid_at,
-        )
-    if args.action == "close":
-        return claim_lifecycle.close_claim(store, actor=args.actor, claim_id=args.claim_id)
-    if args.action == "ageing":
-        return claim_payouts.claim_ageing(store, on_date=args.on_date)
-    return claim_payouts.insurer_summary(store, from_date=args.from_date, to_date=args.to_date)
+    return dispatch_table(store, args, _SPECS)

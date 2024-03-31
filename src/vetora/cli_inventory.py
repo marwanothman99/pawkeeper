@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.inventory import create_medicine, list_medicines
 from vetora.stock import adjust_stock, dispense, receive_stock
 from vetora.stock_counts import (
@@ -109,99 +110,53 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     cancel.add_argument("count_id", type=int)
 
 
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("medicine", "add"): (
+        create_medicine,
+        ("sku", "name", "unit", "controlled", "reorder_level"),
+        True,
+    ),
+    ("medicine", "list"): (list_medicines, ("low_stock_only", "branch"), False),
+    ("medicine", "receive"): (
+        receive_stock,
+        ("sku", "lot", "expires_on", "quantity", "reason", "witness", "branch"),
+        True,
+    ),
+    ("medicine", "dispense"): (
+        dispense,
+        ("sku", "quantity", "animal_id", "visit_id", "reason", "witness", "branch"),
+        True,
+    ),
+    ("medicine", "adjust"): (
+        adjust_stock,
+        ("sku", "lot", "delta", "kind", "reason", "witness", "branch"),
+        True,
+    ),
+    ("medicine", "transfer"): (
+        transfer_stock,
+        ("sku", "quantity", "from_branch", "to_branch", "reason", "witness"),
+        True,
+    ),
+    ("medicine", "batches"): (list_batches, ("sku", "branch"), False),
+    ("medicine", "expiring"): (expiring_batches, ("within_days", "branch"), False),
+    ("medicine", "history"): (movement_history, ("sku", "limit"), False),
+    ("medicine", "register"): (controlled_register, ("sku", "limit", "branch"), False),
+    ("stock-count", "start"): (start_stock_count, ("counted_on", "branch"), True),
+    ("stock-count", "list"): (
+        list_stock_counts,
+        ("status", "limit", "branch"),
+        False,
+    ),
+    ("stock-count", "lines"): (stock_count_lines, ("count_id",), False),
+    ("stock-count", "record"): (
+        record_counted_quantity,
+        ("count_id", "sku", "lot", "quantity"),
+        True,
+    ),
+    ("stock-count", "complete"): (complete_stock_count, ("count_id", "witness"), True),
+    ("stock-count", "cancel"): (cancel_stock_count, ("count_id",), True),
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "stock-count":
-        return _handle_count(store, args)
-    if args.command != "medicine":
-        return None
-    if args.action == "add":
-        return create_medicine(
-            store,
-            actor=args.actor,
-            sku=args.sku,
-            name=args.name,
-            unit=args.unit,
-            controlled=args.controlled,
-            reorder_level=args.reorder_level,
-        )
-    if args.action == "list":
-        return list_medicines(store, low_stock_only=args.low_stock_only, branch=args.branch)
-    if args.action == "receive":
-        return receive_stock(
-            store,
-            actor=args.actor,
-            sku=args.sku,
-            lot=args.lot,
-            expires_on=args.expires_on,
-            quantity=args.quantity,
-            reason=args.reason,
-            witness=args.witness,
-            branch=args.branch,
-        )
-    if args.action == "dispense":
-        return dispense(
-            store,
-            actor=args.actor,
-            sku=args.sku,
-            quantity=args.quantity,
-            animal_id=args.animal_id,
-            visit_id=args.visit_id,
-            reason=args.reason,
-            witness=args.witness,
-            branch=args.branch,
-        )
-    if args.action == "adjust":
-        return adjust_stock(
-            store,
-            actor=args.actor,
-            sku=args.sku,
-            lot=args.lot,
-            delta=args.delta,
-            kind=args.kind,
-            reason=args.reason,
-            witness=args.witness,
-            branch=args.branch,
-        )
-    if args.action == "transfer":
-        return transfer_stock(
-            store,
-            actor=args.actor,
-            sku=args.sku,
-            quantity=args.quantity,
-            from_branch=args.from_branch,
-            to_branch=args.to_branch,
-            reason=args.reason,
-            witness=args.witness,
-        )
-    if args.action == "batches":
-        return list_batches(store, sku=args.sku, branch=args.branch)
-    if args.action == "expiring":
-        return expiring_batches(store, within_days=args.within_days, branch=args.branch)
-    if args.action == "history":
-        return movement_history(store, sku=args.sku, limit=args.limit)
-    return controlled_register(store, sku=args.sku, limit=args.limit, branch=args.branch)
-
-
-def _handle_count(store: Store, args: argparse.Namespace) -> Any:
-    if args.action == "start":
-        return start_stock_count(
-            store, actor=args.actor, counted_on=args.counted_on, branch=args.branch
-        )
-    if args.action == "list":
-        return list_stock_counts(store, status=args.status, limit=args.limit, branch=args.branch)
-    if args.action == "lines":
-        return stock_count_lines(store, count_id=args.count_id)
-    if args.action == "record":
-        return record_counted_quantity(
-            store,
-            actor=args.actor,
-            count_id=args.count_id,
-            sku=args.sku,
-            lot=args.lot,
-            quantity=args.quantity,
-        )
-    if args.action == "complete":
-        return complete_stock_count(
-            store, actor=args.actor, count_id=args.count_id, witness=args.witness
-        )
-    return cancel_stock_count(store, actor=args.actor, count_id=args.count_id)
+    return dispatch_table(store, args, _SPECS)

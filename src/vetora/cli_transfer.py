@@ -6,6 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.backup import backup_database
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.store import Store
 from vetora.transfer import ENTITY_QUERIES, EXPORT_FORMATS, export_entity, export_snapshot
 from vetora.transfer_import import import_entity
@@ -30,22 +31,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     restore.add_argument("--force", action="store_true")
 
 
+# Actionless commands dispatch on (command, "") like every other pair.
+# "restore" is handled in cli.run before the database is opened, so it
+# is deliberately absent and falls through to the exhaustiveness error.
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("export", ""): (export_entity, ("entity", "format", "out"), False),
+    ("snapshot", ""): (export_snapshot, ("out",), False),
+    ("import", ""): (import_entity, ("entity", "format", "in_path"), True),
+    ("backup", ""): (backup_database, ("out", "force"), False),
+}
+_RENAMES = {
+    ("export", ""): {"format": "export_format", "out": "out_path"},
+    ("snapshot", ""): {"out": "out_path"},
+    ("import", ""): {"format": "import_format", "in_path": "in_path"},
+    ("backup", ""): {"out": "out_path"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "export":
-        return export_entity(
-            store, entity=args.entity, export_format=args.format, out_path=args.out
-        )
-    if args.command == "snapshot":
-        return export_snapshot(store, out_path=args.out)
-    if args.command == "import":
-        return import_entity(
-            store,
-            actor=args.actor,
-            entity=args.entity,
-            import_format=args.format,
-            in_path=args.in_path,
-        )
-    if args.command == "backup":
-        return backup_database(store, out_path=args.out, force=args.force)
-    # "restore" is handled in cli.run before the database is opened.
-    return None
+    return dispatch_table(store, args, _SPECS, _RENAMES)

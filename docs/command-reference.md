@@ -568,6 +568,34 @@ and backup files are created `0600`. Restore validates integrity,
 schema version and tables before replacing the database, and refuses
 to overwrite an existing database without `--force`.
 
+## bundle / hl7
+
+```text
+vetora bundle export --animal-id ID --out PATH [--since INSTANT] [--branch CODE]
+vetora bundle import --in PATH
+vetora bundle validate --in PATH
+vetora hl7 lab --order-id ID --out PATH
+vetora hl7 animal --animal-id ID --out PATH
+vetora hl7 validate --in PATH
+```
+
+`bundle export` writes one animal's record as a deterministic
+FHIR-inspired JSON bundle (profile
+`urn:vetora:profile:animal-bundle:1`); `--since` drops older dated
+records and `--branch` keeps one branch's records, with reference
+closure keeping the result valid. `bundle validate` checks a bundle
+file alone - profile, exactly one Patient, closed field sets, known
+extensions, resolving references - and refuses unknown types or
+fields with exit 2. `bundle import` recreates the clinical record
+through the domain creators, skips natural-key duplicates, reports
+financial/audit resources as not-importable per resource, and exits
+1 when any resource fails. `hl7 lab` writes an HL7-style `ORU^R01`
+for a lab order, `hl7 animal` an `ADT^A08` demographics message, and
+`hl7 validate` parses that documented subset strictly. Export files
+are created `0600`. In strict mode, exports need a manager or
+veterinarian and bundle import a manager; validates are reads. See
+`docs/interoperability.md` for the honest non-certification scope.
+
 ## actor / settings
 
 ```text

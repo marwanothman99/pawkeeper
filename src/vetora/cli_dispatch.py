@@ -1,9 +1,11 @@
 """Table-driven CLI dispatch shared by the command-surface modules.
 
 A spec is the domain function, the argparse dests it takes, and
-whether it is a mutation needing the audited actor. Dests that
-differ from the domain parameter name are renamed through the
-caller's rename map, so handlers stay parse -> call -> format.
+whether it is a mutation needing the audited actor; a fourth element
+may carry constant keyword arguments the verb itself implies (the
+status a ``done`` verb sets, say). Dests that differ from the domain
+parameter name are renamed through the caller's rename map, so
+handlers stay parse -> call -> format.
 """
 
 from __future__ import annotations
@@ -14,7 +16,10 @@ from typing import Any
 
 from vetora.store import Store
 
-Spec = tuple[Callable[..., Any], tuple[str, ...], bool]
+Spec = (
+    tuple[Callable[..., Any], tuple[str, ...], bool]
+    | tuple[Callable[..., Any], tuple[str, ...], bool, dict[str, Any]]
+)
 
 
 def dispatch_spec(
@@ -23,10 +28,12 @@ def dispatch_spec(
     spec: Spec,
     renames: dict[str, str] | None = None,
 ) -> Any:
-    function, names, mutation = spec
+    function, names, mutation = spec[0], spec[1], spec[2]
     values = vars(args)
     rename_map = renames or {}
     kwargs = {rename_map.get(name, name): values[name] for name in names}
+    if len(spec) == 4:
+        kwargs.update(spec[3])
     if mutation:
         kwargs["actor"] = args.actor
     return function(store, **kwargs)
@@ -45,8 +52,9 @@ def dispatch_table(
     unhandled pair falls through to the top-level exhaustiveness
     error identically everywhere instead of five copied variants.
     """
-    spec = specs.get((args.command, args.action))
+    key = (args.command, args.action or "")
+    spec = specs.get(key)
     if spec is None:
         return None
-    merged = {**(renames or {}).get((args.command, args.action), {}), **(extra_renames or {})}
+    merged = {**(renames or {}).get(key, {}), **(extra_renames or {})}
     return dispatch_spec(store, args, spec, merged)

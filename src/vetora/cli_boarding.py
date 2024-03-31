@@ -14,6 +14,7 @@ from vetora.boarding import (
     reserve_stay,
 )
 from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.reporting_daily import occupancy
 from vetora.store import Store
 
@@ -61,47 +62,38 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.set_defaults(target_status=target)
 
 
+# Dispatch table: (command, action) -> domain function, dests, mutation.
+# Stay status verbs carry their target in the parser defaults.
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("kennel", "add"): (
+        create_kennel,
+        ("name", "capacity", "max_weight_grams", "isolation", "branch"),
+        True,
+    ),
+    ("kennel", "list"): (list_kennels, ("branch",), False),
+    ("kennel", "occupancy"): (occupancy, ("date", "branch"), False),
+    ("boarding", "reserve"): (
+        reserve_stay,
+        ("animal_id", "kennel_id", "starts_at", "ends_at", "feeding_notes", "medication_notes"),
+        True,
+    ),
+    ("boarding", "list"): (
+        list_stays,
+        ("kennel_id", "status", "date", "branch", "limit"),
+        False,
+    ),
+    ("boarding", "check-in"): (change_stay_status, ("stay_id", "target_status", "at"), True),
+    ("boarding", "check-out"): (change_stay_status, ("stay_id", "target_status", "at"), True),
+    ("boarding", "cancel"): (change_stay_status, ("stay_id", "target_status", "at"), True),
+}
+_RENAMES = {
+    ("kennel", "occupancy"): {"date": "on_date"},
+    ("boarding", "list"): {"date": "overlapping_date"},
+    ("boarding", "check-in"): {"target_status": "new_status"},
+    ("boarding", "check-out"): {"target_status": "new_status"},
+    ("boarding", "cancel"): {"target_status": "new_status"},
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "kennel" and args.action == "add":
-        return create_kennel(
-            store,
-            actor=args.actor,
-            name=args.name,
-            capacity=args.capacity,
-            max_weight_grams=args.max_weight_grams,
-            isolation=args.isolation,
-            branch=args.branch,
-        )
-    if args.command == "kennel" and args.action == "list":
-        return list_kennels(store, branch=args.branch)
-    if args.command == "kennel":
-        return occupancy(store, on_date=args.date, branch=args.branch)
-    if args.command == "boarding" and args.action == "reserve":
-        return reserve_stay(
-            store,
-            actor=args.actor,
-            animal_id=args.animal_id,
-            kennel_id=args.kennel_id,
-            starts_at=args.starts_at,
-            ends_at=args.ends_at,
-            feeding_notes=args.feeding_notes,
-            medication_notes=args.medication_notes,
-        )
-    if args.command == "boarding" and args.action == "list":
-        return list_stays(
-            store,
-            kennel_id=args.kennel_id,
-            status=args.status,
-            overlapping_date=args.date,
-            branch=args.branch,
-            limit=args.limit,
-        )
-    if args.command == "boarding":
-        return change_stay_status(
-            store,
-            actor=args.actor,
-            stay_id=args.stay_id,
-            new_status=args.target_status,
-            at=args.at,
-        )
-    return None
+    return dispatch_table(store, args, _SPECS, _RENAMES)

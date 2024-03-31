@@ -98,17 +98,21 @@ def record_payment(
 
 
 def _refresh_status(store: Store, invoice_id: int) -> dict[str, Any]:
-    """Recompute invoice status from the derived balance after money moves."""
-    invoice = get_invoice(store, invoice_id)
-    balance = int(invoice["balance_cents"])
-    net_paid = int(invoice["paid_cents"]) - int(invoice["refunded_cents"])
-    if balance <= 0:  # a credit on a paid invoice leaves a refundable excess
-        status = "paid"
-    elif net_paid > 0:
-        status = "partially_paid"
-    else:
-        status = "issued"
-    store.connection.execute("UPDATE invoices SET status = ? WHERE id = ?", (status, invoice_id))
+    """Recompute invoice status from the derived balance after money moves.
+
+    The derivation lives in SQL over the ``invoice_totals`` view - the
+    same totals every reader sees - so Python never re-derives a
+    second copy of the rule. A credit on a paid invoice leaves a
+    refundable excess, hence balance <= 0 is ``paid``.
+    """
+    store.connection.execute(
+        "UPDATE invoices SET status = ("
+        " SELECT CASE WHEN balance_cents <= 0 THEN 'paid'"
+        " WHEN paid_cents - refunded_cents > 0 THEN 'partially_paid'"
+        " ELSE 'issued' END FROM invoice_totals WHERE id = ?)"
+        " WHERE id = ?",
+        (invoice_id, invoice_id),
+    )
     return get_invoice(store, invoice_id)
 
 

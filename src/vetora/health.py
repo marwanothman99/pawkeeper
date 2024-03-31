@@ -14,31 +14,33 @@ from vetora import __version__
 from vetora.quality import quality_counts
 from vetora.store import MIGRATIONS, Store
 
-_COUNTED_TABLES = (
-    "branches",
-    "owners",
-    "animals",
-    "staff",
-    "rooms",
-    "appointments",
-    "visits",
-    "vaccinations",
-    "kennels",
-    "medicine_batches",
-    "rota_weeks",
-    "shifts",
-    "shift_swaps",
-    "surgery_procedures",
-    "surgery_cases",
-    "anaesthesia_drugs",
-    "controlled_investigations",
-    "controlled_signoffs",
-    "surgery_vitals",
-    "surgery_complications",
-    "insurers",
-    "policies",
-    "claims",
-    "audit_log",
+# One literal UNION ALL over the closed table list: no assembled
+# SQL, and one round trip instead of a query per table.
+_COUNTS_SQL = (
+    "SELECT 'branches', COUNT(*) FROM branches "
+    "UNION ALL SELECT 'owners', COUNT(*) FROM owners "
+    "UNION ALL SELECT 'animals', COUNT(*) FROM animals "
+    "UNION ALL SELECT 'staff', COUNT(*) FROM staff "
+    "UNION ALL SELECT 'rooms', COUNT(*) FROM rooms "
+    "UNION ALL SELECT 'appointments', COUNT(*) FROM appointments "
+    "UNION ALL SELECT 'visits', COUNT(*) FROM visits "
+    "UNION ALL SELECT 'vaccinations', COUNT(*) FROM vaccinations "
+    "UNION ALL SELECT 'kennels', COUNT(*) FROM kennels "
+    "UNION ALL SELECT 'medicine_batches', COUNT(*) FROM medicine_batches "
+    "UNION ALL SELECT 'rota_weeks', COUNT(*) FROM rota_weeks "
+    "UNION ALL SELECT 'shifts', COUNT(*) FROM shifts "
+    "UNION ALL SELECT 'shift_swaps', COUNT(*) FROM shift_swaps "
+    "UNION ALL SELECT 'surgery_procedures', COUNT(*) FROM surgery_procedures "
+    "UNION ALL SELECT 'surgery_cases', COUNT(*) FROM surgery_cases "
+    "UNION ALL SELECT 'anaesthesia_drugs', COUNT(*) FROM anaesthesia_drugs "
+    "UNION ALL SELECT 'controlled_investigations', COUNT(*) FROM controlled_investigations "
+    "UNION ALL SELECT 'controlled_signoffs', COUNT(*) FROM controlled_signoffs "
+    "UNION ALL SELECT 'surgery_vitals', COUNT(*) FROM surgery_vitals "
+    "UNION ALL SELECT 'surgery_complications', COUNT(*) FROM surgery_complications "
+    "UNION ALL SELECT 'insurers', COUNT(*) FROM insurers "
+    "UNION ALL SELECT 'policies', COUNT(*) FROM policies "
+    "UNION ALL SELECT 'claims', COUNT(*) FROM claims "
+    "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 
 
@@ -49,11 +51,7 @@ def health_report(store: Store) -> dict[str, Any]:
     foreign_key_violations = len(connection.execute("PRAGMA foreign_key_check").fetchall())
     journal_mode = str(connection.execute("PRAGMA journal_mode").fetchone()[0])
     expected_schema = MIGRATIONS[-1][0]
-    # Table names come from the closed tuple above, never from user input.
-    counts = {
-        table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # noqa: S608
-        for table in _COUNTED_TABLES
-    }
+    counts = {str(row[0]): int(row[1]) for row in connection.execute(_COUNTS_SQL)}
     # Data-quality counts ride along for monitoring, but they do not
     # degrade health: health answers "can this database be trusted",
     # quality answers "is the data in it tidy" - a stale appointment

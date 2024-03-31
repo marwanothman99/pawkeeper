@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.errors import ValidationError
 from vetora.permissions import (
     ACTOR_ROLES,
@@ -37,19 +38,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     strict.add_argument("--off", action="store_true", help="disable strict mode")
 
 
+def _strict_actor(store: Store, *, actor: str, on: bool, off: bool) -> dict[str, Any]:
+    """Show or set strict mode; the flag pair is CLI input, not domain."""
+    if on and off:
+        raise ValidationError("give --on or --off, not both")
+    if on or off:
+        return set_strict_actor(store, actor=actor, enabled=bool(on))
+    return {"strict_actor": strict_actor_enabled(store)}
+
+
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("actor", "add"): (create_actor, ("name", "role", "staff_id"), True),
+    ("actor", "list"): (list_actors, (), False),
+    ("actor", "deactivate"): (deactivate_actor, ("name",), True),
+    ("settings", "strict-actor"): (_strict_actor, ("on", "off"), True),
+}
+
+
 def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    if args.command == "actor" and args.action == "add":
-        return create_actor(
-            store, actor=args.actor, name=args.name, role=args.role, staff_id=args.staff_id
-        )
-    if args.command == "actor" and args.action == "list":
-        return list_actors(store)
-    if args.command == "actor":
-        return deactivate_actor(store, actor=args.actor, name=args.name)
-    if args.command == "settings":
-        if args.on and args.off:
-            raise ValidationError("give --on or --off, not both")
-        if args.on or args.off:
-            return set_strict_actor(store, actor=args.actor, enabled=bool(args.on))
-        return {"strict_actor": strict_actor_enabled(store)}
-    return None
+    return dispatch_table(store, args, _SPECS)

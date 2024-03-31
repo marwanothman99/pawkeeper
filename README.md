@@ -439,6 +439,32 @@ vetora --db clinic.db backup --out clinic-backup.db
 vetora --db clinic.db restore --from clinic-backup.db --force
 ```
 
+One animal's whole record also exchanges as a FHIR-inspired JSON
+bundle (`bundle export/import/validate`): deterministic, references
+resolved inside the bundle, unknown types or fields refused, and
+financial records exported for the record but reported
+not-importable on import (a partial import exits 1). HL7-style
+messages cover lab results (`hl7 lab`, an `ORU^R01`) and animal
+demographics (`hl7 animal`, an `ADT^A08`), with delimiter escaping
+and a strict `hl7 validate`. Neither format claims certification;
+`docs/interoperability.md` states exactly what is and is not
+guaranteed.
+
+```bash
+vetora --db clinic.db --actor reception bundle export \
+  --animal-id 1 --out biscuit.json
+vetora --db clinic.db bundle validate --in biscuit.json
+vetora --db clinic.db --actor reception lab order \
+  --animal-id 1 --test-name CBC --sample-type blood --ordered-by 1
+vetora --db clinic.db --actor reception lab collect 1
+vetora --db clinic.db --actor reception lab result 1 \
+  --analyte WBC --value 15.2 --resulted-by 1 --numeric-value 15.2 \
+  --unit "10^9/L" --reference-low 6 --reference-high 17
+vetora --db clinic.db --actor reception hl7 lab --order-id 1 --out oru.hl7
+vetora --db clinic.db hl7 validate --in oru.hl7
+vetora --db clinic.db --actor reception hl7 animal --animal-id 1 --out adt.hl7
+```
+
 ## Reporting
 
 ```bash
@@ -532,6 +558,7 @@ toolchain, and the cost of that trade is documented in `SECURITY.md`.
 
 - `docs/architecture.md` - layering, storage and transaction rules
 - `docs/command-reference.md` - every command and flag
+- `docs/interoperability.md` - animal bundles and HL7-style messages
 - `SECURITY.md` - security posture and the dependency freeze
 - `CONTRIBUTING.md` - how to work on Vetora
 - `CHANGELOG.md` - release history

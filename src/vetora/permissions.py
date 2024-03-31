@@ -76,6 +76,13 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("backup", ""): ("manager",),
     ("restore", ""): ("admin",),
     ("quality", "repair"): ("manager",),
+    # Interop exports carry the full clinical record: manager or the
+    # treating veterinarian in strict mode; import recreates records,
+    # so manager only, like entity import.
+    ("bundle", "export"): ("manager", "veterinarian"),
+    ("bundle", "import"): ("manager",),
+    ("hl7", "lab"): ("manager", "veterinarian"),
+    ("hl7", "animal"): ("manager", "veterinarian"),
 }
 
 
@@ -189,6 +196,8 @@ _READS = _pairs(
         "claim": ("list", "show", "ageing", "insurer-summary"),
         "procedure": ("list",),
         "surgery": ("list", "show", "vitals-trend"),
+        "bundle": ("validate",),
+        "hl7": ("validate",),
     }
 )
 
