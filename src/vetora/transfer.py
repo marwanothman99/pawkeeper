@@ -142,10 +142,27 @@ def export_entity(
         writer = csv.DictWriter(buffer, fieldnames=fieldnames)
         writer.writeheader()
         for row in rows:
-            writer.writerow({key: "" if value is None else value for key, value in row.items()})
+            writer.writerow({key: csv_cell(value) for key, value in row.items()})
         text = buffer.getvalue()
     write_private(Path(out_path), text)
     return {"entity": entity, "format": export_format, "rows": len(rows), "path": out_path}
+
+
+def csv_cell(value: Any) -> Any:
+    """One CSV cell, neutralised against spreadsheet formula injection.
+
+    A free-text value a spreadsheet would evaluate (leading ``= + - @``,
+    optionally after spaces/tabs it trims) is prefixed with an apostrophe.
+    CSV import strips that apostrophe back off, so exports round-trip.
+    Shared by every CSV exporter; JSON needs no neutralisation.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        stripped = value.lstrip(" \t")
+        if stripped[:1] in ("=", "+", "-", "@") or value[:1] in ("\t", "\r"):
+            return "'" + value
+    return value
 
 
 def _columns(store: Store, entity: str) -> list[str]:
