@@ -5,6 +5,19 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-22
+
+### Fixed
+
+- Entity CSV export now neutralises spreadsheet formula injection in
+  free-text cells through the same shared `csv_cell` helper the
+  controlled-register export uses (leading `= + - @`, including after
+  spaces/tabs); CSV import strips the apostrophe back off so exports
+  round-trip exactly. Entity import and controlled-register
+  verification read files through the bounded reader (10 MB limit,
+  checked from metadata before reading), like the bundle and HL7
+  paths already did.
+
 ## [0.23.0] - 2026-12-22
 
 ### Added
