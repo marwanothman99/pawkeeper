@@ -21,8 +21,10 @@ from vetora.common import now_iso
 from vetora.controlled_audit import AuditPeriod, register_extract
 from vetora.errors import ValidationError
 from vetora.store import Store
-from vetora.transfer import write_private
+from vetora.transfer import csv_cell, read_bounded_text, write_private
 from vetora.validation import require_choice
+
+MAX_REGISTER_BYTES = 10_000_000
 
 CHAIN_FIELDS = (
     "movement_id",
@@ -91,7 +93,7 @@ def export_register(
         writer = csv.DictWriter(buffer, fieldnames=[*CHAIN_FIELDS, "chain_hash"])
         writer.writeheader()
         for entry in chained:
-            writer.writerow({key: _csv_cell(value) for key, value in entry.items()})
+            writer.writerow({key: csv_cell(value) for key, value in entry.items()})
         text = buffer.getvalue()
     write_private(Path(out_path), text)
     return {
@@ -104,23 +106,10 @@ def export_register(
     }
 
 
-def _csv_cell(value: Any) -> Any:
-    if value is None:
-        return ""
-    # Neutralise spreadsheet formula injection in free-text cells;
-    # verify strips the apostrophe back off before hashing.
-    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@"):
-        return "'" + value
-    return value
-
-
 def verify_register_export(*, in_path: str, export_format: str) -> dict[str, Any]:
     """Recompute an exported register's hash chain and report the first break."""
     require_choice(export_format, ("csv", "json"), field="format", include_value=False)
-    try:
-        text = Path(in_path).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValidationError(f"cannot read {in_path}: {exc}") from exc
+    text = read_bounded_text(Path(in_path), limit=MAX_REGISTER_BYTES)
     entries, head = (
         _read_json_export(text, in_path)
         if export_format == "json"
@@ -186,7 +175,11 @@ def _read_csv_export(text: str, in_path: str) -> list[dict[str, Any]]:
                 entry[field] = int(value) if value else None
             elif value == "" and field == "witness":
                 entry[field] = None
-            elif value[:2] in ("'=", "'+", "'-", "'@"):
+            elif value[:1] == "'" and (
+                value[1:].lstrip(" \t")[:1] in ("=", "+", "-", "@") or value[1:2] in ("\t", "\r")
+            ):
+                # csv_cell's formula-injection apostrophe, stripped
+                # back off so the hash recomputes over the real value.
                 entry[field] = value[1:]
             else:
                 entry[field] = value

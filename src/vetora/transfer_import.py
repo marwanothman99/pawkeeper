@@ -24,7 +24,7 @@ from vetora.prices import create_price_item
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.store import Store
 from vetora.surgery_procedures import create_procedure
-from vetora.transfer import EXPORT_FORMATS
+from vetora.transfer import EXPORT_FORMATS, read_bounded_text
 from vetora.validation import require_actor, require_choice
 
 # Import specifications: field -> converter kind. Anything not listed
@@ -153,13 +153,12 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
     }
 
 
+MAX_IMPORT_BYTES = 10_000_000
+
+
 def _read_rows(path: Path, import_format: str) -> list[dict[str, Any]]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ValidationError(f"cannot read {path}: {exc}") from exc
-    # Checked after the read so an unreadable file still reports first.
     require_choice(import_format, EXPORT_FORMATS, field="format", include_value=False)
+    text = read_bounded_text(path, limit=MAX_IMPORT_BYTES)
     if import_format == "json":
         try:
             parsed = json.loads(text)
@@ -175,8 +174,17 @@ def _read_rows(path: Path, import_format: str) -> list[dict[str, Any]]:
     for row in reader:
         if None in row:
             raise ValidationError("a CSV row has more fields than the header")
-        rows.append(dict(row))
+        rows.append({key: _unneutralise(value) for key, value in row.items()})
     return rows
+
+
+def _unneutralise(value: Any) -> Any:
+    """Undo csv_cell's apostrophe so an exported CSV round-trips exactly."""
+    if isinstance(value, str) and value[:1] == "'":
+        stripped = value[1:].lstrip(" \t")
+        if stripped[:1] in ("=", "+", "-", "@") or value[1:2] in ("\t", "\r"):
+            return value[1:]
+    return value
 
 
 def import_entity(

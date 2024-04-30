@@ -148,3 +148,44 @@ def test_import_animals_staff_rooms_medicines_kennels(
         )
         assert result["imported"] == 1, (entity, result)
         assert result["failed"] == 0, (entity, result)
+
+
+def test_csv_export_neutralises_formula_cells_and_round_trips(store: Store, tmp_path: Path) -> None:
+    from vetora.registry import create_owner
+
+    create_owner(store, actor=ACTOR, full_name="=2+5+cmd|' /C calc'!A0", email="evil@example.com")
+    create_owner(store, actor=ACTOR, full_name="  @SUM(1+1)", email="space@example.com")
+    create_owner(store, actor=ACTOR, full_name="Normal Name", email="normal@example.com")
+    csv_path = tmp_path / "owners.csv"
+    export_entity(store, entity="owners", export_format="csv", out_path=str(csv_path))
+    text = csv_path.read_text(encoding="utf-8")
+    assert "'=2+5" in text
+    assert "'@SUM(1+1)" in text
+    assert "Normal Name" in text and "'Normal" not in text
+    with Store(tmp_path / "second.db") as other:
+        result = import_entity(
+            other, actor=ACTOR, entity="owners", import_format="csv", in_path=str(csv_path)
+        )
+        assert result["failed"] == 0
+        names = {owner["full_name"] for owner in list_owners(other)}
+        assert names == {"=2+5+cmd|' /C calc'!A0", "@SUM(1+1)", "Normal Name"}
+
+
+def test_import_refuses_oversize_file_before_reading(store: Store, tmp_path: Path) -> None:
+    from vetora.transfer_import import MAX_IMPORT_BYTES
+
+    path = tmp_path / "huge.json"
+    with path.open("wb") as handle:
+        handle.truncate(MAX_IMPORT_BYTES + 1)
+    with pytest.raises(ValidationError, match="limit"):
+        import_entity(store, actor=ACTOR, entity="owners", import_format="json", in_path=str(path))
+
+
+def test_register_verify_refuses_oversize_file(tmp_path: Path) -> None:
+    from vetora.controlled_export import MAX_REGISTER_BYTES, verify_register_export
+
+    path = tmp_path / "huge.csv"
+    with path.open("wb") as handle:
+        handle.truncate(MAX_REGISTER_BYTES + 1)
+    with pytest.raises(ValidationError, match="limit"):
+        verify_register_export(in_path=str(path), export_format="csv")
