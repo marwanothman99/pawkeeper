@@ -202,12 +202,16 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " (SELECT COUNT(*) FROM shifts"
         "   WHERE branch_id = ? AND status IN ('planned', 'published')"
         "   AND ends_at > ?) AS shifts,"
+        " (SELECT COUNT(*) FROM service_bookings s"
+        "   JOIN service_areas ar ON ar.id = s.area_id"
+        "   WHERE ar.branch_id = ? AND s.status IN ('booked', 'checked_in')"
+        "   AND s.ends_at > ?) AS service_bookings,"
         " (SELECT COUNT(*) FROM surgery_cases c JOIN rooms r"
         "   ON r.id = c.theatre_room_id WHERE r.branch_id = ?"
         "   AND c.status IN ('scheduled', 'admitted', 'anaesthetised',"
         "                    'in_progress', 'recovery')"
         "   AND c.ends_at > ?) AS surgery_cases",
-        (branch_id, now, branch_id, now, branch_id, branch_id, now, branch_id, now),
+        (branch_id, now, branch_id, now, branch_id, branch_id, now, branch_id, now, branch_id, now),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -218,6 +222,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['open_counts']} open stock count(s)")
     if int(counts["shifts"]):
         blockers.append(f"{counts['shifts']} future rota shift(s)")
+    if int(counts["service_bookings"]):
+        blockers.append(f"{counts['service_bookings']} active service booking(s)")
     if int(counts["surgery_cases"]):
         blockers.append(f"{counts['surgery_cases']} unfinished surgery case(s)")
     return blockers

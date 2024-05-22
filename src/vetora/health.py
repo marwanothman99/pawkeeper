@@ -40,6 +40,10 @@ _COUNTS_SQL = (
     "UNION ALL SELECT 'insurers', COUNT(*) FROM insurers "
     "UNION ALL SELECT 'policies', COUNT(*) FROM policies "
     "UNION ALL SELECT 'claims', COUNT(*) FROM claims "
+    "UNION ALL SELECT 'service_areas', COUNT(*) FROM service_areas "
+    "UNION ALL SELECT 'service_packages', COUNT(*) FROM service_packages "
+    "UNION ALL SELECT 'package_purchases', COUNT(*) FROM package_purchases "
+    "UNION ALL SELECT 'service_bookings', COUNT(*) FROM service_bookings "
     "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 
