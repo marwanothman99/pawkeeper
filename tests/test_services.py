@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, ok_json_as, run_cli_as
+from tests.conftest import ACTOR, ok_json_as, raw_sql, run_cli_as
 
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
@@ -22,6 +22,7 @@ from vetora.service_purchases import (
 from vetora.services import (
     create_service_area,
     create_service_package,
+    get_service_area,
     list_service_areas,
     list_service_packages,
 )
@@ -604,3 +605,87 @@ def test_services_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]
         == 2
     )
     assert run_cli_as(db, ACTOR, "service-booking", "cancel", "999") == 1
+
+
+def test_lookup_limits_inactive_branch_and_forced_purchase_state(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    with pytest.raises(NotFoundError, match="service area 99"):
+        get_service_area(store, 99)
+    with pytest.raises(NotFoundError, match="package purchase 99"):
+        get_package_purchase(store, 99)
+    with pytest.raises(ValidationError, match="limit"):
+        list_service_bookings(store, limit=0)
+    with pytest.raises(ValidationError, match="limit"):
+        list_package_purchases(store, limit=0)
+    create_branch(store, actor=ACTOR, code="NORTH", name="North site")
+    area = make_area(store, branch="NORTH")
+    deactivate_branch(store, actor=ACTOR, ref="NORTH")
+    with pytest.raises(InvalidStateError, match="inactive"):
+        book_service(
+            store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(area["id"]), **SLOT
+        )
+    with pytest.raises(InvalidStateError, match="inactive"):
+        make_area(store, name="Annex", branch="NORTH")
+    # Completing after the expiry sweep still spends the reserved
+    # session; a purchase forced cancelled underneath a checked-in
+    # booking (only writable raw - the domain refuses that cancel)
+    # refuses completion instead of spending.
+    salon = make_area(store)
+    make_package(store, sessions_total=2, validity_days=10)
+    purchase = buy(store, clinic["animal_id"], purchased_on="2026-01-01")
+    booking = book_service(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        area_id=int(salon["id"]),
+        package_purchase_id=int(purchase["id"]),
+        starts_at="2026-01-05T09:00:00Z",
+        ends_at="2026-01-05T10:00:00Z",
+    )
+    change_booking_status(
+        store,
+        actor=ACTOR,
+        booking_id=int(booking["id"]),
+        new_status="checked_in",
+        at="2026-01-05T09:01:00Z",
+    )
+    expire_package_purchases(store, actor=ACTOR, as_of="2026-02-01")
+    change_booking_status(
+        store,
+        actor=ACTOR,
+        booking_id=int(booking["id"]),
+        new_status="completed",
+        at="2026-01-05T09:50:00Z",
+    )
+    spent = get_package_purchase(store, int(purchase["id"]))
+    assert spent["sessions_used"] == 1 and spent["status"] == "expired"
+    second = buy(store, clinic["animal_id"], purchased_on="2026-02-01")
+    booking2 = book_service(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        area_id=int(salon["id"]),
+        package_purchase_id=int(second["id"]),
+        **SLOT,
+    )
+    change_booking_status(
+        store,
+        actor=ACTOR,
+        booking_id=int(booking2["id"]),
+        new_status="checked_in",
+        at="2026-02-02T09:01:00Z",
+    )
+    raw_sql(
+        store,
+        "UPDATE package_purchases SET status = 'cancelled' WHERE id = ?",
+        (int(second["id"]),),
+    )
+    with pytest.raises(InvalidStateError, match="cannot spend"):
+        change_booking_status(
+            store,
+            actor=ACTOR,
+            booking_id=int(booking2["id"]),
+            new_status="completed",
+            at="2026-02-02T09:50:00Z",
+        )
