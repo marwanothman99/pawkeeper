@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.errors import InvalidStateError
 from vetora.money import format_cents, parse_cents, require_non_negative
 from vetora.store import Store
 from vetora.validation import require_actor, require_text
@@ -40,18 +40,21 @@ def create_price_item(
     return get_price_item(store, clean_code)
 
 
+def _price_row(row: Any) -> dict[str, Any]:
+    item = bool_fields(row, "active")
+    item["unit_price"] = format_cents(int(item["unit_cents"]))
+    return item
+
+
 def get_price_item(store: Store, code: str) -> dict[str, Any]:
     clean_code = require_text(code, field="price code", max_length=64).upper()
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, code, name, unit_cents, active, created_at FROM price_items WHERE code = ?",
         (clean_code,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"price code {clean_code} does not exist")
-    result = row_dict(row)
-    result["active"] = bool(result["active"])
-    result["unit_price"] = format_cents(int(result["unit_cents"]))
-    return result
+        missing=f"price code {clean_code} does not exist",
+    )
+    return _price_row(row)
 
 
 def require_active_price_item(store: Store, code: str) -> dict[str, Any]:
@@ -68,13 +71,7 @@ def list_price_items(store: Store, *, active_only: bool = False) -> list[dict[st
         " WHERE (? = 0 OR active = 1) ORDER BY code",
         (1 if active_only else 0,),
     ).fetchall()
-    items = []
-    for row in rows:
-        item = row_dict(row)
-        item["active"] = bool(item["active"])
-        item["unit_price"] = format_cents(int(item["unit_cents"]))
-        items.append(item)
-    return items
+    return [_price_row(row) for row in rows]
 
 
 def deactivate_price_item(store: Store, *, actor: str, code: str) -> dict[str, Any]:

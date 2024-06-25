@@ -12,8 +12,15 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import (
+    fetch_dicts,
+    fetch_row,
+    insert_or_conflict,
+    now_iso,
+    require_transition,
+    row_dict,
+)
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.store import Store
 from vetora.validation import (
@@ -22,6 +29,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_text,
 )
 
@@ -95,9 +103,12 @@ def order_lab_test(
 def get_lab_order(store: Store, order_id: int) -> dict[str, Any]:
     if order_id <= 0:
         raise ValidationError("lab order id must be a positive id")
-    row = store.connection.execute(_SELECT + " WHERE o.id = ?", (order_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"lab order {order_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE o.id = ?",
+        (order_id,),
+        missing=f"lab order {order_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -111,27 +122,26 @@ def list_lab_orders(
 ) -> list[dict[str, Any]]:
     require_choice(status, LAB_STATUSES, field="status", include_value=False)
     require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    require_limit(limit)
+    return fetch_dicts(
+        store,
         _SELECT + " WHERE (? IS NULL OR o.animal_id = ?)"
         " AND (? IS NULL OR o.status = ?)"
         " AND (? IS NULL OR o.priority = ?)"
         " ORDER BY CASE o.priority WHEN 'urgent' THEN 0 ELSE 1 END, o.ordered_at, o.id"
         " LIMIT ?",
         (animal_id, animal_id, status, status, priority, priority, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _transition(store: Store, order_id: int, new_status: str) -> dict[str, Any]:
     order = get_lab_order(store, order_id)
-    allowed = TRANSITIONS[str(order["status"])]
-    if new_status not in allowed:
-        raise InvalidStateError(
-            f"lab order {order_id} is {order['status']} and cannot become {new_status}"
-            + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-        )
+    require_transition(
+        TRANSITIONS,
+        label=f"lab order {order_id}",
+        current=str(order["status"]),
+        new_status=new_status,
+    )
     return order
 
 
@@ -239,17 +249,15 @@ def add_lab_result(
 
 def lab_order_detail(store: Store, order_id: int) -> dict[str, Any]:
     order = get_lab_order(store, order_id)
-    rows = store.connection.execute(
-        _RESULT_SELECT + " WHERE order_id = ? ORDER BY id", (order_id,)
-    ).fetchall()
-    return {"order": order, "results": [row_dict(row) for row in rows]}
+    results = fetch_dicts(store, _RESULT_SELECT + " WHERE order_id = ? ORDER BY id", (order_id,))
+    return {"order": order, "results": results}
 
 
 def abnormal_results(store: Store, *, limit: int = 200) -> list[dict[str, Any]]:
     """Every non-normal result, newest first, with animal and owner."""
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    require_limit(limit)
+    return fetch_dicts(
+        store,
         "SELECT r.id AS result_id, r.order_id, o.test_name, o.animal_id,"
         " a.name AS animal_name, ow.full_name AS owner_name, ow.email AS owner_email,"
         " r.analyte, r.value_text, r.numeric_value, r.unit, r.reference_low,"
@@ -258,5 +266,4 @@ def abnormal_results(store: Store, *, limit: int = 200) -> list[dict[str, Any]]:
         " JOIN animals a ON a.id = o.animal_id JOIN owners ow ON ow.id = a.owner_id"
         " WHERE r.flag != 'normal' ORDER BY r.resulted_at DESC, r.id DESC LIMIT ?",
         (limit,),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )

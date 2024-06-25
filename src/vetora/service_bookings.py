@@ -20,8 +20,15 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import now_iso, row_dict
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.common import (
+    audit_status,
+    fetch_dicts,
+    fetch_row,
+    now_iso,
+    require_transition,
+    row_dict,
+)
+from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.service_purchases import consume_purchase_session, reserve_purchase_session
 from vetora.services import get_service_area
@@ -32,6 +39,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_positive_id,
     utc_midnight,
 )
@@ -39,11 +47,9 @@ from vetora.validation import (
 BOOKING_STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show")
 BLOCKING_STATUSES = ("booked", "checked_in", "completed")
 TRANSITIONS: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(BOOKING_STATUSES, ()),
     "booked": ("checked_in", "cancelled", "no_show"),
     "checked_in": ("completed", "cancelled"),
-    "completed": (),
-    "cancelled": (),
-    "no_show": (),
 }
 MIN_BOOKING_MINUTES = 15
 MAX_BOOKING_HOURS = 72
@@ -88,15 +94,16 @@ def book_service(
     notes: str | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
     start = parse_instant(starts_at, field="starts at")
     end = parse_instant(ends_at, field="ends at")
     if end <= start:
         raise ValidationError("ends at must be after starts at")
-    if end - start < timedelta(minutes=MIN_BOOKING_MINUTES):
+    seconds = (end - start).total_seconds()
+    if seconds < MIN_BOOKING_MINUTES * 60:
         raise ValidationError(f"a booking must run at least {MIN_BOOKING_MINUTES} minutes")
-    if end - start > timedelta(hours=MAX_BOOKING_HOURS):
+    if seconds > MAX_BOOKING_HOURS * 3600:
         raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
     with store.transaction():
         animal = get_animal(store, animal_id)
         area = get_service_area(store, area_id)
@@ -159,9 +166,12 @@ def book_service(
 
 def get_service_booking(store: Store, booking_id: int) -> dict[str, Any]:
     require_positive_id(booking_id, field="service booking id")
-    row = store.connection.execute(_BOOKING_SELECT + " WHERE s.id = ?", (booking_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"service booking {booking_id} does not exist")
+    row = fetch_row(
+        store,
+        _BOOKING_SELECT + " WHERE s.id = ?",
+        (booking_id,),
+        missing=f"service booking {booking_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -176,37 +186,32 @@ def list_service_bookings(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, BOOKING_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         midnight = utc_midnight(overlapping_date)
         day_start = format_instant(midnight)
         day_end = format_instant(midnight + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
-        _BOOKING_SELECT + " WHERE (? IS NULL OR s.animal_id = ?)"
-        " AND (? IS NULL OR s.area_id = ?)"
-        " AND (? IS NULL OR s.status = ?)"
-        " AND (? IS NULL OR ar.branch_id = ?)"
-        " AND (? IS NULL OR (s.starts_at < ? AND s.ends_at > ?))"
-        " ORDER BY s.starts_at, s.id LIMIT ?",
-        (
-            animal_id,
-            animal_id,
-            area_id,
-            area_id,
-            status,
-            status,
-            branch_id,
-            branch_id,
-            day_start,
-            day_end,
-            day_start,
-            limit,
-        ),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    return fetch_dicts(
+        store,
+        _BOOKING_SELECT + " WHERE (:animal IS NULL OR s.animal_id = :animal)"
+        " AND (:area IS NULL OR s.area_id = :area)"
+        " AND (:status IS NULL OR s.status = :status)"
+        " AND (:branch IS NULL OR ar.branch_id = :branch)"
+        " AND (:from_instant IS NULL OR (s.starts_at < :to_instant"
+        " AND s.ends_at > :from_instant))"
+        " ORDER BY s.starts_at, s.id LIMIT :limit",
+        {
+            "animal": animal_id,
+            "area": area_id,
+            "status": status,
+            "branch": branch_id,
+            "from_instant": day_start,
+            "to_instant": day_end,
+            "limit": limit,
+        },
+    )
 
 
 def change_booking_status(
@@ -217,13 +222,12 @@ def change_booking_status(
     stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
     with store.transaction():
         booking = get_service_booking(store, booking_id)
-        allowed = TRANSITIONS[str(booking["status"])]
-        if new_status not in allowed:
-            raise InvalidStateError(
-                f"service booking {booking_id} is {booking['status']}"
-                f" and cannot become {new_status}"
-                + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-            )
+        require_transition(
+            TRANSITIONS,
+            label=f"service booking {booking_id}",
+            current=str(booking["status"]),
+            new_status=new_status,
+        )
         if new_status == "checked_in":
             store.connection.execute(
                 "UPDATE service_bookings SET status = ?, checked_in_at = ? WHERE id = ?",
@@ -242,12 +246,12 @@ def change_booking_status(
                 "UPDATE service_bookings SET status = ? WHERE id = ?",
                 (new_status, booking_id),
             )
-        store.audit(
-            actor,
-            "status",
-            "service_booking",
-            booking_id,
-            f"{booking['status']} -> {new_status}",
-            now_iso(),
+        audit_status(
+            store,
+            actor=actor,
+            entity="service_booking",
+            entity_id=booking_id,
+            current=str(booking["status"]),
+            new_status=new_status,
         )
     return get_service_booking(store, booking_id)

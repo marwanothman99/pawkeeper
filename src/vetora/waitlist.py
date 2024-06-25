@@ -13,8 +13,8 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import require_same_branch, resolve_branch
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
 from vetora.store import Store
@@ -23,6 +23,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_text,
 )
 
@@ -97,9 +98,12 @@ def add_waitlist_entry(
 def get_waitlist_entry(store: Store, entry_id: int) -> dict[str, Any]:
     if entry_id <= 0:
         raise ValidationError("waitlist entry id must be a positive id")
-    row = store.connection.execute(_SELECT + " WHERE w.id = ?", (entry_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"waitlist entry {entry_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE w.id = ?",
+        (entry_id,),
+        missing=f"waitlist entry {entry_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -108,13 +112,12 @@ def list_waitlist(
 ) -> list[dict[str, Any]]:
     """Waiting entries first-come first-served unless a status is given."""
     require_choice(status, WAITLIST_STATUSES, field="status", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    require_limit(limit)
+    return fetch_dicts(
+        store,
         _SELECT + " WHERE (? IS NULL OR w.status = ?) ORDER BY w.created_at, w.id LIMIT ?",
         (status, status, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def cancel_waitlist_entry(store: Store, *, actor: str, entry_id: int) -> dict[str, Any]:

@@ -28,7 +28,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents
 from vetora.store import Store
@@ -56,10 +56,7 @@ _SELECT = (
 
 
 def _branch_row(row: Any) -> dict[str, Any]:
-    branch = row_dict(row)
-    branch["is_main"] = bool(branch["is_main"])
-    branch["rota_enforced"] = bool(branch["rota_enforced"])
-    return branch
+    return bool_fields(row, "is_main", "rota_enforced")
 
 
 def _clean_code(code: str) -> str:
@@ -117,17 +114,20 @@ def create_branch(
 def get_branch(store: Store, branch_id: int) -> dict[str, Any]:
     if isinstance(branch_id, bool) or branch_id <= 0:
         raise ValidationError(f"branch id must be a positive id, got {branch_id}")
-    row = store.connection.execute(_SELECT + " WHERE id = ?", (branch_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"branch {branch_id} does not exist")
+    row = fetch_row(
+        store, _SELECT + " WHERE id = ?", (branch_id,), missing=f"branch {branch_id} does not exist"
+    )
     return _branch_row(row)
 
 
 def get_branch_by_code(store: Store, code: str) -> dict[str, Any]:
     clean_code = _clean_code(code)
-    row = store.connection.execute(_SELECT + " WHERE code = ?", (clean_code,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"branch {clean_code} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE code = ?",
+        (clean_code,),
+        missing=f"branch {clean_code} does not exist",
+    )
     return _branch_row(row)
 
 
@@ -179,11 +179,13 @@ def require_same_branch(
 
 def list_branches(store: Store, *, status: str | None = None) -> list[dict[str, Any]]:
     require_choice(status, BRANCH_STATUSES, field="status")
-    rows = store.connection.execute(
-        _SELECT + " WHERE (? IS NULL OR status = ?) ORDER BY is_main DESC, code, id",
-        (status, status),
-    ).fetchall()
-    return [_branch_row(row) for row in rows]
+    return [
+        _branch_row(row)
+        for row in store.connection.execute(
+            _SELECT + " WHERE (? IS NULL OR status = ?) ORDER BY is_main DESC, code, id",
+            (status, status),
+        ).fetchall()
+    ]
 
 
 def _blocking_work(store: Store, branch_id: int) -> list[str]:
@@ -340,12 +342,10 @@ def branch_summary(
         " AND (:start IS NULL OR (p.paid_at >= :start AND p.paid_at < :end))",
         {"start": start, "end": end},
     ).fetchone()
-    branches = []
-    for row in rows:
-        branch = row_dict(row)
-        branch["is_main"] = bool(branch["is_main"])
-        branch["revenue"] = format_cents(int(branch["revenue_cents"]))
-        branches.append(branch)
+    branches = [
+        {**bool_fields(row, "is_main"), "revenue": format_cents(int(row["revenue_cents"]))}
+        for row in rows
+    ]
     unattributed_cents = int(unattributed["cents"])
     return {
         "from": from_date,

@@ -14,14 +14,20 @@ from typing import Any
 
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
 from vetora.scheduling import get_appointment
 from vetora.store import Store
-from vetora.validation import require_actor, require_choice, require_positive_id, require_text
+from vetora.validation import (
+    require_actor,
+    require_choice,
+    require_limit,
+    require_positive_id,
+    require_text,
+)
 
 INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 
@@ -85,13 +91,13 @@ def create_invoice(
         elif boarding_stay_id is not None:
             resolved_owner = int(get_stay(store, boarding_stay_id)["owner_id"])
         elif surgery_case_id is not None:
-            row = store.connection.execute(
+            row = fetch_row(
+                store,
                 "SELECT a.owner_id FROM surgery_cases c"
                 " JOIN animals a ON a.id = c.animal_id WHERE c.id = ?",
                 (surgery_case_id,),
-            ).fetchone()
-            if row is None:
-                raise NotFoundError(f"surgery case {surgery_case_id} does not exist")
+                missing=f"surgery case {surgery_case_id} does not exist",
+            )
             resolved_owner = int(row[0])
         elif owner_id is not None:
             resolved_owner = owner_id
@@ -126,9 +132,12 @@ def create_invoice(
 
 def get_invoice(store: Store, invoice_id: int) -> dict[str, Any]:
     require_positive_id(invoice_id, field="invoice id")
-    row = store.connection.execute(_INVOICE_SELECT + " WHERE i.id = ?", (invoice_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"invoice {invoice_id} does not exist")
+    row = fetch_row(
+        store,
+        _INVOICE_SELECT + " WHERE i.id = ?",
+        (invoice_id,),
+        missing=f"invoice {invoice_id} does not exist",
+    )
     return _money_fields(row_dict(row))
 
 
@@ -136,8 +145,7 @@ def list_invoices(
     store: Store, *, owner_id: int | None = None, status: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
     require_choice(status, INVOICE_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     rows = store.connection.execute(
         _INVOICE_SELECT + " WHERE (? IS NULL OR i.owner_id = ?)"
         " AND (? IS NULL OR i.status = ?) ORDER BY i.id DESC LIMIT ?",

@@ -11,8 +11,8 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import STAFF_ROLES, get_staff
 from vetora.rota import (
     MAX_SHIFT_MINUTES,
@@ -28,6 +28,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -105,9 +106,12 @@ def create_shift(
 
 def get_shift(store: Store, shift_id: int) -> dict[str, Any]:
     require_positive_id(shift_id, field="shift id")
-    row = store.connection.execute(SHIFT_SELECT + " WHERE sh.id = ?", (shift_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"shift {shift_id} does not exist")
+    row = fetch_row(
+        store,
+        SHIFT_SELECT + " WHERE sh.id = ?",
+        (shift_id,),
+        missing=f"shift {shift_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -122,8 +126,7 @@ def list_shifts(
     limit: int = 500,
 ) -> list[dict[str, Any]]:
     require_choice(status, SHIFT_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     if staff_id is not None:
         require_positive_id(staff_id, field="staff id")
     branch_id = branch_filter_id(store, branch)
@@ -142,13 +145,13 @@ def list_shifts(
         hi = format_instant(datetime.combine(day, time.min, tzinfo=timezone.utc))
     if lo and hi and hi <= lo:
         raise ValidationError("to date must not be before from date")
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         SHIFT_SELECT + " WHERE (? IS NULL OR sh.branch_id = ?) AND (? IS NULL OR sh.staff_id = ?)"
         " AND (? IS NULL OR sh.status = ?) AND (? IS NULL OR sh.starts_at >= ?)"
         " AND (? IS NULL OR sh.starts_at < ?) ORDER BY sh.starts_at, sh.id LIMIT ?",
         (branch_id, branch_id, staff_id, staff_id, status, status, lo, lo, hi, hi, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def update_shift(

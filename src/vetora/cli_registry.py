@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -107,15 +107,17 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--date", help="UTC date, YYYY-MM-DD")
     add_branch_option(listing, only=True)
     listing.add_argument("--limit", type=int, default=200)
-    for verb, target in (
-        ("check-in", "checked_in"),
-        ("complete", "completed"),
-        ("cancel", "cancelled"),
-        ("no-show", "no_show"),
-    ):
-        step = appointment.add_parser(verb, help=f"mark an appointment {target}")
-        step.add_argument("appointment_id", type=int)
-        step.set_defaults(target_status=target)
+    add_status_verbs(
+        appointment,
+        {
+            "check-in": "checked_in",
+            "complete": "completed",
+            "cancel": "cancelled",
+            "no-show": "no_show",
+        },
+        id_dest="appointment_id",
+        noun="an appointment",
+    )
     summary = appointment.add_parser("summary", help="daily counts by status and veterinarian")
     summary.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
     move = appointment.add_parser("reschedule", help="move a booked appointment")

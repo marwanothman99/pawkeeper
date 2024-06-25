@@ -17,12 +17,12 @@ import json
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import now_iso, row_dict
+from vetora.common import bool_fields, fetch_dicts, fetch_row, now_iso, row_dict
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.stock import apply_movement
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_choice, require_text
+from vetora.validation import parse_date, require_actor, require_choice, require_limit, require_text
 
 COUNT_STATUSES = ("open", "completed", "cancelled")
 
@@ -84,11 +84,12 @@ _COUNT_SELECT = (
 def get_stock_count(store: Store, count_id: int) -> dict[str, Any]:
     if count_id <= 0:
         raise ValidationError("stock count id must be a positive id")
-    row = store.connection.execute(
-        _COUNT_SELECT + " WHERE c.id = ? GROUP BY c.id", (count_id,)
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"stock count {count_id} does not exist")
+    row = fetch_row(
+        store,
+        _COUNT_SELECT + " WHERE c.id = ? GROUP BY c.id",
+        (count_id,),
+        missing=f"stock count {count_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -100,16 +101,15 @@ def list_stock_counts(
     branch: str | int | None = None,
 ) -> list[dict[str, Any]]:
     require_choice(status, COUNT_STATUSES, field="status", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _COUNT_SELECT + " WHERE (? IS NULL OR c.status = ?)"
         " AND (? IS NULL OR c.branch_id = ?)"
         " GROUP BY c.id ORDER BY c.id DESC LIMIT ?",
         (status, status, branch_id, branch_id, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
@@ -127,12 +127,7 @@ def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
         " WHERE l.count_id = ? ORDER BY m.sku, b.expires_on, b.id",
         (count_id,),
     ).fetchall()
-    lines = []
-    for row in rows:
-        line = row_dict(row)
-        line["controlled"] = bool(line["controlled"])
-        lines.append(line)
-    return lines
+    return [bool_fields(row, "controlled") for row in rows]
 
 
 def _require_open(store: Store, count_id: int) -> dict[str, Any]:

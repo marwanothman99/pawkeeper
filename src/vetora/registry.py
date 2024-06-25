@@ -15,10 +15,11 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
+from vetora.common import bool_fields, fetch_row
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
     escape_like,
@@ -27,6 +28,7 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_email,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -74,28 +76,29 @@ def create_owner(
 
 def get_owner(store: Store, owner_id: int) -> dict[str, Any]:
     require_positive_id(owner_id, field="owner id")
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, full_name, email, phone, address, created_at FROM owners WHERE id = ?",
         (owner_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"owner {owner_id} does not exist")
+        missing=f"owner {owner_id} does not exist",
+    )
     return _row(row)
 
 
 def list_owners(
     store: Store, *, search: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     pattern = f"%{escape_like(search.strip())}%" if search and search.strip() else None
-    rows = store.connection.execute(
-        "SELECT id, full_name, email, phone, address, created_at FROM owners"
-        " WHERE (? IS NULL OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
-        " ORDER BY full_name, id LIMIT ?",
-        (pattern, pattern, pattern, limit),
-    ).fetchall()
-    return [_row(row) for row in rows]
+    return [
+        _row(row)
+        for row in store.connection.execute(
+            "SELECT id, full_name, email, phone, address, created_at FROM owners"
+            " WHERE (? IS NULL OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
+            " ORDER BY full_name, id LIMIT ?",
+            (pattern, pattern, pattern, limit),
+        ).fetchall()
+    ]
 
 
 def create_animal(
@@ -162,24 +165,21 @@ def _validate_birth_date(value: str | None) -> str | None:
 
 def get_animal(store: Store, animal_id: int) -> dict[str, Any]:
     require_positive_id(animal_id, field="animal id")
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
         " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
         " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
         (animal_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"animal {animal_id} does not exist")
-    result = _row(row)
-    result["neutered"] = bool(result["neutered"])
-    return result
+        missing=f"animal {animal_id} does not exist",
+    )
+    return bool_fields(row, "neutered")
 
 
 def list_animals(
     store: Store, *, owner_id: int | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     if owner_id is not None:
         require_positive_id(owner_id, field="owner id")
     rows = store.connection.execute(
@@ -189,10 +189,7 @@ def list_animals(
         " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id LIMIT ?",
         (owner_id, owner_id, limit),
     ).fetchall()
-    animals = [_row(row) for row in rows]
-    for animal in animals:
-        animal["neutered"] = bool(animal["neutered"])
-    return animals
+    return [bool_fields(row, "neutered") for row in rows]
 
 
 def create_staff(
@@ -224,12 +221,13 @@ def create_staff(
 
 def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
     require_positive_id(staff_id, field="staff id")
-    row = store.connection.execute(_STAFF_SELECT + " WHERE s.id = ?", (staff_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"staff member {staff_id} does not exist")
-    result = _row(row)
-    result["active"] = bool(result["active"])
-    return result
+    row = fetch_row(
+        store,
+        _STAFF_SELECT + " WHERE s.id = ?",
+        (staff_id,),
+        missing=f"staff member {staff_id} does not exist",
+    )
+    return bool_fields(row, "active")
 
 
 def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
@@ -254,10 +252,7 @@ def list_staff(
         " ORDER BY s.full_name, s.id",
         (role, role, branch_id, branch_id),
     ).fetchall()
-    members = [_row(row) for row in rows]
-    for member in members:
-        member["active"] = bool(member["active"])
-    return members
+    return [bool_fields(row, "active") for row in rows]
 
 
 def create_room(
@@ -280,16 +275,21 @@ def create_room(
 
 def get_room(store: Store, room_id: int) -> dict[str, Any]:
     require_positive_id(room_id, field="room id")
-    row = store.connection.execute(_ROOM_SELECT + " WHERE r.id = ?", (room_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"room {room_id} does not exist")
+    row = fetch_row(
+        store,
+        _ROOM_SELECT + " WHERE r.id = ?",
+        (room_id,),
+        missing=f"room {room_id} does not exist",
+    )
     return _row(row)
 
 
 def list_rooms(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
-        _ROOM_SELECT + " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
-        (branch_id, branch_id),
-    ).fetchall()
-    return [_row(row) for row in rows]
+    return [
+        _row(row)
+        for row in store.connection.execute(
+            _ROOM_SELECT + " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
+            (branch_id, branch_id),
+        ).fetchall()
+    ]

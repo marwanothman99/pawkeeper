@@ -106,6 +106,13 @@ def require_positive_id(value: int, *, field: str) -> int:
     return value
 
 
+def require_limit(value: int) -> int:
+    """List limits are explicit and positive; nothing is clamped."""
+    if value <= 0:
+        raise ValidationError("limit must be positive")
+    return value
+
+
 def require_actor(value: str) -> str:
     """Mutations are audited, so an actor name is always required."""
     return require_text(value, field="actor", max_length=80)

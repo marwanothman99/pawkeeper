@@ -14,12 +14,18 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_row, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.services import get_service_package
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_choice, require_positive_id
+from vetora.validation import (
+    parse_date,
+    require_actor,
+    require_choice,
+    require_limit,
+    require_positive_id,
+)
 
 PURCHASE_STATUSES = ("active", "exhausted", "expired", "cancelled")
 
@@ -75,9 +81,12 @@ def buy_package(
 
 def get_package_purchase(store: Store, purchase_id: int) -> dict[str, Any]:
     require_positive_id(purchase_id, field="package purchase id")
-    row = store.connection.execute(_PURCHASE_SELECT + " WHERE p.id = ?", (purchase_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"package purchase {purchase_id} does not exist")
+    row = fetch_row(
+        store,
+        _PURCHASE_SELECT + " WHERE p.id = ?",
+        (purchase_id,),
+        missing=f"package purchase {purchase_id} does not exist",
+    )
     return _purchase_row(row)
 
 
@@ -89,14 +98,25 @@ def list_package_purchases(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, PURCHASE_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
-        _PURCHASE_SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
-        " AND (? IS NULL OR p.status = ?) ORDER BY p.expires_on, p.id LIMIT ?",
-        (animal_id, animal_id, status, status, limit),
-    ).fetchall()
-    return [_purchase_row(row) for row in rows]
+    require_limit(limit)
+    return [
+        _purchase_row(row)
+        for row in store.connection.execute(
+            _PURCHASE_SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
+            " AND (? IS NULL OR p.status = ?) ORDER BY p.expires_on, p.id LIMIT ?",
+            (animal_id, animal_id, status, status, limit),
+        ).fetchall()
+    ]
+
+
+def _pending_bookings(store: Store, purchase_id: int) -> int:
+    """Bookings holding a reserved session against this purchase."""
+    count = store.connection.execute(
+        "SELECT COUNT(*) FROM service_bookings WHERE package_purchase_id = ?"
+        " AND status IN ('booked', 'checked_in')",
+        (purchase_id,),
+    ).fetchone()[0]
+    return int(count)
 
 
 def cancel_package_purchase(store: Store, *, actor: str, purchase_id: int) -> dict[str, Any]:
@@ -118,12 +138,8 @@ def cancel_package_purchase(store: Store, *, actor: str, purchase_id: int) -> di
                 f"package purchase {purchase_id} has {purchase['sessions_used']}"
                 " session(s) used; a partly used package cannot be cancelled"
             )
-        pending = store.connection.execute(
-            "SELECT COUNT(*) FROM service_bookings WHERE package_purchase_id = ?"
-            " AND status IN ('booked', 'checked_in')",
-            (purchase_id,),
-        ).fetchone()[0]
-        if int(pending):
+        pending = _pending_bookings(store, purchase_id)
+        if pending:
             raise InvalidStateError(
                 f"package purchase {purchase_id} still has {pending} pending"
                 " booking(s); cancel those first"
@@ -190,12 +206,7 @@ def reserve_purchase_session(
             f"package purchase {purchase_id} expired on"
             f" {purchase['expires_on']}; booking starts {starts_on}"
         )
-    pending = store.connection.execute(
-        "SELECT COUNT(*) FROM service_bookings WHERE package_purchase_id = ?"
-        " AND status IN ('booked', 'checked_in')",
-        (purchase_id,),
-    ).fetchone()[0]
-    committed = int(purchase["sessions_used"]) + int(pending)
+    committed = int(purchase["sessions_used"]) + _pending_bookings(store, purchase_id)
     if committed >= int(purchase["sessions_total"]):
         raise InvalidStateError(
             f"package purchase {purchase_id} has no sessions left"

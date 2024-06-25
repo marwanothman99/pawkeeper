@@ -24,8 +24,8 @@ from typing import Any
 from vetora.billing import get_invoice
 from vetora.claim_eligibility import recompute_eligibility
 from vetora.clinical import get_visit
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.insurance import get_policy
 from vetora.money import add_formatted_cents, format_cents, split_cents
 from vetora.store import Store
@@ -33,6 +33,7 @@ from vetora.validation import (
     parse_date,
     require_actor,
     require_choice,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -203,9 +204,12 @@ def create_claim(
 
 def get_claim(store: Store, claim_id: int) -> dict[str, Any]:
     require_positive_id(claim_id, field="claim id")
-    row = store.connection.execute(_CLAIM_SELECT + " WHERE c.id = ?", (claim_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"claim {claim_id} does not exist")
+    row = fetch_row(
+        store,
+        _CLAIM_SELECT + " WHERE c.id = ?",
+        (claim_id,),
+        missing=f"claim {claim_id} does not exist",
+    )
     return _claim_money(row_dict(row))
 
 
@@ -218,8 +222,7 @@ def list_claims(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, CLAIM_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     rows = store.connection.execute(
         _CLAIM_SELECT + " WHERE (? IS NULL OR c.policy_id = ?) AND (? IS NULL OR p.insurer_id = ?)"
         " AND (? IS NULL OR c.status = ?) ORDER BY c.id DESC LIMIT ?",

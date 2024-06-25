@@ -17,7 +17,7 @@ from vetora.quality import quality_counts
 from vetora.store import Store
 from vetora.surgery_reporting import surgery_day_counts
 from vetora.vaccinations import vaccinations_due
-from vetora.validation import parse_date, period_bounds
+from vetora.validation import parse_date, period_bounds, require_limit
 
 
 def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
@@ -66,8 +66,7 @@ def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, A
 
 def outstanding_balances(store: Store, *, limit: int = 100) -> list[dict[str, Any]]:
     """Owners who owe money on issued invoices, largest balance first."""
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     rows = store.connection.execute(
         "SELECT o.id AS owner_id, o.full_name AS owner_name, o.email AS owner_email,"
         " COUNT(*) AS open_invoices, SUM(t.balance_cents) AS balance_cents"

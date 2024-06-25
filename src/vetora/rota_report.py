@@ -24,7 +24,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, list_branches
-from vetora.common import row_dict
+from vetora.common import fetch_dicts
 from vetora.registry import STAFF_ROLES
 from vetora.rota import OVERTIME_WEEKLY_MINUTES, week_start_for
 from vetora.store import Store
@@ -37,7 +37,8 @@ CLOSE_HOUR = 20
 def _shifts_overlapping(
     store: Store, start: str, end: str, branch_id: int | None, statuses: tuple[str, ...]
 ) -> list[dict[str, Any]]:
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         "SELECT sh.staff_id, s.full_name AS staff_name, sh.branch_id,"
         " b.code AS branch_code, sh.role_on_shift, sh.starts_at, sh.ends_at, sh.status"
         " FROM shifts sh JOIN staff s ON s.id = sh.staff_id"
@@ -47,8 +48,7 @@ def _shifts_overlapping(
         " AND (? IS NULL OR sh.branch_id = ?)"
         " ORDER BY b.code, sh.starts_at, sh.id",
         (json.dumps(list(statuses)), end, start, branch_id, branch_id),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _clip_minutes(

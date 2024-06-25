@@ -9,7 +9,7 @@ from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
 from vetora.prices import create_price_item
-from vetora.registry import create_animal
+from vetora.registry import create_animal, create_owner
 from vetora.service_bookings import book_service, change_booking_status, list_service_bookings
 from vetora.service_occupancy import service_occupancy
 from vetora.service_purchases import (
@@ -58,15 +58,8 @@ def make_package(store: Store, **overrides: object) -> dict[str, object]:
 
 
 def another_dog(store: Store, clinic: dict[str, int], name: str, weight: int | None = 6000) -> int:
-    animal = create_animal(
-        store,
-        actor=ACTOR,
-        owner_id=clinic["owner_id"],
-        name=name,
-        species="dog",
-        weight_grams=weight,
-    )
-    return int(animal["id"])
+    fields = {"name": name, "species": "dog", "weight_grams": weight}
+    return int(create_animal(store, actor=ACTOR, owner_id=clinic["owner_id"], **fields)["id"])
 
 
 def buy(store: Store, animal_id: int, **overrides: object) -> dict[str, object]:
@@ -78,6 +71,24 @@ def buy(store: Store, animal_id: int, **overrides: object) -> dict[str, object]:
     }
     values.update(overrides)
     return buy_package(store, **values)  # type: ignore[arg-type]
+
+
+def book(store: Store, animal_id: int, area_id: int, **overrides: object) -> dict[str, object]:
+    values: dict[str, object] = {"actor": ACTOR, "animal_id": animal_id, "area_id": area_id, **SLOT}
+    values.update(overrides)
+    return book_service(store, **values)  # type: ignore[arg-type]
+
+
+def advance(
+    store: Store, booking: dict[str, object], status: str, **overrides: object
+) -> dict[str, object]:
+    return change_booking_status(
+        store,
+        actor=ACTOR,
+        booking_id=int(booking["id"]),
+        new_status=status,
+        **overrides,  # type: ignore[arg-type]
+    )
 
 
 def test_area_and_package_validation_and_branch_scoping(
@@ -144,34 +155,29 @@ def test_purchase_expiry_derivation_and_cancel_rules(store: Store, clinic: dict[
 def test_capacity_half_open_and_animal_double_booking(store: Store, clinic: dict[str, int]) -> None:
     area = make_area(store, capacity=2)
     daycare = make_area(store, name="Play yard", kind="daycare", capacity=5)
-    first = book_service(
-        store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(area["id"]), **SLOT
-    )
+    first = book(store, clinic["animal_id"], int(area["id"]))
     dog2 = another_dog(store, clinic, "Pepper")
-    book_service(store, actor=ACTOR, animal_id=dog2, area_id=int(area["id"]), **SLOT)
+    book(store, dog2, int(area["id"]))
     dog3 = another_dog(store, clinic, "Mochi")
     with pytest.raises(ConflictError, match="full"):
-        book_service(store, actor=ACTOR, animal_id=dog3, area_id=int(area["id"]), **SLOT)
+        book(store, dog3, int(area["id"]))
     # Same animal, other area, overlapping: refused across areas.
     with pytest.raises(ConflictError, match="already booked"):
-        book_service(
-            store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(daycare["id"]), **SLOT
-        )
+        book(store, clinic["animal_id"], int(daycare["id"]))
     # Half-open: starting exactly when the full window ends is fine.
-    adjacent = book_service(
+    adjacent = book(
         store,
-        actor=ACTOR,
-        animal_id=dog3,
-        area_id=int(area["id"]),
+        dog3,
+        int(area["id"]),
         starts_at="2026-02-02T10:00:00Z",
         ends_at="2026-02-02T11:00:00Z",
     )
     assert adjacent["status"] == "booked"
     # Cancelling frees capacity; no-show frees it too.
-    change_booking_status(store, actor=ACTOR, booking_id=int(first["id"]), new_status="cancelled")
-    freed = book_service(store, actor=ACTOR, animal_id=dog3, area_id=int(area["id"]), **SLOT)
-    change_booking_status(store, actor=ACTOR, booking_id=int(freed["id"]), new_status="no_show")
-    book_service(store, actor=ACTOR, animal_id=dog3, area_id=int(area["id"]), **SLOT)
+    advance(store, first, "cancelled")
+    freed = book(store, dog3, int(area["id"]))
+    advance(store, freed, "no_show")
+    book(store, dog3, int(area["id"]))
     rows = list_service_bookings(store, area_id=int(area["id"]), overlapping_date="2026-02-02")
     assert len(rows) == 5
     assert list_service_bookings(store, branch="MAIN", status="no_show")[0]["id"] == freed["id"]
@@ -180,137 +186,121 @@ def test_capacity_half_open_and_animal_double_booking(store: Store, clinic: dict
 def test_weight_duration_and_inactive_refusals(store: Store, clinic: dict[str, int]) -> None:
     small = make_area(store, name="Small dogs", capacity=1, max_weight_grams=5000)
     with pytest.raises(ValidationError, match="over area"):
-        book_service(
-            store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(small["id"]), **SLOT
-        )
+        book(store, clinic["animal_id"], int(small["id"]))
     unweighed = another_dog(store, clinic, "Ghost", weight=None)
     with pytest.raises(ValidationError, match="no recorded weight"):
-        book_service(store, actor=ACTOR, animal_id=unweighed, area_id=int(small["id"]), **SLOT)
-    area = make_area(store)
+        book(store, unweighed, int(small["id"]))
+    area = make_area(store, name="Bathing bay")
     with pytest.raises(ValidationError, match="after starts"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             starts_at=SLOT["ends_at"],
             ends_at=SLOT["starts_at"],
         )
     with pytest.raises(ValidationError, match="at least 15"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             starts_at="2026-02-02T09:00:00Z",
             ends_at="2026-02-02T09:10:00Z",
         )
     with pytest.raises(ValidationError, match="at most 72"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             starts_at="2026-02-02T09:00:00Z",
             ends_at="2026-02-06T09:00:00Z",
         )
     closed = make_area(store, name="Closed", active=False)
     with pytest.raises(InvalidStateError, match="inactive"):
-        book_service(
-            store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(closed["id"]), **SLOT
-        )
+        book(store, clinic["animal_id"], int(closed["id"]))
 
 
 def test_package_booking_rules_and_session_consumed_once(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    area = make_area(store)
+    area = make_area(store, name="Styling studio")
     daycare = make_area(store, name="Play yard", kind="daycare", capacity=5)
     make_package(store, sessions_total=1, validity_days=30)
-    purchase = buy(store, clinic["animal_id"])
+    purchase = buy(store, clinic["animal_id"], purchased_on="2026-02-01")
     purchase_id = int(purchase["id"])
     with pytest.raises(ValidationError, match="is for grooming"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(daycare["id"]),
+            clinic["animal_id"],
+            int(daycare["id"]),
             package_purchase_id=purchase_id,
             **SLOT,
         )
     dog2 = another_dog(store, clinic, "Pepper")
     with pytest.raises(ValidationError, match="belongs to animal"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=dog2,
-            area_id=int(area["id"]),
+            dog2,
+            int(area["id"]),
             package_purchase_id=purchase_id,
             **SLOT,
         )
     with pytest.raises(ValidationError, match="before the package"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=purchase_id,
             starts_at="2026-01-15T09:00:00Z",
             ends_at="2026-01-15T10:00:00Z",
         )
     with pytest.raises(InvalidStateError, match="expired on"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=purchase_id,
             starts_at="2026-03-03T09:00:00Z",
             ends_at="2026-03-03T10:00:00Z",
         )
-    booking = book_service(
+    booking = book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(area["id"]),
+        clinic["animal_id"],
+        int(area["id"]),
         package_purchase_id=purchase_id,
         **SLOT,
     )
     # The one session is reserved: a second pending booking refuses,
     # and the purchase cannot be cancelled under its pending booking.
     with pytest.raises(InvalidStateError, match="no sessions left"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=purchase_id,
             starts_at="2026-02-03T09:00:00Z",
             ends_at="2026-02-03T10:00:00Z",
         )
     with pytest.raises(InvalidStateError, match="pending"):
         cancel_package_purchase(store, actor="manager", purchase_id=purchase_id)
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(booking["id"]),
-        new_status="checked_in",
+        booking,
+        "checked_in",
         at="2026-02-02T09:01:00Z",
     )
     assert get_package_purchase(store, purchase_id)["sessions_used"] == 0
     with pytest.raises(ValidationError, match="before check-in"):
-        change_booking_status(
+        advance(
             store,
-            actor=ACTOR,
-            booking_id=int(booking["id"]),
-            new_status="completed",
+            booking,
+            "completed",
             at="2026-02-02T08:59:00Z",
         )
-    done = change_booking_status(
+    done = advance(
         store,
-        actor=ACTOR,
-        booking_id=int(booking["id"]),
-        new_status="completed",
+        booking,
+        "completed",
         at="2026-02-02T09:50:00Z",
     )
     assert done["completed_at"] == "2026-02-02T09:50:00Z"
@@ -324,11 +314,10 @@ def test_package_booking_rules_and_session_consumed_once(
             )
     assert get_package_purchase(store, purchase_id)["sessions_used"] == 1
     with pytest.raises(InvalidStateError, match="exhausted"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=purchase_id,
             starts_at="2026-02-04T09:00:00Z",
             ends_at="2026-02-04T10:00:00Z",
@@ -338,27 +327,24 @@ def test_package_booking_rules_and_session_consumed_once(
     # A partly used but still active purchase cannot be cancelled either.
     make_package(store, code="GROOM2", name="Two grooms", sessions_total=2)
     partly = buy(store, clinic["animal_id"], package_code="GROOM2")
-    second = book_service(
+    second = book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(area["id"]),
+        clinic["animal_id"],
+        int(area["id"]),
         package_purchase_id=int(partly["id"]),
         starts_at="2026-02-05T09:00:00Z",
         ends_at="2026-02-05T10:00:00Z",
     )
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(second["id"]),
-        new_status="checked_in",
+        second,
+        "checked_in",
         at="2026-02-05T09:01:00Z",
     )
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(second["id"]),
-        new_status="completed",
+        second,
+        "completed",
         at="2026-02-05T09:50:00Z",
     )
     with pytest.raises(InvalidStateError, match="partly used"):
@@ -368,16 +354,15 @@ def test_package_booking_rules_and_session_consumed_once(
 def test_expired_and_cancelled_purchase_refuse_booking(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    area = make_area(store)
+    area = make_area(store, name="Daycare salon")
     make_package(store, validity_days=10)
     expired = buy(store, clinic["animal_id"], purchased_on="2026-01-01")
     expire_package_purchases(store, actor=ACTOR, as_of="2026-02-01")
     with pytest.raises(InvalidStateError, match="expired"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=int(expired["id"]),
             starts_at="2026-01-05T09:00:00Z",
             ends_at="2026-01-05T10:00:00Z",
@@ -385,11 +370,10 @@ def test_expired_and_cancelled_purchase_refuse_booking(
     cancelled = buy(store, clinic["animal_id"])
     cancel_package_purchase(store, actor="manager", purchase_id=int(cancelled["id"]))
     with pytest.raises(InvalidStateError, match="cancelled"):
-        book_service(
+        book(
             store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            area_id=int(area["id"]),
+            clinic["animal_id"],
+            int(area["id"]),
             package_purchase_id=int(cancelled["id"]),
             **SLOT,
         )
@@ -399,20 +383,18 @@ def test_occupancy_peak_and_branch_deactivation_guard(store: Store, clinic: dict
     create_branch(store, actor=ACTOR, code="NORTH", name="North site")
     area = make_area(store, capacity=4, branch="NORTH")
     dog2 = another_dog(store, clinic, "Pepper")
-    book_service(store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(area["id"]), **SLOT)
-    book_service(
+    book(store, clinic["animal_id"], int(area["id"]))
+    book(
         store,
-        actor=ACTOR,
-        animal_id=dog2,
-        area_id=int(area["id"]),
+        dog2,
+        int(area["id"]),
         starts_at="2026-02-02T09:30:00Z",
         ends_at="2026-02-02T10:30:00Z",
     )
-    book_service(
+    book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(area["id"]),
+        clinic["animal_id"],
+        int(area["id"]),
         starts_at="2026-02-02T10:00:00Z",
         ends_at="2026-02-02T11:00:00Z",
     )
@@ -422,11 +404,10 @@ def test_occupancy_peak_and_branch_deactivation_guard(store: Store, clinic: dict
     assert report[0]["utilisation_percent"] == 50.0
     assert service_occupancy(store, on_date="2026-02-03")[0]["peak_concurrent"] == 0
     # A future booking blocks deactivating its branch.
-    book_service(
+    book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(area["id"]),
+        clinic["animal_id"],
+        int(area["id"]),
         starts_at="2999-02-02T09:00:00Z",
         ends_at="2999-02-02T10:00:00Z",
     )
@@ -440,13 +421,12 @@ def test_transfer_round_trip_and_export_only_history(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     make_area(store, max_weight_grams=30000)
-    make_package(store)
-    purchase = buy(store, clinic["animal_id"])
-    book_service(
+    make_package(store, name="Transfer grooms")
+    purchase = buy(store, clinic["animal_id"], purchased_on="2026-01-20")
+    book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=1,
+        clinic["animal_id"],
+        1,
         package_purchase_id=int(purchase["id"]),
         **SLOT,
     )
@@ -478,44 +458,28 @@ def test_transfer_round_trip_and_export_only_history(
 
 def test_services_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
-    assert run_cli_as(db, ACTOR, "init") == 0
+
+    def run(*argv: str) -> int:
+        return run_cli_as(db, ACTOR, *argv)
+
+    def js(*argv: str) -> dict[str, object]:
+        return ok_json_as(db, ACTOR, capsys, *argv)  # type: ignore[return-value]
+
+    assert run("init") == 0
     capsys.readouterr()
-    owner = ok_json_as(
-        db, ACTOR, capsys, "owner", "add", "--name", "Ada", "--email", "ada@example.com"
-    )
-    animal = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
-        "animal",
-        "add",
-        "--owner-id",
-        str(owner["id"]),  # type: ignore[index]
-        "--name",
-        "Biscuit",
-        "--species",
-        "dog",
-        "--weight-grams",
-        "8200",
-    )
-    area = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
-        "service-area",
-        "add",
-        "--name",
-        "Salon",
-        "--kind",
-        "grooming",
-        "--capacity",
-        "1",
-    )
-    assert area["kind"] == "grooming"  # type: ignore[index]
-    ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    with Store(db) as seeded:
+        owner = create_owner(seeded, actor=ACTOR, full_name="Ada", email="ada@example.com")
+        animal = create_animal(
+            seeded,
+            actor=ACTOR,
+            owner_id=int(owner["id"]),
+            name="Biscuit",
+            species="dog",
+            weight_grams=8200,
+        )
+    area = js("service-area", "add", "--name", "Salon", "--kind", "grooming", "--capacity", "1")
+    assert area["kind"] == "grooming"
+    js(
         "package",
         "add",
         "--code",
@@ -529,82 +493,44 @@ def test_services_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]
         "--validity-days",
         "90",
     )
-    purchase = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    purchase = js(
         "package-purchase",
         "buy",
         "--animal-id",
-        str(animal["id"]),  # type: ignore[index]
+        str(animal["id"]),
         "--package-code",
         "GROOM5",
         "--purchased-on",
         "2026-02-01",
     )
-    booking = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    book_argv = (
         "service-booking",
         "book",
         "--animal-id",
-        str(animal["id"]),  # type: ignore[index]
+        str(animal["id"]),
         "--area-id",
-        str(area["id"]),  # type: ignore[index]
+        str(area["id"]),
         "--starts-at",
         SLOT["starts_at"],
         "--ends-at",
         SLOT["ends_at"],
-        "--package-purchase-id",
-        str(purchase["id"]),  # type: ignore[index]
     )
-    # Capacity 1: a second overlapping booking is a conflict (exit 1).
-    assert (
-        run_cli_as(
-            db,
-            ACTOR,
-            "service-booking",
-            "book",
-            "--animal-id",
-            str(animal["id"]),  # type: ignore[index]
-            "--area-id",
-            str(area["id"]),  # type: ignore[index]
-            "--starts-at",
-            SLOT["starts_at"],
-            "--ends-at",
-            SLOT["ends_at"],
-        )
-        == 1
-    )
+    booking = js(*book_argv, "--package-purchase-id", str(purchase["id"]))
+    # Capacity 1 (and the same animal): a second overlapping booking conflicts.
+    assert run(*book_argv) == 1
     capsys.readouterr()
-    assert run_cli_as(db, ACTOR, "service-booking", "check-in", str(booking["id"])) == 0  # type: ignore[index]
-    assert run_cli_as(db, ACTOR, "service-booking", "complete", str(booking["id"])) == 0  # type: ignore[index]
-    purchases = ok_json_as(db, ACTOR, capsys, "package-purchase", "list")
+    assert run("service-booking", "check-in", str(booking["id"])) == 0
+    assert run("service-booking", "complete", str(booking["id"])) == 0
+    purchases = js("package-purchase", "list")
     assert purchases[0]["sessions_used"] == 1  # type: ignore[index]
-    occupancy = ok_json_as(db, ACTOR, capsys, "service-area", "occupancy", "--date", "2026-02-02")
+    occupancy = js("service-area", "occupancy", "--date", "2026-02-02")
     assert occupancy[0]["utilisation_percent"] == 100.0  # type: ignore[index]
-    bookings = ok_json_as(db, ACTOR, capsys, "service-booking", "list", "--status", "completed")
+    bookings = js("service-booking", "list", "--status", "completed")
     assert len(bookings) == 1  # type: ignore[arg-type]
     # Bad input is exit 2, unknown ids exit 1.
-    assert (
-        run_cli_as(
-            db,
-            ACTOR,
-            "service-booking",
-            "book",
-            "--animal-id",
-            "1",
-            "--area-id",
-            "1",
-            "--starts-at",
-            "not-a-time",
-            "--ends-at",
-            SLOT["ends_at"],
-        )
-        == 2
-    )
-    assert run_cli_as(db, ACTOR, "service-booking", "cancel", "999") == 1
+    bad = (*book_argv[:-4], "--starts-at", "not-a-time", "--ends-at", SLOT["ends_at"])
+    assert run(*bad) == 2
+    assert run("service-booking", "cancel", "999") == 1
 
 
 def test_lookup_limits_inactive_branch_and_forced_purchase_state(
@@ -622,58 +548,51 @@ def test_lookup_limits_inactive_branch_and_forced_purchase_state(
     area = make_area(store, branch="NORTH")
     deactivate_branch(store, actor=ACTOR, ref="NORTH")
     with pytest.raises(InvalidStateError, match="inactive"):
-        book_service(
-            store, actor=ACTOR, animal_id=clinic["animal_id"], area_id=int(area["id"]), **SLOT
-        )
+        book(store, clinic["animal_id"], int(area["id"]))
     with pytest.raises(InvalidStateError, match="inactive"):
         make_area(store, name="Annex", branch="NORTH")
     # Completing after the expiry sweep still spends the reserved
     # session; a purchase forced cancelled underneath a checked-in
     # booking (only writable raw - the domain refuses that cancel)
     # refuses completion instead of spending.
-    salon = make_area(store)
+    salon = make_area(store, name="Annex salon")
     make_package(store, sessions_total=2, validity_days=10)
     purchase = buy(store, clinic["animal_id"], purchased_on="2026-01-01")
-    booking = book_service(
+    booking = book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(salon["id"]),
+        clinic["animal_id"],
+        int(salon["id"]),
         package_purchase_id=int(purchase["id"]),
         starts_at="2026-01-05T09:00:00Z",
         ends_at="2026-01-05T10:00:00Z",
     )
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(booking["id"]),
-        new_status="checked_in",
+        booking,
+        "checked_in",
         at="2026-01-05T09:01:00Z",
     )
     expire_package_purchases(store, actor=ACTOR, as_of="2026-02-01")
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(booking["id"]),
-        new_status="completed",
+        booking,
+        "completed",
         at="2026-01-05T09:50:00Z",
     )
     spent = get_package_purchase(store, int(purchase["id"]))
     assert spent["sessions_used"] == 1 and spent["status"] == "expired"
     second = buy(store, clinic["animal_id"], purchased_on="2026-02-01")
-    booking2 = book_service(
+    booking2 = book(
         store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        area_id=int(salon["id"]),
+        clinic["animal_id"],
+        int(salon["id"]),
         package_purchase_id=int(second["id"]),
         **SLOT,
     )
-    change_booking_status(
+    advance(
         store,
-        actor=ACTOR,
-        booking_id=int(booking2["id"]),
-        new_status="checked_in",
+        booking2,
+        "checked_in",
         at="2026-02-02T09:01:00Z",
     )
     raw_sql(
@@ -682,10 +601,9 @@ def test_lookup_limits_inactive_branch_and_forced_purchase_state(
         (int(second["id"]),),
     )
     with pytest.raises(InvalidStateError, match="cannot spend"):
-        change_booking_status(
+        advance(
             store,
-            actor=ACTOR,
-            booking_id=int(booking2["id"]),
-            new_status="completed",
+            booking2,
+            "completed",
             at="2026-02-02T09:50:00Z",
         )

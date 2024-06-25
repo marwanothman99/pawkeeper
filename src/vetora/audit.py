@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import row_dict
+from vetora.common import fetch_dicts
 from vetora.errors import ValidationError
 from vetora.store import Store
-from vetora.validation import format_instant, parse_instant
+from vetora.validation import format_instant, parse_instant, require_limit
 
 
 def list_audit_log(
@@ -22,13 +22,13 @@ def list_audit_log(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     """Audit entries newest first, filtered by any combination given."""
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     since_stamp = format_instant(parse_instant(since, field="since")) if since else None
     until_stamp = format_instant(parse_instant(until, field="until")) if until else None
     if since_stamp and until_stamp and until_stamp < since_stamp:
         raise ValidationError("until must not be before since")
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         "SELECT id, actor, action, entity, entity_id, detail, created_at"
         " FROM audit_log"
         " WHERE (? IS NULL OR actor = ?)"
@@ -53,5 +53,4 @@ def list_audit_log(
             until_stamp,
             limit,
         ),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )

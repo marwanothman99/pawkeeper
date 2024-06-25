@@ -14,8 +14,8 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import NotFoundError, ValidationError
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.errors import ValidationError
 from vetora.prices import require_active_price_item
 from vetora.store import Store
 from vetora.validation import (
@@ -87,12 +87,13 @@ def create_service_area(
 
 def get_service_area(store: Store, area_id: int) -> dict[str, Any]:
     require_positive_id(area_id, field="service area id")
-    row = store.connection.execute(_AREA_SELECT + " WHERE a.id = ?", (area_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"service area {area_id} does not exist")
-    area = row_dict(row)
-    area["active"] = bool(area["active"])
-    return area
+    row = fetch_row(
+        store,
+        _AREA_SELECT + " WHERE a.id = ?",
+        (area_id,),
+        missing=f"service area {area_id} does not exist",
+    )
+    return bool_fields(row, "active")
 
 
 def list_service_areas(
@@ -110,10 +111,7 @@ def list_service_areas(
         " ORDER BY b.code, a.kind, a.name, a.id",
         (kind, kind, branch_id, branch_id, 1 if active_only else 0),
     ).fetchall()
-    areas = [row_dict(row) for row in rows]
-    for area in areas:
-        area["active"] = bool(area["active"])
-    return areas
+    return [bool_fields(row, "active") for row in rows]
 
 
 def create_service_package(
@@ -161,12 +159,13 @@ def create_service_package(
 
 def get_service_package(store: Store, code: str) -> dict[str, Any]:
     clean_code = require_text(code, field="package code", max_length=64).upper()
-    row = store.connection.execute(_PACKAGE_SELECT + " WHERE code = ?", (clean_code,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"package code {clean_code} does not exist")
-    package = row_dict(row)
-    package["active"] = bool(package["active"])
-    return package
+    row = fetch_row(
+        store,
+        _PACKAGE_SELECT + " WHERE code = ?",
+        (clean_code,),
+        missing=f"package code {clean_code} does not exist",
+    )
+    return bool_fields(row, "active")
 
 
 def list_service_packages(
@@ -178,7 +177,4 @@ def list_service_packages(
         " ORDER BY kind, code",
         (kind, kind, 1 if active_only else 0),
     ).fetchall()
-    packages = [row_dict(row) for row in rows]
-    for package in packages:
-        package["active"] = bool(package["active"])
-    return packages
+    return [bool_fields(row, "active") for row in rows]

@@ -14,7 +14,7 @@ from vetora.boarding import (
     reserve_stay,
 )
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
 from vetora.reporting_daily import occupancy
 from vetora.store import Store
 
@@ -51,15 +51,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--date", help="UTC date the stay overlaps, YYYY-MM-DD")
     add_branch_option(listing, only=True)
     listing.add_argument("--limit", type=int, default=200)
-    for verb, target in (
-        ("check-in", "checked_in"),
-        ("check-out", "checked_out"),
-        ("cancel", "cancelled"),
-    ):
-        step = boarding.add_parser(verb, help=f"mark a stay {target}")
-        step.add_argument("stay_id", type=int)
-        step.add_argument("--at", help="ISO-8601 with timezone")
-        step.set_defaults(target_status=target)
+    add_status_verbs(
+        boarding,
+        {"check-in": "checked_in", "check-out": "checked_out", "cancel": "cancelled"},
+        id_dest="stay_id",
+        noun="a stay",
+        at=True,
+    )
 
 
 # Dispatch table: (command, action) -> domain function, dests, mutation.
