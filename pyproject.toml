@@ -67,5 +67,5 @@ source = ["vetora"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 93.15
+fail_under = 94.30
 show_missing = true
