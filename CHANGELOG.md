@@ -5,6 +5,41 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-22
+
+### Added
+
+- Grooming and daycare services (migration 20). `service-area
+  add/list/occupancy` manages a branch's grooming salon and daycare
+  rooms, each with a concurrent capacity and optional weight limit;
+  occupancy reports bookings, peak concurrency and utilisation per
+  area for a date. `package add/list` defines prepaid session
+  bundles of one kind with a validity window; `package-purchase
+  buy/list/cancel/expire` sells them to an animal with the expiry
+  derived from validity counting the purchase day, sweeps purchases
+  past expiry, and cancels only unused purchases with no pending
+  bookings, never by the actor who sold them. `service-booking
+  book/list/check-in/complete/cancel/no-show` books 15-minute to
+  72-hour half-open windows: overlapping booked, checked-in and
+  completed bookings count against area capacity, an animal cannot
+  be in two areas at once, and weight limits refuse overweight or
+  unweighed animals. A booking against a purchase reserves one
+  session and spends it exactly once on completion, never on
+  check-in; exhausted, expired or cancelled purchases, kind
+  mismatches and bookings outside the validity window refuse. In
+  strict mode, adding areas and packages and cancelling purchases
+  need a manager. Service areas and packages export and import as
+  reference data; purchases and bookings export for the record
+  only. Health counts cover the new tables, and a branch with
+  active service bookings cannot be deactivated.
+
+### Changed
+
+- Shared helpers now carry the repeated shapes: row lookup with a
+  typed not-found, list fetching, boolean row fields, positive
+  list limits, status-transition guards, status audit entries and
+  CLI status-verb parsers. Coverage floor raised to 94.30%.
+
 ## [0.23.1] - 2026-12-22
 
 ### Fixed
