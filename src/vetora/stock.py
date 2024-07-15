@@ -16,7 +16,7 @@ from typing import Any
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import now_iso
+from vetora.common import fetch_row, now_iso
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import get_medicine, require_witness
@@ -44,11 +44,12 @@ def apply_movement(
         # The balance update below is read-then-write; outside BEGIN
         # IMMEDIATE another writer could interleave and lose an update.
         raise StorageError("stock movements must run inside a transaction")
-    row = store.connection.execute(
-        "SELECT quantity_on_hand FROM medicine_batches WHERE id = ?", (batch_id,)
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"medicine batch {batch_id} does not exist")
+    row = fetch_row(
+        store,
+        "SELECT quantity_on_hand FROM medicine_batches WHERE id = ?",
+        (batch_id,),
+        missing=f"medicine batch {batch_id} does not exist",
+    )
     require_period_open(store, batch_id)
     balance = int(row[0]) + delta
     if balance < 0:
@@ -313,15 +314,13 @@ def adjust_stock(
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
         site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
-        row = store.connection.execute(
+        row = fetch_row(
+            store,
             "SELECT id FROM medicine_batches"
             " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
             (medicine["id"], site["id"], require_text(lot, field="lot", max_length=64)),
-        ).fetchone()
-        if row is None:
-            raise NotFoundError(
-                f"lot {lot} does not exist for {medicine['sku']} at branch {site['code']}"
-            )
+            missing=f"lot {lot} does not exist for {medicine['sku']} at branch {site['code']}",
+        )
         movement = apply_movement(
             store,
             batch_id=int(row["id"]),

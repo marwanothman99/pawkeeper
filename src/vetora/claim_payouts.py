@@ -135,6 +135,15 @@ def claim_ageing(store: Store, *, on_date: str) -> dict[str, Any]:
     }
 
 
+def _summary_row(row: Any) -> dict[str, Any]:
+    item = row_dict(row)
+    for key in ("decided", "approved_claims", "denied", "paid_claims"):
+        item[key] = int(item[key] or 0)
+    item["approved"] = format_cents(int(item["approved_cents"]))
+    item["paid"] = format_cents(int(item["paid_cents"]))
+    return item
+
+
 def insurer_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[dict[str, Any]]:
@@ -178,12 +187,4 @@ def insurer_summary(
         " GROUP BY i.id, i.name ORDER BY i.name, i.id",
         (start, start, end, end),
     ).fetchall()
-    summary = []
-    for row in rows:
-        item = row_dict(row)
-        for key in ("decided", "approved_claims", "denied", "paid_claims"):
-            item[key] = int(item[key] or 0)
-        item["approved"] = format_cents(int(item["approved_cents"]))
-        item["paid"] = format_cents(int(item["paid_cents"]))
-        summary.append(item)
-    return summary
+    return [_summary_row(row) for row in rows]

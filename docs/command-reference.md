@@ -403,6 +403,61 @@ weight limit (an unrecorded animal weight also refuses), or double-book
 the animal. Cancelled and checked-out stays free their space. Kennel
 names are unique per branch; a stay's branch is its kennel's.
 
+## service-area / package / package-purchase / service-booking
+
+```text
+vetora service-area add --name NAME --kind grooming|daycare
+                        --capacity N [--max-weight-grams N]
+                        [--branch CODE]
+vetora service-area list [--kind grooming|daycare] [--active-only]
+                         [--branch CODE]
+vetora service-area occupancy --date YYYY-MM-DD
+                              [--kind grooming|daycare] [--branch CODE]
+vetora package add --code CODE --name NAME --kind grooming|daycare
+                   --sessions N --validity-days N [--price-code CODE]
+vetora package list [--kind grooming|daycare] [--active-only]
+vetora package-purchase buy --animal-id ID --package-code CODE
+                            [--purchased-on YYYY-MM-DD]
+vetora package-purchase list [--animal-id ID] [--status STATUS]
+                             [--limit N]
+vetora package-purchase cancel ID
+vetora package-purchase expire --as-of YYYY-MM-DD
+vetora service-booking book --animal-id ID --area-id ID
+                            --starts-at ISO8601 --ends-at ISO8601
+                            [--package-purchase-id ID] [--notes TEXT]
+vetora service-booking list [--animal-id ID] [--area-id ID]
+                            [--status STATUS] [--date YYYY-MM-DD]
+                            [--branch CODE] [--limit N]
+vetora service-booking check-in ID [--at ISO8601]
+vetora service-booking complete ID [--at ISO8601]
+vetora service-booking cancel ID [--at ISO8601]
+vetora service-booking no-show ID [--at ISO8601]
+```
+
+Areas belong to a branch (names unique per branch) and hold up to
+`capacity` animals at once; bookings run 15 minutes to 72 hours,
+half-open, so back-to-back bookings never clash. Overlapping
+`booked`, `checked_in` and `completed` bookings count against
+capacity; cancelled and no-show bookings free their space, and an
+animal cannot be booked in two areas at once. The weight limit
+refuses overweight animals and animals with no recorded weight.
+Packages are prepaid session bundles of one kind; validity counts
+the purchase day, so `--validity-days 30` bought on 1 February
+expires on 2 March. A booking against a purchase reserves one
+session (pending bookings plus sessions used may not exceed the
+total) and spends it exactly once on completion, never on check-in;
+the final session marks the purchase `exhausted`. Exhausted,
+expired or cancelled purchases, a kind mismatch between package and
+area, and a booking starting outside the validity window all
+refuse. `package-purchase expire` sweeps active purchases past
+expiry as of a date. Cancelling a purchase needs an unused,
+active purchase with no pending bookings, and a different actor
+than the seller. `service-area occupancy` reports bookings, peak
+concurrency and utilisation percent per area for one UTC date. In
+strict mode, adding areas and packages and cancelling purchases
+need a manager; bookings and purchase sales are open to any
+registered actor.
+
 ## medicine
 
 ```text
@@ -556,12 +611,16 @@ vetora backup --out PATH [--force]
 vetora restore --from PATH [--force]
 ```
 
-Exportable entities: branches, owners, animals, staff, rooms,
+Exportable entities include branches, owners, animals, staff, rooms,
 appointments, visits, vaccinations, price_items, invoices, kennels,
-boarding_stays, medicines, medicine_batches, audit_log. Branch-scoped
-rows carry `branch_id`; appointments and boarding stays export the
-branch of their room or kennel. Importable entities: branches, owners,
-animals, staff, rooms, price_items, medicines, kennels. Import rows
+boarding_stays, medicines, medicine_batches, service_areas,
+service_packages, package_purchases, service_bookings and audit_log.
+Branch-scoped rows carry `branch_id`; appointments, boarding stays
+and service bookings export the branch of their room, kennel or
+area. Importable entities: branches, owners, animals, staff, rooms,
+price_items, medicines, kennels, service_areas, service_packages.
+Package purchases and service bookings export for the record only;
+recreating them would forge prepaid-session usage. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,

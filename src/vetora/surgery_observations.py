@@ -12,8 +12,8 @@ from typing import Any
 
 from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT, drug_row
 from vetora.clinical import SEVERITIES
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_row, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.surgery import get_case
 from vetora.validation import (
@@ -200,13 +200,13 @@ def add_complication(
 
 def _get_complication(store: Store, complication_id: int) -> dict[str, Any]:
     require_positive_id(complication_id, field="complication id")
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, case_id, recorded_at, severity, description, recorded_by,"
         " resolved_at, created_at FROM surgery_complications WHERE id = ?",
         (complication_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"complication {complication_id} does not exist")
+        missing=f"complication {complication_id} does not exist",
+    )
     return row_dict(row)
 
 

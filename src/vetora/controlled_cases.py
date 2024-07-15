@@ -17,11 +17,17 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import now_iso, row_dict
+from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
 from vetora.controlled_audit import require_controlled_medicine
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
-from vetora.validation import require_actor, require_choice, require_positive_id, require_text
+from vetora.validation import (
+    require_actor,
+    require_choice,
+    require_limit,
+    require_positive_id,
+    require_text,
+)
 
 INVESTIGATION_STATUSES = ("open", "investigating", "resolved", "escalated")
 
@@ -100,7 +106,8 @@ def open_investigation(
         medicine = require_controlled_medicine(store, sku)
         if stock_count_id is not None:
             require_positive_id(stock_count_id, field="stock count id")
-            row = store.connection.execute(
+            row = fetch_row(
+                store,
                 "SELECT c.branch_id, COUNT(l.id) AS lines,"
                 " COALESCE(SUM(l.counted_quantity - l.expected_quantity), 0)"
                 "   AS variance_units,"
@@ -112,9 +119,8 @@ def open_investigation(
                 "                      WHERE medicine_id = ?)"
                 " WHERE c.id = ? GROUP BY c.id",
                 (medicine["id"], stock_count_id),
-            ).fetchone()
-            if row is None:
-                raise NotFoundError(f"stock count {stock_count_id} does not exist")
+                missing=f"stock count {stock_count_id} does not exist",
+            )
             if int(row["lines"]) == 0 or int(row["uncounted"]) > 0:
                 raise InvalidStateError(
                     f"stock count {stock_count_id} has no counted lines for" f" {medicine['sku']}"
@@ -154,9 +160,12 @@ def open_investigation(
 
 def get_investigation(store: Store, investigation_id: int) -> dict[str, Any]:
     require_positive_id(investigation_id, field="investigation id")
-    row = store.connection.execute(_CASE_SELECT + " WHERE i.id = ?", (investigation_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"controlled investigation {investigation_id} does not exist")
+    row = fetch_row(
+        store,
+        _CASE_SELECT + " WHERE i.id = ?",
+        (investigation_id,),
+        missing=f"controlled investigation {investigation_id} does not exist",
+    )
     case = row_dict(row)
     notes = store.connection.execute(
         "SELECT id, author, note, created_at FROM controlled_investigation_notes"
@@ -176,16 +185,15 @@ def list_investigations(
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     require_choice(status, INVESTIGATION_STATUSES, field="status", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     branch_id = branch_filter_id(store, branch)
     clean_sku = str(require_controlled_medicine(store, sku)["sku"]) if sku else None
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _CASE_SELECT + " WHERE (? IS NULL OR i.status = ?) AND (? IS NULL OR i.branch_id = ?)"
         " AND (? IS NULL OR m.sku = ?) ORDER BY i.id DESC LIMIT ?",
         (status, status, branch_id, branch_id, clean_sku, clean_sku, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _transition(

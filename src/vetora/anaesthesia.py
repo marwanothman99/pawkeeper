@@ -16,8 +16,8 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import bool_fields, fetch_row, now_iso
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.prices import require_active_price_item
 from vetora.stock import dispense
@@ -54,16 +54,17 @@ def calculate_dose_mg(weight_grams: int | None, dose_mg_per_kg: Decimal) -> Deci
 
 
 def drug_row(row: Any) -> dict[str, Any]:
-    drug = row_dict(row)
-    drug["controlled"] = bool(drug["controlled"])
-    return drug
+    return bool_fields(row, "controlled")
 
 
 def get_drug(store: Store, drug_id: int) -> dict[str, Any]:
     require_positive_id(drug_id, field="anaesthesia drug id")
-    row = store.connection.execute(DRUG_SELECT + " WHERE d.id = ?", (drug_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"anaesthesia drug {drug_id} does not exist")
+    row = fetch_row(
+        store,
+        DRUG_SELECT + " WHERE d.id = ?",
+        (drug_id,),
+        missing=f"anaesthesia drug {drug_id} does not exist",
+    )
     return drug_row(row)
 
 

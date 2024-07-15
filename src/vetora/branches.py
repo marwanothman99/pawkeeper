@@ -28,7 +28,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents
 from vetora.store import Store
@@ -56,10 +56,7 @@ _SELECT = (
 
 
 def _branch_row(row: Any) -> dict[str, Any]:
-    branch = row_dict(row)
-    branch["is_main"] = bool(branch["is_main"])
-    branch["rota_enforced"] = bool(branch["rota_enforced"])
-    return branch
+    return bool_fields(row, "is_main", "rota_enforced")
 
 
 def _clean_code(code: str) -> str:
@@ -117,17 +114,20 @@ def create_branch(
 def get_branch(store: Store, branch_id: int) -> dict[str, Any]:
     if isinstance(branch_id, bool) or branch_id <= 0:
         raise ValidationError(f"branch id must be a positive id, got {branch_id}")
-    row = store.connection.execute(_SELECT + " WHERE id = ?", (branch_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"branch {branch_id} does not exist")
+    row = fetch_row(
+        store, _SELECT + " WHERE id = ?", (branch_id,), missing=f"branch {branch_id} does not exist"
+    )
     return _branch_row(row)
 
 
 def get_branch_by_code(store: Store, code: str) -> dict[str, Any]:
     clean_code = _clean_code(code)
-    row = store.connection.execute(_SELECT + " WHERE code = ?", (clean_code,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"branch {clean_code} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE code = ?",
+        (clean_code,),
+        missing=f"branch {clean_code} does not exist",
+    )
     return _branch_row(row)
 
 
@@ -179,11 +179,13 @@ def require_same_branch(
 
 def list_branches(store: Store, *, status: str | None = None) -> list[dict[str, Any]]:
     require_choice(status, BRANCH_STATUSES, field="status")
-    rows = store.connection.execute(
-        _SELECT + " WHERE (? IS NULL OR status = ?) ORDER BY is_main DESC, code, id",
-        (status, status),
-    ).fetchall()
-    return [_branch_row(row) for row in rows]
+    return [
+        _branch_row(row)
+        for row in store.connection.execute(
+            _SELECT + " WHERE (? IS NULL OR status = ?) ORDER BY is_main DESC, code, id",
+            (status, status),
+        ).fetchall()
+    ]
 
 
 def _blocking_work(store: Store, branch_id: int) -> list[str]:
@@ -202,12 +204,16 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " (SELECT COUNT(*) FROM shifts"
         "   WHERE branch_id = ? AND status IN ('planned', 'published')"
         "   AND ends_at > ?) AS shifts,"
+        " (SELECT COUNT(*) FROM service_bookings s"
+        "   JOIN service_areas ar ON ar.id = s.area_id"
+        "   WHERE ar.branch_id = ? AND s.status IN ('booked', 'checked_in')"
+        "   AND s.ends_at > ?) AS service_bookings,"
         " (SELECT COUNT(*) FROM surgery_cases c JOIN rooms r"
         "   ON r.id = c.theatre_room_id WHERE r.branch_id = ?"
         "   AND c.status IN ('scheduled', 'admitted', 'anaesthetised',"
         "                    'in_progress', 'recovery')"
         "   AND c.ends_at > ?) AS surgery_cases",
-        (branch_id, now, branch_id, now, branch_id, branch_id, now, branch_id, now),
+        (branch_id, now, branch_id, now, branch_id, branch_id, now, branch_id, now, branch_id, now),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -218,6 +224,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['open_counts']} open stock count(s)")
     if int(counts["shifts"]):
         blockers.append(f"{counts['shifts']} future rota shift(s)")
+    if int(counts["service_bookings"]):
+        blockers.append(f"{counts['service_bookings']} active service booking(s)")
     if int(counts["surgery_cases"]):
         blockers.append(f"{counts['surgery_cases']} unfinished surgery case(s)")
     return blockers
@@ -334,12 +342,10 @@ def branch_summary(
         " AND (:start IS NULL OR (p.paid_at >= :start AND p.paid_at < :end))",
         {"start": start, "end": end},
     ).fetchone()
-    branches = []
-    for row in rows:
-        branch = row_dict(row)
-        branch["is_main"] = bool(branch["is_main"])
-        branch["revenue"] = format_cents(int(branch["revenue_cents"]))
-        branches.append(branch)
+    branches = [
+        {**bool_fields(row, "is_main"), "revenue": format_cents(int(row["revenue_cents"]))}
+        for row in rows
+    ]
     unattributed_cents = int(unattributed["cents"])
     return {
         "from": from_date,

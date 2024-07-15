@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
 from vetora.store import Store
@@ -58,16 +58,14 @@ def create_procedure(
 
 def get_procedure(store: Store, code: str) -> dict[str, Any]:
     clean_code = require_text(code, field="procedure code", max_length=64).upper()
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, code, name, typical_duration_minutes, price_code, active, created_at"
         " FROM surgery_procedures WHERE code = ?",
         (clean_code,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"procedure {clean_code} does not exist")
-    result = row_dict(row)
-    result["active"] = bool(result["active"])
-    return result
+        missing=f"procedure {clean_code} does not exist",
+    )
+    return bool_fields(row, "active")
 
 
 def list_procedures(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:
@@ -76,12 +74,7 @@ def list_procedures(store: Store, *, active_only: bool = False) -> list[dict[str
         " FROM surgery_procedures WHERE (? = 0 OR active = 1) ORDER BY code",
         (1 if active_only else 0,),
     ).fetchall()
-    procedures = []
-    for row in rows:
-        item = row_dict(row)
-        item["active"] = bool(item["active"])
-        procedures.append(item)
-    return procedures
+    return [bool_fields(row, "active") for row in rows]
 
 
 def deactivate_procedure(store: Store, *, actor: str, code: str) -> dict[str, Any]:

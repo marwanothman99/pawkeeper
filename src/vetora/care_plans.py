@@ -14,13 +14,27 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import (
+    audit_status,
+    fetch_dicts,
+    fetch_row,
+    now_iso,
+    require_transition,
+    row_dict,
+)
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination
-from vetora.validation import optional_text, parse_date, require_actor, require_choice, require_text
+from vetora.validation import (
+    optional_text,
+    parse_date,
+    require_actor,
+    require_choice,
+    require_limit,
+    require_text,
+)
 
 PLAN_KINDS = ("vaccination", "treatment", "checkup", "other")
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
@@ -96,9 +110,12 @@ def create_care_plan(
 def get_care_plan(store: Store, plan_id: int) -> dict[str, Any]:
     if plan_id <= 0:
         raise ValidationError("care plan id must be a positive id")
-    row = store.connection.execute(_SELECT + " WHERE p.id = ?", (plan_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"care plan {plan_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE p.id = ?",
+        (plan_id,),
+        missing=f"care plan {plan_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -111,21 +128,20 @@ def list_care_plans(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, PLAN_STATUSES, field="status", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     cutoff = (
         parse_date(due_on_or_before, field="due on or before").isoformat()
         if due_on_or_before
         else None
     )
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
         " AND (? IS NULL OR p.status = ?)"
         " AND (? IS NULL OR p.next_due_on <= ?)"
         " ORDER BY p.next_due_on, p.id LIMIT ?",
         (animal_id, animal_id, status, status, cutoff, cutoff, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def care_plans_due(store: Store, *, on_or_before: str, limit: int = 200) -> list[dict[str, Any]]:
@@ -227,32 +243,32 @@ def change_care_plan_status(
     require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
     with store.transaction():
         plan = get_care_plan(store, plan_id)
-        allowed = TRANSITIONS[str(plan["status"])]
-        if new_status not in allowed:
-            raise InvalidStateError(
-                f"care plan {plan_id} is {plan['status']} and cannot become {new_status}"
-                + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-            )
+        require_transition(
+            TRANSITIONS,
+            label=f"care plan {plan_id}",
+            current=str(plan["status"]),
+            new_status=new_status,
+        )
         store.connection.execute(
             "UPDATE care_plans SET status = ? WHERE id = ?", (new_status, plan_id)
         )
-        store.audit(
-            actor,
-            "status",
-            "care_plan",
-            plan_id,
-            f"{plan['status']} -> {new_status}",
-            now_iso(),
+        audit_status(
+            store,
+            actor=actor,
+            entity="care_plan",
+            entity_id=plan_id,
+            current=str(plan["status"]),
+            new_status=new_status,
         )
     return get_care_plan(store, plan_id)
 
 
 def care_plan_history(store: Store, *, plan_id: int) -> list[dict[str, Any]]:
     get_care_plan(store, plan_id)
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         "SELECT id, plan_id, completed_on, scheduled_on, next_due_on,"
         " occurrences_missed, visit_id, vaccination_id, notes, created_at"
         " FROM care_plan_events WHERE plan_id = ? ORDER BY id",
         (plan_id,),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )

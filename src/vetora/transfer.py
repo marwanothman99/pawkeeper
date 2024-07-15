@@ -9,7 +9,11 @@ record; they are not importable, because a
 published rota is a decision with approvals behind it, not reference
 data to recreate row by row. Controlled-drug investigations,
 sign-offs and the movement register likewise export for the record
-only; recreating them row by row would forge an audit trail.
+only; recreating them row by row would forge an audit trail. Service
+areas and packages are reference data and import like kennels and
+procedures; package purchases and service bookings export for the
+record only, because recreating them would forge prepaid-session
+usage and attendance history.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -113,6 +117,19 @@ ENTITY_QUERIES: dict[str, str] = {
     " period_end, counted_quantity, book_quantity, variance_units, unit_cents,"
     " variance_cents, counted_by, signed_by, created_at"
     " FROM controlled_signoffs ORDER BY id",
+    "service_areas": "SELECT id, branch_id, name, kind, capacity,"
+    " max_weight_grams, active, created_at FROM service_areas ORDER BY id",
+    "service_packages": "SELECT id, code, name, kind, sessions_total,"
+    " price_code, validity_days, active, created_at FROM service_packages"
+    " ORDER BY id",
+    "package_purchases": "SELECT id, animal_id, package_id, purchased_on,"
+    " expires_on, sessions_used, status, created_by, created_at"
+    " FROM package_purchases ORDER BY id",
+    "service_bookings": "SELECT s.id, s.animal_id, s.area_id, ar.branch_id,"
+    " s.package_purchase_id, s.starts_at, s.ends_at, s.status, s.notes,"
+    " s.created_by, s.checked_in_at, s.completed_at, s.created_at"
+    " FROM service_bookings s JOIN service_areas ar ON ar.id = s.area_id"
+    " ORDER BY s.id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

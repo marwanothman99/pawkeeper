@@ -22,8 +22,9 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
+from vetora.common import audit_status, fetch_row
 from vetora.common import now_iso as _now
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.rota import require_rota_coverage
@@ -33,6 +34,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_text,
     utc_midnight,
 )
@@ -122,9 +124,12 @@ def book_appointment(
 def get_appointment(store: Store, appointment_id: int) -> dict[str, Any]:
     if appointment_id <= 0:
         raise ValidationError("appointment id must be a positive id")
-    row = store.connection.execute(_SELECT + " WHERE ap.id = ?", (appointment_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"appointment {appointment_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE ap.id = ?",
+        (appointment_id,),
+        missing=f"appointment {appointment_id} does not exist",
+    )
     return dict(row)
 
 
@@ -138,34 +143,35 @@ def list_appointments(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     day_start = day_end = None
     if on_date is not None:
         start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
-        _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
-        " AND (? IS NULL OR ap.veterinarian_id = ?)"
-        " AND (? IS NULL OR r.branch_id = ?)"
-        " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
-        " ORDER BY ap.starts_at, ap.id LIMIT ?",
-        (
-            status,
-            status,
-            veterinarian_id,
-            veterinarian_id,
-            branch_id,
-            branch_id,
-            day_start,
-            day_start,
-            day_end,
-            limit,
-        ),
-    ).fetchall()
-    return [dict(row) for row in rows]
+    return [
+        dict(row)
+        for row in store.connection.execute(
+            _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
+            " AND (? IS NULL OR ap.veterinarian_id = ?)"
+            " AND (? IS NULL OR r.branch_id = ?)"
+            " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
+            " ORDER BY ap.starts_at, ap.id LIMIT ?",
+            (
+                status,
+                status,
+                veterinarian_id,
+                veterinarian_id,
+                branch_id,
+                branch_id,
+                day_start,
+                day_start,
+                day_end,
+                limit,
+            ),
+        ).fetchall()
+    ]
 
 
 def change_status(
@@ -185,13 +191,13 @@ def change_status(
         store.connection.execute(
             "UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id)
         )
-        store.audit(
-            actor,
-            "status",
-            "appointment",
-            appointment_id,
-            f"{current['status']} -> {new_status}",
-            _now(),
+        audit_status(
+            store,
+            actor=actor,
+            entity="appointment",
+            entity_id=appointment_id,
+            current=str(current["status"]),
+            new_status=new_status,
         )
     return get_appointment(store, appointment_id)
 

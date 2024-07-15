@@ -20,7 +20,7 @@ from vetora.controlled_cases import add_note_row, insert_investigation
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.store import Store
-from vetora.validation import format_instant, parse_date, require_actor
+from vetora.validation import format_instant, parse_date, require_actor, require_limit
 
 SIGNOFF_SELECT = (
     "SELECT s.id, s.branch_id, br.code AS branch_code, s.medicine_id, m.sku,"
@@ -143,8 +143,7 @@ def _signoff_row(store: Store, signoff_id: int) -> dict[str, Any]:
 def list_signoffs(
     store: Store, *, branch: str | int | None = None, sku: str | None = None, limit: int = 100
 ) -> list[dict[str, Any]]:
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     branch_id = branch_filter_id(store, branch)
     clean_sku = str(require_controlled_medicine(store, sku)["sku"]) if sku else None
     rows = store.connection.execute(

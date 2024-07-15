@@ -21,8 +21,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import now_iso, row_dict
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.rota import validate_assignment
 from vetora.rota_shifts import get_shift, refuse_orphaning_appointments
 from vetora.store import Store
@@ -119,9 +119,12 @@ def request_swap(
 
 def get_swap(store: Store, swap_id: int) -> dict[str, Any]:
     require_positive_id(swap_id, field="swap id")
-    row = store.connection.execute(_SELECT + " WHERE sw.id = ?", (swap_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"shift swap {swap_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE sw.id = ?",
+        (swap_id,),
+        missing=f"shift swap {swap_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -131,13 +134,13 @@ def list_swaps(
     require_choice(status, SWAP_STATUSES, field="status")
     if staff_id is not None:
         require_positive_id(staff_id, field="staff id")
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _SELECT + " WHERE (? IS NULL OR sw.status = ?)"
         " AND (? IS NULL OR sw.requested_by_staff_id = ? OR sw.counterpart_staff_id = ?)"
         " ORDER BY sw.id DESC",
         (status, status, staff_id, staff_id, staff_id),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _set_status(store: Store, actor: str, swap_id: int, status: str, action: str) -> None:

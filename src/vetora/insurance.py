@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.registry import get_animal
 from vetora.store import Store
@@ -27,6 +27,7 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_email,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -69,15 +70,13 @@ def create_insurer(
 
 def get_insurer(store: Store, insurer_id: int) -> dict[str, Any]:
     require_positive_id(insurer_id, field="insurer id")
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, name, email, phone, active, created_at FROM insurers WHERE id = ?",
         (insurer_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"insurer {insurer_id} does not exist")
-    result = row_dict(row)
-    result["active"] = bool(result["active"])
-    return result
+        missing=f"insurer {insurer_id} does not exist",
+    )
+    return bool_fields(row, "active")
 
 
 def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[str, Any]]:
@@ -86,12 +85,7 @@ def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[
         " WHERE (? = 1 OR active = 1) ORDER BY name, id",
         (1 if include_inactive else 0,),
     ).fetchall()
-    insurers = []
-    for row in rows:
-        item = row_dict(row)
-        item["active"] = bool(item["active"])
-        insurers.append(item)
-    return insurers
+    return [bool_fields(row, "active") for row in rows]
 
 
 def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str, Any]:
@@ -222,9 +216,12 @@ def add_exclusion(
 
 def get_policy(store: Store, policy_id: int) -> dict[str, Any]:
     require_positive_id(policy_id, field="policy id")
-    row = store.connection.execute(_POLICY_SELECT + " WHERE p.id = ?", (policy_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"policy {policy_id} does not exist")
+    row = fetch_row(
+        store,
+        _POLICY_SELECT + " WHERE p.id = ?",
+        (policy_id,),
+        missing=f"policy {policy_id} does not exist",
+    )
     return _policy_money(row_dict(row))
 
 
@@ -237,8 +234,7 @@ def list_policies(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, POLICY_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     rows = store.connection.execute(
         _POLICY_SELECT + " WHERE (? IS NULL OR p.animal_id = ?) AND (? IS NULL OR p.insurer_id = ?)"
         " AND (? IS NULL OR p.status = ?) ORDER BY p.ends_on, p.id LIMIT ?",

@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.scheduling import get_appointment
 from vetora.store import Store
@@ -23,6 +23,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -98,9 +99,12 @@ def open_visit(
 
 def get_visit(store: Store, visit_id: int) -> dict[str, Any]:
     require_positive_id(visit_id, field="visit id")
-    row = store.connection.execute(_VISIT_SELECT + " WHERE v.id = ?", (visit_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"visit {visit_id} does not exist")
+    row = fetch_row(
+        store,
+        _VISIT_SELECT + " WHERE v.id = ?",
+        (visit_id,),
+        missing=f"visit {visit_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -109,14 +113,13 @@ def list_visits(
 ) -> list[dict[str, Any]]:
     if status is not None:
         require_choice(status, ("open", "closed"), field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    require_limit(limit)
+    return fetch_dicts(
+        store,
         _VISIT_SELECT + " WHERE (? IS NULL OR v.animal_id = ?)"
         " AND (? IS NULL OR v.status = ?) ORDER BY v.started_at DESC, v.id DESC LIMIT ?",
         (animal_id, animal_id, status, status, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _require_open_visit(store: Store, visit_id: int) -> dict[str, Any]:
@@ -302,7 +305,7 @@ _CHILD_TABLES = {
 
 def _get_child(store: Store, table: str, row_id: int) -> dict[str, Any]:
     require_positive_id(row_id, field="id")
-    row = store.connection.execute(_CHILD_TABLES[table], (row_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"{table[:-1]} {row_id} does not exist")
+    row = fetch_row(
+        store, _CHILD_TABLES[table], (row_id,), missing=f"{table[:-1]} {row_id} does not exist"
+    )
     return row_dict(row)

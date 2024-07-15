@@ -12,7 +12,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id
-from vetora.common import row_dict
+from vetora.common import fetch_dicts
 from vetora.store import Store
 from vetora.validation import format_instant, utc_midnight
 
@@ -52,7 +52,8 @@ def occupancy(
     day_start = format_instant(start)
     day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
         " br.code AS branch_code, COUNT(b.id) AS animals_present"
         " FROM kennels k JOIN branches br ON br.id = k.branch_id"
@@ -62,5 +63,4 @@ def occupancy(
         " WHERE (? IS NULL OR k.branch_id = ?)"
         " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
         (day_end, day_start, branch_id, branch_id),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )

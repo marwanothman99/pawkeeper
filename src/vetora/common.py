@@ -6,7 +6,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from vetora.errors import ConflictError
+from vetora.errors import ConflictError, InvalidStateError, NotFoundError
 from vetora.store import Store
 from vetora.validation import format_instant
 
@@ -28,3 +28,49 @@ def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, confl
     if cursor.lastrowid is None:  # pragma: no cover - sqlite sets it after INSERT
         raise ConflictError(conflict)
     return int(cursor.lastrowid)
+
+
+def require_transition(
+    transitions: dict[str, tuple[str, ...]], *, label: str, current: str, new_status: str
+) -> None:
+    """Refuse a status move the state machine does not allow.
+
+    The one guard behind every ``change_*_status``: the message names
+    the record, its current status, and what it may become instead.
+    """
+    allowed = transitions[current]
+    if new_status not in allowed:
+        raise InvalidStateError(
+            f"{label} is {current} and cannot become {new_status}"
+            + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
+        )
+
+
+def audit_status(
+    store: Store, *, actor: str, entity: str, entity_id: int, current: str, new_status: str
+) -> None:
+    """The audit entry every status transition writes, in one place."""
+    store.audit(actor, "status", entity, entity_id, f"{current} -> {new_status}", now_iso())
+
+
+def fetch_row(store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: str) -> sqlite3.Row:
+    """One row or a typed not-found naming what was looked up."""
+    row: sqlite3.Row | None = store.connection.execute(sql, params).fetchone()
+    if row is None:
+        raise NotFoundError(missing)
+    return row
+
+
+def fetch_dicts(
+    store: Store, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()
+) -> list[dict[str, Any]]:
+    """All rows of a query as dicts, for the list functions."""
+    return [row_dict(row) for row in store.connection.execute(sql, params).fetchall()]
+
+
+def bool_fields(row: sqlite3.Row, *fields: str) -> dict[str, Any]:
+    """A row dict with its 0/1 columns presented as booleans."""
+    result = row_dict(row)
+    for field in fields:
+        result[field] = bool(result[field])
+    return result

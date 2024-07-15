@@ -58,3 +58,25 @@ def dispatch_table(
         return None
     merged = {**(renames or {}).get(key, {}), **(extra_renames or {})}
     return dispatch_spec(store, args, spec, merged)
+
+
+def add_status_verbs(
+    group: argparse._SubParsersAction[Any],
+    verbs: dict[str, str],
+    *,
+    id_dest: str,
+    noun: str,
+    at: bool = False,
+) -> None:
+    """Status-step subcommands carrying their target in parser defaults.
+
+    The shared shape behind appointment, boarding, care-plan and
+    service-booking verbs: one positional id, an optional ``--at``
+    instant, and ``target_status`` for the dispatch table to rename.
+    """
+    for verb, target in verbs.items():
+        step = group.add_parser(verb, help=f"mark {noun} {target}")
+        step.add_argument(id_dest, type=int)
+        if at:
+            step.add_argument("--at", help="ISO-8601 with timezone")
+        step.set_defaults(target_status=target)

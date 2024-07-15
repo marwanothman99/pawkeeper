@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
@@ -41,6 +41,9 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("rota", "swap-reject"): ("manager",),
     ("staff", "add"): ("manager",),
     ("room", "add"): ("manager",),
+    ("service-area", "add"): ("manager",),
+    ("package", "add"): ("manager",),
+    ("package-purchase", "cancel"): ("manager",),
     ("price", "add"): ("manager",),
     ("price", "deactivate"): ("manager",),
     ("invoice", "issue"): ("manager",),
@@ -105,6 +108,8 @@ _ANY_ACTOR = _pairs(
         "invoice": ("create", "from-visit", "add-line", "from-boarding", "from-surgery"),
         "kennel": ("add",),
         "boarding": ("reserve", "check-in", "check-out", "cancel"),
+        "package-purchase": ("buy", "expire"),
+        "service-booking": ("book", "check-in", "complete", "cancel", "no-show"),
         "medicine": ("add",),
         "stock-count": ("start", "record", "cancel"),
         "controlled": (
@@ -164,6 +169,10 @@ _READS = _pairs(
         "invoice": ("list", "show"),
         "kennel": ("list", "occupancy"),
         "boarding": ("list",),
+        "service-area": ("list", "occupancy"),
+        "package": ("list",),
+        "package-purchase": ("list",),
+        "service-booking": ("list",),
         "medicine": ("list", "batches", "expiring", "history", "register"),
         "stock-count": ("list", "lines"),
         "controlled": (
@@ -234,27 +243,20 @@ def create_actor(
 
 def get_actor(store: Store, name: str) -> dict[str, Any]:
     clean_name = require_text(name, field="actor name", max_length=80)
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, name, role, staff_id, active, created_at FROM actors WHERE name = ?",
         (clean_name,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"actor {clean_name} is not registered")
-    result = row_dict(row)
-    result["active"] = bool(result["active"])
-    return result
+        missing=f"actor {clean_name} is not registered",
+    )
+    return bool_fields(row, "active")
 
 
 def list_actors(store: Store) -> list[dict[str, Any]]:
     rows = store.connection.execute(
         "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name"
     ).fetchall()
-    actors = []
-    for row in rows:
-        item = row_dict(row)
-        item["active"] = bool(item["active"])
-        actors.append(item)
-    return actors
+    return [bool_fields(row, "active") for row in rows]
 
 
 def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:

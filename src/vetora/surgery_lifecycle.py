@@ -12,7 +12,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import now_iso
+from vetora.common import audit_status, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.reminders import create_reminder
@@ -95,13 +95,13 @@ def advance_case(
                 "UPDATE surgery_cases SET status = ?, status_reason = ? WHERE id = ?",
                 (new_status, clean_reason, case_id),
             )
-        store.audit(
-            actor,
-            "status",
-            "surgery_case",
-            case_id,
-            f"{case['status']} -> {new_status}",
-            now_iso(),
+        audit_status(
+            store,
+            actor=actor,
+            entity="surgery_case",
+            entity_id=case_id,
+            current=str(case["status"]),
+            new_status=new_status,
         )
     return get_case(store, case_id)
 

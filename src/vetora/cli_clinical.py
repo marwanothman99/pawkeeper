@@ -15,7 +15,7 @@ from vetora.care_plans import (
     create_care_plan,
     list_care_plans,
 )
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
 from vetora.clinical import (
     DIAGNOSIS_STATUSES,
     SEVERITIES,
@@ -126,10 +126,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     complete.add_argument("--administered-by", type=int, help="vaccination plans only")
     complete.add_argument("--batch")
     complete.add_argument("--notes")
-    for verb, target in (("pause", "paused"), ("resume", "active"), ("cancel", "cancelled")):
-        step = plan.add_parser(verb, help=f"mark a care plan {target}")
-        step.add_argument("plan_id", type=int)
-        step.set_defaults(target_status=target)
+    add_status_verbs(
+        plan,
+        {"pause": "paused", "resume": "active", "cancel": "cancelled"},
+        id_dest="plan_id",
+        noun="a care plan",
+    )
     history = plan.add_parser("history", help="occurrence history for a plan")
     history.add_argument("plan_id", type=int)
 

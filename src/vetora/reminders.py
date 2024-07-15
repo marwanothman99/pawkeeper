@@ -13,13 +13,14 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.common import now_iso, row_dict
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_text,
     utc_midnight,
 )
@@ -175,21 +176,23 @@ def list_reminders(
     store: Store, *, status: str | None = "pending", limit: int = 200
 ) -> list[dict[str, Any]]:
     require_choice(status, REMINDER_STATUSES, field="status", include_value=False)
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    require_limit(limit)
+    return fetch_dicts(
+        store,
         _SELECT + " WHERE (? IS NULL OR r.status = ?) ORDER BY r.due_at, r.id LIMIT ?",
         (status, status, limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def _get(store: Store, reminder_id: int) -> dict[str, Any]:
     if reminder_id <= 0:
         raise ValidationError("reminder id must be a positive id")
-    row = store.connection.execute(_SELECT + " WHERE r.id = ?", (reminder_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"reminder {reminder_id} does not exist")
+    row = fetch_row(
+        store,
+        _SELECT + " WHERE r.id = ?",
+        (reminder_id,),
+        missing=f"reminder {reminder_id} does not exist",
+    )
     return row_dict(row)
 
 

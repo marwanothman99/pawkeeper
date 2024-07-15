@@ -15,8 +15,8 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import NotFoundError, ValidationError
+from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import ValidationError
 from vetora.store import Store
 from vetora.validation import optional_text, require_actor, require_text
 
@@ -72,11 +72,12 @@ def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> 
     clean_sku = require_text(sku, field="sku", max_length=64).upper()
     site = resolve_branch(store, branch) if branch is not None else None
     branch_id = site["id"] if site is not None else None
-    row = store.connection.execute(
-        _MEDICINE_SELECT + " WHERE m.sku = ? GROUP BY m.id", (branch_id, branch_id, clean_sku)
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"medicine {clean_sku} does not exist")
+    row = fetch_row(
+        store,
+        _MEDICINE_SELECT + " WHERE m.sku = ? GROUP BY m.id",
+        (branch_id, branch_id, clean_sku),
+        missing=f"medicine {clean_sku} does not exist",
+    )
     return _medicine_row(row, site)
 
 

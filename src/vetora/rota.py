@@ -40,7 +40,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import now_iso, row_dict
+from vetora.common import fetch_dicts, now_iso, row_dict
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError
 from vetora.store import Store
 from vetora.validation import (
@@ -222,12 +222,12 @@ def list_weeks(
 ) -> list[dict[str, Any]]:
     require_choice(status, WEEK_STATUSES, field="status")
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _WEEK_SELECT + " WHERE (? IS NULL OR w.branch_id = ?) AND (? IS NULL OR w.status = ?)"
         " ORDER BY w.week_start, b.code, w.id",
         (branch_id, branch_id, status, status),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def set_rota_enforcement(

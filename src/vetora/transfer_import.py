@@ -22,6 +22,7 @@ from vetora.errors import ValidationError, VetoraError
 from vetora.inventory import create_medicine
 from vetora.prices import create_price_item
 from vetora.registry import create_animal, create_owner, create_room, create_staff
+from vetora.services import create_service_area, create_service_package
 from vetora.store import Store
 from vetora.surgery_procedures import create_procedure
 from vetora.transfer import EXPORT_FORMATS, read_bounded_text
@@ -85,6 +86,23 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "capacity": "int",
         "max_weight_grams": "int?",
         "isolation": "bool",
+    },
+    "service_areas": {
+        "branch_id": "int?",
+        "name": "text",
+        "kind": "text",
+        "capacity": "int",
+        "max_weight_grams": "int?",
+        "active": "bool",
+    },
+    "service_packages": {
+        "code": "text",
+        "name": "text",
+        "kind": "text",
+        "sessions_total": "int",
+        "price_code": "text?",
+        "validity_days": "int",
+        "active": "bool",
     },
 }
 # Export-only fields: row ids and creation stamps are regenerated on
@@ -150,6 +168,8 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
         "medicines": lambda row: create_medicine(store, actor=actor, **row),
         "kennels": lambda row: create_kennel(store, actor=actor, **_with_branch(row)),
         "surgery_procedures": lambda row: create_procedure(store, actor=actor, **row),
+        "service_areas": lambda row: create_service_area(store, actor=actor, **_with_branch(row)),
+        "service_packages": lambda row: create_service_package(store, actor=actor, **row),
     }
 
 

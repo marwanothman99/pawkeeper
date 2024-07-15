@@ -157,6 +157,41 @@ vetora --db clinic.db --actor reception boarding reserve \
 vetora --db clinic.db kennel occupancy --date 2026-02-02
 ```
 
+## Grooming and daycare
+
+Service areas are a branch's grooming salon and daycare rooms, each
+with a concurrent capacity and an optional weight limit. A booking
+occupies one animal in one area for 15 minutes to 72 hours;
+overlapping bookings refuse when the area is full or the animal is
+already booked in another area, and back-to-back bookings never
+clash. Prepaid session packages (`package add`) bundle a number of
+grooming or daycare sessions valid for a set number of days counting
+the purchase day. Buying one for an animal records its expiry; a
+booking against the purchase reserves a session, and the session is
+spent exactly once when the booking completes - never on check-in,
+and a completed booking cannot be cancelled. Exhausted, expired or
+cancelled purchases refuse new bookings, the package kind must match
+the area kind, and cancelling an unused purchase needs a different
+actor than the one who sold it. `service-area occupancy` reports
+bookings, peak concurrency and utilisation per area for a date.
+
+```bash
+vetora --db clinic.db --actor manager service-area add \
+  --name "Grooming salon" --kind grooming --capacity 3 \
+  --max-weight-grams 40000
+vetora --db clinic.db --actor manager package add \
+  --code GROOM5 --name "Five grooms" --kind grooming \
+  --sessions 5 --validity-days 90
+vetora --db clinic.db --actor reception package-purchase buy \
+  --animal-id 1 --package-code GROOM5 --purchased-on 2026-02-01
+vetora --db clinic.db --actor reception service-booking book \
+  --animal-id 1 --area-id 1 --starts-at 2026-02-05T09:00:00Z \
+  --ends-at 2026-02-05T10:00:00Z --package-purchase-id 1
+vetora --db clinic.db --actor reception service-booking check-in 1
+vetora --db clinic.db --actor reception service-booking complete 1
+vetora --db clinic.db service-area occupancy --date 2026-02-05
+```
+
 Laboratory orders (`lab order/collect/result`) track samples through
 to results, flagging numeric analytes against their reference ranges;
 `lab abnormal` lists every non-normal result with owner contact.

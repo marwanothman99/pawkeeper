@@ -17,8 +17,17 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from vetora.common import (
+    audit_status,
+    bool_fields,
+    fetch_dicts,
+    fetch_row,
+    insert_or_conflict,
+    now_iso,
+    require_transition,
+    row_dict,
+)
+from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.validation import (
@@ -27,6 +36,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
+    require_limit,
     require_positive_id,
     require_text,
     utc_midnight,
@@ -91,24 +101,23 @@ def create_kennel(
 
 def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
     require_positive_id(kennel_id, field="kennel id")
-    row = store.connection.execute(_KENNEL_SELECT + " WHERE k.id = ?", (kennel_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"kennel {kennel_id} does not exist")
-    result = row_dict(row)
-    result["isolation"] = bool(result["isolation"])
-    return result
+    row = fetch_row(
+        store,
+        _KENNEL_SELECT + " WHERE k.id = ?",
+        (kennel_id,),
+        missing=f"kennel {kennel_id} does not exist",
+    )
+    return bool_fields(row, "isolation")
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    kennels = fetch_dicts(
+        store,
         _KENNEL_SELECT + " WHERE (? IS NULL OR k.branch_id = ?) ORDER BY b.code, k.name, k.id",
         (branch_id, branch_id),
-    ).fetchall()
-    kennels = [row_dict(row) for row in rows]
-    for kennel in kennels:
-        kennel["isolation"] = bool(kennel["isolation"])
-    return kennels
+    )
+    return [{**k, "isolation": bool(k["isolation"])} for k in kennels]
 
 
 def reserve_stay(
@@ -198,9 +207,12 @@ def reserve_stay(
 
 def get_stay(store: Store, stay_id: int) -> dict[str, Any]:
     require_positive_id(stay_id, field="stay id")
-    row = store.connection.execute(_STAY_SELECT + " WHERE b.id = ?", (stay_id,)).fetchone()
-    if row is None:
-        raise NotFoundError(f"boarding stay {stay_id} does not exist")
+    row = fetch_row(
+        store,
+        _STAY_SELECT + " WHERE b.id = ?",
+        (stay_id,),
+        missing=f"boarding stay {stay_id} does not exist",
+    )
     return row_dict(row)
 
 
@@ -214,15 +226,15 @@ def list_stays(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     require_choice(status, STAY_STATUSES, field="status")
-    if limit <= 0:
-        raise ValidationError("limit must be positive")
+    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         start = utc_midnight(overlapping_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_dicts(
+        store,
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"
         " AND (? IS NULL OR k.branch_id = ?)"
@@ -240,8 +252,7 @@ def list_stays(
             day_start,
             limit,
         ),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def change_stay_status(
@@ -252,12 +263,9 @@ def change_stay_status(
     stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
     with store.transaction():
         stay = get_stay(store, stay_id)
-        allowed = TRANSITIONS[str(stay["status"])]
-        if new_status not in allowed:
-            raise InvalidStateError(
-                f"stay {stay_id} is {stay['status']} and cannot become {new_status}"
-                + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-            )
+        require_transition(
+            TRANSITIONS, label=f"stay {stay_id}", current=str(stay["status"]), new_status=new_status
+        )
         if new_status == "checked_in":
             store.connection.execute(
                 "UPDATE boarding_stays SET status = ?, checked_in_at = ? WHERE id = ?",
@@ -274,12 +282,12 @@ def change_stay_status(
             store.connection.execute(
                 "UPDATE boarding_stays SET status = ? WHERE id = ?", (new_status, stay_id)
             )
-        store.audit(
-            actor,
-            "status",
-            "boarding_stay",
-            stay_id,
-            f"{stay['status']} -> {new_status}",
-            now_iso(),
+        audit_status(
+            store,
+            actor=actor,
+            entity="boarding_stay",
+            entity_id=stay_id,
+            current=str(stay["status"]),
+            new_status=new_status,
         )
     return get_stay(store, stay_id)

@@ -11,14 +11,15 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import insert_or_conflict, now_iso, row_dict
-from vetora.errors import NotFoundError, ValidationError
+from vetora.common import fetch_dicts, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.errors import ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_date,
     require_actor,
+    require_limit,
     require_positive_id,
     require_text,
 )
@@ -89,9 +90,10 @@ def vaccinations_due(
     floor = parse_date(due_from, field="due from").isoformat() if due_from else None
     if floor is not None and floor > cutoff:
         raise ValidationError("due from must not be after on or before")
-    if limit is not None and limit <= 0:
-        raise ValidationError("limit must be positive")
-    rows = store.connection.execute(
+    if limit is not None:
+        require_limit(limit)
+    return fetch_dicts(
+        store,
         "WITH latest AS ("
         " SELECT animal_id, vaccine, MAX(administered_on) AS last_given"
         " FROM vaccinations GROUP BY animal_id, vaccine)"
@@ -107,17 +109,16 @@ def vaccinations_due(
         # LIMIT -1 is SQLite's "no limit": a report that lists every
         # overdue booster must not silently truncate at an arbitrary cap.
         (cutoff, floor, floor, -1 if limit is None else limit),
-    ).fetchall()
-    return [row_dict(row) for row in rows]
+    )
 
 
 def get_vaccination(store: Store, vaccination_id: int) -> dict[str, Any]:
     require_positive_id(vaccination_id, field="vaccination id")
-    row = store.connection.execute(
+    row = fetch_row(
+        store,
         "SELECT id, animal_id, visit_id, vaccine, batch, administered_on, due_on,"
         " administered_by, created_at FROM vaccinations WHERE id = ?",
         (vaccination_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"vaccination {vaccination_id} does not exist")
+        missing=f"vaccination {vaccination_id} does not exist",
+    )
     return row_dict(row)
