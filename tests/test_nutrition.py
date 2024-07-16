@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from conftest import ACTOR, ok_cli_as, ok_json_as, run_cli_as
+from conftest import ACTOR, STAFF_ADD, ok_cli_as, ok_json_as, run_cli_as
 from vetora.clinical import open_visit
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
@@ -32,7 +32,7 @@ from vetora.transfer_import import import_entity
 
 
 def make_plan(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
+    defaults: dict[str, Any] = {
         "actor": ACTOR,
         "animal_id": clinic["animal_id"],
         "veterinarian_id": clinic["veterinarian_id"],
@@ -45,24 +45,26 @@ def make_plan(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[st
         "starts_on": "2026-01-01",
         "review_on": "2026-01-15",
     }
-    values.update(overrides)
-    return create_nutrition_plan(store, **values)
+    return create_nutrition_plan(store, **{**defaults, **overrides})
 
 
 def weigh(
-    store: Store,
-    clinic: dict[str, int],
-    recorded_on: str,
-    weight_grams: int,
-    **overrides: Any,
+    store: Store, clinic: dict[str, int], recorded_on: str, weight_grams: int, **overrides: Any
 ) -> dict[str, Any]:
+    animal_id = overrides.pop("animal_id", clinic["animal_id"])
     return record_weight(
         store,
         actor=ACTOR,
-        animal_id=clinic["animal_id"],
+        animal_id=animal_id,
         recorded_on=recorded_on,
         weight_grams=weight_grams,
         **overrides,
+    )
+
+
+def make_cat(store: Store, clinic: dict[str, int]) -> dict[str, Any]:
+    return create_animal(
+        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
     )
 
 
@@ -104,9 +106,9 @@ def test_plan_validation_and_veterinarian_rules(store: Store, clinic: dict[str, 
     inactive = create_staff(
         store,
         actor=ACTOR,
-        full_name="Retired Vet",
+        full_name="Former Vet",
         role="veterinarian",
-        email="retired@example.com",
+        email="former@example.com",
         active=False,
     )
     with pytest.raises(InvalidStateError, match="inactive"):
@@ -163,17 +165,8 @@ def test_weight_entries_supersede_and_headline_weight(store: Store, clinic: dict
 
 def test_weight_entry_validation(store: Store, clinic: dict[str, int]) -> None:
     plan = make_plan(store, clinic)
-    other = create_animal(
-        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
-    )
-    standalone = record_weight(
-        store,
-        actor=ACTOR,
-        animal_id=other["id"],
-        recorded_on="2026-01-02",
-        weight_grams=4000,
-        source="service",
-    )
+    other = make_cat(store, clinic)
+    standalone = weigh(store, clinic, "2026-01-02", 4000, animal_id=other["id"], source="service")
     assert standalone["plan_id"] is None
     cases: list[dict[str, Any]] = [
         {"recorded_on": "2999-01-01", "weight_grams": 9000},
@@ -189,14 +182,7 @@ def test_weight_entry_validation(store: Store, clinic: dict[str, int]) -> None:
         with pytest.raises(ValidationError):
             weigh(store, clinic, **case)
     with pytest.raises(ValidationError, match="different animal"):
-        record_weight(
-            store,
-            actor=ACTOR,
-            animal_id=other["id"],
-            recorded_on="2026-01-02",
-            weight_grams=4000,
-            plan_id=plan["id"],
-        )
+        weigh(store, clinic, "2026-01-02", 4000, animal_id=other["id"], plan_id=plan["id"])
     visit = open_visit(
         store,
         actor=ACTOR,
@@ -208,12 +194,12 @@ def test_weight_entry_validation(store: Store, clinic: dict[str, int]) -> None:
     entry = weigh(store, clinic, "2026-01-03", 9900, source="visit", visit_id=visit["id"])
     assert entry["visit_id"] == visit["id"]
     with pytest.raises(ValidationError, match="different animal"):
-        record_weight(
+        weigh(
             store,
-            actor=ACTOR,
+            clinic,
+            "2026-01-03",
+            4000,
             animal_id=other["id"],
-            recorded_on="2026-01-03",
-            weight_grams=4000,
             source="visit",
             visit_id=visit["id"],
         )
@@ -292,15 +278,14 @@ def test_achieved_gating(store: Store, clinic: dict[str, int]) -> None:
 
 
 def review(store: Store, clinic: dict[str, int], plan_id: int, **overrides: Any) -> Any:
-    values: dict[str, Any] = {
+    defaults: dict[str, Any] = {
         "actor": ACTOR,
         "plan_id": plan_id,
         "reviewer_id": clinic["veterinarian_id"],
         "reviewed_on": "2026-01-15",
         "decision": "continue",
     }
-    values.update(overrides)
-    return review_nutrition_plan(store, **values)
+    return review_nutrition_plan(store, **{**defaults, **overrides})
 
 
 def test_reviews_adjust_pause_and_achieve(store: Store, clinic: dict[str, int]) -> None:
@@ -384,9 +369,7 @@ def test_review_validation(store: Store, clinic: dict[str, int]) -> None:
 
 def test_overdue_reviews(store: Store, clinic: dict[str, int]) -> None:
     plan = make_plan(store, clinic)
-    other = create_animal(
-        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
-    )
+    other = make_cat(store, clinic)
     make_plan(store, clinic, animal_id=other["id"], starts_on="2025-12-01", review_on="2026-01-05")
     assert overdue_reviews(store, as_of="2026-01-05") == []
     overdue = overdue_reviews(store, as_of="2026-01-20")
@@ -425,31 +408,17 @@ def test_nutrition_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str
         ACTOR,
         "animal",
         "add",
-        "--owner-id",
-        "1",
-        "--name",
-        "Biscuit",
         "--species",
         "dog",
+        "--name",
+        "Biscuit",
+        "--owner-id",
+        "1",
         "--weight-grams",
         "10000",
     )
-    ok_cli_as(
-        db,
-        ACTOR,
-        "staff",
-        "add",
-        "--name",
-        "Grace",
-        "--role",
-        "veterinarian",
-        "--email",
-        "grace@example.com",
-    )
-    plan = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    ok_cli_as(db, ACTOR, *STAFF_ADD)
+    plan_add = (
         "nutrition-plan",
         "add",
         "--animal-id",
@@ -473,94 +442,27 @@ def test_nutrition_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str
         "--review-on",
         "2026-01-15",
     )
+    plan = ok_json_as(db, ACTOR, capsys, *plan_add)
     assert isinstance(plan, dict) and plan["status"] == "active"
     # A second active plan conflicts (exit 1); a bad direction is input (exit 2).
-    assert (
-        run_cli_as(
+    assert run_cli_as(db, ACTOR, *plan_add) == 1
+    capsys.readouterr()
+    wrong_way = tuple("gain" if arg == "lose" else arg for arg in plan_add)
+    assert run_cli_as(db, ACTOR, *wrong_way) == 2
+    capsys.readouterr()
+    for recorded_on, grams in (("2026-01-01", "10000"), ("2026-01-15", "9300")):
+        ok_cli_as(
             db,
             ACTOR,
-            "nutrition-plan",
-            "add",
+            "weight",
+            "record",
             "--animal-id",
             "1",
-            "--veterinarian-id",
-            "1",
-            "--goal",
-            "lose",
-            "--start-weight-grams",
-            "10000",
-            "--target-weight-grams",
-            "8000",
-            "--daily-kcal",
-            "400",
-            "--food-name",
-            "X",
-            "--grams-per-day",
-            "120",
-            "--starts-on",
-            "2026-01-01",
-            "--review-on",
-            "2026-01-15",
+            "--recorded-on",
+            recorded_on,
+            "--weight-grams",
+            grams,
         )
-        == 1
-    )
-    capsys.readouterr()
-    assert (
-        run_cli_as(
-            db,
-            ACTOR,
-            "nutrition-plan",
-            "add",
-            "--animal-id",
-            "1",
-            "--veterinarian-id",
-            "1",
-            "--goal",
-            "gain",
-            "--start-weight-grams",
-            "10000",
-            "--target-weight-grams",
-            "8000",
-            "--daily-kcal",
-            "400",
-            "--food-name",
-            "X",
-            "--grams-per-day",
-            "120",
-            "--starts-on",
-            "2026-01-01",
-            "--review-on",
-            "2026-01-15",
-        )
-        == 2
-    )
-    capsys.readouterr()
-    ok_cli_as(
-        db,
-        ACTOR,
-        "weight",
-        "record",
-        "--animal-id",
-        "1",
-        "--recorded-on",
-        "2026-01-01",
-        "--weight-grams",
-        "10000",
-        "--body-condition-score",
-        "7",
-    )
-    ok_cli_as(
-        db,
-        ACTOR,
-        "weight",
-        "record",
-        "--animal-id",
-        "1",
-        "--recorded-on",
-        "2026-01-15",
-        "--weight-grams",
-        "9300",
-    )
     progress = ok_json_as(
         db, ACTOR, capsys, "nutrition-plan", "progress", "1", "--as-of", "2026-01-20"
     )

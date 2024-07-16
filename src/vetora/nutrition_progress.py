@@ -17,7 +17,7 @@ direct ``achieve`` verb is.
 from __future__ import annotations
 
 import math
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from vetora.common import audit_status, fetch_dicts, fetch_row, now_iso, row_dict
@@ -50,15 +50,23 @@ _REVIEW_SELECT = (
 )
 
 
+def _entry_day(entry: dict[str, Any]) -> date:
+    return parse_date(str(entry["recorded_on"]), field="recorded on")
+
+
+def _as_of_day(as_of: str | None) -> date:
+    return parse_date(as_of, field="as of") if as_of else utc_today()
+
+
 def _projected_date(plan: dict[str, Any], entries: list[dict[str, Any]], latest: int) -> str | None:
     if not entries:
         return None
-    last_day = parse_date(str(entries[-1]["recorded_on"]), field="recorded on")
+    last_day = _entry_day(entries[-1])
     if target_reached(plan, latest):
         return last_day.isoformat()
     if plan["goal"] == "maintain" or len(entries) < 2:
         return None
-    first_day = parse_date(str(entries[0]["recorded_on"]), field="recorded on")
+    first_day = _entry_day(entries[0])
     span_days = (last_day - first_day).days
     travelled = latest - int(entries[0]["weight_grams"])
     remaining = int(plan["target_weight_grams"]) - latest
@@ -74,11 +82,11 @@ def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> di
     start = int(plan["start_weight_grams"])
     target = int(plan["target_weight_grams"])
     latest = int(entries[-1]["weight_grams"]) if entries else start
-    today = parse_date(as_of, field="as of") if as_of else utc_today()
+    today = _as_of_day(as_of)
     weekly_rate: float | None = None
     if len(entries) >= 2:
-        first_day = parse_date(str(entries[0]["recorded_on"]), field="recorded on")
-        last_day = parse_date(str(entries[-1]["recorded_on"]), field="recorded on")
+        first_day = _entry_day(entries[0])
+        last_day = _entry_day(entries[-1])
         span_days = (last_day - first_day).days
         if span_days > 0:
             change = latest - int(entries[0]["weight_grams"])
@@ -114,7 +122,7 @@ def overdue_reviews(
 ) -> list[dict[str, Any]]:
     """Active plans whose review date has passed, most overdue first."""
     require_limit(limit)
-    today = parse_date(as_of, field="as of") if as_of else utc_today()
+    today = _as_of_day(as_of)
     plans = fetch_dicts(
         store,
         PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < ?"

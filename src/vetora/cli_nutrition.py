@@ -112,18 +112,15 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("nutrition-plan", verb): (change_nutrition_plan_status, ("plan_id", "target_status"), True)
         for verb in _STATUS_VERBS
     },
-    ("nutrition-plan", "cancel"): (
-        change_nutrition_plan_status,
-        ("plan_id", "reason"),
-        True,
-        {"new_status": "cancelled"},
-    ),
-    ("nutrition-plan", "achieve"): (
-        change_nutrition_plan_status,
-        ("plan_id", "reason"),
-        True,
-        {"new_status": "achieved"},
-    ),
+    **{
+        ("nutrition-plan", verb): (
+            change_nutrition_plan_status,
+            ("plan_id", "reason"),
+            True,
+            {"new_status": status},
+        )
+        for verb, status in (("cancel", "cancelled"), ("achieve", "achieved"))
+    },
     ("nutrition-plan", "review"): (
         review_nutrition_plan,
         (
