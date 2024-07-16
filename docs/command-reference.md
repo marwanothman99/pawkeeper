@@ -458,6 +458,58 @@ strict mode, adding areas and packages and cancelling purchases
 need a manager; bookings and purchase sales are open to any
 registered actor.
 
+## nutrition-plan / weight
+
+```text
+vetora nutrition-plan add --animal-id ID --veterinarian-id ID
+                          --goal lose|gain|maintain
+                          --start-weight-grams N --target-weight-grams N
+                          --daily-kcal N --food-name TEXT
+                          --grams-per-day N --starts-on YYYY-MM-DD
+                          --review-on YYYY-MM-DD
+vetora nutrition-plan list [--animal-id ID] [--status STATUS]
+                           [--goal GOAL] [--limit N]
+vetora nutrition-plan show ID
+vetora nutrition-plan pause|resume ID
+vetora nutrition-plan cancel|achieve ID [--reason TEXT]
+vetora nutrition-plan review ID --reviewer-id ID
+                             --reviewed-on YYYY-MM-DD
+                             --decision continue|adjust|achieve|pause
+                             [--new-daily-kcal N]
+                             [--next-review-on YYYY-MM-DD] [--notes TEXT]
+vetora nutrition-plan reviews ID
+vetora nutrition-plan overdue [--as-of YYYY-MM-DD] [--limit N]
+vetora nutrition-plan progress ID [--as-of YYYY-MM-DD]
+vetora weight record --animal-id ID --recorded-on YYYY-MM-DD
+                     --weight-grams N [--body-condition-score 1-9]
+                     [--source visit|manual|service]
+                     [--plan-id ID] [--visit-id ID]
+vetora weight list [--animal-id ID] [--plan-id ID] [--limit N]
+```
+
+A plan's target must match its goal: below the start for `lose`,
+above for `gain`, within 2% for `maintain`. The veterinarian (and a
+reviewer) must be an active veterinarian. One plan per animal is
+active at a time; a paused plan does not block a new one, and
+resuming into a clash refuses. Plans move `active -> paused ->
+active`, or to `achieved`/`cancelled`, which are final and record
+who closed them and why. Weight entries are append-only and never
+future-dated; a second entry on the same day supersedes the first
+for progress while both remain listed, an entry without `--plan-id`
+attaches to the active plan, and the animal's headline weight
+follows its newest entry. `progress` reports change, percent of
+goal (over 100 when overshot; `null` for maintain), weekly rate
+between first and last entry, and the projected target date at that
+rate (`null` with no rate or the wrong direction). A review is the
+only way to change the calorie allowance (`adjust` needs a different
+`--new-daily-kcal`; other decisions refuse one) and can continue,
+pause or achieve the plan; achieving, by review or directly, needs
+the latest recorded weight across the target (within 2% for
+maintain). `overdue` lists active plans whose review date has
+passed, most overdue first. In strict mode these mutations are open
+to any registered actor; the named veterinarian and reviewer carry
+the clinical decision.
+
 ## medicine
 
 ```text
@@ -614,13 +666,15 @@ vetora restore --from PATH [--force]
 Exportable entities include branches, owners, animals, staff, rooms,
 appointments, visits, vaccinations, price_items, invoices, kennels,
 boarding_stays, medicines, medicine_batches, service_areas,
-service_packages, package_purchases, service_bookings and audit_log.
+service_packages, package_purchases, service_bookings,
+nutrition_plans, weight_entries, plan_reviews and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
 price_items, medicines, kennels, service_areas, service_packages.
-Package purchases and service bookings export for the record only;
-recreating them would forge prepaid-session usage. Import rows
+Package purchases, service bookings, nutrition plans, weight
+entries and plan reviews export for the record only; recreating
+them would forge prepaid-session usage or clinical history. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,
