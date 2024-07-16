@@ -1,4 +1,4 @@
-"""Grooming and daycare schema migrations (version 20 onwards).
+"""Service and nutrition schema migrations (version 20 onwards).
 
 Migration 20 adds service areas (the grooming salon and daycare
 rooms of a branch, each with a concurrent capacity), prepaid session
@@ -6,6 +6,10 @@ packages, the purchases animals hold against them, and the bookings
 that occupy an area for a window. A booking may draw on a purchase;
 the session is consumed when the booking completes, never earlier,
 so ``sessions_used`` only ever counts work that really happened.
+
+Migration 21 adds nutrition plans (one active per animal, enforced
+by a partial unique index), the append-only weight entries behind
+them, and the plan reviews that adjust the calorie allowance.
 """
 
 from __future__ import annotations
@@ -78,6 +82,73 @@ SERVICES_MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON service_bookings(animal_id, starts_at, ends_at);
         CREATE INDEX service_bookings_purchase_idx
             ON service_bookings(package_purchase_id, status);
+        """,
+    ),
+    (
+        21,
+        """
+        CREATE TABLE nutrition_plans (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            veterinarian_id INTEGER NOT NULL REFERENCES staff(id),
+            goal TEXT NOT NULL CHECK (goal IN ('lose', 'gain', 'maintain')),
+            start_weight_grams INTEGER NOT NULL
+                CHECK (start_weight_grams BETWEEN 10 AND 2000000),
+            target_weight_grams INTEGER NOT NULL
+                CHECK (target_weight_grams BETWEEN 10 AND 2000000),
+            daily_kcal INTEGER NOT NULL CHECK (daily_kcal BETWEEN 1 AND 50000),
+            food_name TEXT NOT NULL,
+            grams_per_day INTEGER NOT NULL CHECK (grams_per_day BETWEEN 1 AND 50000),
+            starts_on TEXT NOT NULL,
+            review_on TEXT NOT NULL CHECK (review_on >= starts_on),
+            status TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('active', 'achieved', 'paused', 'cancelled')),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            closed_by TEXT,
+            closed_at TEXT,
+            closed_reason TEXT
+        );
+        CREATE UNIQUE INDEX nutrition_plans_one_active_idx
+            ON nutrition_plans(animal_id) WHERE status = 'active';
+        CREATE INDEX nutrition_plans_review_idx
+            ON nutrition_plans(status, review_on, id);
+        CREATE INDEX nutrition_plans_animal_idx
+            ON nutrition_plans(animal_id, status, starts_on);
+        CREATE TABLE weight_entries (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            plan_id INTEGER REFERENCES nutrition_plans(id),
+            recorded_on TEXT NOT NULL,
+            weight_grams INTEGER NOT NULL
+                CHECK (weight_grams BETWEEN 10 AND 2000000),
+            body_condition_score INTEGER
+                CHECK (body_condition_score IS NULL
+                       OR body_condition_score BETWEEN 1 AND 9),
+            recorded_by TEXT NOT NULL,
+            source TEXT NOT NULL CHECK (source IN ('visit', 'manual', 'service')),
+            visit_id INTEGER REFERENCES visits(id),
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX weight_entries_animal_idx
+            ON weight_entries(animal_id, recorded_on, id);
+        CREATE INDEX weight_entries_plan_idx
+            ON weight_entries(plan_id, recorded_on, id);
+        CREATE TABLE plan_reviews (
+            id INTEGER PRIMARY KEY,
+            plan_id INTEGER NOT NULL REFERENCES nutrition_plans(id),
+            reviewed_on TEXT NOT NULL,
+            reviewer_id INTEGER NOT NULL REFERENCES staff(id),
+            decision TEXT NOT NULL
+                CHECK (decision IN ('continue', 'adjust', 'achieve', 'pause')),
+            new_daily_kcal INTEGER
+                CHECK (new_daily_kcal IS NULL OR new_daily_kcal BETWEEN 1 AND 50000),
+            next_review_on TEXT,
+            notes TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX plan_reviews_plan_idx
+            ON plan_reviews(plan_id, reviewed_on, id);
         """,
     ),
 )

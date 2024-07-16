@@ -20,6 +20,7 @@ from vetora.prices import require_active_price_item
 from vetora.store import Store
 from vetora.validation import (
     require_actor,
+    require_bounded_int,
     require_choice,
     require_positive_id,
     require_text,
@@ -41,12 +42,6 @@ _PACKAGE_SELECT = (
 )
 
 
-def _bounded(value: int, *, field: str, maximum: int) -> int:
-    if isinstance(value, bool) or not 1 <= value <= maximum:
-        raise ValidationError(f"{field} must be between 1 and {maximum}")
-    return value
-
-
 def create_service_area(
     store: Store,
     *,
@@ -61,7 +56,7 @@ def create_service_area(
     actor = require_actor(actor)
     clean_name = require_text(name, field="service area name", max_length=80)
     require_choice(kind, SERVICE_KINDS, field="kind")
-    _bounded(capacity, field="capacity", maximum=MAX_CAPACITY)
+    require_bounded_int(capacity, field="capacity", minimum=1, maximum=MAX_CAPACITY)
     if max_weight_grams is not None and max_weight_grams <= 0:
         raise ValidationError("max weight must be a positive number of grams")
     with store.transaction():
@@ -130,8 +125,8 @@ def create_service_package(
     clean_code = require_text(code, field="package code", max_length=64).upper()
     clean_name = require_text(name, field="package name", max_length=200)
     require_choice(kind, SERVICE_KINDS, field="kind")
-    _bounded(sessions_total, field="sessions total", maximum=MAX_SESSIONS)
-    _bounded(validity_days, field="validity days", maximum=MAX_VALIDITY_DAYS)
+    require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
+    require_bounded_int(validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS)
     with store.transaction():
         clean_price = None
         if price_code is not None:
