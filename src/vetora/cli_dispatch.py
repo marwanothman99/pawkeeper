@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from vetora.store import Store
 
@@ -80,3 +80,11 @@ def add_status_verbs(
         if at:
             step.add_argument("--at", help="ISO-8601 with timezone")
         step.set_defaults(target_status=target)
+
+
+def add_group(
+    commands: argparse._SubParsersAction[Any], name: str, help_text: str
+) -> argparse._SubParsersAction[Any]:
+    """One command group whose leaves all carry ``action``."""
+    group = commands.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
+    return cast("argparse._SubParsersAction[Any]", group)

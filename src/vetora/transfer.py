@@ -13,7 +13,9 @@ only; recreating them row by row would forge an audit trail. Service
 areas and packages are reference data and import like kennels and
 procedures; package purchases and service bookings export for the
 record only, because recreating them would forge prepaid-session
-usage and attendance history.
+usage and attendance history. Nutrition plans, weight entries and
+plan reviews likewise export for the record only; recreating them
+would forge clinical history and review decisions.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -130,6 +132,16 @@ ENTITY_QUERIES: dict[str, str] = {
     " s.created_by, s.checked_in_at, s.completed_at, s.created_at"
     " FROM service_bookings s JOIN service_areas ar ON ar.id = s.area_id"
     " ORDER BY s.id",
+    "nutrition_plans": "SELECT id, animal_id, veterinarian_id, goal,"
+    " start_weight_grams, target_weight_grams, daily_kcal, food_name,"
+    " grams_per_day, starts_on, review_on, status, created_by, created_at,"
+    " closed_by, closed_at, closed_reason FROM nutrition_plans ORDER BY id",
+    "weight_entries": "SELECT id, animal_id, plan_id, recorded_on,"
+    " weight_grams, body_condition_score, recorded_by, source, visit_id,"
+    " created_at FROM weight_entries ORDER BY id",
+    "plan_reviews": "SELECT id, plan_id, reviewed_on, reviewer_id, decision,"
+    " new_daily_kcal, next_review_on, notes, created_at"
+    " FROM plan_reviews ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
