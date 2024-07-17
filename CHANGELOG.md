@@ -5,6 +5,45 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-22
+
+### Added
+
+- Nutrition and weight-management plans (migration 21).
+  `nutrition-plan add/list/show/pause/resume/cancel/achieve` starts a
+  veterinarian's plan for one animal: a `lose`, `gain` or `maintain`
+  goal (maintain within 2%), start and target weights whose direction
+  must match the goal, a daily calorie allowance with the food and
+  grams that deliver it, and a review date. One plan per animal is
+  active at a time, enforced by a partial unique index; a paused plan
+  does not block a new one and resuming into a clash refuses.
+  Achieved and cancelled plans are final and record who closed them
+  and why. `weight record/list` keeps the append-only weight history
+  with optional body condition score (1-9) and visit, manual or
+  service source; entries are never future-dated, a second entry on
+  the same day supersedes the first for progress while both remain
+  listed, an entry without a plan attaches to the active plan, and
+  the animal's headline weight follows its newest entry.
+  `nutrition-plan progress` reports change, percent of goal travelled
+  (over 100 when overshot, `null` for maintain), the weekly rate
+  between first and last entry, and the projected target date at that
+  rate. `nutrition-plan review/reviews` records the reviewing
+  veterinarian's decision - continue, adjust, achieve or pause; a
+  review is the only way to change the calorie allowance, and
+  achieving, by review or directly, is refused until the latest
+  recorded weight crosses the target. `nutrition-plan overdue` lists
+  active plans past their review date, most overdue first. Plans,
+  weight entries and reviews export for the record only; recreating
+  them would forge clinical history. Health counts cover the new
+  tables.
+
+### Changed
+
+- Bounded-integer validation, the UTC calendar day and CLI command
+  groups are shared helpers (`validation.require_bounded_int`,
+  `validation.utc_today`, `cli_dispatch.add_group`) instead of
+  per-module copies.
+
 ## [0.24.0] - 2026-12-22
 
 ### Added
