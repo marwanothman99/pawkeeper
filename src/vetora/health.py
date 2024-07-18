@@ -44,6 +44,9 @@ _COUNTS_SQL = (
     "UNION ALL SELECT 'service_packages', COUNT(*) FROM service_packages "
     "UNION ALL SELECT 'package_purchases', COUNT(*) FROM package_purchases "
     "UNION ALL SELECT 'service_bookings', COUNT(*) FROM service_bookings "
+    "UNION ALL SELECT 'nutrition_plans', COUNT(*) FROM nutrition_plans "
+    "UNION ALL SELECT 'weight_entries', COUNT(*) FROM weight_entries "
+    "UNION ALL SELECT 'plan_reviews', COUNT(*) FROM plan_reviews "
     "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 

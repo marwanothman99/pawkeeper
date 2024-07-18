@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any, cast
+from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import Spec, add_group, add_status_verbs, dispatch_table
 from vetora.service_bookings import (
     BOOKING_STATUSES,
     book_service,
@@ -38,15 +38,8 @@ _STATUS_VERBS = {
 }
 
 
-def _group(
-    commands: argparse._SubParsersAction[Any], name: str, help_text: str
-) -> argparse._SubParsersAction[Any]:
-    group = commands.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
-    return cast("argparse._SubParsersAction[Any]", group)
-
-
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
-    area = _group(commands, "service-area", "grooming and daycare areas")
+    area = add_group(commands, "service-area", "grooming and daycare areas")
     add = area.add_parser("add", help="add a service area")
     add.add_argument("--name", required=True)
     add.add_argument("--kind", choices=SERVICE_KINDS, required=True)
@@ -62,7 +55,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     occ.add_argument("--kind", choices=SERVICE_KINDS)
     add_branch_option(occ, only=True)
 
-    package = _group(commands, "package", "prepaid grooming/daycare session packages")
+    package = add_group(commands, "package", "prepaid grooming/daycare session packages")
     add = package.add_parser("add", help="add a session package")
     add.add_argument("--code", required=True)
     add.add_argument("--name", required=True)
@@ -74,7 +67,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--kind", choices=SERVICE_KINDS)
     listing.add_argument("--active-only", action="store_true")
 
-    purchase = _group(commands, "package-purchase", "packages bought for an animal")
+    purchase = add_group(commands, "package-purchase", "packages bought for an animal")
     buy = purchase.add_parser("buy", help="buy a package for an animal")
     buy.add_argument("--animal-id", type=int, required=True)
     buy.add_argument("--package-code", required=True)
@@ -88,7 +81,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     expire = purchase.add_parser("expire", help="expire purchases past validity")
     expire.add_argument("--as-of", required=True, help="YYYY-MM-DD")
 
-    booking = _group(commands, "service-booking", "grooming and daycare bookings")
+    booking = add_group(commands, "service-booking", "grooming and daycare bookings")
     book = booking.add_parser("book", help="book a grooming/daycare session")
     book.add_argument("--animal-id", type=int, required=True)
     book.add_argument("--area-id", type=int, required=True)

@@ -106,6 +106,18 @@ def require_positive_id(value: int, *, field: str) -> int:
     return value
 
 
+def require_bounded_int(value: int, *, field: str, minimum: int, maximum: int) -> int:
+    """An integer inside inclusive bounds; booleans are not integers here."""
+    if isinstance(value, bool) or not minimum <= value <= maximum:
+        raise ValidationError(f"{field} must be between {minimum} and {maximum}")
+    return value
+
+
+def utc_today() -> date:
+    """Today in UTC, the clinic-wide calendar for date-only fields."""
+    return datetime.now(timezone.utc).date()
+
+
 def require_limit(value: int) -> int:
     """List limits are explicit and positive; nothing is clamped."""
     if value <= 0:

@@ -192,6 +192,45 @@ vetora --db clinic.db --actor reception service-booking complete 1
 vetora --db clinic.db service-area occupancy --date 2026-02-05
 ```
 
+## Nutrition and weight management
+
+A nutrition plan is a veterinarian's weight prescription for one
+animal: a goal (`lose`, `gain` or `maintain` within 2%), start and
+target weights, a daily calorie allowance with the food and grams
+that deliver it, and a review date. The target must match the goal's
+direction, and an animal has at most one active plan at a time.
+Weight entries are append-only - a second entry on the same day
+supersedes the first for progress, and both stay in the history - and
+an entry recorded without a plan attaches to the active plan.
+`nutrition-plan progress` reports change, percent of the goal
+travelled (overshooting reports over 100), the weekly rate between
+first and last entry, and the projected date the target is reached
+at that rate. Reviews are the only way to adjust the calorie
+allowance; a review can also continue, pause or achieve the plan,
+and achieving is refused until the latest recorded weight crosses
+the target. `nutrition-plan overdue` lists active plans past their
+review date.
+
+```bash
+vetora --db clinic.db --actor reception nutrition-plan add \
+  --animal-id 1 --veterinarian-id 1 --goal lose \
+  --start-weight-grams 8200 --target-weight-grams 7000 \
+  --daily-kcal 320 --food-name "Weight control" --grams-per-day 95 \
+  --starts-on 2026-02-01 --review-on 2026-02-15
+vetora --db clinic.db --actor reception weight record \
+  --animal-id 1 --recorded-on 2026-02-01 --weight-grams 8200 \
+  --body-condition-score 7
+vetora --db clinic.db --actor reception weight record \
+  --animal-id 1 --recorded-on 2026-02-15 --weight-grams 7900 \
+  --body-condition-score 6
+vetora --db clinic.db nutrition-plan progress 1 --as-of 2026-02-15
+vetora --db clinic.db --actor reception nutrition-plan review 1 \
+  --reviewer-id 1 --reviewed-on 2026-02-15 --decision adjust \
+  --new-daily-kcal 300 --next-review-on 2026-03-01
+vetora --db clinic.db weight list --animal-id 1
+vetora --db clinic.db nutrition-plan overdue --as-of 2026-03-02
+```
+
 Laboratory orders (`lab order/collect/result`) track samples through
 to results, flagging numeric analytes against their reference ranges;
 `lab abnormal` lists every non-normal result with owner contact.
