@@ -10,6 +10,10 @@ so ``sessions_used`` only ever counts work that really happened.
 Migration 21 adds nutrition plans (one active per animal, enforced
 by a partial unique index), the append-only weight entries behind
 them, and the plan reviews that adjust the calorie allowance.
+
+Migration 22 adds telemedicine consultations, their append-only
+consent records (the latest row per consult and type is the current
+position) and the notes/advice timeline kept during a consult.
 """
 
 from __future__ import annotations
@@ -149,6 +153,71 @@ SERVICES_MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX plan_reviews_plan_idx
             ON plan_reviews(plan_id, reviewed_on, id);
+        """,
+    ),
+    (
+        22,
+        """
+        CREATE TABLE tele_consults (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            veterinarian_id INTEGER NOT NULL REFERENCES staff(id),
+            branch_id INTEGER REFERENCES branches(id),
+            channel TEXT NOT NULL CHECK (channel IN ('video', 'phone', 'chat')),
+            starts_at TEXT NOT NULL,
+            ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+            status TEXT NOT NULL DEFAULT 'scheduled'
+                CHECK (status IN ('scheduled', 'consent_pending', 'ready',
+                                  'in_progress', 'completed', 'cancelled',
+                                  'no_show', 'failed')),
+            reason TEXT NOT NULL,
+            meeting_ref TEXT,
+            recording_requested INTEGER NOT NULL DEFAULT 0
+                CHECK (recording_requested IN (0, 1)),
+            consent_revoked INTEGER NOT NULL DEFAULT 0
+                CHECK (consent_revoked IN (0, 1)),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            ended_at TEXT,
+            outcome TEXT CHECK (status != 'completed' OR outcome IS NOT NULL),
+            follow_up_required INTEGER NOT NULL DEFAULT 0
+                CHECK (follow_up_required IN (0, 1)),
+            status_reason TEXT
+        );
+        CREATE INDEX tele_consults_vet_idx
+            ON tele_consults(veterinarian_id, starts_at, ends_at);
+        CREATE INDEX tele_consults_animal_idx
+            ON tele_consults(animal_id, starts_at, ends_at);
+        CREATE INDEX tele_consults_status_idx
+            ON tele_consults(status, starts_at, id);
+        CREATE TABLE tele_consents (
+            id INTEGER PRIMARY KEY,
+            consult_id INTEGER NOT NULL REFERENCES tele_consults(id),
+            owner_id INTEGER NOT NULL REFERENCES owners(id),
+            consent_type TEXT NOT NULL
+                CHECK (consent_type IN ('recording', 'data_sharing', 'treatment')),
+            status TEXT NOT NULL
+                CHECK (status IN ('granted', 'declined', 'revoked')),
+            recorded_by TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            method TEXT NOT NULL
+                CHECK (method IN ('verbal', 'written', 'electronic')),
+            notes TEXT
+        );
+        CREATE INDEX tele_consents_consult_idx
+            ON tele_consents(consult_id, consent_type, id);
+        CREATE TABLE tele_notes (
+            id INTEGER PRIMARY KEY,
+            consult_id INTEGER NOT NULL REFERENCES tele_consults(id),
+            author TEXT NOT NULL,
+            kind TEXT NOT NULL
+                CHECK (kind IN ('note', 'advice', 'prescription_ref')),
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX tele_notes_consult_idx
+            ON tele_notes(consult_id, id);
         """,
     ),
 )
