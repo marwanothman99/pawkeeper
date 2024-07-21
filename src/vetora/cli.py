@@ -34,6 +34,7 @@ from vetora import (
     cli_rota,
     cli_services,
     cli_surgery,
+    cli_telemedicine,
     cli_transfer,
 )
 from vetora.backup import restore_database
@@ -72,6 +73,7 @@ HANDLERS = {
     "service-booking": cli_services,
     "nutrition-plan": cli_nutrition,
     "weight": cli_nutrition,
+    "tele-consult": cli_telemedicine,
     "medicine": cli_inventory,
     "controlled": cli_controlled,
     "stock-count": cli_inventory,
@@ -144,6 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_boarding.add_commands(commands)
     cli_services.add_commands(commands)
     cli_nutrition.add_commands(commands)
+    cli_telemedicine.add_commands(commands)
     cli_inventory.add_commands(commands)
     cli_controlled.add_commands(commands)
     cli_insurance.add_commands(commands)
