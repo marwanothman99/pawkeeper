@@ -15,7 +15,9 @@ procedures; package purchases and service bookings export for the
 record only, because recreating them would forge prepaid-session
 usage and attendance history. Nutrition plans, weight entries and
 plan reviews likewise export for the record only; recreating them
-would forge clinical history and review decisions.
+would forge clinical history and review decisions. Tele consults,
+their consent records and notes export for the record only too;
+recreating them would forge consent and clinical advice.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -142,6 +144,14 @@ ENTITY_QUERIES: dict[str, str] = {
     "plan_reviews": "SELECT id, plan_id, reviewed_on, reviewer_id, decision,"
     " new_daily_kcal, next_review_on, notes, created_at"
     " FROM plan_reviews ORDER BY id",
+    "tele_consults": "SELECT id, animal_id, veterinarian_id, branch_id, channel,"
+    " starts_at, ends_at, status, reason, meeting_ref, recording_requested,"
+    " consent_revoked, created_by, created_at, started_at, ended_at, outcome,"
+    " follow_up_required, status_reason FROM tele_consults ORDER BY id",
+    "tele_consents": "SELECT id, consult_id, owner_id, consent_type, status,"
+    " recorded_by, recorded_at, method, notes FROM tele_consents ORDER BY id",
+    "tele_notes": "SELECT id, consult_id, author, kind, body, created_at"
+    " FROM tele_notes ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

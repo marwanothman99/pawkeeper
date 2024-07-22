@@ -417,7 +417,7 @@ def test_migration_19_upgrades_live_schema_18_data(tmp_path: Path) -> None:
     connection.commit()
     connection.close()
     with Store(path) as store:
-        assert store.schema_version == 21
+        assert store.schema_version == 22
         receive_stock(
             store,
             actor="nurse-a",

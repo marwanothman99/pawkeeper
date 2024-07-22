@@ -4,9 +4,10 @@ An appointment occupies three resources at once - the veterinarian, the
 room and the animal - and a clash on any of them refuses the booking.
 Cancelled and no-show appointments free their slot; completed ones keep it,
 because they really happened. Surgery cases occupy the same resources
-(surgeon, anaesthetist, theatre, animal), so one shared conflict check
-covers both tables: an appointment cannot double-book a surgeon, and a
-case cannot double-book a consulting veterinarian. Overlap is half-open:
+(surgeon, anaesthetist, theatre, animal) and tele consults occupy the
+veterinarian and animal, so one shared conflict check covers all three
+tables: an appointment cannot double-book a surgeon or a veterinarian
+mid-tele-consult, and neither can double-book a consulting veterinarian. Overlap is half-open:
 an appointment ending
 at 10:00 and another starting at 10:00 do not conflict. The room must be
 at the veterinarian's home branch (see ``vetora.branches``), unless that

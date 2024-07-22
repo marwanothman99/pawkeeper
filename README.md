@@ -231,6 +231,48 @@ vetora --db clinic.db weight list --animal-id 1
 vetora --db clinic.db nutrition-plan overdue --as-of 2026-03-02
 ```
 
+## Telemedicine
+
+A tele consult books one veterinarian for one animal over video, phone
+or chat, for 5 minutes to 4 hours, optionally on a branch's list; it
+occupies the veterinarian and the animal, so it cannot double-book an
+in-person appointment or a surgery case, and they cannot double-book
+it. Consent is append-only: each grant, decline or revocation is a new
+row and the latest per type (`treatment`, `recording`, `data_sharing`)
+is the current position, recorded for the animal's owner - only that
+owner can consent. A consult cannot start until treatment consent is
+granted, plus recording consent when `--recording` was booked;
+`data_sharing` is recorded but never gates care. Recording consent
+moves the consult to `ready` when the gate is met and back to
+`consent_pending` when it is not. Withdrawing consent mid-consult sets
+a wrap-up flag: no new advice or prescription references until consent
+is granted again, only a plain note and then completion (which requires
+an outcome and can flag follow-up) or failure. A no-show can only be
+marked at or after the scheduled start, and cancellation closes at the
+scheduled end. Notes, advice and prescription references (a reference
+to a prescription issued through the usual clinical route, not
+prescribing itself) form the consult timeline.
+
+```bash
+vetora --db clinic.db --actor reception tele-consult book \
+  --animal-id 1 --veterinarian-id 1 --channel video \
+  --starts-at 2026-03-02T10:00:00Z --duration-minutes 30 \
+  --reason "skin check" --recording
+vetora --db clinic.db --actor reception tele-consult consent 1 \
+  --type treatment --status granted --method electronic
+vetora --db clinic.db --actor reception tele-consult consent 1 \
+  --type recording --status granted --method verbal
+vetora --db clinic.db --actor reception tele-consult start 1 \
+  --meeting-ref meet-1 --at 2026-03-02T10:01:00Z
+vetora --db clinic.db --actor reception tele-consult note 1 \
+  --kind advice --body "Keep the cone on and recheck in a week"
+vetora --db clinic.db --actor reception tele-consult complete 1 \
+  --outcome "Improving" --follow-up-required --at 2026-03-02T10:20:00Z
+vetora --db clinic.db tele-consult list --status completed
+vetora --db clinic.db tele-consult consents 1
+vetora --db clinic.db tele-consult notes 1
+```
+
 Laboratory orders (`lab order/collect/result`) track samples through
 to results, flagging numeric analytes against their reference ranges;
 `lab abnormal` lists every non-normal result with owner contact.
