@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_row
+from vetora.common import bool_fields, fetch_dict
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
@@ -76,13 +76,12 @@ def create_owner(
 
 def get_owner(store: Store, owner_id: int) -> dict[str, Any]:
     require_positive_id(owner_id, field="owner id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         "SELECT id, full_name, email, phone, address, created_at FROM owners WHERE id = ?",
         (owner_id,),
         missing=f"owner {owner_id} does not exist",
     )
-    return _row(row)
 
 
 def list_owners(
@@ -165,15 +164,17 @@ def _validate_birth_date(value: str | None) -> str | None:
 
 def get_animal(store: Store, animal_id: int) -> dict[str, Any]:
     require_positive_id(animal_id, field="animal id")
-    row = fetch_row(
-        store,
-        "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
-        " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
-        " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
-        (animal_id,),
-        missing=f"animal {animal_id} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
+            " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
+            " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
+            (animal_id,),
+            missing=f"animal {animal_id} does not exist",
+        ),
+        "neutered",
     )
-    return bool_fields(row, "neutered")
 
 
 def list_animals(
@@ -221,13 +222,15 @@ def create_staff(
 
 def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
     require_positive_id(staff_id, field="staff id")
-    row = fetch_row(
-        store,
-        _STAFF_SELECT + " WHERE s.id = ?",
-        (staff_id,),
-        missing=f"staff member {staff_id} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            _STAFF_SELECT + " WHERE s.id = ?",
+            (staff_id,),
+            missing=f"staff member {staff_id} does not exist",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
@@ -275,13 +278,12 @@ def create_room(
 
 def get_room(store: Store, room_id: int) -> dict[str, Any]:
     require_positive_id(room_id, field="room id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _ROOM_SELECT + " WHERE r.id = ?",
         (room_id,),
         missing=f"room {room_id} does not exist",
     )
-    return _row(row)
 
 
 def list_rooms(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:

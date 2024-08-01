@@ -13,8 +13,8 @@ from typing import Any
 
 from vetora.clinical import get_visit
 from vetora.common import (
+    fetch_dict,
     fetch_dicts,
-    fetch_row,
     insert_or_conflict,
     now_iso,
     require_transition,
@@ -103,13 +103,12 @@ def order_lab_test(
 def get_lab_order(store: Store, order_id: int) -> dict[str, Any]:
     if order_id <= 0:
         raise ValidationError("lab order id must be a positive id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _SELECT + " WHERE o.id = ?",
         (order_id,),
         missing=f"lab order {order_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_lab_orders(

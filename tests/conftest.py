@@ -11,6 +11,7 @@ import pytest
 
 from vetora.cli import main as cli_main
 from vetora.clinical import open_visit
+from vetora.errors import ValidationError
 from vetora.migrations import MIGRATIONS
 from vetora.quality import run_quality
 from vetora.registry import create_animal, create_owner, create_room, create_staff
@@ -19,6 +20,8 @@ from vetora.store import Store
 from vetora.surgery import schedule_case, update_checklist
 from vetora.surgery_lifecycle import advance_case
 from vetora.surgery_procedures import create_procedure
+from vetora.transfer import export_entity
+from vetora.transfer_import import import_entity
 
 ACTOR = "reception"
 # Shared CLI argv for creating the fixture veterinarian.
@@ -179,6 +182,47 @@ def ok_json_as(db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: 
     capsys.readouterr()
     assert cli_main(["--db", str(db), "--actor", actor, "--json", *argv]) == 0
     return json.loads(capsys.readouterr().out)
+
+
+def create_second_animal(store: Store, clinic: dict[str, int]) -> dict[str, object]:
+    """Miso the cat, same owner as the fixture animal."""
+    return create_animal(
+        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
+    )
+
+
+def create_inactive_veterinarian(store: Store) -> dict[str, object]:
+    """A veterinarian who has left; booking work for them must refuse."""
+    return create_staff(
+        store,
+        actor=ACTOR,
+        full_name="Former Vet",
+        role="veterinarian",
+        email="former@example.com",
+        active=False,
+    )
+
+
+def assert_export_only(store: Store, tmp_path: Path, entities: tuple[str, ...]) -> None:
+    """Each entity exports its one row and refuses to import it back."""
+    for entity in entities:
+        out = tmp_path / f"{entity}.json"
+        result = export_entity(store, entity=entity, export_format="json", out_path=str(out))
+        assert result["rows"] == 1
+        assert json.loads(out.read_text(encoding="utf-8"))[0]["id"] == 1
+        with pytest.raises(ValidationError, match="not importable"):
+            import_entity(store, actor=ACTOR, entity=entity, import_format="json", in_path=str(out))
+
+
+def seed_cli_clinic(db: Path, *, animal_weight_grams: int | None = None) -> None:
+    """Owner 1, animal 1 and veterinarian 1 through the real CLI."""
+    ok_cli_as(db, ACTOR, "init")
+    ok_cli_as(db, ACTOR, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    animal = ["animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog"]
+    if animal_weight_grams is not None:
+        animal += ["--weight-grams", str(animal_weight_grams)]
+    ok_cli_as(db, ACTOR, *animal)
+    ok_cli_as(db, ACTOR, *STAFF_ADD)
 
 
 def database_at_schema(path: Path, version: int) -> sqlite3.Connection:

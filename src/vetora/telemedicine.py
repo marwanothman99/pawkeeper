@@ -29,7 +29,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.store import Store
@@ -148,13 +148,14 @@ def book_tele_consult(
 
 def get_tele_consult(store: Store, consult_id: int) -> dict[str, Any]:
     require_positive_id(consult_id, field="tele consult id")
-    row = fetch_row(
-        store,
-        _SELECT + " WHERE t.id = ?",
-        (consult_id,),
-        missing=f"tele consult {consult_id} does not exist",
+    return _present(
+        fetch_dict(
+            store,
+            _SELECT + " WHERE t.id = ?",
+            (consult_id,),
+            missing=f"tele consult {consult_id} does not exist",
+        )
     )
-    return _present(row_dict(row))
 
 
 def list_tele_consults(

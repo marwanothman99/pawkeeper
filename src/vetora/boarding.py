@@ -20,12 +20,11 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_status,
     bool_fields,
+    fetch_dict,
     fetch_dicts,
-    fetch_row,
     insert_or_conflict,
     now_iso,
     require_transition,
-    row_dict,
 )
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal
@@ -101,13 +100,15 @@ def create_kennel(
 
 def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
     require_positive_id(kennel_id, field="kennel id")
-    row = fetch_row(
-        store,
-        _KENNEL_SELECT + " WHERE k.id = ?",
-        (kennel_id,),
-        missing=f"kennel {kennel_id} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            _KENNEL_SELECT + " WHERE k.id = ?",
+            (kennel_id,),
+            missing=f"kennel {kennel_id} does not exist",
+        ),
+        "isolation",
     )
-    return bool_fields(row, "isolation")
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
@@ -207,13 +208,12 @@ def reserve_stay(
 
 def get_stay(store: Store, stay_id: int) -> dict[str, Any]:
     require_positive_id(stay_id, field="stay id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _STAY_SELECT + " WHERE b.id = ?",
         (stay_id,),
         missing=f"boarding stay {stay_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_stays(

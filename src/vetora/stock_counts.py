@@ -17,7 +17,7 @@ import json
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import bool_fields, fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.stock import apply_movement
@@ -84,13 +84,12 @@ _COUNT_SELECT = (
 def get_stock_count(store: Store, count_id: int) -> dict[str, Any]:
     if count_id <= 0:
         raise ValidationError("stock count id must be a positive id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _COUNT_SELECT + " WHERE c.id = ? GROUP BY c.id",
         (count_id,),
         missing=f"stock count {count_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_stock_counts(

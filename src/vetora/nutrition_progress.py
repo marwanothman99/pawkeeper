@@ -20,7 +20,7 @@ import math
 from datetime import date, timedelta
 from typing import Any
 
-from vetora.common import audit_status, fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import audit_status, fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
     MAX_DAILY_KCAL,
@@ -143,13 +143,12 @@ def list_plan_reviews(store: Store, *, plan_id: int) -> list[dict[str, Any]]:
 
 
 def _get_review(store: Store, review_id: int) -> dict[str, Any]:
-    row = fetch_row(
+    return fetch_dict(
         store,
         _REVIEW_SELECT + " WHERE r.id = ?",
         (review_id,),
         missing=f"plan review {review_id} does not exist",
     )
-    return row_dict(row)
 
 
 def review_nutrition_plan(

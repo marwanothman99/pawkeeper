@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
@@ -58,14 +58,16 @@ def create_procedure(
 
 def get_procedure(store: Store, code: str) -> dict[str, Any]:
     clean_code = require_text(code, field="procedure code", max_length=64).upper()
-    row = fetch_row(
-        store,
-        "SELECT id, code, name, typical_duration_minutes, price_code, active, created_at"
-        " FROM surgery_procedures WHERE code = ?",
-        (clean_code,),
-        missing=f"procedure {clean_code} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            "SELECT id, code, name, typical_duration_minutes, price_code, active, created_at"
+            " FROM surgery_procedures WHERE code = ?",
+            (clean_code,),
+            missing=f"procedure {clean_code} does not exist",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def list_procedures(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:

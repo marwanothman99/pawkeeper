@@ -22,11 +22,10 @@ from typing import Any
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_status,
+    fetch_dict,
     fetch_dicts,
-    fetch_row,
     now_iso,
     require_transition,
-    row_dict,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal
@@ -166,13 +165,12 @@ def book_service(
 
 def get_service_booking(store: Store, booking_id: int) -> dict[str, Any]:
     require_positive_id(booking_id, field="service booking id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _BOOKING_SELECT + " WHERE s.id = ?",
         (booking_id,),
         missing=f"service booking {booking_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_service_bookings(

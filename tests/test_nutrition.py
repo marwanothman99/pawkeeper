@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from conftest import ACTOR, STAFF_ADD, ok_cli_as, ok_json_as, run_cli_as
+from conftest import (
+    ACTOR,
+    assert_export_only,
+    create_inactive_veterinarian,
+    create_second_animal,
+    ok_cli_as,
+    ok_json_as,
+    run_cli_as,
+    seed_cli_clinic,
+)
 from vetora.clinical import open_visit
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
@@ -25,10 +33,8 @@ from vetora.nutrition_progress import (
     review_nutrition_plan,
 )
 from vetora.nutrition_weights import list_weight_entries, record_weight
-from vetora.registry import create_animal, create_staff, get_animal
+from vetora.registry import get_animal
 from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
 
 
 def make_plan(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -59,12 +65,6 @@ def weigh(
         recorded_on=recorded_on,
         weight_grams=weight_grams,
         **overrides,
-    )
-
-
-def make_cat(store: Store, clinic: dict[str, int]) -> dict[str, Any]:
-    return create_animal(
-        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
     )
 
 
@@ -103,14 +103,7 @@ def test_plan_validation_and_veterinarian_rules(store: Store, clinic: dict[str, 
             make_plan(store, clinic, **overrides)
     with pytest.raises(ValidationError, match="not a veterinarian"):
         make_plan(store, clinic, veterinarian_id=clinic["nurse_id"])
-    inactive = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="Former Vet",
-        role="veterinarian",
-        email="former@example.com",
-        active=False,
-    )
+    inactive = create_inactive_veterinarian(store)
     with pytest.raises(InvalidStateError, match="inactive"):
         make_plan(store, clinic, veterinarian_id=inactive["id"])
     with pytest.raises(NotFoundError, match="animal 999"):
@@ -165,7 +158,7 @@ def test_weight_entries_supersede_and_headline_weight(store: Store, clinic: dict
 
 def test_weight_entry_validation(store: Store, clinic: dict[str, int]) -> None:
     plan = make_plan(store, clinic)
-    other = make_cat(store, clinic)
+    other = create_second_animal(store, clinic)
     standalone = weigh(store, clinic, "2026-01-02", 4000, animal_id=other["id"], source="service")
     assert standalone["plan_id"] is None
     cases: list[dict[str, Any]] = [
@@ -369,7 +362,7 @@ def test_review_validation(store: Store, clinic: dict[str, int]) -> None:
 
 def test_overdue_reviews(store: Store, clinic: dict[str, int]) -> None:
     plan = make_plan(store, clinic)
-    other = make_cat(store, clinic)
+    other = create_second_animal(store, clinic)
     make_plan(store, clinic, animal_id=other["id"], starts_on="2025-12-01", review_on="2026-01-05")
     assert overdue_reviews(store, as_of="2026-01-05") == []
     overdue = overdue_reviews(store, as_of="2026-01-20")
@@ -390,34 +383,12 @@ def test_transfer_export_only_and_health_counts(
     counts = health_report(store)["counts"]
     assert counts["nutrition_plans"] == 1 and counts["weight_entries"] == 1
     assert counts["plan_reviews"] == 1
-    for entity in ("nutrition_plans", "weight_entries", "plan_reviews"):
-        out = tmp_path / f"{entity}.json"
-        result = export_entity(store, entity=entity, export_format="json", out_path=str(out))
-        assert result["rows"] == 1
-        assert json.loads(out.read_text(encoding="utf-8"))[0]["id"] == 1
-        with pytest.raises(ValidationError, match="not importable"):
-            import_entity(store, actor=ACTOR, entity=entity, import_format="json", in_path=str(out))
+    assert_export_only(store, tmp_path, ("nutrition_plans", "weight_entries", "plan_reviews"))
 
 
 def test_nutrition_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
-    ok_cli_as(db, ACTOR, "init")
-    ok_cli_as(db, ACTOR, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
-    ok_cli_as(
-        db,
-        ACTOR,
-        "animal",
-        "add",
-        "--species",
-        "dog",
-        "--name",
-        "Biscuit",
-        "--owner-id",
-        "1",
-        "--weight-grams",
-        "10000",
-    )
-    ok_cli_as(db, ACTOR, *STAFF_ADD)
+    seed_cli_clinic(db, animal_weight_grams=10000)
     plan_add = (
         "nutrition-plan",
         "add",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, fetch_row, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
 from vetora.registry import get_animal
@@ -120,13 +120,12 @@ def record_weight(
 
 def get_weight_entry(store: Store, entry_id: int) -> dict[str, Any]:
     require_positive_id(entry_id, field="weight entry id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         ENTRY_SELECT + " WHERE w.id = ?",
         (entry_id,),
         missing=f"weight entry {entry_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_weight_entries(

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.telemedicine import (
@@ -127,13 +127,12 @@ def record_consent(
             f"{consent_type} {status} ({method})",
             now_iso(),
         )
-    row = fetch_row(
+    result = fetch_dict(
         store,
         _CONSENT_SELECT + " WHERE c.id = ?",
         (consent_id,),
         missing=f"tele consent {consent_id} does not exist",
     )
-    result = row_dict(row)
     result["current"] = True
     result["consult_status"] = get_tele_consult(store, consult_id)["status"]
     return result
@@ -180,13 +179,12 @@ def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str)
         )
         note_id = int(cursor.lastrowid or 0)
         store.audit(actor, "note", "tele_consult", consult_id, kind, now_iso())
-    row = fetch_row(
+    return fetch_dict(
         store,
         _NOTE_SELECT + " WHERE id = ?",
         (note_id,),
         missing=f"tele note {note_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_notes(store: Store, consult_id: int) -> list[dict[str, Any]]:

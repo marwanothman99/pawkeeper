@@ -24,12 +24,11 @@ from typing import Any
 
 from vetora.common import (
     audit_status,
+    fetch_dict,
     fetch_dicts,
-    fetch_row,
     insert_or_conflict,
     now_iso,
     require_transition,
-    row_dict,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -170,13 +169,12 @@ def create_nutrition_plan(
 
 def get_nutrition_plan(store: Store, plan_id: int) -> dict[str, Any]:
     require_positive_id(plan_id, field="nutrition plan id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         PLAN_SELECT + " WHERE p.id = ?",
         (plan_id,),
         missing=f"nutrition plan {plan_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_nutrition_plans(

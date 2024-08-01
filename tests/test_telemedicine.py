@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -10,24 +9,24 @@ import pytest
 
 from conftest import (
     ACTOR,
-    STAFF_ADD,
+    assert_export_only,
     book_clinic_appointment,
+    create_inactive_veterinarian,
+    create_second_animal,
     database_at_schema,
     ok_cli_as,
     ok_json_as,
     run_cli_as,
+    seed_cli_clinic,
     table_names,
 )
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
-from vetora.registry import create_animal, create_owner, create_staff
-from vetora.scheduling import book_appointment
+from vetora.registry import create_owner, create_staff
 from vetora.store import Store
 from vetora.telemedicine import book_tele_consult, get_tele_consult, list_tele_consults
 from vetora.telemedicine_lifecycle import transition_tele_consult
 from vetora.telemedicine_records import add_note, list_consents, list_notes, record_consent
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
 
 START = "2026-03-02T10:00:00Z"
 
@@ -52,7 +51,7 @@ def consent(
     status: str = "granted",
     **overrides: Any,
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
+    values = {
         "actor": ACTOR,
         "consult_id": consult_id,
         "consent_type": consent_type,
@@ -80,15 +79,9 @@ def second_vet(store: Store) -> dict[str, Any]:
     return create_staff(
         store,
         actor=ACTOR,
-        full_name="Edsger Dijkstra",
+        full_name="Barbara Liskov",
         role="veterinarian",
-        email="edsger@example.com",
-    )
-
-
-def second_animal(store: Store, clinic: dict[str, int]) -> dict[str, Any]:
-    return create_animal(
-        store, actor=ACTOR, owner_id=clinic["owner_id"], name="Miso", species="cat"
+        email="barbara@example.com",
     )
 
 
@@ -130,14 +123,7 @@ def test_booking_validation_and_veterinarian_rules(store: Store, clinic: dict[st
             make_consult(store, clinic, **overrides)
     with pytest.raises(ValidationError, match="not a veterinarian"):
         make_consult(store, clinic, veterinarian_id=clinic["nurse_id"])
-    inactive = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="Former Vet",
-        role="veterinarian",
-        email="former@example.com",
-        active=False,
-    )
+    inactive = create_inactive_veterinarian(store)
     with pytest.raises(InvalidStateError, match="inactive"):
         make_consult(store, clinic, veterinarian_id=inactive["id"])
     with pytest.raises(NotFoundError, match="animal 999"):
@@ -148,7 +134,7 @@ def test_booking_validation_and_veterinarian_rules(store: Store, clinic: dict[st
 
 def test_vet_and_animal_overlap_with_tele_consults(store: Store, clinic: dict[str, int]) -> None:
     make_consult(store, clinic)
-    cat = second_animal(store, clinic)
+    cat = create_second_animal(store, clinic)
     with pytest.raises(ConflictError, match="veterinarian is already booked by tele consult"):
         make_consult(store, clinic, animal_id=cat["id"], starts_at="2026-03-02T10:15:00Z")
     vet2 = second_vet(store)
@@ -160,22 +146,13 @@ def test_vet_and_animal_overlap_with_tele_consults(store: Store, clinic: dict[st
 
 def test_cross_conflict_with_in_person_appointments(store: Store, clinic: dict[str, int]) -> None:
     book_clinic_appointment(store, clinic, starts_at=START)
-    cat = second_animal(store, clinic)
+    cat = create_second_animal(store, clinic)
     with pytest.raises(ConflictError, match="veterinarian is already booked by appointment"):
         make_consult(store, clinic, animal_id=cat["id"], starts_at="2026-03-02T10:15:00Z")
     # And the other way round: a tele consult blocks an appointment.
     make_consult(store, clinic, animal_id=cat["id"], starts_at="2026-03-02T12:00:00Z")
     with pytest.raises(ConflictError, match="veterinarian is already booked by tele consult"):
-        book_appointment(
-            store,
-            actor=ACTOR,
-            animal_id=clinic["animal_id"],
-            veterinarian_id=clinic["veterinarian_id"],
-            room_id=clinic["room_id"],
-            starts_at="2026-03-02T12:15:00Z",
-            duration_minutes=30,
-            reason="limp",
-        )
+        book_clinic_appointment(store, clinic, starts_at="2026-03-02T12:15:00Z")
 
 
 def test_cancelled_and_failed_free_the_slot_completed_keeps_it(
@@ -373,13 +350,7 @@ def test_transfer_export_only_and_health_counts(
     counts = health_report(store)["counts"]
     assert counts["tele_consults"] == 1 and counts["tele_consents"] == 1
     assert counts["tele_notes"] == 1
-    for entity in ("tele_consults", "tele_consents", "tele_notes"):
-        out = tmp_path / f"{entity}.json"
-        result = export_entity(store, entity=entity, export_format="json", out_path=str(out))
-        assert result["rows"] == 1
-        assert json.loads(out.read_text(encoding="utf-8"))[0]["id"] == 1
-        with pytest.raises(ValidationError, match="not importable"):
-            import_entity(store, actor=ACTOR, entity=entity, import_format="json", in_path=str(out))
+    assert_export_only(store, tmp_path, ("tele_consults", "tele_consents", "tele_notes"))
 
 
 def test_migration_22_upgrades_a_schema_21_database(tmp_path: Path) -> None:
@@ -393,41 +364,10 @@ def test_migration_22_upgrades_a_schema_21_database(tmp_path: Path) -> None:
 
 def test_telemedicine_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
-    ok_cli_as(db, ACTOR, "init")
-    ok_cli_as(db, ACTOR, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
-    ok_cli_as(
-        db, ACTOR, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog"
-    )
-    ok_cli_as(db, ACTOR, *STAFF_ADD)
-    booked = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
-        "tele-consult",
-        "book",
-        "--animal-id",
-        "1",
-        "--veterinarian-id",
-        "1",
-        "--channel",
-        "video",
-        "--starts-at",
-        START,
-        "--duration-minutes",
-        "30",
-        "--reason",
-        "skin check",
-        "--recording",
-    )
-    assert isinstance(booked, dict) and booked["status"] == "scheduled"
-    # No consent yet: a negative answer, exit 1.
-    assert run_cli_as(db, ACTOR, "tele-consult", "start", "1", "--meeting-ref", "m") == 1
-    capsys.readouterr()
-    # Unusable input: exit 2.
-    assert (
-        run_cli_as(
-            db,
-            ACTOR,
+    seed_cli_clinic(db)
+
+    def book_argv(duration: str, reason: str, *extra: str) -> tuple[str, ...]:
+        return (
             "tele-consult",
             "book",
             "--animal-id",
@@ -439,12 +379,19 @@ def test_telemedicine_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[
             "--starts-at",
             START,
             "--duration-minutes",
-            "2",
+            duration,
             "--reason",
-            "too short",
+            reason,
+            *extra,
         )
-        == 2
-    )
+
+    booked = ok_json_as(db, ACTOR, capsys, *book_argv("30", "skin check", "--recording"))
+    assert isinstance(booked, dict) and booked["status"] == "scheduled"
+    # No consent yet: a negative answer, exit 1.
+    assert run_cli_as(db, ACTOR, "tele-consult", "start", "1", "--meeting-ref", "m") == 1
+    capsys.readouterr()
+    # Unusable input: exit 2.
+    assert run_cli_as(db, ACTOR, *book_argv("2", "too short")) == 2
     capsys.readouterr()
     for consent_type in ("treatment", "recording"):
         ok_cli_as(

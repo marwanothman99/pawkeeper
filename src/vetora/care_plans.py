@@ -16,8 +16,8 @@ from typing import Any
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_status,
+    fetch_dict,
     fetch_dicts,
-    fetch_row,
     now_iso,
     require_transition,
     row_dict,
@@ -110,13 +110,12 @@ def create_care_plan(
 def get_care_plan(store: Store, plan_id: int) -> dict[str, Any]:
     if plan_id <= 0:
         raise ValidationError("care plan id must be a positive id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _SELECT + " WHERE p.id = ?",
         (plan_id,),
         missing=f"care plan {plan_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_care_plans(

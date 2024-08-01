@@ -23,7 +23,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_status, fetch_row
+from vetora.common import audit_status, fetch_dict
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -125,13 +125,12 @@ def book_appointment(
 def get_appointment(store: Store, appointment_id: int) -> dict[str, Any]:
     if appointment_id <= 0:
         raise ValidationError("appointment id must be a positive id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _SELECT + " WHERE ap.id = ?",
         (appointment_id,),
         missing=f"appointment {appointment_id} does not exist",
     )
-    return dict(row)
 
 
 def list_appointments(

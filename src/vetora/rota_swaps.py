@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.rota import validate_assignment
 from vetora.rota_shifts import get_shift, refuse_orphaning_appointments
@@ -119,13 +119,12 @@ def request_swap(
 
 def get_swap(store: Store, swap_id: int) -> dict[str, Any]:
     require_positive_id(swap_id, field="swap id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _SELECT + " WHERE sw.id = ?",
         (swap_id,),
         missing=f"shift swap {swap_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_swaps(
