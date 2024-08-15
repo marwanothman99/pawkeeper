@@ -5,6 +5,51 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-22
+
+### Added
+
+- Telemedicine consultations with consent records (migration 22).
+  `tele-consult book/list/show` books one active veterinarian for one
+  animal over video, phone or chat for 5 minutes to 4 hours, optionally
+  on a branch's list and optionally with recording planned; the window
+  occupies the veterinarian and the animal under the shared conflict
+  rule, so tele consults, in-person appointments and surgery cases
+  cannot double-book each other (half-open; cancelled, no-show and
+  failed consults free their slot, completed ones keep it).
+  `tele-consult consent/consents` records the owner's consent decisions
+  append-only - the latest row per type (`treatment`, `recording`,
+  `data_sharing`) is the current position and the full history stays
+  listed - by verbal, written or electronic method, and only the
+  animal's owner can consent. A consult cannot start until treatment
+  consent is granted, plus recording consent when recording was
+  booked; `data_sharing` is recorded but never gates care. Recording
+  consent moves the consult between `consent_pending` and `ready` as
+  the gate opens and closes, a declined treatment consent blocks the
+  start until a later grant supersedes it, and only a granted consent
+  can be revoked. Withdrawing consent mid-consult sets a wrap-up flag:
+  no new advice or prescription references until consent is granted
+  again, only a plain note and then completion or failure.
+  `tele-consult start/complete/cancel/no-show/fail` runs the lifecycle:
+  video and chat consults need a meeting reference by the start,
+  completion requires an outcome and can flag follow-up, failure
+  requires a reason, a no-show can only be marked at or after the
+  scheduled start, and cancellation closes at the scheduled end.
+  `tele-consult note/notes` keeps the timeline of notes, advice and
+  prescription references (a reference to a prescription issued
+  through the usual clinical route, not prescribing itself). Tele
+  consults, consent records and notes export for the record only;
+  recreating them would forge consent and clinical advice. Health
+  counts cover the new tables.
+
+### Changed
+
+- The one-row getter shape is a shared helper (`common.fetch_dict`,
+  with `common.bool_fields` accepting its dicts) instead of a
+  fetch-row/convert pair copied into every getter, and the CLI-clinic
+  seed, inactive-veterinarian, second-animal and export-only test
+  setups are shared conftest helpers.
+
 ## [0.25.0] - 2026-12-22
 
 ### Added
