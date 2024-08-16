@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import STAFF_ROLES, get_staff
 from vetora.rota import (
@@ -106,13 +106,12 @@ def create_shift(
 
 def get_shift(store: Store, shift_id: int) -> dict[str, Any]:
     require_positive_id(shift_id, field="shift id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         SHIFT_SELECT + " WHERE sh.id = ?",
         (shift_id,),
         missing=f"shift {shift_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_shifts(

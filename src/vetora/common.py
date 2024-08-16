@@ -61,6 +61,13 @@ def fetch_row(store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: 
     return row
 
 
+def fetch_dict(
+    store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: str
+) -> dict[str, Any]:
+    """One row as a dict, or a typed not-found; the getter shape."""
+    return row_dict(fetch_row(store, sql, params, missing=missing))
+
+
 def fetch_dicts(
     store: Store, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()
 ) -> list[dict[str, Any]]:
@@ -68,9 +75,9 @@ def fetch_dicts(
     return [row_dict(row) for row in store.connection.execute(sql, params).fetchall()]
 
 
-def bool_fields(row: sqlite3.Row, *fields: str) -> dict[str, Any]:
+def bool_fields(row: sqlite3.Row | dict[str, Any], *fields: str) -> dict[str, Any]:
     """A row dict with its 0/1 columns presented as booleans."""
-    result = row_dict(row)
+    result = dict(row) if isinstance(row, dict) else row_dict(row)
     for field in fields:
         result[field] = bool(result[field])
     return result

@@ -1,9 +1,10 @@
-"""Shared resource occupancy: appointments and surgery cases.
+"""Shared resource occupancy: appointments, surgery and telemedicine.
 
-Both occupy an animal, a room and named staff for a half-open window,
-so the clash rule lives once here and neither domain can double-book
-the other's resources. Cancelled/no-show appointments and cancelled/
-postponed cases free their slot; completed and discharged work keeps
+All occupy an animal and named staff for a half-open window (a tele
+consult has no room), so the clash rule lives once here and no domain
+can double-book another's veterinarian or animal. Cancelled/no-show
+appointments, cancelled/postponed cases and cancelled/no-show/failed
+tele consults free their slot; completed and discharged work keeps
 it, because it really happened.
 """
 
@@ -27,6 +28,15 @@ SURGERY_BLOCKING_STATUSES = (
     "recovery",
     "discharged",
 )
+# A tele consult holds its veterinarian and animal from booking until
+# it completes; only a consult that never happened frees the window.
+TELE_BLOCKING_STATUSES = (
+    "scheduled",
+    "consent_pending",
+    "ready",
+    "in_progress",
+    "completed",
+)
 
 
 def refuse_resource_conflicts(
@@ -40,10 +50,12 @@ def refuse_resource_conflicts(
     room_label: str = "room",
     exclude_appointment_id: int | None = None,
     exclude_surgery_case_id: int | None = None,
+    exclude_tele_consult_id: int | None = None,
 ) -> None:
     """Refuse a window that double-books animal, room/theatre or staff.
 
-    One set-based UNION over appointments and surgery cases, half-open
+    One set-based UNION over appointments, surgery cases and tele
+    consults, half-open
     on both. ``staff`` pairs each person with the label their clash
     should name (veterinarian, surgeon, anaesthetist); staff clashes
     report before room, room before animal, as appointments always did.
@@ -62,6 +74,12 @@ def refuse_resource_conflicts(
         "  FROM surgery_cases"
         "  WHERE status IN (SELECT value FROM json_each(?))"
         "  AND starts_at < ? AND ends_at > ? AND (? IS NULL OR id != ?)"
+        " UNION ALL"
+        " SELECT 'tele consult', id, animal_id, NULL,"
+        "  veterinarian_id, NULL, starts_at, ends_at"
+        "  FROM tele_consults"
+        "  WHERE status IN (SELECT value FROM json_each(?))"
+        "  AND starts_at < ? AND ends_at > ? AND (? IS NULL OR id != ?)"
         ") WHERE animal_id = ? OR room_id = ?"
         " OR staff_a IN (SELECT value FROM json_each(?))"
         " OR staff_b IN (SELECT value FROM json_each(?))"
@@ -77,6 +95,11 @@ def refuse_resource_conflicts(
             format_instant(start),
             exclude_surgery_case_id,
             exclude_surgery_case_id,
+            json.dumps(list(TELE_BLOCKING_STATUSES)),
+            format_instant(end),
+            format_instant(start),
+            exclude_tele_consult_id,
+            exclude_tele_consult_id,
             animal_id,
             room_id,
             staff_ids,

@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
@@ -187,13 +187,12 @@ def list_reminders(
 def _get(store: Store, reminder_id: int) -> dict[str, Any]:
     if reminder_id <= 0:
         raise ValidationError("reminder id must be a positive id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _SELECT + " WHERE r.id = ?",
         (reminder_id,),
         missing=f"reminder {reminder_id} does not exist",
     )
-    return row_dict(row)
 
 
 def mark_reminder(

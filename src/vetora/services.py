@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import ValidationError
 from vetora.prices import require_active_price_item
 from vetora.store import Store
@@ -82,13 +82,15 @@ def create_service_area(
 
 def get_service_area(store: Store, area_id: int) -> dict[str, Any]:
     require_positive_id(area_id, field="service area id")
-    row = fetch_row(
-        store,
-        _AREA_SELECT + " WHERE a.id = ?",
-        (area_id,),
-        missing=f"service area {area_id} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            _AREA_SELECT + " WHERE a.id = ?",
+            (area_id,),
+            missing=f"service area {area_id} does not exist",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def list_service_areas(
@@ -154,13 +156,15 @@ def create_service_package(
 
 def get_service_package(store: Store, code: str) -> dict[str, Any]:
     clean_code = require_text(code, field="package code", max_length=64).upper()
-    row = fetch_row(
-        store,
-        _PACKAGE_SELECT + " WHERE code = ?",
-        (clean_code,),
-        missing=f"package code {clean_code} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            _PACKAGE_SELECT + " WHERE code = ?",
+            (clean_code,),
+            missing=f"package code {clean_code} does not exist",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def list_service_packages(

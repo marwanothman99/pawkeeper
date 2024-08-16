@@ -510,6 +510,62 @@ passed, most overdue first. In strict mode these mutations are open
 to any registered actor; the named veterinarian and reviewer carry
 the clinical decision.
 
+## tele-consult
+
+```text
+vetora tele-consult book --animal-id ID --veterinarian-id ID
+                         --channel video|phone|chat
+                         --starts-at ISO8601 --duration-minutes N
+                         --reason TEXT [--branch CODE]
+                         [--meeting-ref TEXT] [--recording]
+vetora tele-consult list [--animal-id ID] [--veterinarian-id ID]
+                         [--status STATUS] [--channel CHANNEL]
+                         [--branch CODE] [--limit N]
+vetora tele-consult show ID
+vetora tele-consult consent ID
+                         --type recording|data_sharing|treatment
+                         --status granted|declined|revoked
+                         --method verbal|written|electronic
+                         [--owner-id ID] [--notes TEXT] [--at ISO8601]
+vetora tele-consult consents ID
+vetora tele-consult start ID [--meeting-ref TEXT] [--at ISO8601]
+vetora tele-consult complete ID --outcome TEXT
+                         [--follow-up-required] [--at ISO8601]
+vetora tele-consult cancel ID [--reason TEXT] [--at ISO8601]
+vetora tele-consult no-show ID [--reason TEXT] [--at ISO8601]
+vetora tele-consult fail ID --reason TEXT [--at ISO8601]
+vetora tele-consult note ID [--kind note|advice|prescription_ref]
+                         --body TEXT
+vetora tele-consult notes ID
+```
+
+The veterinarian must be active; the branch is optional context, never
+a resource, and a consult runs 5 minutes to 4 hours. The window
+occupies the veterinarian and the animal under the shared conflict
+rule, so tele consults, appointments and surgery cases cannot
+double-book each other (half-open; cancelled, no-show and failed
+consults free their slot, completed ones keep it). Consent rows are
+append-only and the latest per type is current; only the animal's
+owner can consent (`--owner-id` naming anyone else refuses), only a
+granted consent can be revoked, and a granted consent is withdrawn by
+revoking, not by declining after the fact. The start gate is granted
+`treatment` consent, plus granted `recording` consent when the consult
+was booked with `--recording`; `data_sharing` never gates. Recording
+consent moves a consult between `consent_pending` and `ready` as the
+gate opens and closes, and starting re-checks it; a declined treatment
+consent blocks the start until a later grant supersedes it. Video and
+chat consults need a meeting reference by the start; phone does not.
+Withdrawing consent mid-consult sets `consent_revoked` (wrap-up): only
+plain notes may be added until consent is granted again, then the
+consult completes or fails. Completion requires `--outcome` and may
+flag `--follow-up-required`; failure requires `--reason`; a no-show
+needs `--at` at or after the scheduled start and cancellation closes
+at the scheduled end. `advice` and `prescription_ref` notes belong to
+a consult under way or completed; a prescription reference points at a
+prescription issued through the usual clinical route. In strict mode
+these mutations are open to any registered actor; the named
+veterinarian carries the clinical decision.
+
 ## medicine
 
 ```text
@@ -667,7 +723,8 @@ Exportable entities include branches, owners, animals, staff, rooms,
 appointments, visits, vaccinations, price_items, invoices, kennels,
 boarding_stays, medicines, medicine_batches, service_areas,
 service_packages, package_purchases, service_bookings,
-nutrition_plans, weight_entries, plan_reviews and audit_log.
+nutrition_plans, weight_entries, plan_reviews, tele_consults,
+tele_consents, tele_notes and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,

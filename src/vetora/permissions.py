@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
@@ -107,6 +107,16 @@ _ANY_ACTOR = _pairs(
         "plan": ("add", "complete", "pause", "resume", "cancel"),
         "nutrition-plan": ("add", "pause", "resume", "cancel", "achieve", "review"),
         "weight": ("record",),
+        "tele-consult": (
+            "book",
+            "consent",
+            "start",
+            "complete",
+            "cancel",
+            "no-show",
+            "fail",
+            "note",
+        ),
         "invoice": ("create", "from-visit", "add-line", "from-boarding", "from-surgery"),
         "kennel": ("add",),
         "boarding": ("reserve", "check-in", "check-out", "cancel"),
@@ -169,6 +179,7 @@ _READS = _pairs(
         "plan": ("list", "due", "history"),
         "nutrition-plan": ("list", "show", "reviews", "overdue", "progress"),
         "weight": ("list",),
+        "tele-consult": ("list", "show", "consents", "notes"),
         "price": ("list",),
         "invoice": ("list", "show"),
         "kennel": ("list", "occupancy"),
@@ -247,13 +258,15 @@ def create_actor(
 
 def get_actor(store: Store, name: str) -> dict[str, Any]:
     clean_name = require_text(name, field="actor name", max_length=80)
-    row = fetch_row(
-        store,
-        "SELECT id, name, role, staff_id, active, created_at FROM actors WHERE name = ?",
-        (clean_name,),
-        missing=f"actor {clean_name} is not registered",
+    return bool_fields(
+        fetch_dict(
+            store,
+            "SELECT id, name, role, staff_id, active, created_at FROM actors WHERE name = ?",
+            (clean_name,),
+            missing=f"actor {clean_name} is not registered",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def list_actors(store: Store) -> list[dict[str, Any]]:

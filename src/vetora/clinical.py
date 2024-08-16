@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dicts, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import fetch_dict, fetch_dicts, insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.scheduling import get_appointment
@@ -99,13 +99,12 @@ def open_visit(
 
 def get_visit(store: Store, visit_id: int) -> dict[str, Any]:
     require_positive_id(visit_id, field="visit id")
-    row = fetch_row(
+    return fetch_dict(
         store,
         _VISIT_SELECT + " WHERE v.id = ?",
         (visit_id,),
         missing=f"visit {visit_id} does not exist",
     )
-    return row_dict(row)
 
 
 def list_visits(
@@ -305,7 +304,6 @@ _CHILD_TABLES = {
 
 def _get_child(store: Store, table: str, row_id: int) -> dict[str, Any]:
     require_positive_id(row_id, field="id")
-    row = fetch_row(
+    return fetch_dict(
         store, _CHILD_TABLES[table], (row_id,), missing=f"{table[:-1]} {row_id} does not exist"
     )
-    return row_dict(row)

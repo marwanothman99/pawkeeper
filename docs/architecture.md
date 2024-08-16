@@ -40,7 +40,9 @@ standard library.
    discharge), `anaesthesia.py` (protocol drugs, exact Decimal doses,
    controlled dispensing), `surgery_observations.py` (vitals,
    complications), `resource_conflicts.py` (the shared appointment/
-   surgery occupancy rule), `insurance.py` (insurers, policies,
+   surgery/tele-consult occupancy rule), `telemedicine.py` /
+   `telemedicine_lifecycle.py` / `telemedicine_records.py` (tele
+   consults, the append-only consent gate and the note timeline), `insurance.py` (insurers, policies,
    exclusions),
    `claims.py` / `claim_eligibility.py` / `claim_lifecycle.py` /
    `claim_payouts.py` (claims from invoice lines, exact eligible
@@ -62,7 +64,8 @@ standard library.
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
    `migrations_network.py` 15-16, `migrations_insurance.py` 17,
-   `migrations_surgery.py` 18 onwards); shared helpers live in
+   `migrations_surgery.py` 18, `migrations_controlled.py` 19,
+   `migrations_services.py` 20 onwards); shared helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -129,5 +132,12 @@ for local accountability, not authentication (see `SECURITY.md`).
   is fail-closed: every (command, action) pair is explicitly a read,
   any-registered-actor, or role-restricted, and an unclassified pair
   is refused. CLI dispatch is an explicit command-to-module map.
+- Telemedicine: a tele consult occupies its veterinarian and animal
+  under the same shared conflict rule as appointments and surgery.
+  Consent is append-only, latest row per type current, and only the
+  animal's owner can give it; the start gate is granted treatment
+  consent plus recording consent when recording was booked. Consent
+  withdrawn mid-consult flags wrap-up - plain notes only, no new
+  advice - until it is granted again.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

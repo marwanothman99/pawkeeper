@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import bool_fields, fetch_dict, fetch_row, insert_or_conflict, now_iso, row_dict
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.registry import get_animal
@@ -70,13 +70,15 @@ def create_insurer(
 
 def get_insurer(store: Store, insurer_id: int) -> dict[str, Any]:
     require_positive_id(insurer_id, field="insurer id")
-    row = fetch_row(
-        store,
-        "SELECT id, name, email, phone, active, created_at FROM insurers WHERE id = ?",
-        (insurer_id,),
-        missing=f"insurer {insurer_id} does not exist",
+    return bool_fields(
+        fetch_dict(
+            store,
+            "SELECT id, name, email, phone, active, created_at FROM insurers WHERE id = ?",
+            (insurer_id,),
+            missing=f"insurer {insurer_id} does not exist",
+        ),
+        "active",
     )
-    return bool_fields(row, "active")
 
 
 def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[str, Any]]:
