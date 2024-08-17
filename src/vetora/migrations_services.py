@@ -14,6 +14,11 @@ them, and the plan reviews that adjust the calorie allowance.
 Migration 22 adds telemedicine consultations, their append-only
 consent records (the latest row per consult and type is the current
 position) and the notes/advice timeline kept during a consult.
+
+Migration 23 adds referrals between branches or to an external
+specialist, the document checklist attached to a referral, and its
+notes timeline. Exactly one destination is enforced in SQL as well
+as in the domain: a destination branch XOR an external specialist.
 """
 
 from __future__ import annotations
@@ -218,6 +223,77 @@ SERVICES_MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX tele_notes_consult_idx
             ON tele_notes(consult_id, id);
+        """,
+    ),
+    (
+        23,
+        """
+        CREATE TABLE referrals (
+            id INTEGER PRIMARY KEY,
+            animal_id INTEGER NOT NULL REFERENCES animals(id),
+            from_branch_id INTEGER NOT NULL REFERENCES branches(id),
+            to_branch_id INTEGER REFERENCES branches(id),
+            external_specialist TEXT,
+            referring_vet_id INTEGER NOT NULL REFERENCES staff(id),
+            receiving_vet_id INTEGER REFERENCES staff(id),
+            specialty TEXT NOT NULL,
+            urgency TEXT NOT NULL
+                CHECK (urgency IN ('routine', 'urgent', 'emergency')),
+            reason TEXT NOT NULL,
+            clinical_summary TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'draft'
+                CHECK (status IN ('draft', 'sent', 'accepted', 'declined',
+                                  'scheduled', 'completed', 'cancelled',
+                                  'expired')),
+            sent_at TEXT,
+            sent_by TEXT,
+            responded_at TEXT,
+            responded_by TEXT,
+            appointment_id INTEGER UNIQUE REFERENCES appointments(id),
+            outcome TEXT
+                CHECK (status != 'completed' OR outcome IS NOT NULL),
+            decline_reason TEXT
+                CHECK (status != 'declined' OR decline_reason IS NOT NULL),
+            cancel_reason TEXT
+                CHECK (status != 'cancelled' OR cancel_reason IS NOT NULL),
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            expires_on TEXT NOT NULL,
+            CHECK ((to_branch_id IS NULL) != (external_specialist IS NULL)),
+            CHECK (to_branch_id IS NULL OR to_branch_id != from_branch_id),
+            CHECK (external_specialist IS NULL OR receiving_vet_id IS NULL)
+        );
+        CREATE INDEX referrals_animal_idx
+            ON referrals(animal_id, status, id);
+        CREATE INDEX referrals_destination_idx
+            ON referrals(to_branch_id, status, urgency, expires_on);
+        CREATE INDEX referrals_origin_idx
+            ON referrals(from_branch_id, status, id);
+        CREATE INDEX referrals_awaiting_idx
+            ON referrals(status, urgency, sent_at, expires_on);
+        CREATE TABLE referral_documents (
+            id INTEGER PRIMARY KEY,
+            referral_id INTEGER NOT NULL REFERENCES referrals(id),
+            kind TEXT NOT NULL
+                CHECK (kind IN ('history', 'lab', 'imaging', 'consent',
+                                'other')),
+            reference TEXT NOT NULL,
+            recorded_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (referral_id, kind, reference)
+        );
+        CREATE INDEX referral_documents_referral_idx
+            ON referral_documents(referral_id, id);
+        CREATE TABLE referral_notes (
+            id INTEGER PRIMARY KEY,
+            referral_id INTEGER NOT NULL REFERENCES referrals(id),
+            author TEXT NOT NULL,
+            body TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX referral_notes_referral_idx
+            ON referral_notes(referral_id, id);
         """,
     ),
 )
