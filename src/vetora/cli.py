@@ -29,6 +29,7 @@ from vetora import (
     cli_nutrition,
     cli_permissions,
     cli_quality,
+    cli_referrals,
     cli_registry,
     cli_reporting,
     cli_rota,
@@ -74,6 +75,7 @@ HANDLERS = {
     "nutrition-plan": cli_nutrition,
     "weight": cli_nutrition,
     "tele-consult": cli_telemedicine,
+    "referral": cli_referrals,
     "medicine": cli_inventory,
     "controlled": cli_controlled,
     "stock-count": cli_inventory,
@@ -147,6 +149,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_services.add_commands(commands)
     cli_nutrition.add_commands(commands)
     cli_telemedicine.add_commands(commands)
+    cli_referrals.add_commands(commands)
     cli_inventory.add_commands(commands)
     cli_controlled.add_commands(commands)
     cli_insurance.add_commands(commands)
