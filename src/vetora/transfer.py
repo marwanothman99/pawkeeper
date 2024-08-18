@@ -17,7 +17,10 @@ usage and attendance history. Nutrition plans, weight entries and
 plan reviews likewise export for the record only; recreating them
 would forge clinical history and review decisions. Tele consults,
 their consent records and notes export for the record only too;
-recreating them would forge consent and clinical advice.
+recreating them would forge consent and clinical advice. Referrals,
+their documents and notes export for the record only for the same
+reason: recreating them would forge a clinical handover, its
+response and the segregation of duties behind both.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -152,6 +155,16 @@ ENTITY_QUERIES: dict[str, str] = {
     " recorded_by, recorded_at, method, notes FROM tele_consents ORDER BY id",
     "tele_notes": "SELECT id, consult_id, author, kind, body, created_at"
     " FROM tele_notes ORDER BY id",
+    "referrals": "SELECT id, animal_id, from_branch_id, to_branch_id,"
+    " external_specialist, referring_vet_id, receiving_vet_id, specialty,"
+    " urgency, reason, clinical_summary, status, sent_at, sent_by,"
+    " responded_at, responded_by, appointment_id, outcome, decline_reason,"
+    " cancel_reason, created_by, created_at, updated_at, expires_on"
+    " FROM referrals ORDER BY id",
+    "referral_documents": "SELECT id, referral_id, kind, reference,"
+    " recorded_by, created_at FROM referral_documents ORDER BY id",
+    "referral_notes": "SELECT id, referral_id, author, body, created_at"
+    " FROM referral_notes ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
