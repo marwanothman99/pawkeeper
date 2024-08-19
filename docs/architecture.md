@@ -139,5 +139,12 @@ for local accountability, not authentication (see `SECURITY.md`).
   consent plus recording consent when recording was booked. Consent
   withdrawn mid-consult flags wrap-up - plain notes only, no new
   advice - until it is granted again.
+- Referrals: exactly one destination (another branch or an external
+  specialist), never the origin; the receiver is based at the
+  destination. Urgency sets the response window the expire sweep
+  enforces on sent referrals, urgent and emergency sends need an
+  attached document, the sender cannot answer an internal referral,
+  and scheduling links one booked appointment for the animal after
+  the send. Open referrals block branch deactivation either way.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.
