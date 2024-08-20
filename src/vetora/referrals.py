@@ -168,9 +168,7 @@ def create_referral(
     summary = require_text(clinical_summary, field="clinical summary", max_length=4000)
     external = optional_text(external_specialist, field="external specialist", max_length=200)
     if (to_branch is None) == (external is None):
-        raise ValidationError(
-            "name exactly one destination: a destination branch or an external specialist"
-        )
+        raise ValidationError("name exactly one destination: branch or external specialist")
     if external is not None and receiving_vet_id is not None:
         raise ValidationError("an external referral names no receiving veterinarian")
     expiry = _expiry_date(urgency, expires_on)
@@ -245,8 +243,7 @@ def _destination_branch(
     destination = resolve_branch(store, to_branch, require_active=True)
     if destination["id"] == origin["id"]:
         raise ValidationError(
-            f"referral destination {destination['code']} is the origin branch;"
-            " refer to another branch or an external specialist"
+            f"destination {destination['code']} is the origin branch; refer elsewhere"
         )
     return int(destination["id"])
 
@@ -346,10 +343,7 @@ def transition_referral(
     actor = require_actor(actor)
     require_choice(new_status, STATUSES, field="status")
     if new_status in ("draft", "expired"):
-        raise ValidationError(
-            f"a referral cannot be moved to {new_status} directly;"
-            " expiry runs through the expire sweep"
-        )
+        raise ValidationError(f"cannot move a referral to {new_status} directly; expiry is a sweep")
     clean_reason, clean_outcome = _check_transition_inputs(
         new_status, reason=reason, outcome=outcome, appointment_id=appointment_id
     )
@@ -400,14 +394,7 @@ def transition_referral(
                 referral_id,
             ),
         )
-        audit_status(
-            store,
-            actor=actor,
-            entity="referral",
-            entity_id=referral_id,
-            current=str(referral["status"]),
-            new_status=new_status,
-        )
+        _record_status(store, actor, referral_id, str(referral["status"]), new_status)
     return get_referral(store, referral_id)
 
 
@@ -437,8 +424,7 @@ def _guard_transition(
             raise ValidationError("responded at must not be before the referral was sent")
         if referral["to_branch_id"] is not None and actor == referral["sent_by"]:
             raise InvalidStateError(
-                "segregation of duties: the actor who sent an internal referral"
-                " cannot record its acceptance or decline"
+                "segregation of duties: the sender cannot answer an internal referral"
             )
         if new_status == "accepted" and stamp[:10] > str(referral["expires_on"]):
             raise InvalidStateError(
@@ -460,7 +446,7 @@ def _check_schedule_link(store: Store, referral: dict[str, Any], appointment_id:
         raise ValidationError("appointment is for a different animal than the referral")
     if appointment["status"] not in ("booked", "checked_in"):
         raise InvalidStateError(
-            f"appointment {appointment_id} is {appointment['status']};" " link a booked appointment"
+            f"appointment {appointment_id} is {appointment['status']}; link a booked one"
         )
     if str(appointment["starts_at"]) <= str(referral["sent_at"]):
         raise ValidationError("the linked appointment must start after the referral was sent")
@@ -479,6 +465,19 @@ def _check_schedule_link(store: Store, referral: dict[str, Any], appointment_id:
     ).fetchone()
     if linked is not None:
         raise ConflictError(f"appointment {appointment_id} already serves referral {linked[0]}")
+
+
+def _record_status(
+    store: Store, actor: str, referral_id: int, current: str, new_status: str
+) -> None:
+    audit_status(
+        store,
+        actor=actor,
+        entity="referral",
+        entity_id=referral_id,
+        current=current,
+        new_status=new_status,
+    )
 
 
 def expire_referrals(store: Store, *, actor: str, on: str | None = None) -> dict[str, Any]:
@@ -500,15 +499,44 @@ def expire_referrals(store: Store, *, actor: str, on: str | None = None) -> dict
                 "UPDATE referrals SET status = 'expired', updated_at = ? WHERE id = ?",
                 (now_iso(), referral_id),
             )
-            audit_status(
-                store,
-                actor=actor,
-                entity="referral",
-                entity_id=referral_id,
-                current="sent",
-                new_status="expired",
-            )
+            _record_status(store, actor, referral_id, "sent", "expired")
     return {"on": day, "expired": len(ids), "referral_ids": ids}
+
+
+def _insert_child(
+    store: Store,
+    *,
+    actor: str,
+    referral_id: int,
+    select: str,
+    insert_sql: str,
+    params: tuple[Any, ...],
+    action: str,
+    detail: str,
+    closed_statuses: tuple[str, ...],
+    closed_what: str,
+    noun: str,
+    conflict: str | None = None,
+) -> dict[str, Any]:
+    """The document/note shape: guard the timeline, insert, audit, read back."""
+    with store.transaction():
+        referral = get_referral(store, referral_id)
+        if referral["status"] in closed_statuses:
+            raise InvalidStateError(
+                f"referral {referral_id} is {referral['status']}; its {closed_what} is closed"
+            )
+        if conflict is not None:
+            child_id = insert_or_conflict(store, insert_sql, params, conflict=conflict)
+        else:
+            cursor = store.connection.execute(insert_sql, params)
+            child_id = int(cursor.lastrowid or 0)
+        store.audit(actor, action, "referral", referral_id, detail, now_iso())
+    return fetch_dict(
+        store,
+        select + " WHERE id = ?",
+        (child_id,),
+        missing=f"referral {noun} {child_id} does not exist",
+    )
 
 
 def add_referral_document(
@@ -517,50 +545,39 @@ def add_referral_document(
     actor = require_actor(actor)
     require_choice(kind, DOCUMENT_KINDS, field="document kind")
     clean_reference = require_text(reference, field="reference", max_length=500)
-    with store.transaction():
-        referral = get_referral(store, referral_id)
-        if referral["status"] in FINAL_STATUSES:
-            raise InvalidStateError(
-                f"referral {referral_id} is {referral['status']};"
-                " its document checklist is closed"
-            )
-        document_id = insert_or_conflict(
-            store,
-            "INSERT INTO referral_documents (referral_id, kind, reference,"
-            " recorded_by, created_at) VALUES (?, ?, ?, ?, ?)",
-            (referral_id, kind, clean_reference, actor, now_iso()),
-            conflict=f"referral {referral_id} already has {kind} document" f" {clean_reference!r}",
-        )
-        store.audit(actor, "document", "referral", referral_id, kind, now_iso())
-    return fetch_dict(
+    return _insert_child(
         store,
-        _DOCUMENT_SELECT + " WHERE id = ?",
-        (document_id,),
-        missing=f"referral document {document_id} does not exist",
+        actor=actor,
+        referral_id=referral_id,
+        select=_DOCUMENT_SELECT,
+        insert_sql="INSERT INTO referral_documents (referral_id, kind, reference,"
+        " recorded_by, created_at) VALUES (?, ?, ?, ?, ?)",
+        params=(referral_id, kind, clean_reference, actor, now_iso()),
+        action="document",
+        detail=kind,
+        closed_statuses=FINAL_STATUSES,
+        closed_what="document checklist",
+        noun="document",
+        conflict=f"referral {referral_id} already has {kind} document {clean_reference!r}",
     )
 
 
 def add_referral_note(store: Store, *, actor: str, referral_id: int, body: str) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_body = require_text(body, field="body", max_length=2000)
-    with store.transaction():
-        referral = get_referral(store, referral_id)
-        if referral["status"] in ("declined", "cancelled", "expired"):
-            raise InvalidStateError(
-                f"referral {referral_id} is {referral['status']}; its timeline is closed"
-            )
-        cursor = store.connection.execute(
-            "INSERT INTO referral_notes (referral_id, author, body, created_at)"
-            " VALUES (?, ?, ?, ?)",
-            (referral_id, actor, clean_body, now_iso()),
-        )
-        note_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "note", "referral", referral_id, "", now_iso())
-    return fetch_dict(
+    return _insert_child(
         store,
-        _NOTE_SELECT + " WHERE id = ?",
-        (note_id,),
-        missing=f"referral note {note_id} does not exist",
+        actor=actor,
+        referral_id=referral_id,
+        select=_NOTE_SELECT,
+        insert_sql="INSERT INTO referral_notes (referral_id, author, body, created_at)"
+        " VALUES (?, ?, ?, ?)",
+        params=(referral_id, actor, clean_body, now_iso()),
+        action="note",
+        detail="",
+        closed_statuses=("declined", "cancelled", "expired"),
+        closed_what="timeline",
+        noun="note",
     )
 
 

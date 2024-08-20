@@ -323,7 +323,7 @@ def test_schedule_linkage_rules(store: Store, clinic: dict[str, int], east: dict
         (wrong_animal["id"], ValidationError, "different animal"),
         (wrong_vet["id"], ValidationError, "receiving veterinarian"),
         (too_early["id"], ValidationError, "after the referral was sent"),
-        (cancelled["id"], InvalidStateError, "link a booked appointment"),
+        (cancelled["id"], InvalidStateError, "link a booked one"),
         (999, NotFoundError, "appointment 999"),
     ]
     for appointment_id, error, message in attempts:

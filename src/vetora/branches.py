@@ -218,21 +218,10 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         "   WHERE (from_branch_id = ? OR to_branch_id = ?)"
         "   AND status IN ('draft', 'sent', 'accepted', 'scheduled'))"
         " AS open_referrals",
-        (
-            branch_id,
-            now,
-            branch_id,
-            now,
-            branch_id,
-            branch_id,
-            now,
-            branch_id,
-            now,
-            branch_id,
-            now,
-            branch_id,
-            branch_id,
-        ),
+        (branch_id, now) * 2
+        + (branch_id, branch_id, now)
+        + (branch_id, now) * 2
+        + (branch_id, branch_id),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
