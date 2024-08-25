@@ -5,6 +5,64 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-22
+
+### Added
+
+- Referrals between branches and to external specialists
+  (migration 23). `referral create/list/show` drafts a referral for
+  one animal from the referring veterinarian's branch to exactly one
+  destination: another branch, optionally naming the receiving
+  veterinarian based there, or an external specialist named in free
+  text. Naming both destinations or neither, referring to the
+  origin branch, an inactive referring or receiving veterinarian,
+  or a receiver based at the wrong branch all refuse. Urgency sets
+  the response window - `expires-on` defaults 2 days out for an
+  emergency, 14 for urgent and 60 for routine, overridable with a
+  future date - and the window bounds the wait for an answer, not
+  the treatment. `referral document/documents` keeps the document
+  checklist (`history`, `lab`, `imaging`, `consent`, `other`): the
+  clinical summary is required at creation for every urgency, and
+  urgent and emergency referrals need at least one attached
+  document before `referral send`; routine referrals may go with
+  the summary alone. `referral accept/decline` records the answer
+  under segregation of duties: the actor who sent an internal
+  referral cannot accept or decline it, while an external answer is
+  recorded by the sending clinic and is exempt. Accepting after the
+  response window refuses; a late decline is still recorded.
+  `referral schedule` links a booked appointment for the same
+  animal starting after the referral was sent, with the receiving
+  veterinarian when named, otherwise at the destination branch, and
+  no appointment serves two referrals. `referral complete`
+  requires an outcome at or after the appointment start;
+  `referral cancel` works from any non-final state with a reason,
+  as does declining. `referral expire` sweeps sent referrals past
+  their window to `expired`, and a draft held past its window can
+  no longer be sent. `referral note/notes` keeps the timeline,
+  including addenda after completion. `referral awaiting` reports
+  sent referrals still waiting, emergency first then longest
+  waiting, with days waiting, overdue flags and counts by urgency
+  and destination. A branch with open referrals in either direction
+  cannot be deactivated. Referrals, their documents and notes
+  export for the record only; recreating them would forge a
+  clinical handover and its response. Health counts cover the new
+  tables, and every referral command is classified for strict-mode
+  authorisation.
+
+### Fixed
+
+- A missing surgery vitals row now raises the typed
+  `NotFoundError` instead of an `AttributeError`: `_get_vitals`
+  passed a possibly-`None` row to the row formatter. It now goes
+  through the shared fetch-or-not-found helper, with a regression
+  test.
+
+### Changed
+
+- Referral documents and notes share one guarded child-insert
+  shape instead of two copies, and the coverage floor rises to
+  94.95 (measured 95.00).
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
