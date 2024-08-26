@@ -566,6 +566,71 @@ prescription issued through the usual clinical route. In strict mode
 these mutations are open to any registered actor; the named
 veterinarian carries the clinical decision.
 
+## referral
+
+```text
+vetora referral create --animal-id ID --referring-vet-id ID
+                       --specialty TEXT
+                       --urgency routine|urgent|emergency
+                       --reason TEXT --clinical-summary TEXT
+                       [--from-branch CODE]
+                       [--to-branch CODE | --external-specialist TEXT]
+                       [--receiving-vet-id ID] [--expires-on YYYY-MM-DD]
+vetora referral list [--animal-id ID] [--status STATUS]
+                     [--urgency URGENCY] [--from-branch CODE]
+                     [--to-branch CODE] [--limit N]
+vetora referral show ID
+vetora referral send ID [--at ISO8601]
+vetora referral accept ID [--at ISO8601]
+vetora referral decline ID --reason TEXT [--at ISO8601]
+vetora referral schedule ID --appointment-id ID [--at ISO8601]
+vetora referral complete ID --outcome TEXT [--at ISO8601]
+vetora referral cancel ID --reason TEXT [--at ISO8601]
+vetora referral expire [--on YYYY-MM-DD]
+vetora referral document ID
+                       --kind history|lab|imaging|consent|other
+                       --reference TEXT
+vetora referral documents ID
+vetora referral note ID --body TEXT
+vetora referral notes ID
+vetora referral awaiting [--urgency URGENCY] [--to-branch CODE]
+                         [--as-of YYYY-MM-DD] [--limit N]
+```
+
+Exactly one destination: `--to-branch` for another branch of the
+network or `--external-specialist` for an outside clinician, never
+both or neither, and never the origin branch. The origin defaults
+to the referring veterinarian's home branch; naming a different
+`--from-branch` refuses. Referring and receiving veterinarians must
+be active, the receiver must be based at the destination branch,
+and an external referral names no receiver. `--expires-on` defaults
+by urgency (emergency 2 days, urgent 14, routine 60) and bounds the
+wait for a response: `expire` sweeps `sent` referrals past that
+date to `expired`, accepting after it refuses (a late decline is
+still recorded), a draft held past it can no longer be sent, and an
+accepted referral may be scheduled and completed after it. The
+clinical summary is required at creation; urgent and emergency
+referrals also need at least one attached document before `send`,
+routine referrals do not. Segregation of duties: the actor who
+sent an internal referral cannot `accept` or `decline` it; external
+answers are recorded by the sending clinic and are exempt.
+`schedule` links a booked or checked-in appointment for the same
+animal starting after the referral was sent, with the receiving
+veterinarian when named, otherwise at the destination branch for an
+internal referral; an appointment serves only one referral.
+`complete` requires `--outcome` at or after the appointment start;
+`decline` and `cancel` require `--reason`, and cancel works from
+any non-final state (`declined`, `completed`, `cancelled` and
+`expired` are final). Documents attach until the referral is final;
+notes form the timeline and may be added as an addendum after
+completion, but not once declined, cancelled or expired.
+`awaiting` lists sent referrals emergency-first then longest
+waiting, with `days_waiting`, `overdue` flags and counts by urgency
+and destination covering every match. A branch with open referrals
+in either direction cannot be deactivated. In strict mode these
+mutations are open to any registered actor; segregation is enforced
+in the domain regardless of mode.
+
 ## medicine
 
 ```text
@@ -724,14 +789,18 @@ appointments, visits, vaccinations, price_items, invoices, kennels,
 boarding_stays, medicines, medicine_batches, service_areas,
 service_packages, package_purchases, service_bookings,
 nutrition_plans, weight_entries, plan_reviews, tele_consults,
-tele_consents, tele_notes and audit_log.
+tele_consents, tele_notes, referrals, referral_documents,
+referral_notes and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
 price_items, medicines, kennels, service_areas, service_packages.
 Package purchases, service bookings, nutrition plans, weight
 entries and plan reviews export for the record only; recreating
-them would forge prepaid-session usage or clinical history. Import rows
+them would forge prepaid-session usage or clinical history.
+Referrals, their documents and notes likewise export for the
+record only; recreating them would forge a clinical handover and
+its response. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,

@@ -112,12 +112,15 @@ def _vitals_row(row: Any) -> dict[str, Any]:
 
 
 def _get_vitals(store: Store, vitals_id: int) -> dict[str, Any]:
-    row = store.connection.execute(
+    require_positive_id(vitals_id, field="vitals id")
+    row = fetch_row(
+        store,
         "SELECT id, case_id, recorded_at, heart_rate_bpm, respiratory_rate,"
         " spo2_percent, temperature_c_tenths, systolic_bp, diastolic_bp, recorded_by"
         " FROM surgery_vitals WHERE id = ?",
         (vitals_id,),
-    ).fetchone()
+        missing=f"surgery vitals {vitals_id} does not exist",
+    )
     return _vitals_row(row)
 
 

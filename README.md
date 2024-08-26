@@ -377,8 +377,8 @@ is tied to, else `MAIN`. Stock moves between branches with
 `medicine transfer`: FEFO, expiry preserved, both sides written to the
 movement ledger in one transaction, and expired stock never transfers.
 A branch can be deactivated only when it has no future appointments,
-active boarding stays, unfinished surgery cases or open stock
-counts; `MAIN` cannot be
+active boarding stays, unfinished surgery cases, open stock counts
+or open referrals in either direction; `MAIN` cannot be
 deactivated, because it is the default. `branch summary` reports
 counts, appointments, stays, stock and revenue per branch, with
 revenue that belongs to no branch reported as unattributed instead of
@@ -400,6 +400,62 @@ vetora --db clinic.db --actor reception medicine transfer \
   --sku AMOX --quantity 10 --from-branch MAIN --to-branch NORTH
 vetora --db clinic.db branch summary
 vetora --db clinic.db branch list
+```
+
+## Referrals
+
+A referral hands an animal from the referring veterinarian's branch
+to exactly one destination: another branch (optionally naming the
+receiving veterinarian there, who must be based at that branch) or
+an external specialist named in free text. Referring to the origin
+branch, or naming both destinations or neither, refuses. Urgency
+sets the response window - `expires-on` defaults 2 days out for an
+emergency, 14 for urgent and 60 for routine - and the window bounds
+the wait for an answer, not the treatment: `referral expire` sweeps
+sent referrals past their window to `expired`, accepting late
+refuses, and a draft held past its window can no longer be sent.
+The clinical summary is always required, and urgent and emergency
+referrals need at least one attached document (`history`, `lab`,
+`imaging`, `consent` or `other`) before they can be sent; routine
+referrals may go with the summary alone. For an internal referral
+the actor who sent it cannot accept or decline it - the destination
+answers for itself - while an external answer is recorded by the
+sending clinic, so that side is exempt. Scheduling links a booked
+appointment for the same animal starting after the referral was
+sent, with the receiving veterinarian when one is named (otherwise
+at the destination branch), and no appointment serves two
+referrals. Completion requires an outcome and cannot predate the
+appointment; declining and cancelling require a reason, and
+cancelling is possible from any non-final state. `referral
+awaiting` reports sent referrals still waiting, emergency first,
+with counts by urgency and destination and overdue flags.
+
+```bash
+vetora --db clinic.db --actor reception referral create \
+  --animal-id 1 --referring-vet-id 1 --specialty cardiology \
+  --urgency urgent --reason "heart murmur" \
+  --clinical-summary "Grade 3 murmur, bright, eating well" \
+  --to-branch NORTH --receiving-vet-id 2
+vetora --db clinic.db --actor reception referral document 1 \
+  --kind history --reference history-1
+vetora --db clinic.db --actor reception referral send 1
+vetora --db clinic.db referral awaiting
+vetora --db clinic.db --actor north-reception referral accept 1
+vetora --db clinic.db --actor reception appointment book \
+  --animal-id 1 --veterinarian-id 2 --room-id 2 \
+  --starts-at 2099-01-06T10:00:00Z --duration-minutes 30 \
+  --reason "cardiology referral"
+vetora --db clinic.db --actor north-reception referral schedule 1 \
+  --appointment-id 3
+vetora --db clinic.db --actor north-reception referral note 1 \
+  --body "Echo booked with cardiology"
+vetora --db clinic.db --actor north-reception referral complete 1 \
+  --outcome "Echo normal; recheck in a year" \
+  --at 2099-01-06T11:00:00Z
+vetora --db clinic.db referral list --status completed
+vetora --db clinic.db referral show 1
+vetora --db clinic.db referral documents 1
+vetora --db clinic.db referral notes 1
 ```
 
 ## Staff rotas

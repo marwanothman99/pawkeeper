@@ -17,7 +17,7 @@ from vetora.anaesthesia import (
     cancel_drug,
     plan_drug,
 )
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
+from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import create_medicine, get_medicine
 from vetora.invoice_drafts import invoice_from_surgery
 from vetora.prices import create_price_item
@@ -28,6 +28,7 @@ from vetora.store import Store
 from vetora.surgery import update_checklist
 from vetora.surgery_lifecycle import discharge_case
 from vetora.surgery_observations import (
+    _get_vitals,
     add_complication,
     record_vitals,
     resolve_complication,
@@ -306,3 +307,12 @@ def test_invoice_refuses_unpriced_procedure_or_drug(store: Store, theatre: dict[
     case_id = discharged_case(store, theatre)
     with pytest.raises(InvalidStateError, match="has no price code"):
         invoice_from_surgery(store, actor=ACTOR, case_id=case_id)
+
+
+def test_missing_vitals_row_is_typed_not_found(store: Store) -> None:
+    # Regression: _get_vitals passed a possibly-None row to _vitals_row,
+    # raising AttributeError instead of the typed NotFoundError.
+    with pytest.raises(NotFoundError, match="surgery vitals 999 does not exist"):
+        _get_vitals(store, 999)
+    with pytest.raises(ValidationError, match="positive"):
+        _get_vitals(store, 0)
