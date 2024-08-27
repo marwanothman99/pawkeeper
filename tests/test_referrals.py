@@ -23,17 +23,18 @@ from conftest import (
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
-from vetora.referrals import (
+from vetora.referral_lifecycle import expire_referrals, transition_referral
+from vetora.referral_records import (
     add_referral_document,
     add_referral_note,
-    awaiting_referrals,
-    create_referral,
-    expire_referrals,
-    get_referral,
     list_referral_documents,
     list_referral_notes,
+)
+from vetora.referrals import (
+    awaiting_referrals,
+    create_referral,
+    get_referral,
     list_referrals,
-    transition_referral,
 )
 from vetora.registry import create_room, create_staff
 from vetora.scheduling import book_appointment, change_status
@@ -424,6 +425,23 @@ def test_expire_sweep_and_stale_draft(
     for overrides in ({"actor": " "}, {"on": "tomorrow"}):
         with pytest.raises(ValidationError):
             expire_referrals(store, **{"actor": ACTOR, **overrides})
+
+
+def test_expire_sweep_batches_many_rows(
+    store: Store, clinic: dict[str, int], east: dict[str, int]
+) -> None:
+    soon = (utc_today() + timedelta(days=1)).isoformat()
+    stale = [sent(store, clinic, expires_on=soon) for _ in range(3)]
+    sweep_day = (utc_today() + timedelta(days=2)).isoformat()
+    result = expire_referrals(store, actor=ACTOR, on=sweep_day)
+    assert result["expired"] == 3
+    assert result["referral_ids"] == [row["id"] for row in stale]
+    assert [get_referral(store, row["id"])["status"] for row in stale] == ["expired"] * 3
+    audits = store.connection.execute(
+        "SELECT entity_id, detail FROM audit_log WHERE entity = 'referral'"
+        " AND detail = 'sent -> expired' ORDER BY entity_id"
+    ).fetchall()
+    assert [tuple(row) for row in audits] == [(row["id"], "sent -> expired") for row in stale]
 
 
 def test_awaiting_report_by_urgency_and_destination(
