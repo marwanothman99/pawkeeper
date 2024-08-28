@@ -20,7 +20,10 @@ their consent records and notes export for the record only too;
 recreating them would forge consent and clinical advice. Referrals,
 their documents and notes export for the record only for the same
 reason: recreating them would forge a clinical handover, its
-response and the segregation of duties behind both.
+response and the segregation of duties behind both. Owner
+preferences are reference data and import; consent records and the
+communications log export for the record only, because recreating
+them would forge consent and contact history.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -165,6 +168,16 @@ ENTITY_QUERIES: dict[str, str] = {
     " recorded_by, created_at FROM referral_documents ORDER BY id",
     "referral_notes": "SELECT id, referral_id, author, body, created_at"
     " FROM referral_notes ORDER BY id",
+    "owner_preferences": "SELECT owner_id, preferred_channel, language,"
+    " marketing_opt_in, appointment_reminders, lab_notifications,"
+    " quiet_hours_start, quiet_hours_end, updated_by, updated_at"
+    " FROM owner_preferences ORDER BY owner_id",
+    "communication_consents": "SELECT id, owner_id, purpose, status, method,"
+    " recorded_by, recorded_at, notes FROM communication_consents ORDER BY id",
+    "communications": "SELECT id, owner_id, animal_id, channel, direction,"
+    " purpose, subject, body, status, related_entity, related_id, created_by,"
+    " created_at, scheduled_after, sent_at, delivered_at, failure_reason"
+    " FROM communications ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

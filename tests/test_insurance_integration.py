@@ -58,7 +58,7 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
     stamp = "2026-01-01T00:00:00Z"
     seed_legacy_invoice_reminder(connection, stamp, with_payment=True)
     with Store(path) as store:
-        assert store.schema_version == 23
+        assert store.schema_version == 24
         payment = store.connection.execute(
             "SELECT amount_cents, method, reference FROM payments WHERE id = 1"
         ).fetchone()
