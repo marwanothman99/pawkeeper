@@ -30,7 +30,7 @@ def test_export_snapshot_health_and_summary_include_insurance(
     assert rows["insurers"] == rows["policies"] == rows["claims"] == 1
     assert rows["claim_lines"] == 1 and rows["policy_exclusions"] == 2
     health = health_report(store)
-    assert health["status"] == "ok" and health["schema_version"] == 23
+    assert health["status"] == "ok" and health["schema_version"] == 24
     assert health["counts"]["claims"] == 1 and health["counts"]["policies"] == 1
     summary = operations_summary(store, on_date="2026-12-15")
     assert summary["insurance_open_claims"] == 1
