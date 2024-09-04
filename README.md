@@ -458,6 +458,58 @@ vetora --db clinic.db referral documents 1
 vetora --db clinic.db referral notes 1
 ```
 
+## Client communications
+
+Each owner has communication preferences (preferred channel, language,
+marketing opt-in, appointment/lab toggles, quiet hours) and an
+append-only consent record per purpose (`marketing`, `appointment`,
+`lab`, `billing`); the latest consent row is the current position.
+An owner who has stated nothing reads as the defaults - email,
+English, marketing off, appointment and lab messages on, no quiet
+hours - flagged `is_default`, never as a stated choice. Marketing is
+strict: it needs the opt-in *and* a granted marketing consent.
+Transactional purposes are allowed unless the owner explicitly
+declined or revoked that purpose, and the appointment/lab toggles
+switch those two off. A preferred channel of `none` blocks every
+outbound purpose except billing. Quiet hours are a UTC `HH:MM`
+window, overnight allowed; a message queued inside them carries
+`scheduled_after` at the window's end and cannot be marked sent
+before then. `consent check` reports the decision (`allowed`,
+`deliverable_now`, `reason`) without queueing anything. The log
+records outbound messages (`queued -> sent -> delivered`, or
+`failed` with a reason) and inbound ones (`received`, always
+recordable); Vetora records messages, it does not send them, so
+`mark-sent` is the clinic noting its own channel sent it.
+`communication summary` counts by purpose and status, and
+`communication stale` lists queued messages nobody sent.
+Preferences import like other reference data; consent records and
+the log export for the record only.
+
+```bash
+vetora --db clinic.db preference show --owner-id 1
+vetora --db clinic.db --actor reception preference set --owner-id 1 \
+  --preferred-channel sms --marketing-opt-in \
+  --quiet-hours-start 22:00 --quiet-hours-end 07:00
+vetora --db clinic.db --actor reception consent record --owner-id 1 \
+  --purpose marketing --status granted --method electronic
+vetora --db clinic.db consent check --owner-id 1 \
+  --purpose marketing --channel sms --at 2026-01-05T10:00:00Z
+vetora --db clinic.db --actor reception communication queue \
+  --owner-id 1 --animal-id 1 --channel sms --purpose marketing \
+  --body "Dental month: 20% off scale and polish" \
+  --at 2026-01-05T10:00:00Z
+vetora --db clinic.db --actor reception communication mark-sent 1 \
+  --at 2026-01-05T10:01:00Z
+vetora --db clinic.db --actor reception communication mark-delivered 1 \
+  --at 2026-01-05T10:02:00Z
+vetora --db clinic.db --actor reception communication record-inbound \
+  --owner-id 1 --channel phone --purpose appointment \
+  --body "Owner rang to move Thursday's visit"
+vetora --db clinic.db communication list --owner-id 1
+vetora --db clinic.db communication summary --owner-id 1
+vetora --db clinic.db communication stale --as-of 2026-01-06T10:00:00Z
+```
+
 ## Staff rotas
 
 Each branch plans one ISO week (Monday to Sunday, UTC) at a time.
