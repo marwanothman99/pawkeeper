@@ -5,6 +5,28 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-22
+
+### Added
+
+- Client communications (migration 24): owner preferences
+  (`preference show/set`, documented defaults flagged `is_default`,
+  quiet hours overnight in UTC), append-only consent per purpose
+  (`consent record/list/check`, latest row current), and a
+  communications log (`communication queue/record-inbound/list/show/
+  mark-sent/mark-delivered/mark-failed/summary/stale`). Marketing
+  requires opt-in plus granted consent; transactional purposes are
+  allowed unless declined/revoked; preferred channel `none` blocks
+  all but billing; quiet hours defer via `scheduled_after`.
+  Preferences import; consent and log export for the record only.
+
+### Changed
+
+- Referrals split into `referrals` (create/get/list/awaiting),
+  `referral_lifecycle` (transitions and expiry) and
+  `referral_records` (documents/notes) with no behaviour change;
+  the expire sweep is one batched update with batched audit inserts.
+
 ## [0.27.0] - 2026-12-22
 
 ### Added
