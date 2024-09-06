@@ -18,6 +18,7 @@ from typing import Any
 from vetora.boarding import create_kennel
 from vetora.branches import create_branch
 from vetora.common import now_iso
+from vetora.communications import set_owner_preferences
 from vetora.errors import ValidationError, VetoraError
 from vetora.inventory import create_medicine
 from vetora.prices import create_price_item
@@ -95,6 +96,16 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "max_weight_grams": "int?",
         "active": "bool",
     },
+    "owner_preferences": {
+        "owner_id": "int",
+        "preferred_channel": "text",
+        "language": "text",
+        "marketing_opt_in": "bool",
+        "appointment_reminders": "bool",
+        "lab_notifications": "bool",
+        "quiet_hours_start": "text?",
+        "quiet_hours_end": "text?",
+    },
     "service_packages": {
         "code": "text",
         "name": "text",
@@ -110,7 +121,15 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
 # else an export carries (including active) round-trips.
 # is_main/deactivated_at describe the seeded main branch and a
 # deactivation moment; neither is recreated by importing a branch row.
-_IGNORED_FIELDS = {"id", "created_at", "unit_cents", "is_main", "deactivated_at"}
+_IGNORED_FIELDS = {
+    "id",
+    "created_at",
+    "unit_cents",
+    "is_main",
+    "deactivated_at",
+    "updated_by",
+    "updated_at",
+}
 
 
 def _convert(value: Any, kind: str, field: str) -> Any:
@@ -170,6 +189,7 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
         "surgery_procedures": lambda row: create_procedure(store, actor=actor, **row),
         "service_areas": lambda row: create_service_area(store, actor=actor, **_with_branch(row)),
         "service_packages": lambda row: create_service_package(store, actor=actor, **row),
+        "owner_preferences": lambda row: set_owner_preferences(store, actor=actor, **row),
     }
 
 

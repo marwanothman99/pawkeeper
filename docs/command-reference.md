@@ -631,6 +631,84 @@ in either direction cannot be deactivated. In strict mode these
 mutations are open to any registered actor; segregation is enforced
 in the domain regardless of mode.
 
+## preference
+
+```text
+vetora preference show --owner-id ID
+vetora preference set --owner-id ID
+                      [--preferred-channel email|sms|phone|post|none]
+                      [--language TAG]
+                      [--marketing-opt-in | --no-marketing-opt-in]
+                      [--appointment-reminders | --no-appointment-reminders]
+                      [--lab-notifications | --no-lab-notifications]
+                      [--quiet-hours-start HH:MM --quiet-hours-end HH:MM]
+                      [--clear-quiet-hours]
+```
+
+One row per owner, merged over the current row; an owner with no row
+shows the defaults (email, `en`, marketing off, appointment and lab
+on, no quiet hours) with `is_default` true. Quiet hours are UTC,
+overnight allowed, start and end must differ, and clearing and
+setting in one call refuses.
+
+## consent
+
+```text
+vetora consent record --owner-id ID
+                      --purpose marketing|appointment|lab|billing
+                      --status granted|declined|revoked
+                      --method verbal|written|electronic
+                      [--notes TEXT] [--at ISO8601]
+vetora consent list --owner-id ID [--purpose PURPOSE]
+vetora consent check --owner-id ID --purpose PURPOSE
+                     --channel email|sms|phone|post|none [--at ISO8601]
+```
+
+Consent rows are append-only; the latest per purpose is current
+(`current` in listings). Re-recording the held position refuses,
+only a granted consent can be revoked, and a granted consent is
+withdrawn by revoking, not declining. `check` is the outbound
+decision: marketing needs the opt-in and a granted consent,
+transactional purposes are allowed unless declined/revoked (the
+appointment/lab toggles also switch those off), preferred channel
+`none` blocks everything except billing, and quiet hours defer
+(`deliverable_now` false, `scheduled_after` set) rather than block.
+
+## communication
+
+```text
+vetora communication queue --owner-id ID [--animal-id ID]
+                           --channel email|sms|phone|post
+                           --purpose marketing|appointment|lab|billing
+                           [--subject TEXT] --body TEXT
+                           [--related-entity TEXT --related-id ID]
+                           [--at ISO8601]
+vetora communication record-inbound (same options as queue)
+vetora communication list [--owner-id ID] [--animal-id ID]
+                          [--channel CHANNEL] [--direction outbound|inbound]
+                          [--purpose PURPOSE] [--status STATUS] [--limit N]
+vetora communication show ID
+vetora communication mark-sent ID [--at ISO8601]
+vetora communication mark-delivered ID [--at ISO8601]
+vetora communication mark-failed ID --failure-reason TEXT [--at ISO8601]
+vetora communication summary [--owner-id ID]
+vetora communication stale [--older-than-hours N] [--as-of ISO8601]
+                           [--limit N]
+```
+
+Queueing runs the `consent check` decision: a blocked purpose
+refuses with its reason, and a message queued in quiet hours carries
+`scheduled_after` and cannot be marked sent before it. Inbound
+messages always record, as `received`. Delivery moves
+`queued -> sent -> delivered`, `failed` from queued or sent always
+with `--failure-reason`; final states do not move. An animal named
+must belong to the owner, and `--related-entity`/`--related-id` come
+together or not at all. `summary` counts by purpose and status in
+SQL, zeros included; `stale` lists queued messages past the
+threshold whose quiet-hours deferral is over. Vetora records
+messages, it does not send them. In strict mode these mutations are
+open to any registered actor.
+
 ## medicine
 
 ```text
@@ -790,17 +868,21 @@ boarding_stays, medicines, medicine_batches, service_areas,
 service_packages, package_purchases, service_bookings,
 nutrition_plans, weight_entries, plan_reviews, tele_consults,
 tele_consents, tele_notes, referrals, referral_documents,
-referral_notes and audit_log.
+referral_notes, owner_preferences, communication_consents,
+communications and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
-price_items, medicines, kennels, service_areas, service_packages.
+price_items, medicines, kennels, service_areas, service_packages,
+owner_preferences.
 Package purchases, service bookings, nutrition plans, weight
 entries and plan reviews export for the record only; recreating
 them would forge prepaid-session usage or clinical history.
 Referrals, their documents and notes likewise export for the
 record only; recreating them would forge a clinical handover and
-its response. Import rows
+its response. Consent records and the communications log likewise
+export for the record only; recreating them would forge consent and
+contact history. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,

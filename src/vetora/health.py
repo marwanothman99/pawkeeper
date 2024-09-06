@@ -53,6 +53,9 @@ _COUNTS_SQL = (
     "UNION ALL SELECT 'referrals', COUNT(*) FROM referrals "
     "UNION ALL SELECT 'referral_documents', COUNT(*) FROM referral_documents "
     "UNION ALL SELECT 'referral_notes', COUNT(*) FROM referral_notes "
+    "UNION ALL SELECT 'owner_preferences', COUNT(*) FROM owner_preferences "
+    "UNION ALL SELECT 'communication_consents', COUNT(*) FROM communication_consents "
+    "UNION ALL SELECT 'communications', COUNT(*) FROM communications "
     "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 

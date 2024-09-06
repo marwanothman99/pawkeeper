@@ -6,20 +6,21 @@ import argparse
 from typing import Any
 
 from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.referral_lifecycle import expire_referrals, transition_referral
+from vetora.referral_records import (
+    add_referral_document,
+    add_referral_note,
+    list_referral_documents,
+    list_referral_notes,
+)
 from vetora.referrals import (
     DOCUMENT_KINDS,
     STATUSES,
     URGENCIES,
-    add_referral_document,
-    add_referral_note,
     awaiting_referrals,
     create_referral,
-    expire_referrals,
     get_referral,
-    list_referral_documents,
-    list_referral_notes,
     list_referrals,
-    transition_referral,
 )
 from vetora.store import Store
 

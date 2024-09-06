@@ -146,5 +146,13 @@ for local accountability, not authentication (see `SECURITY.md`).
   attached document, the sender cannot answer an internal referral,
   and scheduling links one booked appointment for the animal after
   the send. Open referrals block branch deactivation either way.
+- Client communications: preferences default when unstated (flagged
+  `is_default`), consent is append-only with the latest row per
+  purpose current, and one `can_contact` decision gates every
+  outbound message - marketing strict (opt-in plus granted consent),
+  transactional allowed unless declined/revoked, preferred channel
+  `none` blocking all but billing, quiet hours deferring via
+  `scheduled_after` rather than blocking. The log records delivery
+  states; it does not send.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.
