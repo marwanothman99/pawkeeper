@@ -52,10 +52,12 @@ def create_medicine(
 # The stock aggregate lives once; get and list differ only in filtering.
 _MEDICINE_SELECT = (
     "SELECT m.id, m.sku, m.name, m.unit, m.controlled, m.reorder_level, m.created_at,"
+    " m.preferred_supplier_id, s.code AS preferred_supplier_code,"
     " COALESCE(SUM(b.quantity_on_hand), 0) AS quantity_on_hand,"
     " COALESCE(SUM(CASE WHEN b.expires_on >= date('now')"
     "              THEN b.quantity_on_hand ELSE 0 END), 0) AS usable_quantity"
-    " FROM medicines m LEFT JOIN medicine_batches b ON b.medicine_id = m.id"
+    " FROM medicines m LEFT JOIN suppliers s ON s.id = m.preferred_supplier_id"
+    " LEFT JOIN medicine_batches b ON b.medicine_id = m.id"
     " AND (? IS NULL OR b.branch_id = ?)"
 )
 
