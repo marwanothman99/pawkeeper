@@ -1,0 +1,133 @@
+"""CLI surface for suppliers and purchase orders; parsing only."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from vetora.cli_branches import add_branch_option
+from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.procurement import (
+    PO_STATUSES,
+    add_purchase_order_line,
+    approve_purchase_order,
+    cancel_purchase_order,
+    create_purchase_order,
+    get_purchase_order,
+    list_purchase_orders,
+    remove_purchase_order_line,
+    submit_purchase_order,
+)
+from vetora.procurement_receipt import (
+    generate_purchase_order,
+    receive_purchase_order,
+    reorder_report,
+)
+from vetora.procurement_suppliers import create_supplier, deactivate_supplier, list_suppliers
+from vetora.store import Store
+
+
+def _order_id(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("order_id", type=int)
+
+
+def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
+    supplier = add_group(commands, "supplier", "medicine suppliers")
+    add = supplier.add_parser("add", help="register a supplier")
+    add.add_argument("--code", required=True)
+    add.add_argument("--name", required=True)
+    add.add_argument("--email")
+    add.add_argument("--phone")
+    add.add_argument("--lead-time-days", type=int, default=0)
+    supplier.add_parser("list", help="list suppliers").add_argument(
+        "--active-only", action="store_true"
+    )
+    supplier.add_parser("deactivate", help="deactivate a supplier").add_argument("code")
+
+    order = add_group(commands, "purchase-order", "purchase orders for stock")
+    create = order.add_parser("create", help="draft a purchase order")
+    create.add_argument("--supplier", required=True, help="supplier code")
+    add_branch_option(create)
+    create.add_argument("--expected-on", help="YYYY-MM-DD")
+    create.add_argument("--notes")
+    add_line = order.add_parser("add-line", help="add a medicine line to a draft")
+    _order_id(add_line)
+    add_line.add_argument("--sku", required=True)
+    add_line.add_argument("--quantity", type=int, required=True)
+    add_line.add_argument("--unit-cost", required=True, help="decimal, e.g. 1.25")
+    remove_line = order.add_parser("remove-line", help="remove a line from a draft")
+    _order_id(remove_line)
+    remove_line.add_argument("--sku", required=True)
+    listing = order.add_parser("list", help="list purchase orders, newest first")
+    listing.add_argument("--status", choices=PO_STATUSES)
+    listing.add_argument("--supplier", help="supplier code")
+    add_branch_option(listing, only=True)
+    listing.add_argument("--limit", type=int, default=200)
+    _order_id(order.add_parser("show", help="show one order with its lines"))
+    _order_id(order.add_parser("submit", help="submit a draft for approval"))
+    _order_id(order.add_parser("approve", help="approve a submitted order"))
+    cancel = order.add_parser("cancel", help="cancel an order before receipt")
+    _order_id(cancel)
+    cancel.add_argument("--reason")
+    receive = order.add_parser("receive", help="receive goods against an approved order")
+    _order_id(receive)
+    receive.add_argument("--sku", required=True)
+    receive.add_argument("--lot", required=True)
+    receive.add_argument("--expires-on", required=True, help="YYYY-MM-DD, in the future")
+    receive.add_argument("--quantity", type=int, required=True)
+    receive.add_argument("--witness", help="required for controlled medicines")
+    reorder = order.add_parser("reorder", help="medicines at or below reorder level")
+    add_branch_option(reorder, only=True)
+    reorder.add_argument("--supplier", help="only this supplier's preferred medicines")
+    generate = order.add_parser("generate", help="draft an order from the reorder report")
+    generate.add_argument("--supplier", required=True, help="supplier code")
+    generate.add_argument("--unit-cost", required=True, help="estimated decimal cost per unit")
+    add_branch_option(generate)
+    generate.add_argument("--expected-on", help="YYYY-MM-DD (default: today + lead time)")
+    generate.add_argument("--notes")
+
+
+_SPECS: dict[tuple[str, str], Spec] = {
+    ("supplier", "add"): (
+        create_supplier,
+        ("code", "name", "email", "phone", "lead_time_days"),
+        True,
+    ),
+    ("supplier", "list"): (list_suppliers, ("active_only",), False),
+    ("supplier", "deactivate"): (deactivate_supplier, ("code",), True),
+    ("purchase-order", "create"): (
+        create_purchase_order,
+        ("supplier", "branch", "expected_on", "notes"),
+        True,
+    ),
+    ("purchase-order", "add-line"): (
+        add_purchase_order_line,
+        ("order_id", "sku", "quantity", "unit_cost"),
+        True,
+    ),
+    ("purchase-order", "remove-line"): (remove_purchase_order_line, ("order_id", "sku"), True),
+    ("purchase-order", "list"): (
+        list_purchase_orders,
+        ("status", "supplier", "branch", "limit"),
+        False,
+    ),
+    ("purchase-order", "show"): (get_purchase_order, ("order_id",), False),
+    ("purchase-order", "submit"): (submit_purchase_order, ("order_id",), True),
+    ("purchase-order", "approve"): (approve_purchase_order, ("order_id",), True),
+    ("purchase-order", "cancel"): (cancel_purchase_order, ("order_id", "reason"), True),
+    ("purchase-order", "receive"): (
+        receive_purchase_order,
+        ("order_id", "sku", "lot", "expires_on", "quantity", "witness"),
+        True,
+    ),
+    ("purchase-order", "reorder"): (reorder_report, ("branch", "supplier"), False),
+    ("purchase-order", "generate"): (
+        generate_purchase_order,
+        ("supplier", "unit_cost", "branch", "expected_on", "notes"),
+        True,
+    ),
+}
+
+
+def handle(store: Store, args: argparse.Namespace) -> Any | None:
+    return dispatch_table(store, args, _SPECS)

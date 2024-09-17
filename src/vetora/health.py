@@ -56,6 +56,9 @@ _COUNTS_SQL = (
     "UNION ALL SELECT 'owner_preferences', COUNT(*) FROM owner_preferences "
     "UNION ALL SELECT 'communication_consents', COUNT(*) FROM communication_consents "
     "UNION ALL SELECT 'communications', COUNT(*) FROM communications "
+    "UNION ALL SELECT 'suppliers', COUNT(*) FROM suppliers "
+    "UNION ALL SELECT 'purchase_orders', COUNT(*) FROM purchase_orders "
+    "UNION ALL SELECT 'purchase_order_lines', COUNT(*) FROM purchase_order_lines "
     "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 

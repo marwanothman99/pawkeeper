@@ -23,7 +23,13 @@ reason: recreating them would forge a clinical handover, its
 response and the segregation of duties behind both. Owner
 preferences are reference data and import; consent records and the
 communications log export for the record only, because recreating
-them would forge consent and contact history.
+them would forge consent and contact history. Suppliers are
+reference data and import; purchase orders and their lines export
+for the record only, because recreating them would forge the
+approval segregation and receiving history behind the stock. A
+medicine's preferred_supplier_id exports for the record and is
+ignored on import (supplier ids are not stable across databases);
+relink with ``medicine set-supplier`` after importing suppliers.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -67,8 +73,8 @@ ENTITY_QUERIES: dict[str, str] = {
     "boarding_stays": "SELECT b.id, b.animal_id, b.kennel_id, k.branch_id, b.starts_at,"
     " b.ends_at, b.status, b.feeding_notes, b.medication_notes, b.created_at"
     " FROM boarding_stays b JOIN kennels k ON k.id = b.kennel_id ORDER BY b.id",
-    "medicines": "SELECT id, sku, name, unit, controlled, reorder_level, created_at"
-    " FROM medicines ORDER BY id",
+    "medicines": "SELECT id, sku, name, unit, controlled, reorder_level,"
+    " preferred_supplier_id, created_at FROM medicines ORDER BY id",
     "medicine_batches": "SELECT id, medicine_id, branch_id, lot, expires_on,"
     " quantity_on_hand, created_at FROM medicine_batches ORDER BY id",
     "rota_weeks": "SELECT id, branch_id, week_start, status, created_by, created_at,"
@@ -178,6 +184,13 @@ ENTITY_QUERIES: dict[str, str] = {
     " purpose, subject, body, status, related_entity, related_id, created_by,"
     " created_at, scheduled_after, sent_at, delivered_at, failure_reason"
     " FROM communications ORDER BY id",
+    "suppliers": "SELECT id, code, name, email, phone, lead_time_days, active, created_at"
+    " FROM suppliers ORDER BY id",
+    "purchase_orders": "SELECT id, supplier_id, branch_id, status, created_by, submitted_by,"
+    " submitted_at, approved_by, approved_at, expected_on, notes, created_at"
+    " FROM purchase_orders ORDER BY id",
+    "purchase_order_lines": "SELECT id, order_id, medicine_id, quantity_ordered,"
+    " quantity_received, unit_cost_cents, created_at FROM purchase_order_lines ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

@@ -50,12 +50,17 @@ def create_supplier(
     name: str,
     email: str | None = None,
     phone: str | None = None,
-    lead_time_days: int = 0,
+    lead_time_days: int | None = 0,
     active: bool | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
     clean_code = _clean_supplier_code(code)
-    lead = require_bounded_int(lead_time_days, field="lead time days", minimum=0, maximum=365)
+    lead = require_bounded_int(
+        0 if lead_time_days is None else lead_time_days,
+        field="lead time days",
+        minimum=0,
+        maximum=365,
+    )
     values = (
         clean_code,
         require_text(name, field="supplier name", max_length=200),

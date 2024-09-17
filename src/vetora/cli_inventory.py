@@ -8,6 +8,7 @@ from typing import Any
 from vetora.cli_branches import add_branch_option
 from vetora.cli_dispatch import Spec, dispatch_table
 from vetora.inventory import create_medicine, list_medicines
+from vetora.procurement_suppliers import set_medicine_supplier
 from vetora.stock import adjust_stock, dispense, receive_stock
 from vetora.stock_counts import (
     COUNT_STATUSES,
@@ -38,6 +39,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--unit", required=True, help="e.g. tablets, ml, vials")
     add.add_argument("--controlled", action="store_true")
     add.add_argument("--reorder-level", type=int, default=0)
+    set_supplier = medicine.add_parser(
+        "set-supplier", help="set or clear a medicine's preferred supplier"
+    )
+    set_supplier.add_argument("--sku", required=True)
+    set_supplier.add_argument("--supplier", help="supplier code")
+    set_supplier.add_argument("--clear", action="store_true")
     listing = medicine.add_parser("list", help="list medicines with stock levels")
     listing.add_argument("--low-stock-only", action="store_true")
     listing.add_argument("--branch", help="totals for this branch code only")
@@ -116,6 +123,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("sku", "name", "unit", "controlled", "reorder_level"),
         True,
     ),
+    ("medicine", "set-supplier"): (set_medicine_supplier, ("sku", "supplier", "clear"), True),
     ("medicine", "list"): (list_medicines, ("low_stock_only", "branch"), False),
     ("medicine", "receive"): (
         receive_stock,
