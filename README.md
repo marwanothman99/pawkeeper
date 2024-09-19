@@ -361,6 +361,50 @@ vetora --db clinic.db controlled register --from 2026-01-01 --to 2026-01-31
 vetora --db clinic.db controlled witness-audit --from 2026-01-01 --to 2026-01-31
 ```
 
+## Procurement
+
+Suppliers are reference data with a short code and a lead time in
+days; each medicine can name a preferred supplier
+(`medicine set-supplier`). A purchase order is drafted for one
+supplier and one branch, its lines edited only while draft, then
+submitted (never empty) and approved by someone who neither created
+nor submitted it. Cancelling is possible until goods arrive.
+Receiving against an approved order lands stock in a named lot with
+a future expiry through the same movement ledger as a manual
+receipt - controlled medicines still need a witness - and the order
+derives `partially_received` or `received` from its lines;
+receiving more than a line has outstanding refuses the whole
+receipt and writes nothing. Totals are exact cents derived from the
+lines. `purchase-order reorder` lists, per branch, medicines whose
+usable stock is at or below their reorder level, with a suggested
+quantity that tops stock up to twice the reorder level net of open
+orders: `max(0, 2 * reorder_level - on_hand - on_order)`.
+`purchase-order generate` drafts an order for one supplier's
+preferred medicines from that report at an estimated unit cost,
+expected after the supplier's lead time; because the draft itself
+counts as on-order, generating twice does not duplicate it.
+Suppliers import like other reference data; purchase orders export
+for the record only.
+
+```bash
+vetora --db clinic.db --actor manager supplier add \
+  --code ACME --name "Acme Veterinary" --email orders@acme.example \
+  --lead-time-days 3
+vetora --db clinic.db --actor reception medicine add \
+  --sku BAND --name Bandages --unit rolls --reorder-level 20
+vetora --db clinic.db --actor manager medicine set-supplier \
+  --sku BAND --supplier ACME
+vetora --db clinic.db purchase-order reorder
+vetora --db clinic.db --actor alice purchase-order generate \
+  --supplier ACME --unit-cost 0.85
+vetora --db clinic.db --actor bob purchase-order submit 1
+vetora --db clinic.db --actor carol purchase-order approve 1
+vetora --db clinic.db --actor nurse purchase-order receive 1 \
+  --sku BAND --lot B1 --expires-on 2099-12-01 --quantity 40
+vetora --db clinic.db purchase-order show 1
+vetora --db clinic.db supplier list
+```
+
 ## Branches
 
 Rooms, kennels, stock batches and stock counts belong to a branch, and
@@ -377,8 +421,8 @@ is tied to, else `MAIN`. Stock moves between branches with
 `medicine transfer`: FEFO, expiry preserved, both sides written to the
 movement ledger in one transaction, and expired stock never transfers.
 A branch can be deactivated only when it has no future appointments,
-active boarding stays, unfinished surgery cases, open stock counts
-or open referrals in either direction; `MAIN` cannot be
+active boarding stays, unfinished surgery cases, open stock counts,
+open referrals in either direction or open purchase orders; `MAIN` cannot be
 deactivated, because it is the default. `branch summary` reports
 counts, appointments, stays, stock and revenue per branch, with
 revenue that belongs to no branch reported as unattributed instead of
@@ -648,7 +692,7 @@ claims, surgery procedures, cases, anaesthesia drugs, vitals and
 complications) exports to CSV or
 JSON, and `snapshot` writes every table
 as one JSON document. Imports (branches, owners, animals, staff, rooms, price
-items, medicines, kennels, surgery procedures) apply row by row: bad rows are reported
+items, medicines, kennels, surgery procedures, suppliers) apply row by row: bad rows are reported
 with typed errors, good rows commit, and a partial import exits 1.
 Backups are consistent SQLite copies; restore validates the backup
 before it replaces the live database.
