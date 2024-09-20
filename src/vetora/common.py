@@ -81,3 +81,17 @@ def bool_fields(row: sqlite3.Row | dict[str, Any], *fields: str) -> dict[str, An
     for field in fields:
         result[field] = bool(result[field])
     return result
+
+
+def audit_now(
+    store: Store, actor: str, action: str, entity: str, entity_id: int, detail: str
+) -> None:
+    """One audit entry stamped now; the call every mutation writes."""
+    store.audit(actor, action, entity, entity_id, detail, now_iso())
+
+
+def fetch_bool_dicts(
+    store: Store, sql: str, params: tuple[Any, ...] = (), *fields: str
+) -> list[dict[str, Any]]:
+    """All rows of a query as dicts with 0/1 columns as booleans."""
+    return [bool_fields(row, *fields) for row in fetch_dicts(store, sql, params)]

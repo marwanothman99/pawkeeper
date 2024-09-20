@@ -9,10 +9,12 @@ record (``procurement_receipt``) and can only complete. Totals are SQL-derived c
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
+    audit_now,
     audit_status,
     fetch_dict,
     fetch_dicts,
@@ -157,13 +159,8 @@ def create_purchase_order(
             ),
         )
         order_id = int(cursor.lastrowid or 0)
-        store.audit(
-            actor,
-            "create",
-            "purchase_order",
-            order_id,
-            f"{chosen['code']} {site['code']}",
-            now_iso(),
+        audit_now(
+            store, actor, "create", "purchase_order", order_id, f"{chosen['code']} {site['code']}"
         )
     return get_purchase_order(store, order_id)
 
@@ -194,9 +191,7 @@ def add_purchase_order_line(
             (order_id, medicine["id"], qty, cents, now_iso()),
             conflict=f"purchase order {order_id} already has a line for {medicine['sku']}",
         )
-        store.audit(
-            actor, "add_line", "purchase_order", order_id, f"{medicine['sku']} x{qty}", now_iso()
-        )
+        audit_now(store, actor, "add_line", "purchase_order", order_id, f"{medicine['sku']} x{qty}")
     return get_purchase_order(store, order_id)
 
 
@@ -213,9 +208,7 @@ def remove_purchase_order_line(
         )
         if cursor.rowcount == 0:
             raise NotFoundError(f"purchase order {order_id} has no line for {medicine['sku']}")
-        store.audit(
-            actor, "remove_line", "purchase_order", order_id, str(medicine["sku"]), now_iso()
-        )
+        audit_now(store, actor, "remove_line", "purchase_order", order_id, str(medicine["sku"]))
     return get_purchase_order(store, order_id)
 
 
@@ -255,45 +248,58 @@ def _move_order(
                 "UPDATE purchase_orders SET status = ? WHERE id = ?", (new_status, order_id)
             )
         if detail is None:
-            audit_status(
-                store,
-                actor=actor,
-                entity="purchase_order",
-                entity_id=order_id,
-                current=str(order["status"]),
-                new_status=new_status,
-            )
+            audit_order_status(store, actor=actor, order=order, new_status=new_status)
         else:
-            store.audit(actor, "status", "purchase_order", order_id, detail, now_iso())
+            audit_now(
+                store,
+                actor,
+                "status",
+                "purchase_order",
+                order_id,
+                f"{order['status']} -> {new_status}: {detail}",
+            )
     return get_purchase_order(store, order_id)
 
 
-def submit_purchase_order(store: Store, *, actor: str, order_id: int) -> dict[str, Any]:
-    return _move_order(
+def audit_order_status(store: Store, *, actor: str, order: dict[str, Any], new_status: str) -> None:
+    """The status-transition audit entry, shared with goods receipt."""
+    audit_status(
         store,
-        actor=require_actor(actor),
-        order_id=order_id,
-        new_status="submitted",
-        stamp_column="submitted",
+        actor=actor,
+        entity="purchase_order",
+        entity_id=int(order["id"]),
+        current=str(order["status"]),
+        new_status=new_status,
     )
 
 
-def approve_purchase_order(store: Store, *, actor: str, order_id: int) -> dict[str, Any]:
-    return _move_order(
-        store,
-        actor=require_actor(actor),
-        order_id=order_id,
-        new_status="approved",
-        stamp_column="approved",
-    )
+def _order_step(new_status: str, stamp_column: str) -> Callable[..., dict[str, Any]]:
+    """A submit/approve verb: one guarded move stamping who and when."""
+
+    def step(store: Store, *, actor: str, order_id: int) -> dict[str, Any]:
+        return _move_order(
+            store,
+            actor=require_actor(actor),
+            order_id=order_id,
+            new_status=new_status,
+            stamp_column=stamp_column,
+        )
+
+    return step
+
+
+submit_purchase_order = _order_step("submitted", "submitted")
+approve_purchase_order = _order_step("approved", "approved")
 
 
 def cancel_purchase_order(
     store: Store, *, actor: str, order_id: int, reason: str | None = None
 ) -> dict[str, Any]:
     clean_reason = optional_text(reason, field="reason", max_length=300)
-    order = fetch_order(store, order_id)
-    detail = f"{order['status']} -> cancelled" + (f": {clean_reason}" if clean_reason else "")
     return _move_order(
-        store, actor=require_actor(actor), order_id=order_id, new_status="cancelled", detail=detail
+        store,
+        actor=require_actor(actor),
+        order_id=order_id,
+        new_status="cancelled",
+        detail=clean_reason,
     )

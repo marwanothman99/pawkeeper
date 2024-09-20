@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
@@ -298,10 +298,12 @@ def get_actor(store: Store, name: str) -> dict[str, Any]:
 
 
 def list_actors(store: Store) -> list[dict[str, Any]]:
-    rows = store.connection.execute(
-        "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name"
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+    return fetch_bool_dicts(
+        store,
+        "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name",
+        (),
+        "active",
+    )
 
 
 def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:

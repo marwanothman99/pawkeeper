@@ -105,3 +105,38 @@ def require_witness(medicine: dict[str, Any], actor: str, witness: str | None) -
         if clean == actor:
             raise ValidationError("the witness must differ from the actor")
     return clean
+
+
+def ensure_batch(
+    store: Store,
+    medicine_id: int,
+    branch_id: int,
+    lot: str,
+    expires_on: str,
+    where: str = "",
+) -> int:
+    """The batch for a lot at a branch, created empty on first arrival.
+
+    One lot has one expiry everywhere: a lot already held at the
+    branch with a different expiry refuses rather than splitting the
+    lot's identity. Shared by manual receipt, branch transfer and
+    purchase-order receipt, the three ways stock lands in a batch.
+    """
+    row = store.connection.execute(
+        "SELECT id, expires_on FROM medicine_batches"
+        " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
+        (medicine_id, branch_id, lot),
+    ).fetchone()
+    if row is not None:
+        if str(row["expires_on"]) != expires_on:
+            raise ValidationError(
+                f"lot {lot} already exists{where} with expiry {row['expires_on']},"
+                f" not {expires_on}"
+            )
+        return int(row["id"])
+    cursor = store.connection.execute(
+        "INSERT INTO medicine_batches (medicine_id, branch_id, lot, expires_on, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (medicine_id, branch_id, lot, expires_on, now_iso()),
+    )
+    return int(cursor.lastrowid or 0)

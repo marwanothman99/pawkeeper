@@ -14,7 +14,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from vetora.common import bool_fields, fetch_dict, fetch_dicts, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    bool_fields,
+    fetch_bool_dicts,
+    fetch_dict,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.store import Store
@@ -78,7 +85,7 @@ def create_supplier(
             values,
             conflict=f"supplier code {clean_code} already exists",
         )
-        store.audit(actor, "create", "supplier", supplier_id, clean_code, now_iso())
+        audit_now(store, actor, "create", "supplier", supplier_id, clean_code)
     return get_supplier(store, clean_code)
 
 
@@ -101,12 +108,12 @@ def require_active_supplier(store: Store, code: str) -> dict[str, Any]:
 
 
 def list_suppliers(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:
-    rows = fetch_dicts(
+    return fetch_bool_dicts(
         store,
         _SUPPLIER_SELECT + " WHERE (? = 0 OR active = 1) ORDER BY code",
         (1 if active_only else 0,),
+        "active",
     )
-    return [bool_fields(row, "active") for row in rows]
 
 
 def deactivate_supplier(store: Store, *, actor: str, code: str) -> dict[str, Any]:
@@ -128,8 +135,8 @@ def deactivate_supplier(store: Store, *, actor: str, code: str) -> dict[str, Any
                 " finish or cancel them before deactivating"
             )
         store.connection.execute("UPDATE suppliers SET active = 0 WHERE id = ?", (supplier["id"],))
-        store.audit(
-            actor, "deactivate", "supplier", int(supplier["id"]), str(supplier["code"]), now_iso()
+        audit_now(
+            store, actor, "deactivate", "supplier", int(supplier["id"]), str(supplier["code"])
         )
     return get_supplier(store, code)
 
@@ -148,12 +155,12 @@ def set_medicine_supplier(
             "UPDATE medicines SET preferred_supplier_id = ? WHERE id = ?",
             (chosen["id"] if chosen else None, medicine["id"]),
         )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "set_supplier",
             "medicine",
             int(medicine["id"]),
             str(chosen["code"]) if chosen else "cleared",
-            now_iso(),
         )
     return get_medicine(store, sku)

@@ -19,7 +19,7 @@ from vetora.clinical import get_visit
 from vetora.common import fetch_row, now_iso
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
-from vetora.inventory import get_medicine, require_witness
+from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.registry import get_animal
 from vetora.store import Store
 from vetora.validation import parse_date, require_actor, require_choice, require_text
@@ -150,25 +150,7 @@ def receive_stock(
     clean_reason = require_text(reason, field="reason", max_length=300)
     with store.transaction():
         site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
-        row = store.connection.execute(
-            "SELECT id, expires_on FROM medicine_batches"
-            " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
-            (medicine["id"], site["id"], clean_lot),
-        ).fetchone()
-        if row is None:
-            cursor = store.connection.execute(
-                "INSERT INTO medicine_batches"
-                " (medicine_id, branch_id, lot, expires_on, created_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (medicine["id"], site["id"], clean_lot, expiry.isoformat(), now_iso()),
-            )
-            batch_id = int(cursor.lastrowid or 0)
-        else:
-            if str(row["expires_on"]) != expiry.isoformat():
-                raise ValidationError(
-                    f"lot {clean_lot} already exists with expiry {row['expires_on']}"
-                )
-            batch_id = int(row["id"])
+        batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
         movement = apply_movement(
             store,
             batch_id=batch_id,

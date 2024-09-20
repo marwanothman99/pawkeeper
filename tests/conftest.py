@@ -184,6 +184,15 @@ def ok_json_as(db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: 
     return json.loads(capsys.readouterr().out)
 
 
+def err_cli_as(
+    db: Path, actor: str, capsys: pytest.CaptureFixture[str], *argv: str
+) -> tuple[int, str]:
+    """Run the CLI expecting failure; returns (exit code, stderr)."""
+    capsys.readouterr()
+    code = run_cli_as(db, actor, *argv)
+    return code, capsys.readouterr().err
+
+
 def create_second_animal(store: Store, clinic: dict[str, int]) -> dict[str, object]:
     """Miso the cat, same owner as the fixture animal."""
     return create_animal(

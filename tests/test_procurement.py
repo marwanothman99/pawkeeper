@@ -13,6 +13,7 @@ from conftest import (
     ACTOR,
     assert_export_only,
     database_at_schema,
+    err_cli_as,
     ok_json_as,
     raw_sql,
     run_cli_as,
@@ -88,31 +89,56 @@ def medicine(
     return created
 
 
+def seeded(
+    store: Store, *, north: bool = False, band: bool = False, **medicine_kwargs: Any
+) -> dict[str, Any]:
+    """Supplier ACME plus medicine AMOX, the pair most tests start from."""
+    supplier(store)
+    if north:
+        create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
+    if band:
+        medicine(store, "BAND", reorder_level=0)
+    return medicine(store, **medicine_kwargs)
+
+
+def add_line(
+    store: Store,
+    order_id: int,
+    sku: str = "AMOX",
+    quantity: int = 20,
+    unit_cost: str = "1.25",
+) -> dict[str, Any]:
+    return add_purchase_order_line(
+        store,
+        actor="alice",
+        order_id=order_id,
+        sku=sku,
+        quantity=quantity,
+        unit_cost=unit_cost,
+    )
+
+
 def draft(
     store: Store,
     *,
     actor: str = "alice",
+    stage: str = "draft",
     lines: tuple[tuple[str, int, str], ...] = (("AMOX", 20, "1.25"),),
     **overrides: Any,
 ) -> dict[str, Any]:
     values: dict[str, Any] = {"actor": actor, "supplier": "ACME", **overrides}
     order = create_purchase_order(store, **values)
     for sku, quantity, unit_cost in lines:
-        order = add_purchase_order_line(
-            store,
-            actor=actor,
-            order_id=order["id"],
-            sku=sku,
-            quantity=quantity,
-            unit_cost=unit_cost,
-        )
+        order = add_line(store, order["id"], sku, quantity, unit_cost)
+    if stage in ("submitted", "approved"):
+        order = submit_purchase_order(store, actor="bob", order_id=order["id"])
+    if stage == "approved":
+        order = approve_purchase_order(store, actor="carol", order_id=order["id"])
     return order
 
 
 def approved(store: Store, **kwargs: Any) -> dict[str, Any]:
-    order = draft(store, **kwargs)
-    submit_purchase_order(store, actor="bob", order_id=order["id"])
-    return approve_purchase_order(store, actor="carol", order_id=order["id"])
+    return draft(store, stage="approved", **kwargs)
 
 
 def receive(store: Store, order_id: int, **overrides: Any) -> dict[str, Any]:
@@ -157,8 +183,7 @@ def test_supplier_lifecycle_and_validation(store: Store) -> None:
 
 
 def test_supplier_deactivation_blocked_by_open_order(store: Store) -> None:
-    supplier(store)
-    medicine(store)
+    seeded(store)
     order = draft(store)
     with pytest.raises(InvalidStateError, match="1 open purchase order"):
         deactivate_supplier(store, actor=ACTOR, code="ACME")
@@ -190,26 +215,18 @@ def test_medicine_preferred_supplier_set_and_clear(store: Store) -> None:
 
 
 def test_draft_lines_totals_and_draft_only_editing(store: Store) -> None:
-    supplier(store)
-    medicine(store)
-    medicine(store, "BAND", reorder_level=0)
+    seeded(store, band=True)
     order = create_purchase_order(
         store, actor="alice", supplier="ACME", expected_on="2099-01-10", notes="weekly"
     )
     assert order["status"] == "draft" and order["total_cents"] == 0 and order["lines"] == []
-    order = add_purchase_order_line(
-        store, actor="alice", order_id=order["id"], sku="AMOX", quantity=20, unit_cost="1.25"
-    )
-    order = add_purchase_order_line(
-        store, actor="alice", order_id=order["id"], sku="BAND", quantity=4, unit_cost="0.50"
-    )
+    order = add_line(store, order["id"])
+    order = add_line(store, order["id"], "BAND", 4, "0.50")
     assert order["total_cents"] == 2700 and order["total"] == "27.00"
     assert order["quantity_ordered"] == 24 and order["outstanding_cents"] == 2700
     assert [line["sku"] for line in order["lines"]] == ["AMOX", "BAND"]
     with pytest.raises(ConflictError, match="already has a line"):
-        add_purchase_order_line(
-            store, actor="alice", order_id=order["id"], sku="AMOX", quantity=1, unit_cost="1.00"
-        )
+        add_line(store, order["id"], quantity=1, unit_cost="1.00")
     for quantity, unit_cost, match in [
         (0, "1.00", "between 1 and 1000000"),
         (1_000_001, "1.00", "between 1 and 1000000"),
@@ -218,30 +235,20 @@ def test_draft_lines_totals_and_draft_only_editing(store: Store) -> None:
         (1, "1.234", "at most two places"),
     ]:
         with pytest.raises(ValidationError, match=match):
-            add_purchase_order_line(
-                store,
-                actor="alice",
-                order_id=order["id"],
-                sku="BAND",
-                quantity=quantity,
-                unit_cost=unit_cost,
-            )
+            add_line(store, order["id"], "BAND", quantity, unit_cost)
     order = remove_purchase_order_line(store, actor="alice", order_id=order["id"], sku="BAND")
     assert order["total_cents"] == 2500 and len(order["lines"]) == 1
     with pytest.raises(NotFoundError, match="has no line"):
         remove_purchase_order_line(store, actor="alice", order_id=order["id"], sku="BAND")
     submit_purchase_order(store, actor="bob", order_id=order["id"])
     with pytest.raises(InvalidStateError, match="only be added in draft"):
-        add_purchase_order_line(
-            store, actor="alice", order_id=order["id"], sku="BAND", quantity=1, unit_cost="1.00"
-        )
+        add_line(store, order["id"], "BAND", 1, "1.00")
     with pytest.raises(InvalidStateError, match="only be removed in draft"):
         remove_purchase_order_line(store, actor="alice", order_id=order["id"], sku="AMOX")
 
 
 def test_create_order_validation(store: Store) -> None:
-    supplier(store)
-    create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
+    seeded(store, north=True)
     deactivate_branch(store, actor=ACTOR, ref="NORTH")
     with pytest.raises(InvalidStateError, match="branch NORTH is inactive"):
         create_purchase_order(store, actor=ACTOR, supplier="ACME", branch="NORTH")
@@ -258,8 +265,7 @@ def test_create_order_validation(store: Store) -> None:
 
 
 def test_submit_approve_segregation_and_listing(store: Store) -> None:
-    supplier(store)
-    medicine(store)
+    seeded(store)
     empty = create_purchase_order(store, actor="alice", supplier="ACME")
     with pytest.raises(InvalidStateError, match="has no lines"):
         submit_purchase_order(store, actor="alice", order_id=empty["id"])
@@ -290,14 +296,9 @@ def test_submit_approve_segregation_and_listing(store: Store) -> None:
 
 
 def test_cancel_rules(store: Store) -> None:
-    supplier(store)
-    medicine(store)
+    seeded(store)
     for stage in ("draft", "submitted", "approved"):
-        order = draft(store)
-        if stage != "draft":
-            submit_purchase_order(store, actor="bob", order_id=order["id"])
-        if stage == "approved":
-            approve_purchase_order(store, actor="carol", order_id=order["id"])
+        order = draft(store, stage=stage)
         cancelled = cancel_purchase_order(
             store, actor=ACTOR, order_id=order["id"], reason="no longer needed"
         )
@@ -314,9 +315,7 @@ def test_cancel_rules(store: Store) -> None:
 
 
 def test_receive_partial_full_batch_and_movement(store: Store) -> None:
-    supplier(store)
-    medicine(store)
-    medicine(store, "BAND", reorder_level=0)
+    seeded(store, band=True)
     order = approved(store, lines=(("AMOX", 20, "1.25"), ("BAND", 4, "0.50")))
     with pytest.raises(InvalidStateError, match="only an approved order"):
         receive(store, draft(store)["id"], quantity=1)
@@ -342,20 +341,22 @@ def test_receive_partial_full_batch_and_movement(store: Store) -> None:
 
 
 def test_receive_refusals_write_nothing(store: Store) -> None:
-    supplier(store)
-    medicine(store)
-    medicine(store, "BAND", reorder_level=0)
+    seeded(store, band=True)
     order = approved(store)
-    with pytest.raises(InvalidStateError, match="over-receive"):
-        receive(store, order["id"], quantity=21)
-    with pytest.raises(ValidationError, match="expired or expires today"):
-        receive(store, order["id"], expires_on="2020-01-01", quantity=1)
-    with pytest.raises(ValidationError, match="expired or expires today"):
-        receive(store, order["id"], expires_on=utc_today().isoformat(), quantity=1)
-    with pytest.raises(NotFoundError, match="has no line for BAND"):
-        receive(store, order["id"], sku="BAND", quantity=1)
-    with pytest.raises(ValidationError, match="between 1 and 1000000"):
-        receive(store, order["id"], quantity=0)
+    refusals: list[tuple[type[Exception], str, dict[str, Any]]] = [
+        (InvalidStateError, "over-receive", {"quantity": 21}),
+        (ValidationError, "expired or expires today", {"expires_on": "2020-01-01", "quantity": 1}),
+        (
+            ValidationError,
+            "expired or expires today",
+            {"expires_on": utc_today().isoformat(), "quantity": 1},
+        ),
+        (NotFoundError, "has no line for BAND", {"sku": "BAND", "quantity": 1}),
+        (ValidationError, "between 1 and 1000000", {"quantity": 0}),
+    ]
+    for error, match, overrides in refusals:
+        with pytest.raises(error, match=match):
+            receive(store, order["id"], **overrides)
     assert list_batches(store, sku="AMOX") == []
     assert movement_history(store, sku="AMOX") == []
     unchanged = get_purchase_order(store, order["id"])
@@ -367,8 +368,7 @@ def test_receive_refusals_write_nothing(store: Store) -> None:
 
 
 def test_receive_controlled_needs_witness(store: Store) -> None:
-    supplier(store)
-    medicine(store, "MORPH", controlled=True)
+    seeded(store, sku="MORPH", controlled=True)
     order = approved(store, lines=(("MORPH", 10, "3.00"),))
     with pytest.raises(ValidationError, match="witness is required"):
         receive(store, order["id"], sku="MORPH", quantity=10)
@@ -380,8 +380,7 @@ def test_receive_controlled_needs_witness(store: Store) -> None:
 
 
 def test_reorder_math_netting_and_branch_scope(store: Store) -> None:
-    supplier(store)
-    medicine(store, preferred="ACME")
+    seeded(store, preferred="ACME")
     medicine(store, "BAND", reorder_level=4)
     medicine(store, "FULL", reorder_level=5, preferred="ACME")
     medicine(store, "NONE", reorder_level=0, preferred="ACME")
@@ -416,8 +415,7 @@ def test_reorder_math_netting_and_branch_scope(store: Store) -> None:
 
 
 def test_generate_draft_from_reorder(store: Store) -> None:
-    supplier(store)
-    medicine(store, preferred="ACME")
+    seeded(store, north=True, preferred="ACME")
     medicine(store, "BAND", reorder_level=4, preferred="ACME")
     medicine(store, "OTHER", reorder_level=4)
     receive_stock(store, actor=ACTOR, sku="AMOX", lot="L0", expires_on=FUTURE, quantity=6)
@@ -437,7 +435,6 @@ def test_generate_draft_from_reorder(store: Store) -> None:
     deactivate_supplier(store, actor=ACTOR, code="BETA")
     with pytest.raises(InvalidStateError, match="inactive"):
         generate_purchase_order(store, actor="alice", supplier="BETA", unit_cost="2.00")
-    create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
     with pytest.raises(ValidationError, match="at most two places"):
         generate_purchase_order(
             store, actor="alice", supplier="ACME", unit_cost="1.234", branch="NORTH"
@@ -457,9 +454,7 @@ def test_generate_draft_from_reorder(store: Store) -> None:
 
 
 def test_branch_deactivation_blocked_by_open_order(store: Store) -> None:
-    supplier(store)
-    medicine(store)
-    create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
+    seeded(store, north=True)
     order = draft(store, branch="NORTH")
     with pytest.raises(InvalidStateError, match="1 open purchase order"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
@@ -468,8 +463,7 @@ def test_branch_deactivation_blocked_by_open_order(store: Store) -> None:
 
 
 def test_health_transfer_and_upgrade(store: Store, tmp_path: Path) -> None:
-    supplier(store)
-    medicine(store, preferred="ACME")
+    seeded(store, preferred="ACME")
     approved(store)
     counts = health_report(store)["counts"]
     assert counts["suppliers"] == 1
@@ -537,7 +531,7 @@ def test_procurement_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[s
         "--sku",
         "AMOX",
         "--name",
-        "Amoxicillin",
+        "Amox",
         "--unit",
         "tablets",
         "--reorder-level",
@@ -562,12 +556,10 @@ def test_procurement_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[s
     )
     assert isinstance(order, dict) and order["status"] == "draft" and order["total"] == "15.00"
     ok_json_as(db, "bob", capsys, "purchase-order", "submit", "1")
-    assert run_cli_as(db, "alice", "purchase-order", "approve", "1") == 1
-    assert "approver must differ" in capsys.readouterr().err
+    code, err = err_cli_as(db, "alice", capsys, "purchase-order", "approve", "1")
+    assert code == 1 and "approver must differ" in err
     ok_json_as(db, "carol", capsys, "purchase-order", "approve", "1")
-    over = run_cli_as(
-        db,
-        "nurse",
+    receive_argv = (
         "purchase-order",
         "receive",
         "1",
@@ -578,26 +570,10 @@ def test_procurement_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[s
         "--expires-on",
         FUTURE,
         "--quantity",
-        "11",
     )
+    over, _err = err_cli_as(db, "nurse", capsys, *receive_argv, "11")
     assert over == 1
-    capsys.readouterr()
-    received = ok_json_as(
-        db,
-        "nurse",
-        capsys,
-        "purchase-order",
-        "receive",
-        "1",
-        "--sku",
-        "AMOX",
-        "--lot",
-        "L1",
-        "--expires-on",
-        FUTURE,
-        "--quantity",
-        "10",
-    )
+    received = ok_json_as(db, "nurse", capsys, *receive_argv, "10")
     assert isinstance(received, dict) and received["status"] == "received"
     shown = ok_json_as(db, ACTOR, capsys, "purchase-order", "show", "1")
     assert isinstance(shown, dict) and shown["lines"][0]["quantity_received"] == 10
@@ -607,13 +583,19 @@ def test_procurement_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert isinstance(suppliers, list) and suppliers[0]["code"] == "ACME"
     cleared = ok_json_as(db, "mgr", capsys, "medicine", "set-supplier", "--sku", "AMOX", "--clear")
     assert isinstance(cleared, dict) and cleared["preferred_supplier_id"] is None
-    assert run_cli_as(db, ACTOR, "purchase-order", "show", "999") == 1
-    capsys.readouterr()
-    bad_cost = run_cli_as(
-        db, "alice", "purchase-order", "create", "--supplier", "ACME", "--expected-on", "2020-01-01"
+    assert err_cli_as(db, ACTOR, capsys, "purchase-order", "show", "999")[0] == 1
+    bad_date = err_cli_as(
+        db,
+        "alice",
+        capsys,
+        "purchase-order",
+        "create",
+        "--supplier",
+        "ACME",
+        "--expected-on",
+        "2020-01-01",
     )
-    assert bad_cost == 2
-    capsys.readouterr()
+    assert bad_date[0] == 2
     manual = ok_json_as(db, "alice", capsys, "purchase-order", "create", "--supplier", "ACME")
     assert isinstance(manual, dict) and manual["id"] == 2
     ok_json_as(

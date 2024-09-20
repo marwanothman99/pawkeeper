@@ -28,11 +28,12 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_status, fetch_dicts, now_iso
+from vetora.common import audit_now, fetch_dicts
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.inventory import get_medicine, require_witness
+from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.procurement import (
     add_purchase_order_line,
+    audit_order_status,
     create_purchase_order,
     fetch_order,
     get_purchase_order,
@@ -48,27 +49,6 @@ from vetora.validation import (
     require_text,
     utc_today,
 )
-
-
-def _receipt_batch(
-    store: Store, *, medicine_id: int, branch_id: int, lot: str, expires_on: str
-) -> int:
-    """The batch a receipt lands in: same lot reuses, expiry must agree."""
-    row = store.connection.execute(
-        "SELECT id, expires_on FROM medicine_batches"
-        " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
-        (medicine_id, branch_id, lot),
-    ).fetchone()
-    if row is None:
-        cursor = store.connection.execute(
-            "INSERT INTO medicine_batches (medicine_id, branch_id, lot, expires_on, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (medicine_id, branch_id, lot, expires_on, now_iso()),
-        )
-        return int(cursor.lastrowid or 0)
-    if str(row["expires_on"]) != expires_on:
-        raise ValidationError(f"lot {lot} already exists with expiry {row['expires_on']}")
-    return int(row["id"])
 
 
 def receive_purchase_order(
@@ -114,13 +94,7 @@ def receive_purchase_order(
                 f"receiving {qty} of {medicine['sku']} would over-receive purchase order"
                 f" {order_id}; only {outstanding} outstanding"
             )
-        batch_id = _receipt_batch(
-            store,
-            medicine_id=int(medicine["id"]),
-            branch_id=int(site["id"]),
-            lot=clean_lot,
-            expires_on=expiry.isoformat(),
-        )
+        batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
         movement = apply_movement(
             store,
             batch_id=batch_id,
@@ -144,31 +118,18 @@ def receive_purchase_order(
         store.connection.execute(
             "UPDATE purchase_orders SET status = ? WHERE id = ?", (new_status, order_id)
         )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "receive",
             "purchase_order",
             order_id,
             f"{medicine['sku']} {clean_lot} x{qty} at {site['code']}",
-            now_iso(),
         )
-        store.audit(
-            actor,
-            "receive",
-            "medicine",
-            int(medicine["id"]),
-            f"{site['code']} {clean_lot} via purchase order {order_id}",
-            now_iso(),
-        )
+        landed = f"{site['code']} {clean_lot} via purchase order {order_id}"
+        audit_now(store, actor, "receive", "medicine", int(medicine["id"]), landed)
         if new_status != order["status"]:
-            audit_status(
-                store,
-                actor=actor,
-                entity="purchase_order",
-                entity_id=order_id,
-                current=str(order["status"]),
-                new_status=new_status,
-            )
+            audit_order_status(store, actor=actor, order=order, new_status=new_status)
     result = get_purchase_order(store, order_id)
     result["receipt"] = {
         **movement,
@@ -271,12 +232,12 @@ def generate_purchase_order(
                 quantity=int(row["suggested_quantity"]),
                 unit_cost=unit_cost,
             )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "generate",
             "purchase_order",
             int(order["id"]),
             f"{len(wanted)} line(s) from reorder report",
-            now_iso(),
         )
     return order
