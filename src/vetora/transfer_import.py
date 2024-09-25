@@ -22,6 +22,7 @@ from vetora.communications import set_owner_preferences
 from vetora.errors import ValidationError, VetoraError
 from vetora.inventory import create_medicine
 from vetora.prices import create_price_item
+from vetora.procurement_suppliers import create_supplier
 from vetora.registry import create_animal, create_owner, create_room, create_staff
 from vetora.services import create_service_area, create_service_package
 from vetora.store import Store
@@ -106,6 +107,14 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "quiet_hours_start": "text?",
         "quiet_hours_end": "text?",
     },
+    "suppliers": {
+        "code": "text",
+        "name": "text",
+        "email": "text?",
+        "phone": "text?",
+        "lead_time_days": "int?",
+        "active": "bool?",
+    },
     "service_packages": {
         "code": "text",
         "name": "text",
@@ -129,6 +138,7 @@ _IGNORED_FIELDS = {
     "deactivated_at",
     "updated_by",
     "updated_at",
+    "preferred_supplier_id",
 }
 
 
@@ -190,6 +200,7 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
         "service_areas": lambda row: create_service_area(store, actor=actor, **_with_branch(row)),
         "service_packages": lambda row: create_service_package(store, actor=actor, **row),
         "owner_preferences": lambda row: set_owner_preferences(store, actor=actor, **row),
+        "suppliers": lambda row: create_supplier(store, actor=actor, **row),
     }
 
 

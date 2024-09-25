@@ -16,7 +16,7 @@ from typing import Any
 from vetora.branches import resolve_branch
 from vetora.common import now_iso
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.inventory import get_medicine, require_witness
+from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.stock import apply_movement, clean_stock_request, fefo_allocations, fefo_batches
 from vetora.store import Store
 
@@ -57,12 +57,13 @@ def transfer_stock(
         detail = f"{clean_reason} ({source['code']} -> {destination['code']})"
         movements = []
         for row, take in fefo_allocations(batches, quantity):
-            destination_batch_id = _destination_batch(
+            destination_batch_id = ensure_batch(
                 store,
                 medicine_id=int(medicine["id"]),
                 branch_id=int(destination["id"]),
                 lot=str(row["lot"]),
                 expires_on=str(row["expires_on"]),
+                where=" at the destination",
             )
             out = apply_movement(
                 store,
@@ -101,29 +102,3 @@ def transfer_stock(
         "to_branch": destination["code"],
         "movements": movements,
     }
-
-
-def _destination_batch(
-    store: Store, *, medicine_id: int, branch_id: int, lot: str, expires_on: str
-) -> int:
-    """The destination batch for a lot, created empty if this is its
-    first arrival at the branch. A lot already held there with a
-    different expiry refuses: one lot, one expiry, everywhere."""
-    row = store.connection.execute(
-        "SELECT id, expires_on FROM medicine_batches"
-        " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
-        (medicine_id, branch_id, lot),
-    ).fetchone()
-    if row is not None:
-        if str(row["expires_on"]) != expires_on:
-            raise ValidationError(
-                f"lot {lot} already exists at the destination with expiry"
-                f" {row['expires_on']}, not {expires_on}"
-            )
-        return int(row["id"])
-    cursor = store.connection.execute(
-        "INSERT INTO medicine_batches (medicine_id, branch_id, lot, expires_on, created_at)"
-        " VALUES (?, ?, ?, ?, ?)",
-        (medicine_id, branch_id, lot, expires_on, now_iso()),
-    )
-    return int(cursor.lastrowid or 0)

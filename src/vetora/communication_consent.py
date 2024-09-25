@@ -25,7 +25,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from vetora.common import bool_fields, fetch_dicts, now_iso
+from vetora.common import fetch_bool_dicts, now_iso
 from vetora.communications import (
     PREFERRED_CHANNELS,
     PURPOSES,
@@ -113,12 +113,12 @@ def list_communication_consents(
 ) -> list[dict[str, Any]]:
     get_owner(store, owner_id)
     require_choice(purpose, PURPOSES, field="purpose")
-    rows = fetch_dicts(
+    return fetch_bool_dicts(
         store,
         _CONSENT_SELECT + " WHERE c.owner_id = ? AND (? IS NULL OR c.purpose = ?) ORDER BY c.id",
         (owner_id, purpose, purpose),
+        "current",
     )
-    return [bool_fields(row, "current") for row in rows]
 
 
 def _block_reason(

@@ -715,6 +715,7 @@ open to any registered actor.
 vetora medicine add --sku SKU --name NAME --unit UNIT [--controlled]
                     [--reorder-level N]
 vetora medicine list [--low-stock-only] [--branch CODE]
+vetora medicine set-supplier --sku SKU (--supplier CODE | --clear)
 vetora medicine receive --sku SKU --lot LOT --expires-on YYYY-MM-DD
                         --quantity N [--reason TEXT] [--witness NAME]
                         [--branch CODE]
@@ -733,7 +734,10 @@ vetora medicine history --sku SKU [--limit N]
 vetora medicine register [--sku SKU] [--branch CODE] [--limit N]
 ```
 
-Dispensing is FEFO and all-or-nothing against unexpired stock at one
+`set-supplier` points a medicine at its preferred (active)
+supplier or clears the link; medicine rows carry
+`preferred_supplier_id` and `preferred_supplier_code`. In strict
+mode it needs a manager (or admin). Dispensing is FEFO and all-or-nothing against unexpired stock at one
 branch: the `--branch` named, else the branch of the `--visit-id`
 visit, else `MAIN`; an explicit branch that contradicts the visit
 refuses. A lot is unique per branch, so the same lot can be held at
@@ -744,6 +748,79 @@ running balances and branch codes. A transfer draws FEFO from the
 source branch into same-lot, same-expiry batches at the destination,
 writing `transfer_out` and `transfer_in` movements in one transaction;
 expired stock never transfers.
+
+
+## supplier
+
+```text
+vetora supplier add --code CODE --name NAME [--email EMAIL]
+                    [--phone PHONE] [--lead-time-days N]
+vetora supplier list [--active-only]
+vetora supplier deactivate CODE
+```
+
+A supplier is reference data identified by a short unique code
+(upper-cased), with optional contact details and a lead time of
+0-365 days (default 0) that reorder generation plans around.
+Deactivating refuses while the supplier still has open purchase
+orders (draft through partially received). In strict mode `add` and
+`deactivate` need a manager (or admin); `list` is a read.
+
+## purchase-order
+
+```text
+vetora purchase-order create --supplier CODE [--branch CODE]
+                             [--expected-on YYYY-MM-DD] [--notes TEXT]
+vetora purchase-order add-line ID --sku SKU --quantity N
+                               --unit-cost DECIMAL
+vetora purchase-order remove-line ID --sku SKU
+vetora purchase-order list [--status STATUS] [--supplier CODE]
+                           [--branch CODE] [--limit N]
+vetora purchase-order show ID
+vetora purchase-order submit ID
+vetora purchase-order approve ID
+vetora purchase-order cancel ID [--reason TEXT]
+vetora purchase-order receive ID --sku SKU --lot LOT
+                              --expires-on YYYY-MM-DD --quantity N
+                              [--witness NAME]
+vetora purchase-order reorder [--branch CODE] [--supplier CODE]
+vetora purchase-order generate --supplier CODE --unit-cost DECIMAL
+                               [--branch CODE]
+                               [--expected-on YYYY-MM-DD] [--notes TEXT]
+```
+
+An order belongs to one active supplier and one active branch and
+moves `draft -> submitted -> approved -> partially_received ->
+received`, or to `cancelled` before any goods arrive. Lines (one per
+medicine, quantity 1-1000000, positive unit cost in exact cents) are
+added and removed only in draft; submitting an empty draft refuses.
+The approver must differ from both the creator and the submitter,
+in every mode. `receive` takes one line at a time into a named lot
+with an expiry strictly in the future, through the stock movement
+ledger (controlled medicines need a witness distinct from the
+actor); receiving more than the line has outstanding refuses the
+whole receipt and writes nothing, and the status derives from the
+lines after each receipt. Header totals (`total_cents`,
+`received_cents`, `outstanding_cents`, plus formatted twins) are
+derived in SQL from the lines.
+
+`reorder` is per branch (every active branch when `--branch` is
+omitted): a medicine with a reorder level set appears when its
+usable (unexpired) on-hand at the branch is at or below that level,
+with `suggested_quantity = max(0, 2 * reorder_level - on_hand -
+on_order)`, where on-order nets the outstanding quantity of open
+orders (draft through partially received) at that branch. Rows
+carry the preferred supplier code and lead time when set.
+`generate` drafts an order for one supplier's preferred medicines
+with a positive suggestion at one branch (default `MAIN`), applying
+`--unit-cost` as the estimated cost of every line and defaulting
+`--expected-on` to today plus the supplier's lead time; when
+nothing is suggested it refuses rather than drafting an empty
+order, and the new draft itself counts as on-order so generating
+twice does not duplicate it. In strict mode `approve` and `cancel`
+need a manager (or admin), `receive` a veterinarian, nurse or
+manager, and the remaining mutations any registered actor; `list`,
+`show` and `reorder` are reads.
 
 ## stock-count
 
@@ -869,12 +946,13 @@ service_packages, package_purchases, service_bookings,
 nutrition_plans, weight_entries, plan_reviews, tele_consults,
 tele_consents, tele_notes, referrals, referral_documents,
 referral_notes, owner_preferences, communication_consents,
-communications and audit_log.
+communications, suppliers, purchase_orders, purchase_order_lines
+and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
 price_items, medicines, kennels, service_areas, service_packages,
-owner_preferences.
+owner_preferences, suppliers.
 Package purchases, service bookings, nutrition plans, weight
 entries and plan reviews export for the record only; recreating
 them would forge prepaid-session usage or clinical history.
@@ -882,7 +960,11 @@ Referrals, their documents and notes likewise export for the
 record only; recreating them would forge a clinical handover and
 its response. Consent records and the communications log likewise
 export for the record only; recreating them would forge consent and
-contact history. Import rows
+contact history. Purchase orders and their lines likewise export
+for the record only; recreating them would forge approval
+segregation and receiving history. A medicine's
+`preferred_supplier_id` exports for the record and is ignored on
+import; relink with `medicine set-supplier`. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
 are reported per row, and any failure makes the exit code 1. Export
 and backup files are created `0600`. Restore validates integrity,

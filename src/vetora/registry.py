@@ -15,7 +15,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_dict
+from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.common import row_dict as _row
@@ -183,14 +183,15 @@ def list_animals(
     require_limit(limit)
     if owner_id is not None:
         require_positive_id(owner_id, field="owner id")
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
         " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
         " FROM animals a JOIN owners o ON o.id = a.owner_id"
         " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id LIMIT ?",
         (owner_id, owner_id, limit),
-    ).fetchall()
-    return [bool_fields(row, "neutered") for row in rows]
+        "neutered",
+    )
 
 
 def create_staff(
@@ -250,12 +251,13 @@ def list_staff(
 ) -> list[dict[str, Any]]:
     require_choice(role, STAFF_ROLES, field="role")
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         _STAFF_SELECT + " WHERE (? IS NULL OR s.role = ?) AND (? IS NULL OR s.branch_id = ?)"
         " ORDER BY s.full_name, s.id",
         (role, role, branch_id, branch_id),
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+        "active",
+    )
 
 
 def create_room(

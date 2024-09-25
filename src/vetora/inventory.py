@@ -52,10 +52,12 @@ def create_medicine(
 # The stock aggregate lives once; get and list differ only in filtering.
 _MEDICINE_SELECT = (
     "SELECT m.id, m.sku, m.name, m.unit, m.controlled, m.reorder_level, m.created_at,"
+    " m.preferred_supplier_id, s.code AS preferred_supplier_code,"
     " COALESCE(SUM(b.quantity_on_hand), 0) AS quantity_on_hand,"
     " COALESCE(SUM(CASE WHEN b.expires_on >= date('now')"
     "              THEN b.quantity_on_hand ELSE 0 END), 0) AS usable_quantity"
-    " FROM medicines m LEFT JOIN medicine_batches b ON b.medicine_id = m.id"
+    " FROM medicines m LEFT JOIN suppliers s ON s.id = m.preferred_supplier_id"
+    " LEFT JOIN medicine_batches b ON b.medicine_id = m.id"
     " AND (? IS NULL OR b.branch_id = ?)"
 )
 
@@ -103,3 +105,38 @@ def require_witness(medicine: dict[str, Any], actor: str, witness: str | None) -
         if clean == actor:
             raise ValidationError("the witness must differ from the actor")
     return clean
+
+
+def ensure_batch(
+    store: Store,
+    medicine_id: int,
+    branch_id: int,
+    lot: str,
+    expires_on: str,
+    where: str = "",
+) -> int:
+    """The batch for a lot at a branch, created empty on first arrival.
+
+    One lot has one expiry everywhere: a lot already held at the
+    branch with a different expiry refuses rather than splitting the
+    lot's identity. Shared by manual receipt, branch transfer and
+    purchase-order receipt, the three ways stock lands in a batch.
+    """
+    row = store.connection.execute(
+        "SELECT id, expires_on FROM medicine_batches"
+        " WHERE medicine_id = ? AND branch_id = ? AND lot = ?",
+        (medicine_id, branch_id, lot),
+    ).fetchone()
+    if row is not None:
+        if str(row["expires_on"]) != expires_on:
+            raise ValidationError(
+                f"lot {lot} already exists{where} with expiry {row['expires_on']},"
+                f" not {expires_on}"
+            )
+        return int(row["id"])
+    cursor = store.connection.execute(
+        "INSERT INTO medicine_batches (medicine_id, branch_id, lot, expires_on, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (medicine_id, branch_id, lot, expires_on, now_iso()),
+    )
+    return int(cursor.lastrowid or 0)

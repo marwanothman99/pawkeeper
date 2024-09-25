@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import ValidationError
 from vetora.prices import require_active_price_item
 from vetora.store import Store
@@ -102,13 +102,14 @@ def list_service_areas(
 ) -> list[dict[str, Any]]:
     require_choice(kind, SERVICE_KINDS, field="kind")
     branch_id = branch_filter_id(store, branch)
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         _AREA_SELECT + " WHERE (? IS NULL OR a.kind = ?)"
         " AND (? IS NULL OR a.branch_id = ?) AND (? = 0 OR a.active = 1)"
         " ORDER BY b.code, a.kind, a.name, a.id",
         (kind, kind, branch_id, branch_id, 1 if active_only else 0),
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+        "active",
+    )
 
 
 def create_service_package(
@@ -171,9 +172,10 @@ def list_service_packages(
     store: Store, *, kind: str | None = None, active_only: bool = False
 ) -> list[dict[str, Any]]:
     require_choice(kind, SERVICE_KINDS, field="kind")
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         _PACKAGE_SELECT + " WHERE (? IS NULL OR kind = ?) AND (? = 0 OR active = 1)"
         " ORDER BY kind, code",
         (kind, kind, 1 if active_only else 0),
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+        "active",
+    )

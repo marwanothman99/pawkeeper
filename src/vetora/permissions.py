@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
@@ -55,6 +55,12 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("medicine", "dispense"): ("veterinarian", "nurse"),
     ("medicine", "adjust"): ("veterinarian", "nurse", "manager"),
     ("medicine", "transfer"): ("veterinarian", "nurse", "manager"),
+    ("medicine", "set-supplier"): ("manager",),
+    ("supplier", "add"): ("manager",),
+    ("supplier", "deactivate"): ("manager",),
+    ("purchase-order", "approve"): ("manager",),
+    ("purchase-order", "cancel"): ("manager",),
+    ("purchase-order", "receive"): ("veterinarian", "nurse", "manager"),
     ("stock-count", "complete"): ("veterinarian", "nurse", "manager"),
     ("controlled", "investigation-resolve"): ("manager",),
     ("controlled", "signoff"): ("manager",),
@@ -135,6 +141,7 @@ _ANY_ACTOR = _pairs(
         "package-purchase": ("buy", "expire"),
         "service-booking": ("book", "check-in", "complete", "cancel", "no-show"),
         "medicine": ("add",),
+        "purchase-order": ("create", "add-line", "remove-line", "submit", "generate"),
         "stock-count": ("start", "record", "cancel"),
         "controlled": (
             "investigation-open",
@@ -208,6 +215,8 @@ _READS = _pairs(
         "package-purchase": ("list",),
         "service-booking": ("list",),
         "medicine": ("list", "batches", "expiring", "history", "register"),
+        "supplier": ("list",),
+        "purchase-order": ("list", "show", "reorder"),
         "stock-count": ("list", "lines"),
         "controlled": (
             "register",
@@ -289,10 +298,12 @@ def get_actor(store: Store, name: str) -> dict[str, Any]:
 
 
 def list_actors(store: Store) -> list[dict[str, Any]]:
-    rows = store.connection.execute(
-        "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name"
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+    return fetch_bool_dicts(
+        store,
+        "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name",
+        (),
+        "active",
+    )
 
 
 def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:

@@ -16,8 +16,8 @@ veterinarian, because the rota is the record of who works where. That
 keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
-future appointments, active boarding stays or open referrals (in
-either direction) still depend on the site,
+future appointments, active boarding stays, open referrals (in
+either direction) or open purchase orders still depend on the site,
 and the main branch cannot be deactivated at all, because it is the
 default every branch-less command resolves to. Reactivation is always
 allowed. The timezone is recorded for display and planning; instants
@@ -217,11 +217,16 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " (SELECT COUNT(*) FROM referrals"
         "   WHERE (from_branch_id = ? OR to_branch_id = ?)"
         "   AND status IN ('draft', 'sent', 'accepted', 'scheduled'))"
-        " AS open_referrals",
+        " AS open_referrals,"
+        " (SELECT COUNT(*) FROM purchase_orders"
+        "   WHERE branch_id = ?"
+        "   AND status IN ('draft', 'submitted', 'approved',"
+        "                  'partially_received')) AS open_purchase_orders",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
-        + (branch_id, branch_id),
+        + (branch_id, branch_id)
+        + (branch_id,),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -238,6 +243,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['surgery_cases']} unfinished surgery case(s)")
     if int(counts["open_referrals"]):
         blockers.append(f"{counts['open_referrals']} open referral(s)")
+    if int(counts["open_purchase_orders"]):
+        blockers.append(f"{counts['open_purchase_orders']} open purchase order(s)")
     return blockers
 
 

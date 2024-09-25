@@ -154,5 +154,14 @@ for local accountability, not authentication (see `SECURITY.md`).
   `none` blocking all but billing, quiet hours deferring via
   `scheduled_after` rather than blocking. The log records delivery
   states; it does not send.
+- Procurement: suppliers carry a lead time, medicines a preferred
+  supplier, and purchase orders move draft -> submitted -> approved
+  -> partially_received -> received under approval segregation
+  (approver differs from creator and submitter). Receipt lands in
+  batches through the one movement ledger, over-receipt refuses
+  whole, and the reorder report suggests topping up to twice the
+  reorder level net of open orders; generating a draft from it
+  cannot duplicate because the draft counts as on-order. Open
+  orders block supplier and branch deactivation.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

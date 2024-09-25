@@ -15,7 +15,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_dict, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import (
+    bool_fields,
+    fetch_bool_dicts,
+    fetch_dict,
+    fetch_row,
+    insert_or_conflict,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents, require_non_negative
 from vetora.registry import get_animal
@@ -82,12 +90,13 @@ def get_insurer(store: Store, insurer_id: int) -> dict[str, Any]:
 
 
 def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[str, Any]]:
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         "SELECT id, name, email, phone, active, created_at FROM insurers"
         " WHERE (? = 1 OR active = 1) ORDER BY name, id",
         (1 if include_inactive else 0,),
-    ).fetchall()
-    return [bool_fields(row, "active") for row in rows]
+        "active",
+    )
 
 
 def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str, Any]:

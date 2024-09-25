@@ -5,6 +5,36 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-22
+
+### Added
+
+- Procurement (migration 25): suppliers with a unique code and lead
+  time (`supplier add/list/deactivate`), a preferred supplier per
+  medicine (`medicine set-supplier`), and purchase orders per
+  supplier and branch (`purchase-order create/add-line/remove-line/
+  list/show/submit/approve/cancel/receive/reorder/generate`). Lines
+  are edited only in draft, submitting an empty draft refuses, and
+  the approver must differ from both creator and submitter.
+  Receiving against an approved order lands stock in a named lot
+  with a future expiry through the movement ledger (controlled
+  medicines still need a witness), derives
+  `partially_received`/`received` from the lines, and refuses
+  over-receipt whole. The reorder report lists medicines at or
+  below reorder level per branch with a suggested quantity topping
+  up to twice the reorder level net of open orders, and `generate`
+  drafts an order for a supplier's preferred medicines from it.
+  Suppliers import; purchase orders export for the record only.
+  Open orders block supplier and branch deactivation.
+
+### Changed
+
+- Batch creation for a lot at a branch is one shared
+  `ensure_batch` behind manual receipt, branch transfer and
+  purchase-order receipt; audit entries stamped now and boolean-row
+  list queries likewise share one helper each, with no behaviour
+  change.
+
 ## [0.28.0] - 2026-12-22
 
 ### Added

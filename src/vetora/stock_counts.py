@@ -17,7 +17,7 @@ import json
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_dict, fetch_dicts, now_iso
+from vetora.common import fetch_bool_dicts, fetch_dict, fetch_dicts, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.stock import apply_movement
@@ -113,7 +113,8 @@ def list_stock_counts(
 
 def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
     get_stock_count(store, count_id)
-    rows = store.connection.execute(
+    return fetch_bool_dicts(
+        store,
         "SELECT l.id, l.count_id, l.batch_id, m.sku, m.name, m.controlled,"
         " br.code AS branch_code, b.lot,"
         " b.expires_on, l.expected_quantity, l.counted_quantity,"
@@ -125,8 +126,8 @@ def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
         " JOIN branches br ON br.id = b.branch_id"
         " WHERE l.count_id = ? ORDER BY m.sku, b.expires_on, b.id",
         (count_id,),
-    ).fetchall()
-    return [bool_fields(row, "controlled") for row in rows]
+        "controlled",
+    )
 
 
 def _require_open(store: Store, count_id: int) -> dict[str, Any]:
