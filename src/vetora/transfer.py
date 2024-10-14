@@ -30,6 +30,9 @@ approval segregation and receiving history behind the stock. A
 medicine's preferred_supplier_id exports for the record and is
 ignored on import (supplier ids are not stable across databases);
 relink with ``medicine set-supplier`` after importing suppliers.
+Pay rates, timesheet periods and their entries export for the record
+only; recreating them would forge pay rates and the approval and
+export history behind a payroll file.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -191,6 +194,13 @@ ENTITY_QUERIES: dict[str, str] = {
     " FROM purchase_orders ORDER BY id",
     "purchase_order_lines": "SELECT id, order_id, medicine_id, quantity_ordered,"
     " quantity_received, unit_cost_cents, created_at FROM purchase_order_lines ORDER BY id",
+    "pay_rates": "SELECT id, staff_id, hourly_cents, effective_from, created_by,"
+    " created_at FROM pay_rates ORDER BY id",
+    "timesheet_periods": "SELECT id, branch_id, starts_on, ends_on, status, created_by,"
+    " submitted_by, submitted_at, approved_by, approved_at, exported_at, created_at"
+    " FROM timesheet_periods ORDER BY id",
+    "timesheet_entries": "SELECT id, period_id, staff_id, shift_id, work_date, minutes,"
+    " kind, source, note, created_by, created_at FROM timesheet_entries ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

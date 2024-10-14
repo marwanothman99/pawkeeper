@@ -61,6 +61,13 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("purchase-order", "approve"): ("manager",),
     ("purchase-order", "cancel"): ("manager",),
     ("purchase-order", "receive"): ("veterinarian", "nurse", "manager"),
+    # Payroll: rates are sensitive to read as well as write, and the
+    # approval/export/lock steps are manager acts in strict mode.
+    ("pay-rate", "set"): ("manager",),
+    ("pay-rate", "list"): ("manager",),
+    ("timesheet", "approve"): ("manager",),
+    ("timesheet", "export"): ("manager",),
+    ("timesheet", "lock"): ("manager",),
     ("stock-count", "complete"): ("veterinarian", "nurse", "manager"),
     ("controlled", "investigation-resolve"): ("manager",),
     ("controlled", "signoff"): ("manager",),
@@ -142,6 +149,7 @@ _ANY_ACTOR = _pairs(
         "service-booking": ("book", "check-in", "complete", "cancel", "no-show"),
         "medicine": ("add",),
         "purchase-order": ("create", "add-line", "remove-line", "submit", "generate"),
+        "timesheet": ("create", "generate", "entry-add", "entry-remove", "submit"),
         "stock-count": ("start", "record", "cancel"),
         "controlled": (
             "investigation-open",
@@ -217,6 +225,7 @@ _READS = _pairs(
         "medicine": ("list", "batches", "expiring", "history", "register"),
         "supplier": ("list",),
         "purchase-order": ("list", "show", "reorder"),
+        "timesheet": ("list", "show", "report"),
         "stock-count": ("list", "lines"),
         "controlled": (
             "register",

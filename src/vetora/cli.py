@@ -28,6 +28,7 @@ from vetora import (
     cli_inventory,
     cli_lab,
     cli_nutrition,
+    cli_payroll,
     cli_permissions,
     cli_procurement,
     cli_quality,
@@ -53,58 +54,33 @@ DEFAULT_DB = "vetora.db"
 # maps to exactly one handler module here (init/health/restore are
 # handled in run() itself). A command added to the parser without a
 # handler fails the exhaustiveness test, not a user at runtime.
+_HANDLER_MODULES = {
+    cli_branches: ("branch",),
+    cli_registry: ("owner", "animal", "staff", "room", "appointment", "waitlist"),
+    cli_clinical: ("visit", "diagnosis", "treatment", "vaccination", "plan"),
+    cli_billing: ("price", "invoice"),
+    cli_boarding: ("kennel", "boarding"),
+    cli_services: ("service-area", "package", "package-purchase", "service-booking"),
+    cli_nutrition: ("nutrition-plan", "weight"),
+    cli_telemedicine: ("tele-consult",),
+    cli_referrals: ("referral",),
+    cli_communications: ("preference", "consent", "communication"),
+    cli_inventory: ("medicine", "stock-count"),
+    cli_procurement: ("supplier", "purchase-order"),
+    cli_controlled: ("controlled",),
+    cli_lab: ("lab",),
+    cli_permissions: ("actor", "settings"),
+    cli_transfer: ("export", "snapshot", "import", "backup"),
+    cli_quality: ("quality",),
+    cli_reporting: ("report", "audit", "reminder"),
+    cli_rota: ("rota",),
+    cli_payroll: ("pay-rate", "timesheet"),
+    cli_insurance: ("insurer", "policy", "claim"),
+    cli_surgery: ("procedure", "surgery"),
+    cli_interop: ("bundle", "hl7"),
+}
 HANDLERS = {
-    "branch": cli_branches,
-    "owner": cli_registry,
-    "animal": cli_registry,
-    "staff": cli_registry,
-    "room": cli_registry,
-    "appointment": cli_registry,
-    "waitlist": cli_registry,
-    "visit": cli_clinical,
-    "diagnosis": cli_clinical,
-    "treatment": cli_clinical,
-    "vaccination": cli_clinical,
-    "plan": cli_clinical,
-    "price": cli_billing,
-    "invoice": cli_billing,
-    "kennel": cli_boarding,
-    "boarding": cli_boarding,
-    "service-area": cli_services,
-    "package": cli_services,
-    "package-purchase": cli_services,
-    "service-booking": cli_services,
-    "nutrition-plan": cli_nutrition,
-    "weight": cli_nutrition,
-    "tele-consult": cli_telemedicine,
-    "referral": cli_referrals,
-    "preference": cli_communications,
-    "consent": cli_communications,
-    "communication": cli_communications,
-    "medicine": cli_inventory,
-    "supplier": cli_procurement,
-    "purchase-order": cli_procurement,
-    "controlled": cli_controlled,
-    "stock-count": cli_inventory,
-    "lab": cli_lab,
-    "actor": cli_permissions,
-    "settings": cli_permissions,
-    "export": cli_transfer,
-    "snapshot": cli_transfer,
-    "import": cli_transfer,
-    "backup": cli_transfer,
-    "quality": cli_quality,
-    "report": cli_reporting,
-    "audit": cli_reporting,
-    "reminder": cli_reporting,
-    "rota": cli_rota,
-    "insurer": cli_insurance,
-    "policy": cli_insurance,
-    "claim": cli_insurance,
-    "procedure": cli_surgery,
-    "surgery": cli_surgery,
-    "bundle": cli_interop,
-    "hl7": cli_interop,
+    command: module for module, commands in _HANDLER_MODULES.items() for command in commands
 }
 
 
@@ -168,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     cli_quality.add_commands(commands)
     cli_reporting.add_commands(commands)
     cli_rota.add_commands(commands)
+    cli_payroll.add_commands(commands)
     cli_surgery.add_commands(commands)
     cli_interop.add_commands(commands)
     return parser

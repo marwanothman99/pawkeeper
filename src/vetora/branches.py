@@ -221,12 +221,14 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " (SELECT COUNT(*) FROM purchase_orders"
         "   WHERE branch_id = ?"
         "   AND status IN ('draft', 'submitted', 'approved',"
-        "                  'partially_received')) AS open_purchase_orders",
+        "                  'partially_received')) AS open_purchase_orders,"
+        " (SELECT COUNT(*) FROM timesheet_periods"
+        "   WHERE branch_id = ? AND status != 'locked') AS open_timesheets",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
         + (branch_id, branch_id)
-        + (branch_id,),
+        + (branch_id, branch_id),
     ).fetchone()
     blockers = []
     if int(counts["appointments"]):
@@ -245,6 +247,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         blockers.append(f"{counts['open_referrals']} open referral(s)")
     if int(counts["open_purchase_orders"]):
         blockers.append(f"{counts['open_purchase_orders']} open purchase order(s)")
+    if int(counts["open_timesheets"]):
+        blockers.append(f"{counts['open_timesheets']} open timesheet period(s)")
     return blockers
 
 
