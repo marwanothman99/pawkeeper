@@ -108,7 +108,7 @@ def list_timesheets(
     return fetch_dicts(
         store,
         _PERIOD_SELECT + " WHERE (? IS NULL OR p.branch_id = ?) AND (? IS NULL OR p.status = ?)"
-        " ORDER BY p.starts_on DESC, b.code, p.id DESC LIMIT ?",
+        " ORDER BY p.starts_on DESC, p.id DESC LIMIT ?",
         (branch_id, branch_id, status, status, limit),
     )
 

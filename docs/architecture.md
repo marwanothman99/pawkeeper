@@ -19,7 +19,11 @@ standard library.
    machine), `rota.py` / `rota_shifts.py` / `rota_swaps.py` /
    `rota_report.py` (weekly shift plans per branch, working-time
    rules, opt-in booking enforcement, approved swaps, coverage and
-   hours), `clinical.py` (visits, diagnoses, treatments) and
+   hours), `payroll.py` / `payroll_entries.py` /
+   `payroll_lifecycle.py` / `payroll_report.py` (timesheet periods
+   generated from published rotas, effective-dated pay rates,
+   approval segregation, overtime flags and exact gross export),
+   `procurement_queries.py` (purchase-order reads and SQL totals), `clinical.py` (visits, diagnoses, treatments) and
    `vaccinations.py` (doses and booster due dates), `prices.py` and
    `billing.py` (price list, invoices, payments, segregation of
    duties; totals derived in SQL, never stored) and `boarding.py`
@@ -65,7 +69,8 @@ standard library.
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
    `migrations_network.py` 15-16, `migrations_insurance.py` 17,
    `migrations_surgery.py` 18, `migrations_controlled.py` 19,
-   `migrations_services.py` 20 onwards); shared helpers live in
+   `migrations_services.py` 20-23, `migrations_communications.py` 24,
+   `migrations_procurement.py` 25, `migrations_payroll.py` 26); shared helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -163,5 +168,13 @@ for local accountability, not authentication (see `SECURITY.md`).
   reorder level net of open orders; generating a draft from it
   cannot duplicate because the draft counts as on-order. Open
   orders block supplier and branch deactivation.
+- Payroll hours: a timesheet period per branch never overlaps another
+  at that branch; generation pays published and completed shifts only,
+  clipped to the window, reconciling idempotently around manual
+  entries under a 1440-minute day. Overtime is derived (past 8h/day
+  or 40h/week, larger figure, no premium), gross is exact cents at
+  the rate in force per work date rounded half-up per person, a
+  missing rate makes the report partial and export refuse, and
+  locking follows export so the file matches a frozen record.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

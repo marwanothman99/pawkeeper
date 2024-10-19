@@ -946,8 +946,8 @@ service_packages, package_purchases, service_bookings,
 nutrition_plans, weight_entries, plan_reviews, tele_consults,
 tele_consents, tele_notes, referrals, referral_documents,
 referral_notes, owner_preferences, communication_consents,
-communications, suppliers, purchase_orders, purchase_order_lines
-and audit_log.
+communications, suppliers, purchase_orders, purchase_order_lines,
+pay_rates, timesheet_periods, timesheet_entries and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
@@ -962,7 +962,10 @@ its response. Consent records and the communications log likewise
 export for the record only; recreating them would forge consent and
 contact history. Purchase orders and their lines likewise export
 for the record only; recreating them would forge approval
-segregation and receiving history. A medicine's
+segregation and receiving history. Pay rates, timesheet periods and
+their entries likewise export for the record only; recreating them
+would forge pay rates and the approval and export history behind a
+payroll file. A medicine's
 `preferred_supplier_id` exports for the record and is ignored on
 import; relink with `medicine set-supplier`. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
@@ -1089,6 +1092,78 @@ day, with staff and minutes by role and the uncovered minutes of the
 08:00-20:00 UTC operating window. `hours` totals planned, published
 and completed minutes per person for the week, split at the week
 boundary, with overtime past 40 hours.
+
+## pay-rate
+
+```text
+vetora pay-rate set --staff-id ID --hourly DECIMAL
+                    --effective-from YYYY-MM-DD
+vetora pay-rate list [--staff-id ID] [--limit N]
+```
+
+A pay rate is one staff member's hourly amount in exact cents
+(positive, at most 10000.00) effective from a date. The rate in force
+on a work date is the latest row effective on or before it; setting a
+rate for a staff member and date that already has one corrects it in
+place (audited), so a day never has two rates. Rows carry
+`hourly_cents` plus the formatted `hourly`. In strict mode both verbs
+need a manager (or admin): rates are sensitive to read as well as
+write.
+
+## timesheet
+
+```text
+vetora timesheet create --starts-on YYYY-MM-DD --ends-on YYYY-MM-DD
+                        [--branch CODE]
+vetora timesheet list [--branch CODE] [--status STATUS] [--limit N]
+vetora timesheet show ID
+vetora timesheet generate ID
+vetora timesheet entry-add ID --staff-id ID --work-date YYYY-MM-DD
+                           --minutes N [--kind KIND] [--note TEXT]
+vetora timesheet entry-remove ID ENTRY_ID
+vetora timesheet submit ID
+vetora timesheet approve ID
+vetora timesheet export ID --out PATH
+vetora timesheet lock ID
+vetora timesheet report ID
+```
+
+A period is one branch's pay window, at most 366 days, never
+overlapping another period at the same branch in any status. It moves
+`open -> submitted -> approved -> exported -> locked`; entries change
+only while open, submitting an empty period refuses, the approver
+must differ from the creator and the submitter, and locking is only
+possible after export. An unlocked period blocks branch deactivation.
+
+`generate` reconciles entries with the branch's published and
+completed shifts overlapping the window: planned and cancelled shifts
+pay nobody, minutes are clipped to the window and attributed to the
+UTC day the clipped part starts, changed shifts update their entry,
+shifts that stopped qualifying lose theirs, and manual entries are
+preserved. The result counts `created`/`updated`/`removed`/
+`unchanged`, so a second run is proof of idempotence. `entry-add`
+types one manual row (`regular`, `overtime`, `on_call` or `leave`,
+1-1440 minutes, work date inside the period); across all entries a
+person's day holds at most 1440 minutes, and a manual entry or a
+generation that would cross it refuses and writes nothing.
+
+`report` totals minutes by kind per person and flags overtime:
+worked minutes (`regular` plus `overtime`; leave and on-call do not
+manufacture it) past 8 hours in a day (`daily_overtime_minutes`) or
+40 hours in an ISO week (`weekly_overtime_minutes`), with
+`overtime_minutes` the larger so no hour counts twice and no premium
+multiplier applied. Gross pays every minute at the rate in force on
+its work date, summed as an exact per-person numerator and rounded
+half-up once per person (`rounding: half_up_per_staff_total`). A
+person with a work date no rate covers appears in `missing_rates`
+with `gross_cents: null` and `complete: false` - a partial answer,
+labelled partial. `export` (approved periods only) refuses while any
+rate is missing, naming the staff; otherwise it writes one
+formula-neutralised CSV row per person at `0600`, marks the period
+exported and returns the JSON summary. In strict mode `approve`,
+`export` and `lock` need a manager (or admin); creating, generating,
+entry edits and submitting are any registered actor, and `list`,
+`show` and `report` are reads.
 
 ## quality
 

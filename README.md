@@ -422,7 +422,8 @@ is tied to, else `MAIN`. Stock moves between branches with
 movement ledger in one transaction, and expired stock never transfers.
 A branch can be deactivated only when it has no future appointments,
 active boarding stays, unfinished surgery cases, open stock counts,
-open referrals in either direction or open purchase orders; `MAIN` cannot be
+open referrals in either direction, open purchase orders or
+unlocked timesheet periods; `MAIN` cannot be
 deactivated, because it is the default. `branch summary` reports
 counts, appointments, stays, stock and revenue per branch, with
 revenue that belongs to no branch reported as unattributed instead of
@@ -610,6 +611,57 @@ vetora --db clinic.db rota coverage \
 vetora --db clinic.db rota hours --week 2026-01-05
 ```
 
+## Payroll hours
+
+Timesheets turn the rota into pay. A period is one branch's pay
+window (never overlapping another period at that branch) and moves
+`open -> submitted -> approved -> exported -> locked`. While open,
+`timesheet generate` reconciles entries with the branch's published
+and completed shifts overlapping the window - planned and cancelled
+shifts pay nobody, a shift's minutes are clipped to the window and
+attributed to the UTC day they start, and regenerating updates or
+removes entries whose shifts changed or were cancelled while leaving
+manual entries (overtime, on-call, leave, corrections) untouched, so
+running it twice never duplicates. One day holds at most 1440 minutes
+per person across all entries; a manual entry or a generation that
+would cross that refuses whole. Submitting an empty period refuses,
+and the approver must differ from both the creator and the submitter.
+
+Pay rates are hourly amounts effective from a date (`pay-rate set`;
+setting the same date again corrects it). `timesheet report` totals
+minutes by kind per person, flags overtime - worked minutes past 8
+hours in a day or 40 in an ISO week, the larger figure, never
+double-counted, with no premium multiplier - and computes gross in
+exact cents: each entry at the rate in force on its work date, summed
+per person and rounded half-up once per person. A person with a work
+date no rate covers is listed under `missing_rates` with no gross,
+never paid zero silently, and `timesheet export` refuses until a
+rate covers them. Export writes one CSV row per person
+(formula-neutralised, `0600`) and marks the period exported; it can
+then only be locked. An unlocked period blocks branch deactivation.
+Pay rates, periods and entries export for the record only.
+
+```bash
+vetora --db clinic.db --actor manager pay-rate set --staff-id 1 \
+  --hourly 60.00 --effective-from 2026-01-01
+vetora --db clinic.db --actor manager pay-rate set --staff-id 2 \
+  --hourly 30.00 --effective-from 2026-01-01
+vetora --db clinic.db --actor alice timesheet create --branch NORTH \
+  --starts-on 2026-01-05 --ends-on 2026-01-11
+vetora --db clinic.db --actor alice timesheet generate 1
+vetora --db clinic.db --actor alice timesheet entry-add 1 \
+  --staff-id 1 --work-date 2026-01-09 --minutes 480 --kind leave \
+  --note "annual leave"
+vetora --db clinic.db timesheet report 1
+vetora --db clinic.db --actor bob timesheet submit 1
+vetora --db clinic.db --actor carol timesheet approve 1
+vetora --db clinic.db --actor manager timesheet export 1 \
+  --out payroll.csv
+vetora --db clinic.db --actor manager timesheet lock 1
+vetora --db clinic.db timesheet show 1
+vetora --db clinic.db --actor manager pay-rate list
+```
+
 ## Surgery and anaesthesia
 
 The procedure catalogue (`procedure add/list/deactivate`) carries a
@@ -687,7 +739,8 @@ vetora --db clinic.db report surgery --from 2026-02-01 --to 2026-02-28
 
 ## Import, export and backup
 
-Any entity (including rota weeks, shifts, swaps, insurers, policies,
+Any entity (including rota weeks, shifts, swaps, pay rates,
+timesheet periods and entries, insurers, policies,
 claims, surgery procedures, cases, anaesthesia drugs, vitals and
 complications) exports to CSV or
 JSON, and `snapshot` writes every table
