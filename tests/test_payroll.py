@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from tests.conftest import (
     ACTOR,
+    STAFF_ADD,
     assert_export_only,
     database_at_schema,
     err_cli_as,
@@ -375,6 +376,9 @@ def test_lifecycle_segregation_and_lock_after_export(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     sheet = period(store)
+    empty = timesheet_report(store, int(sheet["id"]))
+    assert empty["staff"] == [] and empty["complete"] is True
+    assert empty["total_gross_cents"] == 0
     with pytest.raises(InvalidStateError, match="has no entries"):
         submit_timesheet(store, actor="bob", period_id=int(sheet["id"]))
     with pytest.raises(InvalidStateError, match="cannot become approved"):
@@ -490,25 +494,18 @@ def test_strict_mode_payroll_permissions(store: Store) -> None:
 
 def test_payroll_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
+
+    def ok(actor: str, *argv: str) -> Any:
+        return ok_json_as(db, actor, capsys, *argv)
+
+    def err(actor: str, *argv: str) -> tuple[int, str]:
+        return err_cli_as(db, actor, capsys, *argv)
+
     assert run_cli_as(db, ACTOR, "init") == 0
     capsys.readouterr()
-    ok_json_as(
-        db,
+    ok("manager", *STAFF_ADD)
+    made_rate = ok(
         "manager",
-        capsys,
-        "staff",
-        "add",
-        "--name",
-        "Grace",
-        "--role",
-        "veterinarian",
-        "--email",
-        "grace@example.com",
-    )
-    made_rate = ok_json_as(
-        db,
-        "manager",
-        capsys,
         "pay-rate",
         "set",
         "--staff-id",
@@ -518,11 +515,9 @@ def test_payroll_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         "--effective-from",
         "2026-01-01",
     )
-    assert isinstance(made_rate, dict) and made_rate["hourly"] == "60.00"
-    ok_json_as(
-        db,
+    assert made_rate["hourly"] == "60.00"
+    ok(
         "manager",
-        capsys,
         "rota",
         "add",
         "--staff-id",
@@ -532,37 +527,18 @@ def test_payroll_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         "--ends-at",
         "2026-01-05T18:00:00Z",
     )
-    ok_json_as(db, "manager", capsys, "rota", "publish", "--week", "2026-01-05")
-    sheet = ok_json_as(
-        db,
-        "alice",
-        capsys,
-        "timesheet",
-        "create",
-        "--starts-on",
-        "2026-01-05",
-        "--ends-on",
-        "2026-01-11",
+    ok("manager", "rota", "publish", "--week", "2026-01-05")
+    sheet = ok(
+        "alice", "timesheet", "create", "--starts-on", "2026-01-05", "--ends-on", "2026-01-11"
     )
-    assert isinstance(sheet, dict) and sheet["id"] == 1 and sheet["status"] == "open"
-    overlap, err = err_cli_as(
-        db,
-        "alice",
-        capsys,
-        "timesheet",
-        "create",
-        "--starts-on",
-        "2026-01-06",
-        "--ends-on",
-        "2026-01-12",
+    assert sheet["id"] == 1 and sheet["status"] == "open"
+    overlap, message = err(
+        "alice", "timesheet", "create", "--starts-on", "2026-01-06", "--ends-on", "2026-01-12"
     )
-    assert overlap == 1 and "already has timesheet period" in err
-    generated = ok_json_as(db, "alice", capsys, "timesheet", "generate", "1")
-    assert isinstance(generated, dict) and generated["created"] == 1
-    added = ok_json_as(
-        db,
+    assert overlap == 1 and "already has timesheet period" in message
+    assert ok("alice", "timesheet", "generate", "1")["created"] == 1
+    added = ok(
         "alice",
-        capsys,
         "timesheet",
         "entry-add",
         "1",
@@ -577,46 +553,32 @@ def test_payroll_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str])
         "--note",
         "phone cover",
     )
-    assert isinstance(added, dict) and added["kind"] == "on_call"
-    shown = ok_json_as(db, ACTOR, capsys, "timesheet", "show", "1")
-    assert isinstance(shown, dict) and len(shown["entries"]) == 2
-    report = ok_json_as(db, ACTOR, capsys, "timesheet", "report", "1")
-    assert isinstance(report, dict) and report["total_gross_cents"] == 72_000
+    assert added["kind"] == "on_call"
+    assert len(ok(ACTOR, "timesheet", "show", "1")["entries"]) == 2
+    report = ok(ACTOR, "timesheet", "report", "1")
+    assert report["total_gross_cents"] == 72_000
     assert report["staff"][0]["overtime_minutes"] == 120
-    removed = ok_json_as(db, "alice", capsys, "timesheet", "entry-remove", "1", "2")
-    assert isinstance(removed, dict) and removed["removed"] is True
-    ok_json_as(db, "bob", capsys, "timesheet", "submit", "1")
-    barred, err = err_cli_as(db, "alice", capsys, "timesheet", "approve", "1")
-    assert barred == 1 and "approver must differ" in err
-    ok_json_as(db, "carol", capsys, "timesheet", "approve", "1")
+    assert ok("alice", "timesheet", "entry-remove", "1", "2")["removed"] is True
+    ok("bob", "timesheet", "submit", "1")
+    barred, message = err("alice", "timesheet", "approve", "1")
+    assert barred == 1 and "approver must differ" in message
+    ok("carol", "timesheet", "approve", "1")
     out = tmp_path / "payroll.csv"
-    exported = ok_json_as(db, "manager", capsys, "timesheet", "export", "1", "--out", str(out))
-    assert isinstance(exported, dict) and exported["total_gross"] == "600.00"
+    exported = ok("manager", "timesheet", "export", "1", "--out", str(out))
+    assert exported["total_gross"] == "600.00"
     assert "1,MAIN,2026-01-05,2026-01-11,1,Grace,600,600,120,60000,600.00" in out.read_text(
         encoding="utf-8"
     )
-    locked = ok_json_as(db, "manager", capsys, "timesheet", "lock", "1")
-    assert isinstance(locked, dict) and locked["status"] == "locked"
-    listed = ok_json_as(db, ACTOR, capsys, "timesheet", "list", "--status", "locked")
-    assert isinstance(listed, list) and len(listed) == 1
-    rates = ok_json_as(db, "manager", capsys, "pay-rate", "list", "--staff-id", "1")
-    assert isinstance(rates, list) and rates[0]["hourly_cents"] == 6000
-    assert err_cli_as(db, ACTOR, capsys, "timesheet", "show", "999")[0] == 1
-    bad = err_cli_as(
-        db,
-        "alice",
-        capsys,
-        "timesheet",
-        "create",
-        "--starts-on",
-        "2026-02-30",
-        "--ends-on",
-        "2026-03-01",
+    assert ok("manager", "timesheet", "lock", "1")["status"] == "locked"
+    assert len(ok(ACTOR, "timesheet", "list", "--status", "locked")) == 1
+    assert ok("manager", "pay-rate", "list", "--staff-id", "1")[0]["hourly_cents"] == 6000
+    assert err(ACTOR, "timesheet", "show", "999")[0] == 1
+    bad = err(
+        "alice", "timesheet", "create", "--starts-on", "2026-02-30", "--ends-on", "2026-03-01"
     )
     assert bad[0] == 2
     # The audit trail names every payroll step.
-    audit = ok_json_as(db, ACTOR, capsys, "audit", "list", "--entity", "timesheet_period")
-    assert isinstance(audit, list)
+    audit = ok(ACTOR, "audit", "list", "--entity", "timesheet_period")
     actions = [row["action"] for row in audit]
     assert actions.count("status") == 3 and "generate" in actions and "export" in actions
     assert json.dumps(actions)  # actions are plain JSON strings

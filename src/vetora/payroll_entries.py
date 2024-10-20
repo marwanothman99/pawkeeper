@@ -111,8 +111,8 @@ def generate_timesheet_entries(store: Store, *, actor: str, period_id: int) -> d
                 store.connection.execute("DELETE FROM timesheet_entries WHERE id = ?", (row["id"],))
                 counts["removed"] += 1
         for shift_id, (staff_id, work_date, minutes) in desired.items():
-            row = rota_rows.get(shift_id)
-            if row is None:
+            existing_row = rota_rows.get(shift_id)
+            if existing_row is None:
                 store.connection.execute(
                     "INSERT INTO timesheet_entries (period_id, staff_id, shift_id,"
                     " work_date, minutes, kind, source, note, created_by, created_at)"
@@ -120,7 +120,7 @@ def generate_timesheet_entries(store: Store, *, actor: str, period_id: int) -> d
                     (period_id, staff_id, shift_id, work_date, minutes, actor, now_iso()),
                 )
                 counts["created"] += 1
-            elif (row["staff_id"], row["work_date"], row["minutes"]) != (
+            elif (existing_row["staff_id"], existing_row["work_date"], existing_row["minutes"]) != (
                 staff_id,
                 work_date,
                 minutes,
@@ -128,7 +128,7 @@ def generate_timesheet_entries(store: Store, *, actor: str, period_id: int) -> d
                 store.connection.execute(
                     "UPDATE timesheet_entries SET staff_id = ?, work_date = ?,"
                     " minutes = ? WHERE id = ?",
-                    (staff_id, work_date, minutes, row["id"]),
+                    (staff_id, work_date, minutes, existing_row["id"]),
                 )
                 counts["updated"] += 1
             else:
