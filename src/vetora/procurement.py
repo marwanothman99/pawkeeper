@@ -11,11 +11,17 @@ re-exported here, so existing importers keep one address.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_now, audit_status, insert_or_conflict, now_iso, require_transition
+from vetora.common import (
+    audit_now,
+    audit_status,
+    insert_or_conflict,
+    now_iso,
+    require_transition,
+    status_step,
+)
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.money import parse_cents
@@ -213,23 +219,8 @@ def audit_order_status(store: Store, *, actor: str, order: dict[str, Any], new_s
     )
 
 
-def _order_step(new_status: str, stamp_column: str) -> Callable[..., dict[str, Any]]:
-    """A submit/approve verb: one guarded move stamping who and when."""
-
-    def step(store: Store, *, actor: str, order_id: int) -> dict[str, Any]:
-        return _move_order(
-            store,
-            actor=require_actor(actor),
-            order_id=order_id,
-            new_status=new_status,
-            stamp_column=stamp_column,
-        )
-
-    return step
-
-
-submit_purchase_order = _order_step("submitted", "submitted")
-approve_purchase_order = _order_step("approved", "approved")
+submit_purchase_order = status_step(_move_order, new_status="submitted", stamp_column="submitted")
+approve_purchase_order = status_step(_move_order, new_status="approved", stamp_column="approved")
 
 
 def cancel_purchase_order(

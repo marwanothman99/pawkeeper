@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError
 from vetora.store import Store
-from vetora.validation import format_instant
+from vetora.validation import format_instant, require_actor
 
 
 def now_iso() -> str:
@@ -95,3 +96,17 @@ def fetch_bool_dicts(
 ) -> list[dict[str, Any]]:
     """All rows of a query as dicts with 0/1 columns as booleans."""
     return [bool_fields(row, *fields) for row in fetch_dicts(store, sql, params)]
+
+
+def status_step(move: Callable[..., dict[str, Any]], **fixed: Any) -> Callable[..., dict[str, Any]]:
+    """A status verb over one guarded move: actor required, rest fixed.
+
+    The submit/approve/lock shape purchase orders and timesheet
+    periods share: the verb implies the target status (and any stamp
+    column), the caller supplies only the record id.
+    """
+
+    def step(store: Store, *, actor: str, **kwargs: Any) -> dict[str, Any]:
+        return move(store, actor=require_actor(actor), **fixed, **kwargs)
+
+    return step

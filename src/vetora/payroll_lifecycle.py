@@ -9,14 +9,12 @@ from both the creator and the submitter, in every mode.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
-from vetora.common import audit_status, now_iso, require_transition
+from vetora.common import audit_status, now_iso, require_transition, status_step
 from vetora.errors import InvalidStateError
 from vetora.payroll import fetch_period
 from vetora.store import Store
-from vetora.validation import require_actor
 
 PERIOD_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "open": ("submitted",),
@@ -75,17 +73,6 @@ def _move_period(store: Store, *, actor: str, period_id: int, new_status: str) -
     return fetch_period(store, period_id)
 
 
-def _period_step(new_status: str) -> Callable[..., dict[str, Any]]:
-    """A submit/approve/lock verb: one guarded move, actor required."""
-
-    def step(store: Store, *, actor: str, period_id: int) -> dict[str, Any]:
-        return _move_period(
-            store, actor=require_actor(actor), period_id=period_id, new_status=new_status
-        )
-
-    return step
-
-
-submit_timesheet = _period_step("submitted")
-approve_timesheet = _period_step("approved")
-lock_timesheet = _period_step("locked")
+submit_timesheet = status_step(_move_period, new_status="submitted")
+approve_timesheet = status_step(_move_period, new_status="approved")
+lock_timesheet = status_step(_move_period, new_status="locked")
