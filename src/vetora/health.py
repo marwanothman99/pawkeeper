@@ -59,6 +59,9 @@ _COUNTS_SQL = (
     "UNION ALL SELECT 'suppliers', COUNT(*) FROM suppliers "
     "UNION ALL SELECT 'purchase_orders', COUNT(*) FROM purchase_orders "
     "UNION ALL SELECT 'purchase_order_lines', COUNT(*) FROM purchase_order_lines "
+    "UNION ALL SELECT 'pay_rates', COUNT(*) FROM pay_rates "
+    "UNION ALL SELECT 'timesheet_periods', COUNT(*) FROM timesheet_periods "
+    "UNION ALL SELECT 'timesheet_entries', COUNT(*) FROM timesheet_entries "
     "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
 )
 

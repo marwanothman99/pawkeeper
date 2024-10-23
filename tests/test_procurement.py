@@ -496,7 +496,7 @@ def test_health_transfer_and_upgrade(store: Store, tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     database_at_schema(path, 24).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 25
+        assert upgraded.schema_version == 26
         tables = {"suppliers", "purchase_orders", "purchase_order_lines"}
         assert tables <= table_names(upgraded)
         columns = {row[1] for row in upgraded.connection.execute("PRAGMA table_info(medicines)")}

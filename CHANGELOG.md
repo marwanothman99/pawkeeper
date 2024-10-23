@@ -5,6 +5,44 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-22
+
+### Added
+
+- Payroll hours (migration 26): effective-dated pay rates
+  (`pay-rate set/list`, same-date setting corrects in place) and
+  timesheet periods per branch (`timesheet create/list/show/
+  generate/entry-add/entry-remove/submit/approve/export/lock/
+  report`) that never overlap another period at the same branch and
+  move open -> submitted -> approved -> exported -> locked.
+  Generation reconciles entries with the branch's published and
+  completed shifts overlapping the window - planned and cancelled
+  shifts pay nobody, minutes clip to the window on the day they
+  start, changed shifts update their entry, vanished shifts lose
+  theirs, manual overtime/on-call/leave entries are preserved - and
+  is idempotent. A person's day holds at most 1440 minutes across
+  all entries. Submitting an empty period refuses; the approver
+  must differ from creator and submitter. The report flags overtime
+  past 8 hours a day or 40 a week (larger figure, no premium) and
+  computes gross in exact cents at the rate in force per work date,
+  rounded half-up once per person; a missing rate is reported
+  partial and export refuses naming the staff. Export writes a
+  formula-neutralised `0600` CSV and returns the JSON summary;
+  locking follows export. Unlocked periods block branch
+  deactivation. Pay rates, periods and entries export for the
+  record only. In strict mode rates, approve, export and lock need
+  a manager.
+
+### Changed
+
+- Purchase-order reads and SQL-derived totals moved to
+  `procurement_queries` (re-exported from `procurement`, no
+  behaviour change), bringing `procurement.py` from 305 to 236
+  lines. The CLI handler table is built from a module-to-commands
+  map, and the submit/approve/lock status-step factory shared by
+  purchase orders and timesheets lives once in `common`, with both
+  local copies deleted.
+
 ## [0.29.0] - 2026-12-22
 
 ### Added
