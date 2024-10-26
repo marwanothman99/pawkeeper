@@ -21,6 +21,7 @@ from typing import Any
 from vetora.errors import ValidationError
 from vetora.lab import lab_order_detail
 from vetora.registry import get_animal, get_owner
+from vetora.results import Animal, Owner
 from vetora.store import Store
 from vetora.transfer import read_bounded_text, write_private
 
@@ -109,8 +110,8 @@ def _msh(message_type: str, control_id: str, when: str | None) -> str:
     )
 
 
-def _pid(animal: dict[str, Any]) -> str:
-    sex = {"female": "F", "male": "M"}.get(str(animal["sex"]), "U")
+def _pid(animal: Animal) -> str:
+    sex = {"female": "F", "male": "M"}.get(animal["sex"], "U")
     values = {
         1: "1",
         3: _components(animal["id"], "", "", "VETORA", "PI"),
@@ -126,7 +127,7 @@ def _pid(animal: dict[str, Any]) -> str:
     return _placed("PID", values)
 
 
-def _nk1(owner: dict[str, Any]) -> str:
+def _nk1(owner: Owner) -> str:
     telecom = "~".join(
         part
         for part in (

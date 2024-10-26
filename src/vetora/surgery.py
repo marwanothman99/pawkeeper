@@ -18,6 +18,7 @@ from vetora.common import fetch_row, now_iso, row_dict
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
+from vetora.results import Room
 from vetora.rota import require_rota_coverage
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
 from vetora.store import Store
@@ -131,7 +132,7 @@ def require_surgery_team(
     *,
     surgeon_id: int,
     anaesthetist_id: int,
-    theatre: dict[str, Any],
+    theatre: Room,
     start: Any,
     end: Any,
 ) -> None:

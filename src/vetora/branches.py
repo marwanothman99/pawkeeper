@@ -32,6 +32,7 @@ from typing import Any
 from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents
+from vetora.results import Room, StaffMember
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -163,8 +164,8 @@ def branch_filter_id(store: Store, branch: str | int | None) -> int | None:
 
 
 def require_same_branch(
-    staff: dict[str, Any],
-    room: dict[str, Any],
+    staff: StaffMember,
+    room: Room,
     *,
     role_label: str = "veterinarian",
     context: str = "appointments happen at the veterinarian's home branch",

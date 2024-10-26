@@ -23,6 +23,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import fetch_dict, fetch_dicts, now_iso
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
+from vetora.results import StaffMember
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -145,7 +146,7 @@ def _expiry_date(urgency: str, expires_on: str | None) -> str:
 
 
 def _origin_branch(
-    store: Store, referring: dict[str, Any], from_branch: str | int | None
+    store: Store, referring: StaffMember, from_branch: str | int | None
 ) -> dict[str, Any]:
     # No origin named means the referring veterinarian's home branch;
     # naming anywhere else would misstate where the case is leaving.
