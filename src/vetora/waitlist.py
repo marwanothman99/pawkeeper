@@ -10,12 +10,17 @@ the offered slot conflicts, the entry stays waiting.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import require_same_branch, resolve_branch
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import audit_now, fetch_result, fetch_results, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
+from vetora.results import (
+    WaitlistEntry,
+    WaitlistExpiry,
+    WaitlistPromotion,
+    waitlist_entry_from_row,
+)
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
 from vetora.store import Store
 from vetora.validation import (
@@ -24,6 +29,7 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
+    require_positive_id,
     require_text,
 )
 
@@ -48,7 +54,7 @@ def add_waitlist_entry(
     reason: str,
     veterinarian_id: int | None = None,
     room_id: int | None = None,
-) -> dict[str, Any]:
+) -> WaitlistEntry:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason", max_length=300)
     earliest = parse_instant(earliest_at, field="earliest at")
@@ -72,7 +78,7 @@ def add_waitlist_entry(
         if (
             veterinarian is not None
             and room is not None
-            and not resolve_branch(store, int(room["branch_id"]))["rota_enforced"]
+            and not resolve_branch(store, room["branch_id"])["rota_enforced"]
         ):
             require_same_branch(veterinarian, room)
         cursor = store.connection.execute(
@@ -91,36 +97,36 @@ def add_waitlist_entry(
             ),
         )
         entry_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "waitlist_add", "waitlist_entry", entry_id, clean_reason, now_iso())
+        audit_now(store, actor, "waitlist_add", "waitlist_entry", entry_id, clean_reason)
     return get_waitlist_entry(store, entry_id)
 
 
-def get_waitlist_entry(store: Store, entry_id: int) -> dict[str, Any]:
-    if entry_id <= 0:
-        raise ValidationError("waitlist entry id must be a positive id")
-    row = fetch_row(
+def get_waitlist_entry(store: Store, entry_id: int) -> WaitlistEntry:
+    require_positive_id(entry_id, field="waitlist entry id")
+    return fetch_result(
         store,
         _SELECT + " WHERE w.id = ?",
         (entry_id,),
         missing=f"waitlist entry {entry_id} does not exist",
+        convert=waitlist_entry_from_row,
     )
-    return row_dict(row)
 
 
 def list_waitlist(
     store: Store, *, status: str | None = "waiting", limit: int = 200
-) -> list[dict[str, Any]]:
+) -> list[WaitlistEntry]:
     """Waiting entries first-come first-served unless a status is given."""
     require_choice(status, WAITLIST_STATUSES, field="status", include_value=False)
     require_limit(limit)
-    return fetch_dicts(
+    return fetch_results(
         store,
         _SELECT + " WHERE (? IS NULL OR w.status = ?) ORDER BY w.created_at, w.id LIMIT ?",
         (status, status, limit),
+        convert=waitlist_entry_from_row,
     )
 
 
-def cancel_waitlist_entry(store: Store, *, actor: str, entry_id: int) -> dict[str, Any]:
+def cancel_waitlist_entry(store: Store, *, actor: str, entry_id: int) -> WaitlistEntry:
     actor = require_actor(actor)
     with store.transaction():
         entry = get_waitlist_entry(store, entry_id)
@@ -131,11 +137,11 @@ def cancel_waitlist_entry(store: Store, *, actor: str, entry_id: int) -> dict[st
         store.connection.execute(
             "UPDATE waitlist_entries SET status = 'cancelled' WHERE id = ?", (entry_id,)
         )
-        store.audit(actor, "waitlist_cancel", "waitlist_entry", entry_id, "", now_iso())
+        audit_now(store, actor, "waitlist_cancel", "waitlist_entry", entry_id, "")
     return get_waitlist_entry(store, entry_id)
 
 
-def expire_waitlist(store: Store, *, actor: str, before: str) -> dict[str, Any]:
+def expire_waitlist(store: Store, *, actor: str, before: str) -> WaitlistExpiry:
     """Mark waiting entries whose whole window has passed as expired."""
     actor = require_actor(actor)
     cutoff = format_instant(parse_instant(before, field="before"))
@@ -146,7 +152,7 @@ def expire_waitlist(store: Store, *, actor: str, before: str) -> dict[str, Any]:
             (cutoff,),
         )
         expired = int(cursor.rowcount)
-        store.audit(actor, "waitlist_expire", "waitlist_entry", 0, f"{expired} expired", now_iso())
+        audit_now(store, actor, "waitlist_expire", "waitlist_entry", 0, f"{expired} expired")
     return {"expired": expired, "before": cutoff}
 
 
@@ -158,7 +164,7 @@ def promote_waitlist_entry(
     starts_at: str,
     veterinarian_id: int | None = None,
     room_id: int | None = None,
-) -> dict[str, Any]:
+) -> WaitlistPromotion:
     """Book a waiting entry into a concrete slot, atomically.
 
     The slot must start inside the entry's window and end by its latest
@@ -174,9 +180,9 @@ def promote_waitlist_entry(
             raise InvalidStateError(
                 f"waitlist entry {entry_id} is {entry['status']} and cannot be promoted"
             )
-        earliest = parse_instant(str(entry["earliest_at"]), field="earliest at")
-        latest = parse_instant(str(entry["latest_at"]), field="latest at")
-        end = start + timedelta(minutes=int(entry["duration_minutes"]))
+        earliest = parse_instant(entry["earliest_at"], field="earliest at")
+        latest = parse_instant(entry["latest_at"], field="latest at")
+        end = start + timedelta(minutes=entry["duration_minutes"])
         if start < earliest or end > latest:
             raise ValidationError(
                 f"slot {format_instant(start)} to {format_instant(end)} is outside"
@@ -191,23 +197,23 @@ def promote_waitlist_entry(
         appointment = book_appointment(
             store,
             actor=actor,
-            animal_id=int(entry["animal_id"]),
-            veterinarian_id=int(vet),
-            room_id=int(room),
+            animal_id=entry["animal_id"],
+            veterinarian_id=vet,
+            room_id=room,
             starts_at=format_instant(start),
-            duration_minutes=int(entry["duration_minutes"]),
-            reason=str(entry["reason"]),
+            duration_minutes=entry["duration_minutes"],
+            reason=entry["reason"],
         )
         store.connection.execute(
             "UPDATE waitlist_entries SET status = 'booked', appointment_id = ? WHERE id = ?",
             (appointment["id"], entry_id),
         )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "waitlist_promote",
             "waitlist_entry",
             entry_id,
             f"appointment {appointment['id']}",
-            now_iso(),
         )
     return {"entry": get_waitlist_entry(store, entry_id), "appointment": appointment}
