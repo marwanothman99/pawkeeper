@@ -8,12 +8,17 @@ due list.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.clinical import get_visit
-from vetora.common import fetch_dicts, fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import audit_now, fetch_result, fetch_results, insert_or_conflict, now_iso
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, get_staff
+from vetora.results import (
+    Vaccination,
+    VaccinationDue,
+    vaccination_due_from_row,
+    vaccination_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -38,7 +43,7 @@ def record_vaccination(
     administered_by: int,
     batch: str | None = None,
     visit_id: int | None = None,
-) -> dict[str, Any]:
+) -> Vaccination:
     actor = require_actor(actor)
     clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
     given = parse_date(administered_on, field="administered on")
@@ -70,7 +75,7 @@ def record_vaccination(
             conflict=f"{clean_vaccine} was already recorded for animal {animal_id}"
             f" on {given.isoformat()}",
         )
-        store.audit(actor, "vaccinate", "animal", animal_id, clean_vaccine, now_iso())
+        audit_now(store, actor, "vaccinate", "animal", animal_id, clean_vaccine)
     return get_vaccination(store, vaccination_id)
 
 
@@ -80,7 +85,7 @@ def vaccinations_due(
     on_or_before: str,
     limit: int | None = 200,
     due_from: str | None = None,
-) -> list[dict[str, Any]]:
+) -> list[VaccinationDue]:
     """Latest vaccination per animal+vaccine whose booster is due.
 
     Only the most recent dose counts: an old due date superseded by a
@@ -92,7 +97,7 @@ def vaccinations_due(
         raise ValidationError("due from must not be after on or before")
     if limit is not None:
         require_limit(limit)
-    return fetch_dicts(
+    return fetch_results(
         store,
         "WITH latest AS ("
         " SELECT animal_id, vaccine, MAX(administered_on) AS last_given"
@@ -109,16 +114,17 @@ def vaccinations_due(
         # LIMIT -1 is SQLite's "no limit": a report that lists every
         # overdue booster must not silently truncate at an arbitrary cap.
         (cutoff, floor, floor, -1 if limit is None else limit),
+        convert=vaccination_due_from_row,
     )
 
 
-def get_vaccination(store: Store, vaccination_id: int) -> dict[str, Any]:
+def get_vaccination(store: Store, vaccination_id: int) -> Vaccination:
     require_positive_id(vaccination_id, field="vaccination id")
-    row = fetch_row(
+    return fetch_result(
         store,
         "SELECT id, animal_id, visit_id, vaccine, batch, administered_on, due_on,"
         " administered_by, created_at FROM vaccinations WHERE id = ?",
         (vaccination_id,),
         missing=f"vaccination {vaccination_id} does not exist",
+        convert=vaccination_from_row,
     )
-    return row_dict(row)
