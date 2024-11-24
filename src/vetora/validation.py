@@ -118,6 +118,13 @@ def utc_today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+def require_weight_grams(value: int | None) -> int | None:
+    """An optional recorded weight; when given it must be positive."""
+    if value is not None and value <= 0:
+        raise ValidationError("weight must be a positive number of grams")
+    return value
+
+
 def require_limit(value: int) -> int:
     """List limits are explicit and positive; nothing is clamped."""
     if value <= 0:

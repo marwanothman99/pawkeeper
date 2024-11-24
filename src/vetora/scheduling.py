@@ -52,6 +52,14 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 MIN_MINUTES = 5
 MAX_MINUTES = 12 * 60
 
+
+def require_duration(duration_minutes: int) -> int:
+    """A booking length inside the shared 5-minute to 12-hour bounds."""
+    if not MIN_MINUTES <= duration_minutes <= MAX_MINUTES:
+        raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
+    return duration_minutes
+
+
 _SELECT = (
     "SELECT ap.id, ap.animal_id, a.name AS animal_name, ap.veterinarian_id,"
     " s.full_name AS veterinarian_name, ap.room_id, r.name AS room_name,"
@@ -78,8 +86,7 @@ def book_appointment(
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason", max_length=300)
     start = parse_instant(starts_at, field="starts at")
-    if not MIN_MINUTES <= duration_minutes <= MAX_MINUTES:
-        raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
+    require_duration(duration_minutes)
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
@@ -227,10 +234,7 @@ def reschedule_appointment(
         minutes = duration_minutes
         if minutes is None:
             minutes = int((old_end - old_start).total_seconds() // 60)
-        if not MIN_MINUTES <= minutes <= MAX_MINUTES:
-            raise ValidationError(
-                f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-            )
+        require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         if start == old_start and end == old_end:
             raise ValidationError("the new slot is the current slot; nothing to move")

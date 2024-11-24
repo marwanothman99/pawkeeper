@@ -16,7 +16,7 @@ from vetora.common import audit_status, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.reminders import create_reminder
-from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
+from vetora.scheduling import book_appointment, require_duration
 from vetora.store import Store
 from vetora.surgery import (
     CASE_STATUSES,
@@ -127,10 +127,7 @@ def reschedule_case(
         old_start = parse_instant(str(case["starts_at"]), field="starts at")
         old_end = parse_instant(str(case["ends_at"]), field="ends at")
         minutes = duration_minutes or int((old_end - old_start).total_seconds() // 60)
-        if not MIN_MINUTES <= minutes <= MAX_MINUTES:
-            raise ValidationError(
-                f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-            )
+        require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         if case["status"] == "scheduled" and start == old_start and end == old_end:
             raise ValidationError("the new slot is the current slot; nothing to move")

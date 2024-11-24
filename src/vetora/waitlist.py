@@ -21,7 +21,7 @@ from vetora.results import (
     WaitlistPromotion,
     waitlist_entry_from_row,
 )
-from vetora.scheduling import MAX_MINUTES, MIN_MINUTES, book_appointment
+from vetora.scheduling import book_appointment, require_duration
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -61,8 +61,7 @@ def add_waitlist_entry(
     latest = parse_instant(latest_at, field="latest at")
     if latest <= earliest:
         raise ValidationError("latest at must be after earliest at")
-    if not MIN_MINUTES <= duration_minutes <= MAX_MINUTES:
-        raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
+    require_duration(duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
         veterinarian = (

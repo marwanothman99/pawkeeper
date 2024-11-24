@@ -39,6 +39,7 @@ from vetora.validation import (
     require_limit,
     require_positive_id,
     require_text,
+    require_weight_grams,
 )
 
 SEXES = ("female", "male", "unknown")
@@ -128,8 +129,7 @@ def create_animal(
     require_choice(sex, SEXES, field="sex")
     clean_birth = _validate_birth_date(birth_date)
     clean_chip = optional_text(microchip, field="microchip", max_length=32)
-    if weight_grams is not None and weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     with store.transaction():
         get_owner(store, owner_id)
         animal_id = _insert(

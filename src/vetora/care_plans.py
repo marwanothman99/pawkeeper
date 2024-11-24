@@ -32,7 +32,7 @@ from vetora.results import (
     care_plan_from_row,
 )
 from vetora.store import Store
-from vetora.vaccinations import record_vaccination
+from vetora.vaccinations import record_vaccination, require_interval_days
 from vetora.validation import (
     optional_text,
     parse_date,
@@ -45,7 +45,6 @@ from vetora.validation import (
 
 PLAN_KINDS = ("vaccination", "treatment", "checkup", "other")
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
-MAX_INTERVAL_DAYS = 3650
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "active": ("paused", "cancelled", "completed"),
     "paused": ("active", "cancelled"),
@@ -79,8 +78,7 @@ def create_care_plan(
     actor = require_actor(actor)
     require_choice(kind, PLAN_KINDS, field="kind")
     clean_name = require_text(name, field="name", max_length=200)
-    if not 1 <= interval_days <= MAX_INTERVAL_DAYS:
-        raise ValidationError(f"interval must be between 1 and {MAX_INTERVAL_DAYS} days")
+    require_interval_days(interval_days)
     start = parse_date(starts_on, field="starts on")
     end = parse_date(ends_on, field="ends on") if ends_on else None
     if end is not None and end < start:

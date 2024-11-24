@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -179,7 +180,7 @@ def _render(payload: Any, *, as_json: bool) -> None:
     print(_line(payload))
 
 
-def _line(item: dict[str, Any]) -> str:
+def _line(item: Mapping[str, Any]) -> str:
     parts = [f"{key}={value}" for key, value in item.items() if value is not None]
     return "  ".join(parts)
 

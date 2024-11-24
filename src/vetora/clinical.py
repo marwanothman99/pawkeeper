@@ -37,6 +37,7 @@ from vetora.validation import (
     require_limit,
     require_positive_id,
     require_text,
+    require_weight_grams,
 )
 
 SEVERITIES = ("mild", "moderate", "severe", "critical")
@@ -69,8 +70,7 @@ def open_visit(
     complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
     clean_notes = optional_text(notes, field="notes", max_length=2000)
     start = parse_instant(started_at, field="started at")
-    if weight_grams is not None and weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     with store.transaction():
         get_animal(store, animal_id)
         veterinarian = get_staff(store, veterinarian_id)

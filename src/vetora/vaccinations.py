@@ -32,6 +32,13 @@ from vetora.validation import (
 MAX_INTERVAL_DAYS = 3650
 
 
+def require_interval_days(interval_days: int) -> int:
+    """A booster/plan interval inside the shared 1..3650-day bounds."""
+    if not 1 <= interval_days <= MAX_INTERVAL_DAYS:
+        raise ValidationError(f"interval must be between 1 and {MAX_INTERVAL_DAYS} days")
+    return interval_days
+
+
 def record_vaccination(
     store: Store,
     *,
@@ -47,8 +54,7 @@ def record_vaccination(
     actor = require_actor(actor)
     clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
     given = parse_date(administered_on, field="administered on")
-    if not 1 <= interval_days <= MAX_INTERVAL_DAYS:
-        raise ValidationError(f"interval must be between 1 and {MAX_INTERVAL_DAYS} days")
+    require_interval_days(interval_days)
     clean_batch = optional_text(batch, field="batch", max_length=64)
     due = given + timedelta(days=interval_days)
     with store.transaction():
