@@ -97,14 +97,14 @@ def test_clinical_result_keys(store: Store, clinic: dict[str, int]) -> None:
         store,
         actor=ACTOR,
         animal_id=clinic["animal_id"],
-        kind="checkup",
-        name="senior check",
-        interval_days=30,
-        starts_on="2026-01-01",
+        kind="other",
+        name="dental check",
+        interval_days=90,
+        starts_on="2026-02-01",
     )
     assert set(plan) == set(CarePlan.__annotations__)
     completion = complete_care_plan(
-        store, actor=ACTOR, plan_id=plan["id"], completed_on="2026-01-01"
+        store, actor=ACTOR, plan_id=plan["id"], completed_on="2026-02-01"
     )
     assert set(completion) == {"plan", "event"}
     assert set(completion["event"]) == set(CarePlanEvent.__annotations__)

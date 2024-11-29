@@ -68,10 +68,23 @@ class Room(TypedDict):
     created_at: str
 
 
-class Appointment(TypedDict):
+class _AnimalResult(TypedDict):
+    """The animal reference every animal-scoped result starts with."""
+
     id: int
     animal_id: int
     animal_name: str
+
+
+class _AnimalOwnerResult(_AnimalResult):
+    """An animal reference plus the owner contact columns."""
+
+    owner_id: int
+    owner_name: str
+    owner_email: str
+
+
+class Appointment(_AnimalResult):
     veterinarian_id: int
     veterinarian_name: str
     room_id: int
@@ -85,10 +98,7 @@ class Appointment(TypedDict):
     created_at: str
 
 
-class WaitlistEntry(TypedDict):
-    id: int
-    animal_id: int
-    animal_name: str
+class WaitlistEntry(_AnimalResult):
     veterinarian_id: int | None
     room_id: int | None
     earliest_at: str
@@ -110,10 +120,7 @@ class WaitlistPromotion(TypedDict):
     appointment: Appointment
 
 
-class Visit(TypedDict):
-    id: int
-    animal_id: int
-    animal_name: str
+class Visit(_AnimalResult):
     owner_id: int
     veterinarian_id: int
     veterinarian_name: str
@@ -168,13 +175,7 @@ class Vaccination(TypedDict):
     created_at: str
 
 
-class VaccinationDue(TypedDict):
-    id: int
-    animal_id: int
-    animal_name: str
-    owner_id: int
-    owner_name: str
-    owner_email: str
+class VaccinationDue(_AnimalOwnerResult):
     vaccine: str
     batch: str | None
     administered_on: str
@@ -182,13 +183,7 @@ class VaccinationDue(TypedDict):
     administered_by: int
 
 
-class CarePlan(TypedDict):
-    id: int
-    animal_id: int
-    animal_name: str
-    owner_id: int
-    owner_name: str
-    owner_email: str
+class CarePlan(_AnimalOwnerResult):
     kind: str
     name: str
     interval_days: int
