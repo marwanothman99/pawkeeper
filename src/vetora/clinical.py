@@ -10,11 +10,22 @@ date derived from the booster interval, which drives due-list reporting.
 
 from __future__ import annotations
 
-from typing import Any
+import sqlite3
+from collections.abc import Callable
+from typing import Literal, overload
 
-from vetora.common import fetch_dict, fetch_dicts, insert_or_conflict, now_iso, row_dict
+from vetora.common import audit_now, fetch_result, fetch_results, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
+from vetora.results import (
+    Diagnosis,
+    Treatment,
+    Visit,
+    VisitRecord,
+    diagnosis_from_row,
+    treatment_from_row,
+    visit_from_row,
+)
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
@@ -26,6 +37,7 @@ from vetora.validation import (
     require_limit,
     require_positive_id,
     require_text,
+    require_weight_grams,
 )
 
 SEVERITIES = ("mild", "moderate", "severe", "critical")
@@ -53,13 +65,12 @@ def open_visit(
     appointment_id: int | None = None,
     notes: str | None = None,
     weight_grams: int | None = None,
-) -> dict[str, Any]:
+) -> Visit:
     actor = require_actor(actor)
     complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
     clean_notes = optional_text(notes, field="notes", max_length=2000)
     start = parse_instant(started_at, field="started at")
-    if weight_grams is not None and weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     with store.transaction():
         get_animal(store, animal_id)
         veterinarian = get_staff(store, veterinarian_id)
@@ -93,35 +104,37 @@ def open_visit(
             ),
             conflict=f"appointment {appointment_id} already has a visit",
         )
-        store.audit(actor, "open", "visit", visit_id, complaint, now_iso())
+        audit_now(store, actor, "open", "visit", visit_id, complaint)
     return get_visit(store, visit_id)
 
 
-def get_visit(store: Store, visit_id: int) -> dict[str, Any]:
+def get_visit(store: Store, visit_id: int) -> Visit:
     require_positive_id(visit_id, field="visit id")
-    return fetch_dict(
+    return fetch_result(
         store,
         _VISIT_SELECT + " WHERE v.id = ?",
         (visit_id,),
         missing=f"visit {visit_id} does not exist",
+        convert=visit_from_row,
     )
 
 
 def list_visits(
     store: Store, *, animal_id: int | None = None, status: str | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
+) -> list[Visit]:
     if status is not None:
         require_choice(status, ("open", "closed"), field="status")
     require_limit(limit)
-    return fetch_dicts(
+    return fetch_results(
         store,
         _VISIT_SELECT + " WHERE (? IS NULL OR v.animal_id = ?)"
         " AND (? IS NULL OR v.status = ?) ORDER BY v.started_at DESC, v.id DESC LIMIT ?",
         (animal_id, animal_id, status, status, limit),
+        convert=visit_from_row,
     )
 
 
-def _require_open_visit(store: Store, visit_id: int) -> dict[str, Any]:
+def _require_open_visit(store: Store, visit_id: int) -> Visit:
     visit = get_visit(store, visit_id)
     if visit["status"] != "open":
         raise InvalidStateError(f"visit {visit_id} is closed and cannot be changed")
@@ -130,7 +143,7 @@ def _require_open_visit(store: Store, visit_id: int) -> dict[str, Any]:
 
 def close_visit(
     store: Store, *, actor: str, visit_id: int, ended_at: str, notes: str | None = None
-) -> dict[str, Any]:
+) -> Visit:
     actor = require_actor(actor)
     end = parse_instant(ended_at, field="ended at")
     clean_notes = optional_text(notes, field="notes", max_length=2000)
@@ -152,7 +165,7 @@ def close_visit(
             " notes = COALESCE(?, notes) WHERE id = ?",
             (format_instant(end), clean_notes, visit_id),
         )
-        store.audit(actor, "close", "visit", visit_id, "", now_iso())
+        audit_now(store, actor, "close", "visit", visit_id, "")
     return get_visit(store, visit_id)
 
 
@@ -164,7 +177,7 @@ def add_diagnosis(
     code: str,
     description: str,
     severity: str = "moderate",
-) -> dict[str, Any]:
+) -> Diagnosis:
     actor = require_actor(actor)
     clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
     clean_description = require_text(description, field="description", max_length=500)
@@ -178,24 +191,20 @@ def add_diagnosis(
             (visit_id, clean_code, clean_description, severity, now_iso()),
             conflict=f"visit {visit_id} already has diagnosis {clean_code}",
         )
-        store.audit(actor, "diagnose", "visit", visit_id, clean_code, now_iso())
+        audit_now(store, actor, "diagnose", "visit", visit_id, clean_code)
     return _get_child(store, "diagnoses", diagnosis_id)
 
 
-def set_diagnosis_status(
-    store: Store, *, actor: str, diagnosis_id: int, status: str
-) -> dict[str, Any]:
+def set_diagnosis_status(store: Store, *, actor: str, diagnosis_id: int, status: str) -> Diagnosis:
     actor = require_actor(actor)
     require_choice(status, DIAGNOSIS_STATUSES, field="status")
     with store.transaction():
         diagnosis = _get_child(store, "diagnoses", diagnosis_id)
-        _require_open_visit(store, int(diagnosis["visit_id"]))
+        _require_open_visit(store, diagnosis["visit_id"])
         store.connection.execute(
             "UPDATE diagnoses SET status = ? WHERE id = ?", (status, diagnosis_id)
         )
-        store.audit(
-            actor, "diagnosis_status", "visit", int(diagnosis["visit_id"]), status, now_iso()
-        )
+        audit_now(store, actor, "diagnosis_status", "visit", diagnosis["visit_id"], status)
     return _get_child(store, "diagnoses", diagnosis_id)
 
 
@@ -209,7 +218,7 @@ def add_treatment(
     quantity: int = 1,
     price_code: str | None = None,
     recorded_at: str | None = None,
-) -> dict[str, Any]:
+) -> Treatment:
     actor = require_actor(actor)
     require_choice(kind, TREATMENT_KINDS, field="treatment kind")
     # Bundle import replays the original authoredOn so a re-export is
@@ -231,7 +240,7 @@ def add_treatment(
             (visit_id, kind, clean_description, clean_price_code, quantity, stamp),
         )
         treatment_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "treat", "visit", visit_id, clean_description, now_iso())
+        audit_now(store, actor, "treat", "visit", visit_id, clean_description)
     return _get_child(store, "treatments", treatment_id)
 
 
@@ -243,12 +252,12 @@ def set_treatment_status(
     status: str,
     performed_by: int | None = None,
     performed_at: str | None = None,
-) -> dict[str, Any]:
+) -> Treatment:
     actor = require_actor(actor)
     require_choice(status, TREATMENT_STATUSES, field="status")
     with store.transaction():
         treatment = _get_child(store, "treatments", treatment_id)
-        _require_open_visit(store, int(treatment["visit_id"]))
+        _require_open_visit(store, treatment["visit_id"])
         if treatment["status"] != "planned":
             raise InvalidStateError(
                 f"treatment {treatment_id} is {treatment['status']} and is final"
@@ -267,43 +276,57 @@ def set_treatment_status(
             "UPDATE treatments SET status = ?, performed_by = ?, performed_at = ? WHERE id = ?",
             (status, performed_by if status == "done" else None, stamp, treatment_id),
         )
-        store.audit(
-            actor, "treatment_status", "visit", int(treatment["visit_id"]), status, now_iso()
-        )
+        audit_now(store, actor, "treatment_status", "visit", treatment["visit_id"], status)
     return _get_child(store, "treatments", treatment_id)
 
 
-def visit_record(store: Store, visit_id: int) -> dict[str, Any]:
+def visit_record(store: Store, visit_id: int) -> VisitRecord:
     """The full record: visit plus its diagnoses and treatments, set-based."""
-    visit = get_visit(store, visit_id)
-    diagnoses = store.connection.execute(
-        "SELECT id, visit_id, code, description, severity, status, created_at"
-        " FROM diagnoses WHERE visit_id = ? ORDER BY id",
-        (visit_id,),
-    ).fetchall()
-    treatments = store.connection.execute(
-        "SELECT id, visit_id, kind, description, price_code, quantity, status,"
-        " performed_by, performed_at, created_at FROM treatments"
-        " WHERE visit_id = ? ORDER BY id",
-        (visit_id,),
-    ).fetchall()
     return {
-        "visit": visit,
-        "diagnoses": [row_dict(row) for row in diagnoses],
-        "treatments": [row_dict(row) for row in treatments],
+        "visit": get_visit(store, visit_id),
+        "diagnoses": fetch_results(
+            store,
+            "SELECT id, visit_id, code, description, severity, status, created_at"
+            " FROM diagnoses WHERE visit_id = ? ORDER BY id",
+            (visit_id,),
+            convert=diagnosis_from_row,
+        ),
+        "treatments": fetch_results(
+            store,
+            "SELECT id, visit_id, kind, description, price_code, quantity, status,"
+            " performed_by, performed_at, created_at FROM treatments"
+            " WHERE visit_id = ? ORDER BY id",
+            (visit_id,),
+            convert=treatment_from_row,
+        ),
     }
 
 
-_CHILD_TABLES = {
-    "diagnoses": "SELECT id, visit_id, code, description, severity, status, created_at"
-    " FROM diagnoses WHERE id = ?",
-    "treatments": "SELECT id, visit_id, kind, description, price_code, quantity, status,"
-    " performed_by, performed_at, created_at FROM treatments WHERE id = ?",
+_CHILD_TABLES: dict[str, tuple[str, Callable[[sqlite3.Row], Diagnosis | Treatment]]] = {
+    "diagnoses": (
+        "SELECT id, visit_id, code, description, severity, status, created_at"
+        " FROM diagnoses WHERE id = ?",
+        diagnosis_from_row,
+    ),
+    "treatments": (
+        "SELECT id, visit_id, kind, description, price_code, quantity, status,"
+        " performed_by, performed_at, created_at FROM treatments WHERE id = ?",
+        treatment_from_row,
+    ),
 }
 
 
-def _get_child(store: Store, table: str, row_id: int) -> dict[str, Any]:
+@overload
+def _get_child(store: Store, table: Literal["diagnoses"], row_id: int) -> Diagnosis: ...
+
+
+@overload
+def _get_child(store: Store, table: Literal["treatments"], row_id: int) -> Treatment: ...
+
+
+def _get_child(store: Store, table: str, row_id: int) -> Diagnosis | Treatment:
     require_positive_id(row_id, field="id")
-    return fetch_dict(
-        store, _CHILD_TABLES[table], (row_id,), missing=f"{table[:-1]} {row_id} does not exist"
+    sql, convert = _CHILD_TABLES[table]
+    return fetch_result(
+        store, sql, (row_id,), missing=f"{table[:-1]} {row_id} does not exist", convert=convert
     )

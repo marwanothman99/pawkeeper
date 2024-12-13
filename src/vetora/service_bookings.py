@@ -29,6 +29,7 @@ from vetora.common import (
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal
+from vetora.results import Animal
 from vetora.service_purchases import consume_purchase_session, reserve_purchase_session
 from vetora.services import get_service_area
 from vetora.store import Store
@@ -65,7 +66,7 @@ _BOOKING_SELECT = (
 )
 
 
-def _refuse_overweight(animal: dict[str, Any], area: dict[str, Any]) -> None:
+def _refuse_overweight(animal: Animal, area: dict[str, Any]) -> None:
     limit = area["max_weight_grams"]
     if limit is None:
         return

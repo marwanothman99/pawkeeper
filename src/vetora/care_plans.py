@@ -11,34 +11,40 @@ records the vaccination itself in the same transaction.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.clinical import get_visit
 from vetora.common import (
+    audit_now,
     audit_status,
-    fetch_dict,
-    fetch_dicts,
+    fetch_result,
+    fetch_results,
     now_iso,
     require_transition,
-    row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal
+from vetora.results import (
+    CarePlan,
+    CarePlanCompletion,
+    CarePlanEvent,
+    care_plan_event_from_row,
+    care_plan_from_row,
+)
 from vetora.store import Store
-from vetora.vaccinations import record_vaccination
+from vetora.vaccinations import record_vaccination, require_interval_days
 from vetora.validation import (
     optional_text,
     parse_date,
     require_actor,
     require_choice,
     require_limit,
+    require_positive_id,
     require_text,
 )
 
 PLAN_KINDS = ("vaccination", "treatment", "checkup", "other")
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
-MAX_INTERVAL_DAYS = 3650
 TRANSITIONS: dict[str, tuple[str, ...]] = {
     "active": ("paused", "cancelled", "completed"),
     "paused": ("active", "cancelled"),
@@ -68,12 +74,11 @@ def create_care_plan(
     ends_on: str | None = None,
     price_code: str | None = None,
     notes: str | None = None,
-) -> dict[str, Any]:
+) -> CarePlan:
     actor = require_actor(actor)
     require_choice(kind, PLAN_KINDS, field="kind")
     clean_name = require_text(name, field="name", max_length=200)
-    if not 1 <= interval_days <= MAX_INTERVAL_DAYS:
-        raise ValidationError(f"interval must be between 1 and {MAX_INTERVAL_DAYS} days")
+    require_interval_days(interval_days)
     start = parse_date(starts_on, field="starts on")
     end = parse_date(ends_on, field="ends on") if ends_on else None
     if end is not None and end < start:
@@ -103,18 +108,18 @@ def create_care_plan(
             ),
         )
         plan_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "create", "care_plan", plan_id, clean_name, now_iso())
+        audit_now(store, actor, "create", "care_plan", plan_id, clean_name)
     return get_care_plan(store, plan_id)
 
 
-def get_care_plan(store: Store, plan_id: int) -> dict[str, Any]:
-    if plan_id <= 0:
-        raise ValidationError("care plan id must be a positive id")
-    return fetch_dict(
+def get_care_plan(store: Store, plan_id: int) -> CarePlan:
+    require_positive_id(plan_id, field="care plan id")
+    return fetch_result(
         store,
         _SELECT + " WHERE p.id = ?",
         (plan_id,),
         missing=f"care plan {plan_id} does not exist",
+        convert=care_plan_from_row,
     )
 
 
@@ -125,7 +130,7 @@ def list_care_plans(
     status: str | None = None,
     due_on_or_before: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[CarePlan]:
     require_choice(status, PLAN_STATUSES, field="status", include_value=False)
     require_limit(limit)
     cutoff = (
@@ -133,17 +138,18 @@ def list_care_plans(
         if due_on_or_before
         else None
     )
-    return fetch_dicts(
+    return fetch_results(
         store,
         _SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
         " AND (? IS NULL OR p.status = ?)"
         " AND (? IS NULL OR p.next_due_on <= ?)"
         " ORDER BY p.next_due_on, p.id LIMIT ?",
         (animal_id, animal_id, status, status, cutoff, cutoff, limit),
+        convert=care_plan_from_row,
     )
 
 
-def care_plans_due(store: Store, *, on_or_before: str, limit: int = 200) -> list[dict[str, Any]]:
+def care_plans_due(store: Store, *, on_or_before: str, limit: int = 200) -> list[CarePlan]:
     """Active plans due by a date, oldest first, with owner contact."""
     return list_care_plans(store, status="active", due_on_or_before=on_or_before, limit=limit)
 
@@ -158,7 +164,7 @@ def complete_care_plan(
     administered_by: int | None = None,
     batch: str | None = None,
     notes: str | None = None,
-) -> dict[str, Any]:
+) -> CarePlanCompletion:
     """Record one occurrence and advance the schedule without drift."""
     actor = require_actor(actor)
     completed = parse_date(completed_on, field="completed on")
@@ -169,8 +175,8 @@ def complete_care_plan(
             raise InvalidStateError(
                 f"care plan {plan_id} is {plan['status']}; only active plans complete"
             )
-        scheduled = parse_date(str(plan["next_due_on"]), field="next due on")
-        if completed < parse_date(str(plan["starts_on"]), field="starts on"):
+        scheduled = parse_date(plan["next_due_on"], field="next due on")
+        if completed < parse_date(plan["starts_on"], field="starts on"):
             raise ValidationError("completed on must not be before the plan starts")
         if visit_id is not None:
             visit = get_visit(store, visit_id)
@@ -181,24 +187,24 @@ def complete_care_plan(
             vaccination = record_vaccination(
                 store,
                 actor=actor,
-                animal_id=int(plan["animal_id"]),
-                vaccine=str(plan["name"]),
+                animal_id=plan["animal_id"],
+                vaccine=plan["name"],
                 administered_on=completed.isoformat(),
-                interval_days=int(plan["interval_days"]),
+                interval_days=plan["interval_days"],
                 administered_by=administered_by,
                 batch=batch,
                 visit_id=visit_id,
             )
-            vaccination_id = int(vaccination["id"])
+            vaccination_id = vaccination["id"]
         elif administered_by is not None:
             raise ValidationError("administered by only applies to vaccination plans")
-        interval = timedelta(days=int(plan["interval_days"]))
+        interval = timedelta(days=plan["interval_days"])
         next_due = scheduled + interval
         missed = 0
         while next_due <= completed:
             missed += 1
             next_due += interval
-        ends = parse_date(str(plan["ends_on"]), field="ends on") if plan["ends_on"] else None
+        ends = parse_date(plan["ends_on"], field="ends on") if plan["ends_on"] else None
         finished = ends is not None and next_due > ends
         cursor = store.connection.execute(
             "INSERT INTO care_plan_events (plan_id, completed_on, scheduled_on,"
@@ -225,19 +231,20 @@ def complete_care_plan(
                 plan_id,
             ),
         )
-        store.audit(actor, "complete", "care_plan", plan_id, completed.isoformat(), now_iso())
-    event = store.connection.execute(
+        audit_now(store, actor, "complete", "care_plan", plan_id, completed.isoformat())
+    event = fetch_result(
+        store,
         "SELECT id, plan_id, completed_on, scheduled_on, next_due_on,"
         " occurrences_missed, visit_id, vaccination_id, notes, created_at"
         " FROM care_plan_events WHERE id = ?",
         (event_id,),
-    ).fetchone()
-    return {"plan": get_care_plan(store, plan_id), "event": row_dict(event)}
+        missing=f"care plan event {event_id} does not exist",
+        convert=care_plan_event_from_row,
+    )
+    return {"plan": get_care_plan(store, plan_id), "event": event}
 
 
-def change_care_plan_status(
-    store: Store, *, actor: str, plan_id: int, new_status: str
-) -> dict[str, Any]:
+def change_care_plan_status(store: Store, *, actor: str, plan_id: int, new_status: str) -> CarePlan:
     actor = require_actor(actor)
     require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
     with store.transaction():
@@ -245,7 +252,7 @@ def change_care_plan_status(
         require_transition(
             TRANSITIONS,
             label=f"care plan {plan_id}",
-            current=str(plan["status"]),
+            current=plan["status"],
             new_status=new_status,
         )
         store.connection.execute(
@@ -256,18 +263,19 @@ def change_care_plan_status(
             actor=actor,
             entity="care_plan",
             entity_id=plan_id,
-            current=str(plan["status"]),
+            current=plan["status"],
             new_status=new_status,
         )
     return get_care_plan(store, plan_id)
 
 
-def care_plan_history(store: Store, *, plan_id: int) -> list[dict[str, Any]]:
+def care_plan_history(store: Store, *, plan_id: int) -> list[CarePlanEvent]:
     get_care_plan(store, plan_id)
-    return fetch_dicts(
+    return fetch_results(
         store,
         "SELECT id, plan_id, completed_on, scheduled_on, next_due_on,"
         " occurrences_missed, visit_id, vaccination_id, notes, created_at"
         " FROM care_plan_events WHERE plan_id = ? ORDER BY id",
         (plan_id,),
+        convert=care_plan_event_from_row,
     )

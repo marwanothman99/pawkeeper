@@ -5,6 +5,34 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-22
+
+### Changed
+
+- Typed domain results (no behaviour change): the registry,
+  scheduling and clinical domains - owners, animals, staff, rooms,
+  appointments, waitlist entries, visits, diagnoses, treatments,
+  vaccinations and care plans, plus their composite records - now
+  return declared `TypedDict` shapes from the new `results` module
+  instead of `dict[str, Any]`, with keys mirroring the SELECT lists
+  exactly, nullable columns typed `| None` and 0/1 columns typed
+  `bool`. Row conversion and boolean fix-ups live once in the
+  `*_from_row` converters driven by shared `fetch_result` /
+  `fetch_results` helpers; that SQLite Row boundary is the one
+  documented cast, and mypy strict passes with no other `Any`
+  escapes in those domains. Runtime payloads stay plain dicts, so
+  CLI text and `--json` output are byte-identical, and tests pin
+  each result's exact key set against its declared shape. The CLI
+  renderer accepts any `Mapping`.
+- Consolidation in the touched code, deleting the copies: the
+  appointment status machine uses the shared transition guard, the
+  booking-duration bounds (appointments, waitlist, surgery), the
+  booster/plan interval bounds and the positive-weight guard each
+  live in one helper, get-by-id lookups share the positive-id
+  guard (its message now consistently names the offending value),
+  and audit entries use the shared stamped-now helper throughout
+  these domains.
+
 ## [0.30.0] - 2026-12-22
 
 ### Added

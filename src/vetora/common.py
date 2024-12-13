@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, TypeVar
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError
 from vetora.store import Store
@@ -110,3 +110,34 @@ def status_step(move: Callable[..., dict[str, Any]], **fixed: Any) -> Callable[.
         return move(store, actor=require_actor(actor), **fixed, **kwargs)
 
     return step
+
+
+_Result = TypeVar("_Result")
+
+
+def fetch_result(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...] = (),
+    *,
+    missing: str,
+    convert: Callable[[sqlite3.Row], _Result],
+) -> _Result:
+    """One row as a typed result, or a typed not-found; the getter shape.
+
+    ``convert`` is the shape's Row converter from ``vetora.results``:
+    the SELECT column list is the contract that shape describes, and
+    the converter is the one place the row becomes that shape.
+    """
+    return convert(fetch_row(store, sql, params, missing=missing))
+
+
+def fetch_results(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...] | dict[str, Any] = (),
+    *,
+    convert: Callable[[sqlite3.Row], _Result],
+) -> list[_Result]:
+    """All rows of a query as typed results, for the list functions."""
+    return [convert(row) for row in store.connection.execute(sql, params).fetchall()]

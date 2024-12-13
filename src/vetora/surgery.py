@@ -18,8 +18,9 @@ from vetora.common import fetch_row, now_iso, row_dict
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
+from vetora.results import Room
 from vetora.rota import require_rota_coverage
-from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
+from vetora.scheduling import require_duration
 from vetora.store import Store
 from vetora.surgery_procedures import get_procedure
 from vetora.validation import (
@@ -29,6 +30,7 @@ from vetora.validation import (
     require_choice,
     require_limit,
     require_positive_id,
+    require_weight_grams,
     utc_midnight,
 )
 
@@ -131,7 +133,7 @@ def require_surgery_team(
     *,
     surgeon_id: int,
     anaesthetist_id: int,
-    theatre: dict[str, Any],
+    theatre: Room,
     start: Any,
     end: Any,
 ) -> None:
@@ -198,10 +200,7 @@ def schedule_case(
         if not procedure["active"]:
             raise InvalidStateError(f"procedure {procedure['code']} is inactive")
         minutes = duration_minutes or int(procedure["typical_duration_minutes"])
-        if not MIN_MINUTES <= minutes <= MAX_MINUTES:
-            raise ValidationError(
-                f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-            )
+        require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         theatre = get_room(store, theatre_room_id)
         if theatre["kind"] != "surgery":
@@ -262,8 +261,7 @@ def update_checklist(
     weight_grams: int | None = None,
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    if weight_grams is not None and weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     if all(
         value is None for value in (fasting_confirmed, consent_signed, bloodwork_done, weight_grams)
     ):

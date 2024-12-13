@@ -20,14 +20,14 @@ An appointment's branch is its room's branch either way.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_status, fetch_dict
+from vetora.common import audit_now, audit_status, fetch_result, fetch_results, require_transition
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
+from vetora.results import Appointment, appointment_from_row
 from vetora.rota import require_rota_coverage
 from vetora.store import Store
 from vetora.validation import (
@@ -36,6 +36,7 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
+    require_positive_id,
     require_text,
     utc_midnight,
 )
@@ -50,6 +51,14 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 MIN_MINUTES = 5
 MAX_MINUTES = 12 * 60
+
+
+def require_duration(duration_minutes: int) -> int:
+    """A booking length inside the shared 5-minute to 12-hour bounds."""
+    if not MIN_MINUTES <= duration_minutes <= MAX_MINUTES:
+        raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
+    return duration_minutes
+
 
 _SELECT = (
     "SELECT ap.id, ap.animal_id, a.name AS animal_name, ap.veterinarian_id,"
@@ -73,25 +82,24 @@ def book_appointment(
     starts_at: str,
     duration_minutes: int,
     reason: str,
-) -> dict[str, Any]:
+) -> Appointment:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason", max_length=300)
     start = parse_instant(starts_at, field="starts at")
-    if not MIN_MINUTES <= duration_minutes <= MAX_MINUTES:
-        raise ValidationError(f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes")
+    require_duration(duration_minutes)
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
         veterinarian = require_active_veterinarian(store, veterinarian_id)
         room = get_room(store, room_id)
-        resolve_branch(store, int(room["branch_id"]), require_active=True)
+        resolve_branch(store, room["branch_id"], require_active=True)
         # A rota-enforced branch books against published shifts, which
         # is what lets a visiting veterinarian work there; elsewhere
         # the home-branch rule stands exactly as before.
         if not require_rota_coverage(
             store,
             staff_id=veterinarian_id,
-            branch_id=int(room["branch_id"]),
+            branch_id=room["branch_id"],
             start=start,
             end=end,
         ):
@@ -118,18 +126,18 @@ def book_appointment(
             ),
         )
         appointment_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "book", "appointment", appointment_id, clean_reason, _now())
+        audit_now(store, actor, "book", "appointment", appointment_id, clean_reason)
     return get_appointment(store, appointment_id)
 
 
-def get_appointment(store: Store, appointment_id: int) -> dict[str, Any]:
-    if appointment_id <= 0:
-        raise ValidationError("appointment id must be a positive id")
-    return fetch_dict(
+def get_appointment(store: Store, appointment_id: int) -> Appointment:
+    require_positive_id(appointment_id, field="appointment id")
+    return fetch_result(
         store,
         _SELECT + " WHERE ap.id = ?",
         (appointment_id,),
         missing=f"appointment {appointment_id} does not exist",
+        convert=appointment_from_row,
     )
 
 
@@ -141,7 +149,7 @@ def list_appointments(
     on_date: str | None = None,
     branch: str | int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[Appointment]:
     require_choice(status, STATUSES, field="status")
     require_limit(limit)
     day_start = day_end = None
@@ -150,44 +158,40 @@ def list_appointments(
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return [
-        dict(row)
-        for row in store.connection.execute(
-            _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
-            " AND (? IS NULL OR ap.veterinarian_id = ?)"
-            " AND (? IS NULL OR r.branch_id = ?)"
-            " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
-            " ORDER BY ap.starts_at, ap.id LIMIT ?",
-            (
-                status,
-                status,
-                veterinarian_id,
-                veterinarian_id,
-                branch_id,
-                branch_id,
-                day_start,
-                day_start,
-                day_end,
-                limit,
-            ),
-        ).fetchall()
-    ]
+    return fetch_results(
+        store,
+        _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
+        " AND (? IS NULL OR ap.veterinarian_id = ?)"
+        " AND (? IS NULL OR r.branch_id = ?)"
+        " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
+        " ORDER BY ap.starts_at, ap.id LIMIT ?",
+        (
+            status,
+            status,
+            veterinarian_id,
+            veterinarian_id,
+            branch_id,
+            branch_id,
+            day_start,
+            day_start,
+            day_end,
+            limit,
+        ),
+        convert=appointment_from_row,
+    )
 
 
-def change_status(
-    store: Store, *, actor: str, appointment_id: int, new_status: str
-) -> dict[str, Any]:
+def change_status(store: Store, *, actor: str, appointment_id: int, new_status: str) -> Appointment:
     actor = require_actor(actor)
     require_choice(new_status, STATUSES, field="status")
     with store.transaction():
         current = get_appointment(store, appointment_id)
-        allowed = TRANSITIONS[current["status"]]
-        if new_status not in allowed:
-            raise InvalidStateError(
-                f"appointment {appointment_id} is {current['status']} and cannot"
-                f" become {new_status}"
-                + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-            )
+        require_transition(
+            TRANSITIONS,
+            label=f"appointment {appointment_id}",
+            current=current["status"],
+            new_status=new_status,
+        )
         store.connection.execute(
             "UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id)
         )
@@ -196,7 +200,7 @@ def change_status(
             actor=actor,
             entity="appointment",
             entity_id=appointment_id,
-            current=str(current["status"]),
+            current=current["status"],
             new_status=new_status,
         )
     return get_appointment(store, appointment_id)
@@ -209,7 +213,7 @@ def reschedule_appointment(
     appointment_id: int,
     starts_at: str,
     duration_minutes: int | None = None,
-) -> dict[str, Any]:
+) -> Appointment:
     """Move a booked appointment, re-checking every resource conflict.
 
     The appointment keeps its animal, veterinarian, room and reason;
@@ -225,30 +229,27 @@ def reschedule_appointment(
                 f"appointment {appointment_id} is {current['status']};"
                 " only booked appointments can move"
             )
-        old_start = parse_instant(str(current["starts_at"]), field="starts at")
-        old_end = parse_instant(str(current["ends_at"]), field="ends at")
+        old_start = parse_instant(current["starts_at"], field="starts at")
+        old_end = parse_instant(current["ends_at"], field="ends at")
         minutes = duration_minutes
         if minutes is None:
             minutes = int((old_end - old_start).total_seconds() // 60)
-        if not MIN_MINUTES <= minutes <= MAX_MINUTES:
-            raise ValidationError(
-                f"duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-            )
+        require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         if start == old_start and end == old_end:
             raise ValidationError("the new slot is the current slot; nothing to move")
         require_rota_coverage(
             store,
-            staff_id=int(current["veterinarian_id"]),
-            branch_id=int(current["branch_id"]),
+            staff_id=current["veterinarian_id"],
+            branch_id=current["branch_id"],
             start=start,
             end=end,
         )
         refuse_resource_conflicts(
             store,
-            animal_id=int(current["animal_id"]),
-            staff=((int(current["veterinarian_id"]), "veterinarian"),),
-            room_id=int(current["room_id"]),
+            animal_id=current["animal_id"],
+            staff=((current["veterinarian_id"], "veterinarian"),),
+            room_id=current["room_id"],
             start=start,
             end=end,
             exclude_appointment_id=appointment_id,
@@ -257,12 +258,12 @@ def reschedule_appointment(
             "UPDATE appointments SET starts_at = ?, ends_at = ? WHERE id = ?",
             (format_instant(start), format_instant(end), appointment_id),
         )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "reschedule",
             "appointment",
             appointment_id,
             f"{current['starts_at']} -> {format_instant(start)}",
-            _now(),
         )
     return get_appointment(store, appointment_id)

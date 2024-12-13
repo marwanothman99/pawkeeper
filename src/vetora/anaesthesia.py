@@ -30,6 +30,7 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_positive_id,
+    require_weight_grams,
 )
 
 PLAN_STATUSES = ("scheduled", "admitted", "anaesthetised", "in_progress", "recovery")
@@ -48,8 +49,7 @@ def calculate_dose_mg(weight_grams: int | None, dose_mg_per_kg: Decimal) -> Deci
     """Exact dose: mg/kg x weight, refusing a missing weight."""
     if weight_grams is None:
         raise ValidationError("no weight recorded for this animal; record one before dosing")
-    if weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     return dose_mg_per_kg * Decimal(weight_grams) / Decimal(1000)
 
 

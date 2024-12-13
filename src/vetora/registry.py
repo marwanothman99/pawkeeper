@@ -5,21 +5,29 @@ rooms belong to a branch, defaulting to the main branch so single-site
 use is unchanged. Room names are unique per branch, not globally.
 
 Functions take a ``Store`` plus plain values, validate, write inside one
-transaction, audit the mutation, and return plain dicts the CLI can render
-without further derivation.
+transaction, audit the mutation, and return typed result dicts (see
+``vetora.results``) the CLI can render without further derivation.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict
+from vetora.common import audit_now, fetch_result, fetch_results
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
-from vetora.common import row_dict as _row
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results import (
+    Animal,
+    Owner,
+    Room,
+    StaffMember,
+    animal_from_row,
+    owner_from_row,
+    room_from_row,
+    staff_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     escape_like,
@@ -31,6 +39,7 @@ from vetora.validation import (
     require_limit,
     require_positive_id,
     require_text,
+    require_weight_grams,
 )
 
 SEXES = ("female", "male", "unknown")
@@ -56,7 +65,7 @@ def create_owner(
     email: str,
     phone: str | None = None,
     address: str | None = None,
-) -> dict[str, Any]:
+) -> Owner:
     actor = require_actor(actor)
     name = require_text(full_name, field="full name")
     clean_email = require_email(email)
@@ -70,34 +79,32 @@ def create_owner(
             (name, clean_email, clean_phone, clean_address, _now()),
             conflict=f"an owner with email {clean_email} already exists",
         )
-        store.audit(actor, "create", "owner", owner_id, clean_email, _now())
+        audit_now(store, actor, "create", "owner", owner_id, clean_email)
     return get_owner(store, owner_id)
 
 
-def get_owner(store: Store, owner_id: int) -> dict[str, Any]:
+def get_owner(store: Store, owner_id: int) -> Owner:
     require_positive_id(owner_id, field="owner id")
-    return fetch_dict(
+    return fetch_result(
         store,
         "SELECT id, full_name, email, phone, address, created_at FROM owners WHERE id = ?",
         (owner_id,),
         missing=f"owner {owner_id} does not exist",
+        convert=owner_from_row,
     )
 
 
-def list_owners(
-    store: Store, *, search: str | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
+def list_owners(store: Store, *, search: str | None = None, limit: int = 100) -> list[Owner]:
     require_limit(limit)
     pattern = f"%{escape_like(search.strip())}%" if search and search.strip() else None
-    return [
-        _row(row)
-        for row in store.connection.execute(
-            "SELECT id, full_name, email, phone, address, created_at FROM owners"
-            " WHERE (? IS NULL OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
-            " ORDER BY full_name, id LIMIT ?",
-            (pattern, pattern, pattern, limit),
-        ).fetchall()
-    ]
+    return fetch_results(
+        store,
+        "SELECT id, full_name, email, phone, address, created_at FROM owners"
+        " WHERE (? IS NULL OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
+        " ORDER BY full_name, id LIMIT ?",
+        (pattern, pattern, pattern, limit),
+        convert=owner_from_row,
+    )
 
 
 def create_animal(
@@ -113,7 +120,7 @@ def create_animal(
     birth_date: str | None = None,
     microchip: str | None = None,
     weight_grams: int | None = None,
-) -> dict[str, Any]:
+) -> Animal:
     actor = require_actor(actor)
     require_positive_id(owner_id, field="owner id")
     clean_name = require_text(name, field="animal name", max_length=80)
@@ -122,8 +129,7 @@ def create_animal(
     require_choice(sex, SEXES, field="sex")
     clean_birth = _validate_birth_date(birth_date)
     clean_chip = optional_text(microchip, field="microchip", max_length=32)
-    if weight_grams is not None and weight_grams <= 0:
-        raise ValidationError("weight must be a positive number of grams")
+    require_weight_grams(weight_grams)
     with store.transaction():
         get_owner(store, owner_id)
         animal_id = _insert(
@@ -145,7 +151,7 @@ def create_animal(
             ),
             conflict=f"microchip {clean_chip} is already registered",
         )
-        store.audit(actor, "create", "animal", animal_id, clean_name, _now())
+        audit_now(store, actor, "create", "animal", animal_id, clean_name)
     return get_animal(store, animal_id)
 
 
@@ -162,35 +168,31 @@ def _validate_birth_date(value: str | None) -> str | None:
     return parsed.isoformat()
 
 
-def get_animal(store: Store, animal_id: int) -> dict[str, Any]:
+def get_animal(store: Store, animal_id: int) -> Animal:
     require_positive_id(animal_id, field="animal id")
-    return bool_fields(
-        fetch_dict(
-            store,
-            "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
-            " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
-            " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
-            (animal_id,),
-            missing=f"animal {animal_id} does not exist",
-        ),
-        "neutered",
+    return fetch_result(
+        store,
+        "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
+        " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
+        " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
+        (animal_id,),
+        missing=f"animal {animal_id} does not exist",
+        convert=animal_from_row,
     )
 
 
-def list_animals(
-    store: Store, *, owner_id: int | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
+def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100) -> list[Animal]:
     require_limit(limit)
     if owner_id is not None:
         require_positive_id(owner_id, field="owner id")
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
         " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
         " FROM animals a JOIN owners o ON o.id = a.owner_id"
         " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id LIMIT ?",
         (owner_id, owner_id, limit),
-        "neutered",
+        convert=animal_from_row,
     )
 
 
@@ -203,7 +205,7 @@ def create_staff(
     email: str,
     active: bool | None = None,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> StaffMember:
     actor = require_actor(actor)
     name = require_text(full_name, field="full name")
     require_choice(role, STAFF_ROLES, field="role")
@@ -217,24 +219,22 @@ def create_staff(
             (home["id"], name, role, clean_email, 0 if active is False else 1, _now()),
             conflict=f"a staff member with email {clean_email} already exists",
         )
-        store.audit(actor, "create", "staff", staff_id, role, _now())
+        audit_now(store, actor, "create", "staff", staff_id, role)
     return get_staff(store, staff_id)
 
 
-def get_staff(store: Store, staff_id: int) -> dict[str, Any]:
+def get_staff(store: Store, staff_id: int) -> StaffMember:
     require_positive_id(staff_id, field="staff id")
-    return bool_fields(
-        fetch_dict(
-            store,
-            _STAFF_SELECT + " WHERE s.id = ?",
-            (staff_id,),
-            missing=f"staff member {staff_id} does not exist",
-        ),
-        "active",
+    return fetch_result(
+        store,
+        _STAFF_SELECT + " WHERE s.id = ?",
+        (staff_id,),
+        missing=f"staff member {staff_id} does not exist",
+        convert=staff_from_row,
     )
 
 
-def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
+def require_active_veterinarian(store: Store, staff_id: int) -> StaffMember:
     """The one veterinarian capability check, shared by every caller."""
     veterinarian = get_staff(store, staff_id)
     if veterinarian["role"] != "veterinarian":
@@ -248,21 +248,21 @@ def require_active_veterinarian(store: Store, staff_id: int) -> dict[str, Any]:
 
 def list_staff(
     store: Store, *, role: str | None = None, branch: str | int | None = None
-) -> list[dict[str, Any]]:
+) -> list[StaffMember]:
     require_choice(role, STAFF_ROLES, field="role")
     branch_id = branch_filter_id(store, branch)
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         _STAFF_SELECT + " WHERE (? IS NULL OR s.role = ?) AND (? IS NULL OR s.branch_id = ?)"
         " ORDER BY s.full_name, s.id",
         (role, role, branch_id, branch_id),
-        "active",
+        convert=staff_from_row,
     )
 
 
 def create_room(
     store: Store, *, actor: str, name: str, kind: str, branch: str | int | None = None
-) -> dict[str, Any]:
+) -> Room:
     actor = require_actor(actor)
     clean_name = require_text(name, field="room name", max_length=80)
     require_choice(kind, ROOM_KINDS, field="room kind")
@@ -274,26 +274,26 @@ def create_room(
             (site["id"], clean_name, kind, _now()),
             conflict=f"branch {site['code']} already has a room named {clean_name}",
         )
-        store.audit(actor, "create", "room", room_id, kind, _now())
+        audit_now(store, actor, "create", "room", room_id, kind)
     return get_room(store, room_id)
 
 
-def get_room(store: Store, room_id: int) -> dict[str, Any]:
+def get_room(store: Store, room_id: int) -> Room:
     require_positive_id(room_id, field="room id")
-    return fetch_dict(
+    return fetch_result(
         store,
         _ROOM_SELECT + " WHERE r.id = ?",
         (room_id,),
         missing=f"room {room_id} does not exist",
+        convert=room_from_row,
     )
 
 
-def list_rooms(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
+def list_rooms(store: Store, *, branch: str | int | None = None) -> list[Room]:
     branch_id = branch_filter_id(store, branch)
-    return [
-        _row(row)
-        for row in store.connection.execute(
-            _ROOM_SELECT + " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
-            (branch_id, branch_id),
-        ).fetchall()
-    ]
+    return fetch_results(
+        store,
+        _ROOM_SELECT + " WHERE (? IS NULL OR r.branch_id = ?) ORDER BY b.code, r.name, r.id",
+        (branch_id, branch_id),
+        convert=room_from_row,
+    )
