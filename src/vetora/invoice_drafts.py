@@ -9,26 +9,44 @@ draft instead of vanishing from the bill.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 from vetora.billing import add_invoice_line, create_invoice, invoice_detail
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import now_iso
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results_finance import InvoiceDetail
 from vetora.store import Store
 from vetora.surgery import get_case
 from vetora.validation import parse_instant, require_actor
+
+
+class _Anchor(TypedDict, total=False):
+    """The one invoice anchor a draft is built against."""
+
+    visit_id: int
+    boarding_stay_id: int
+    surgery_case_id: int
+
+
+class _Line(TypedDict, total=False):
+    """One draft line, as ``add_invoice_line`` accepts it."""
+
+    price_code: str | None
+    description: str
+    quantity: int
+    unit_price: str | None
 
 
 def _draft_invoice(
     store: Store,
     *,
     actor: str,
-    anchor: dict[str, Any],
+    anchor: _Anchor,
     discount: str,
     tax_rate_bps: int,
-    lines: list[dict[str, Any]],
+    lines: list[_Line],
     audit_action: str,
     audit_detail: str,
 ) -> int:
@@ -37,7 +55,7 @@ def _draft_invoice(
     invoice = create_invoice(
         store, actor=actor, discount=discount, tax_rate_bps=tax_rate_bps, **anchor
     )
-    invoice_id = int(invoice["id"])
+    invoice_id = invoice["id"]
     for line in lines:
         add_invoice_line(store, actor=actor, invoice_id=invoice_id, **line)
     store.audit(actor, audit_action, "invoice", invoice_id, audit_detail, now_iso())
@@ -46,7 +64,7 @@ def _draft_invoice(
 
 def invoice_from_visit(
     store: Store, *, actor: str, visit_id: int, discount: str = "0", tax_rate_bps: int = 0
-) -> dict[str, Any]:
+) -> InvoiceDetail:
     """Draft an invoice from a visit's completed, priced treatments.
 
     A completed treatment without a price code refuses the whole draft
@@ -96,7 +114,7 @@ def invoice_from_boarding(
     unit_price: str | None = None,
     discount: str = "0",
     tax_rate_bps: int = 0,
-) -> dict[str, Any]:
+) -> InvoiceDetail:
     """Draft an invoice for a boarding stay, priced per night.
 
     Nights are whole UTC calendar nights between the stay dates, at
@@ -110,8 +128,8 @@ def invoice_from_boarding(
         stay = get_stay(store, stay_id)
         if stay["status"] == "cancelled":
             raise InvalidStateError(f"boarding stay {stay_id} is cancelled and cannot be billed")
-        start = parse_instant(str(stay["starts_at"]), field="starts at")
-        end = parse_instant(str(stay["ends_at"]), field="ends at")
+        start = parse_instant(stay["starts_at"], field="starts at")
+        end = parse_instant(stay["ends_at"], field="ends at")
         nights = max(1, (end.date() - start.date()).days)
         # The stay link is written by the INSERT itself: an
         # insert-then-UPDATE pair could leave an unlinked invoice if
@@ -139,7 +157,7 @@ def invoice_from_boarding(
 
 def invoice_from_surgery(
     store: Store, *, actor: str, case_id: int, discount: str = "0", tax_rate_bps: int = 0
-) -> dict[str, Any]:
+) -> InvoiceDetail:
     """Draft an invoice for a discharged case: procedure plus drugs.
 
     The procedure line uses the catalogue price link and each
@@ -170,6 +188,20 @@ def invoice_from_surgery(
             raise InvalidStateError(
                 "administered drugs without a price code cannot be billed: " + ", ".join(unpriced)
             )
+        lines: list[_Line] = [
+            {
+                "price_code": str(case["price_code"]),
+                "description": f"{case['procedure_name']} for {case['animal_name']}",
+            }
+        ]
+        lines.extend(
+            {
+                "price_code": str(row["price_code"]),
+                "description": f"Anaesthesia {row['sku']} {row['administered_dose_mg']} mg",
+                "quantity": int(row["quantity_units"]),
+            }
+            for row in drugs
+        )
         invoice_id = _draft_invoice(
             store,
             actor=actor,
@@ -178,19 +210,6 @@ def invoice_from_surgery(
             tax_rate_bps=tax_rate_bps,
             audit_action="from_surgery",
             audit_detail=str(case_id),
-            lines=[
-                {
-                    "price_code": str(case["price_code"]),
-                    "description": f"{case['procedure_name']} for {case['animal_name']}",
-                }
-            ]
-            + [
-                {
-                    "price_code": str(row["price_code"]),
-                    "description": f"Anaesthesia {row['sku']} {row['administered_dose_mg']} mg",
-                    "quantity": int(row["quantity_units"]),
-                }
-                for row in drugs
-            ],
+            lines=lines,
         )
     return invoice_detail(store, invoice_id)

@@ -8,12 +8,13 @@ not authentication - see SECURITY.md).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
 from vetora.billing import get_invoice
 from vetora.common import insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import format_cents, parse_cents
+from vetora.results_finance import Invoice, InvoicePayment
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -43,6 +44,27 @@ def _money_input(
     return cents, clean_reference, stamp
 
 
+def _require_money_invoice(
+    store: Store,
+    invoice_id: int,
+    *,
+    actor: str,
+    statuses: tuple[str, ...],
+    noun: str,
+    segregated_by: Literal["created_by", "issued_by"],
+    segregation: str,
+) -> Invoice:
+    """The status and segregation guards every money movement shares."""
+    invoice = get_invoice(store, invoice_id)
+    if invoice["status"] not in statuses:
+        raise InvalidStateError(
+            f"invoice {invoice_id} is {invoice['status']}; {noun} need an issued invoice"
+        )
+    if invoice[segregated_by] == actor:
+        raise InvalidStateError(segregation)
+    return invoice
+
+
 def record_payment(
     store: Store,
     *,
@@ -52,23 +74,23 @@ def record_payment(
     method: str,
     reference: str | None = None,
     paid_at: str | None = None,
-) -> dict[str, Any]:
+) -> InvoicePayment:
     actor = require_actor(actor)
     require_choice(method, ALL_PAYMENT_METHODS, field="method")
     cents, clean_reference, stamp = _money_input(
         amount, noun="payment", reference=reference, paid_at=paid_at
     )
     with store.transaction():
-        invoice = get_invoice(store, invoice_id)
-        if invoice["status"] not in ("issued", "partially_paid"):
-            raise InvalidStateError(
-                f"invoice {invoice_id} is {invoice['status']}; payments need an issued invoice"
-            )
-        if invoice["issued_by"] == actor:
-            raise InvalidStateError(
-                "segregation of duties: the invoice issuer cannot record its payments"
-            )
-        if cents > int(invoice["balance_cents"]):
+        invoice = _require_money_invoice(
+            store,
+            invoice_id,
+            actor=actor,
+            statuses=("issued", "partially_paid"),
+            noun="payments",
+            segregated_by="issued_by",
+            segregation="segregation of duties: the invoice issuer cannot record its payments",
+        )
+        if cents > invoice["balance_cents"]:
             raise ValidationError(
                 f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
             )
@@ -92,12 +114,10 @@ def record_payment(
             f"payment {payment_id}: {format_cents(cents)}",
             now_iso(),
         )
-    invoice = get_invoice(store, invoice_id)
-    invoice["payment_id"] = payment_id
-    return invoice
+    return {**get_invoice(store, invoice_id), "payment_id": payment_id}
 
 
-def _refresh_status(store: Store, invoice_id: int) -> dict[str, Any]:
+def _refresh_status(store: Store, invoice_id: int) -> Invoice:
     """Recompute invoice status from the derived balance after money moves.
 
     The derivation lives in SQL over the ``invoice_totals`` view - the
@@ -124,7 +144,7 @@ def issue_credit_note(
     amount: str,
     reason: str,
     reference: str | None = None,
-) -> dict[str, Any]:
+) -> Invoice:
     """Credit part or all of an issued invoice, with a stated reason.
 
     Credits cannot exceed the invoice total net of earlier credits, and
@@ -135,14 +155,16 @@ def issue_credit_note(
     clean_reason = require_text(reason, field="credit reason", max_length=500)
     cents, clean_reference, _stamp = _money_input(amount, noun="credit", reference=reference)
     with store.transaction():
-        invoice = get_invoice(store, invoice_id)
-        if invoice["status"] not in ("issued", "partially_paid", "paid"):
-            raise InvalidStateError(
-                f"invoice {invoice_id} is {invoice['status']}; credits need an issued invoice"
-            )
-        if invoice["created_by"] == actor:
-            raise InvalidStateError("segregation of duties: the invoice creator cannot credit it")
-        creditable = int(invoice["total_cents"]) - int(invoice["credited_cents"])
+        invoice = _require_money_invoice(
+            store,
+            invoice_id,
+            actor=actor,
+            statuses=("issued", "partially_paid", "paid"),
+            noun="credits",
+            segregated_by="created_by",
+            segregation="segregation of duties: the invoice creator cannot credit it",
+        )
+        creditable = invoice["total_cents"] - invoice["credited_cents"]
         if cents > creditable:
             raise ValidationError(
                 f"credit {format_cents(cents)} exceeds the creditable"
@@ -180,7 +202,7 @@ def record_refund(
     method: str,
     reference: str | None = None,
     paid_at: str | None = None,
-) -> dict[str, Any]:
+) -> Invoice:
     """Refund money the clinic no longer has a claim to.
 
     A refund is only possible against a refundable excess - payments
@@ -193,20 +215,20 @@ def record_refund(
         amount, noun="refund", reference=reference, paid_at=paid_at
     )
     with store.transaction():
-        invoice = get_invoice(store, invoice_id)
-        if invoice["status"] not in ("issued", "partially_paid", "paid"):
-            raise InvalidStateError(
-                f"invoice {invoice_id} is {invoice['status']}; refunds need an issued invoice"
-            )
-        if invoice["issued_by"] == actor:
-            raise InvalidStateError(
-                "segregation of duties: the invoice issuer cannot record its refunds"
-            )
+        invoice = _require_money_invoice(
+            store,
+            invoice_id,
+            actor=actor,
+            statuses=("issued", "partially_paid", "paid"),
+            noun="refunds",
+            segregated_by="issued_by",
+            segregation="segregation of duties: the invoice issuer cannot record its refunds",
+        )
         excess = (
-            int(invoice["paid_cents"])
-            + int(invoice["credited_cents"])
-            - int(invoice["total_cents"])
-            - int(invoice["refunded_cents"])
+            invoice["paid_cents"]
+            + invoice["credited_cents"]
+            - invoice["total_cents"]
+            - invoice["refunded_cents"]
         )
         if cents > excess:
             raise ValidationError(

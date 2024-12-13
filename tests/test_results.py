@@ -11,8 +11,11 @@ import json
 
 from tests.conftest import ACTOR, book_clinic_appointment
 
+from vetora.billing import add_invoice_line, create_invoice, invoice_detail, issue_invoice
 from vetora.care_plans import complete_care_plan, create_care_plan
 from vetora.clinical import add_diagnosis, add_treatment, open_visit, visit_record
+from vetora.payments import issue_credit_note, record_payment, record_refund
+from vetora.prices import create_price_item
 from vetora.registry import get_animal, get_owner, get_room, get_staff
 from vetora.results import (
     Animal,
@@ -28,6 +31,16 @@ from vetora.results import (
     VaccinationDue,
     Visit,
     WaitlistEntry,
+)
+from vetora.results_finance import (
+    CreditNote,
+    Invoice,
+    InvoiceDetail,
+    InvoiceLine,
+    InvoicePayment,
+    Payment,
+    PriceItem,
+    Refund,
 )
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination, vaccinations_due
@@ -108,3 +121,35 @@ def test_clinical_result_keys(store: Store, clinic: dict[str, int]) -> None:
     )
     assert set(completion) == {"plan", "event"}
     assert set(completion["event"]) == set(CarePlanEvent.__annotations__)
+
+
+def test_finance_result_keys(store: Store, clinic: dict[str, int]) -> None:
+    price = create_price_item(
+        store, actor=ACTOR, code="CONSULT", name="Consultation", unit_price="10.00"
+    )
+    assert set(price) == set(PriceItem.__annotations__)
+    assert price["active"] is True
+    assert price["unit_price"] == "10.00"
+    invoice = create_invoice(store, actor=ACTOR, owner_id=clinic["owner_id"])
+    assert set(invoice) == set(Invoice.__annotations__)
+    line = add_invoice_line(
+        store, actor=ACTOR, invoice_id=invoice["id"], price_code="CONSULT", quantity=1
+    )
+    assert set(line) == set(InvoiceLine.__annotations__)
+    issue_invoice(store, actor="manager", invoice_id=invoice["id"])
+    paid = record_payment(
+        store, actor="cashier", invoice_id=invoice["id"], amount="10.00", method="card"
+    )
+    assert set(paid) == set(InvoicePayment.__annotations__)
+    issue_credit_note(
+        store, actor="manager", invoice_id=invoice["id"], amount="2.00", reason="goodwill"
+    )
+    record_refund(store, actor="cashier", invoice_id=invoice["id"], amount="2.00", method="card")
+    detail = invoice_detail(store, invoice["id"])
+    assert set(detail) == set(InvoiceDetail.__annotations__)
+    assert set(detail["invoice"]) == set(Invoice.__annotations__)
+    assert set(detail["lines"][0]) == set(InvoiceLine.__annotations__)
+    assert set(detail["payments"][0]) == set(Payment.__annotations__)
+    assert set(detail["credit_notes"][0]) == set(CreditNote.__annotations__)
+    assert set(detail["refunds"][0]) == set(Refund.__annotations__)
+    assert json.loads(json.dumps(detail)) == detail
