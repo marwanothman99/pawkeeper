@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any, TypeVar
 
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError
+from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
 from vetora.validation import format_instant, require_actor
 
@@ -84,6 +84,26 @@ def bool_fields(row: sqlite3.Row | dict[str, Any], *fields: str) -> dict[str, An
     return result
 
 
+def refuse_overweight(
+    *, animal_id: int, weight_grams: int | None, limit: int | None, kind: str, name: str
+) -> None:
+    """The kennel/area weight-limit guard, in one place.
+
+    A place with a limit refuses an animal with no recorded weight
+    just as firmly as one over the limit: unknown is not under.
+    """
+    if limit is None:
+        return
+    if weight_grams is None:
+        raise ValidationError(
+            f"{kind} {name} has a weight limit but animal {animal_id} has no recorded weight"
+        )
+    if weight_grams > limit:
+        raise ValidationError(
+            f"animal weighs {weight_grams}g, over {kind} {name} limit of {limit}g"
+        )
+
+
 def audit_now(
     store: Store, actor: str, action: str, entity: str, entity_id: int, detail: str
 ) -> None:
@@ -125,7 +145,7 @@ def fetch_result(
 ) -> _Result:
     """One row as a typed result, or a typed not-found; the getter shape.
 
-    ``convert`` is the shape's Row converter from ``vetora.results``:
+    ``convert`` is the shape's Row converter from a ``results*`` module:
     the SELECT column list is the contract that shape describes, and
     the converter is the one place the row becomes that shape.
     """

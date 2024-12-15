@@ -12,6 +12,7 @@ import json
 from tests.conftest import ACTOR, book_clinic_appointment
 
 from vetora.billing import add_invoice_line, create_invoice, invoice_detail, issue_invoice
+from vetora.boarding import create_kennel, reserve_stay
 from vetora.care_plans import complete_care_plan, create_care_plan
 from vetora.clinical import add_diagnosis, add_treatment, open_visit, visit_record
 from vetora.payments import issue_credit_note, record_payment, record_refund
@@ -42,6 +43,20 @@ from vetora.results_finance import (
     PriceItem,
     Refund,
 )
+from vetora.results_services import (
+    BoardingStay,
+    Kennel,
+    PackageExpiry,
+    PackagePurchase,
+    ServiceArea,
+    ServiceBooking,
+    ServiceOccupancy,
+    ServicePackage,
+)
+from vetora.service_bookings import book_service
+from vetora.service_occupancy import service_occupancy
+from vetora.service_purchases import buy_package, expire_package_purchases
+from vetora.services import create_service_area, create_service_package
 from vetora.store import Store
 from vetora.vaccinations import record_vaccination, vaccinations_due
 from vetora.waitlist import add_waitlist_entry
@@ -153,3 +168,56 @@ def test_finance_result_keys(store: Store, clinic: dict[str, int]) -> None:
     assert set(detail["credit_notes"][0]) == set(CreditNote.__annotations__)
     assert set(detail["refunds"][0]) == set(Refund.__annotations__)
     assert json.loads(json.dumps(detail)) == detail
+
+
+def test_boarding_and_service_result_keys(store: Store, clinic: dict[str, int]) -> None:
+    kennel = create_kennel(store, actor=ACTOR, name="Kennel 1", capacity=2)
+    assert set(kennel) == set(Kennel.__annotations__)
+    assert kennel["isolation"] is False
+    stay = reserve_stay(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        kennel_id=kennel["id"],
+        starts_at="2026-01-10T09:00:00Z",
+        ends_at="2026-01-12T09:00:00Z",
+    )
+    assert set(stay) == set(BoardingStay.__annotations__)
+    area = create_service_area(store, actor=ACTOR, name="Grooming 1", kind="grooming", capacity=3)
+    assert set(area) == set(ServiceArea.__annotations__)
+    assert area["active"] is True
+    package = create_service_package(
+        store,
+        actor=ACTOR,
+        code="GROOM5",
+        name="Five grooms",
+        kind="grooming",
+        sessions_total=5,
+        validity_days=30,
+    )
+    assert set(package) == set(ServicePackage.__annotations__)
+    purchase = buy_package(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        package_code="GROOM5",
+        purchased_on="2026-01-01",
+    )
+    assert set(purchase) == set(PackagePurchase.__annotations__)
+    assert purchase["sessions_remaining"] == 5
+    booking = book_service(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        area_id=area["id"],
+        starts_at="2026-01-06T09:00:00Z",
+        ends_at="2026-01-06T10:00:00Z",
+        package_purchase_id=purchase["id"],
+    )
+    assert set(booking) == set(ServiceBooking.__annotations__)
+    occupancy = service_occupancy(store, on_date="2026-01-06")
+    assert set(occupancy[0]) == set(ServiceOccupancy.__annotations__)
+    expiry = expire_package_purchases(store, actor=ACTOR, as_of="2026-03-01")
+    assert set(expiry) == set(PackageExpiry.__annotations__)
+    assert expiry["expired"] == 1
+    assert json.loads(json.dumps(booking)) == booking
