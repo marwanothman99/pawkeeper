@@ -18,9 +18,8 @@ from __future__ import annotations
 
 import math
 from datetime import date, timedelta
-from typing import Any
 
-from vetora.common import audit_status, fetch_dict, fetch_dicts, now_iso
+from vetora.common import audit_status, fetch_result, fetch_results, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
     MAX_DAILY_KCAL,
@@ -30,6 +29,16 @@ from vetora.nutrition import (
     target_reached,
 )
 from vetora.registry import require_active_veterinarian
+from vetora.results_nutrition import (
+    NutritionPlan,
+    OverdueReview,
+    PlanProgress,
+    PlanReview,
+    PlanReviewResult,
+    WeightEntry,
+    nutrition_plan_from_row,
+    plan_review_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -50,15 +59,15 @@ _REVIEW_SELECT = (
 )
 
 
-def _entry_day(entry: dict[str, Any]) -> date:
-    return parse_date(str(entry["recorded_on"]), field="recorded on")
+def _entry_day(entry: WeightEntry) -> date:
+    return parse_date(entry["recorded_on"], field="recorded on")
 
 
 def _as_of_day(as_of: str | None) -> date:
     return parse_date(as_of, field="as of") if as_of else utc_today()
 
 
-def _projected_date(plan: dict[str, Any], entries: list[dict[str, Any]], latest: int) -> str | None:
+def _projected_date(plan: NutritionPlan, entries: list[WeightEntry], latest: int) -> str | None:
     if not entries:
         return None
     last_day = _entry_day(entries[-1])
@@ -68,20 +77,20 @@ def _projected_date(plan: dict[str, Any], entries: list[dict[str, Any]], latest:
         return None
     first_day = _entry_day(entries[0])
     span_days = (last_day - first_day).days
-    travelled = latest - int(entries[0]["weight_grams"])
-    remaining = int(plan["target_weight_grams"]) - latest
+    travelled = latest - entries[0]["weight_grams"]
+    remaining = plan["target_weight_grams"] - latest
     if span_days <= 0 or travelled == 0 or (remaining > 0) != (travelled > 0):
         return None
     days_needed = math.ceil(abs(remaining) * span_days / abs(travelled))
     return (last_day + timedelta(days=days_needed)).isoformat()
 
 
-def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> dict[str, Any]:
+def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> PlanProgress:
     plan = get_nutrition_plan(store, plan_id)
     entries = plan_entries(store, plan_id)
-    start = int(plan["start_weight_grams"])
-    target = int(plan["target_weight_grams"])
-    latest = int(entries[-1]["weight_grams"]) if entries else start
+    start = plan["start_weight_grams"]
+    target = plan["target_weight_grams"]
+    latest = entries[-1]["weight_grams"] if entries else start
     today = _as_of_day(as_of)
     weekly_rate: float | None = None
     if len(entries) >= 2:
@@ -89,7 +98,7 @@ def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> di
         last_day = _entry_day(entries[-1])
         span_days = (last_day - first_day).days
         if span_days > 0:
-            change = latest - int(entries[0]["weight_grams"])
+            change = latest - entries[0]["weight_grams"]
             weekly_rate = round(change * 7 / span_days, 1)
     percent = (
         None if plan["goal"] == "maintain" else round((latest - start) * 100 / (target - start), 2)
@@ -113,41 +122,49 @@ def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> di
         "target_reached": bool(entries) and target_reached(plan, latest),
         "daily_kcal": plan["daily_kcal"],
         "review_on": plan["review_on"],
-        "review_overdue": plan["status"] == "active" and str(plan["review_on"]) < today.isoformat(),
+        "review_overdue": plan["status"] == "active" and plan["review_on"] < today.isoformat(),
     }
 
 
 def overdue_reviews(
     store: Store, *, as_of: str | None = None, limit: int = 200
-) -> list[dict[str, Any]]:
+) -> list[OverdueReview]:
     """Active plans whose review date has passed, most overdue first."""
     require_limit(limit)
     today = _as_of_day(as_of)
-    plans = fetch_dicts(
+    plans = fetch_results(
         store,
         PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < ?"
         " ORDER BY p.review_on, p.id LIMIT ?",
         (today.isoformat(), limit),
+        convert=nutrition_plan_from_row,
     )
-    for plan in plans:
-        review = parse_date(str(plan["review_on"]), field="review on")
-        plan["days_overdue"] = (today - review).days
-    return plans
+    return [
+        {
+            **plan,
+            "days_overdue": (today - parse_date(plan["review_on"], field="review on")).days,
+        }
+        for plan in plans
+    ]
 
 
-def list_plan_reviews(store: Store, *, plan_id: int) -> list[dict[str, Any]]:
+def list_plan_reviews(store: Store, *, plan_id: int) -> list[PlanReview]:
     get_nutrition_plan(store, plan_id)
-    return fetch_dicts(
-        store, _REVIEW_SELECT + " WHERE r.plan_id = ? ORDER BY r.reviewed_on, r.id", (plan_id,)
+    return fetch_results(
+        store,
+        _REVIEW_SELECT + " WHERE r.plan_id = ? ORDER BY r.reviewed_on, r.id",
+        (plan_id,),
+        convert=plan_review_from_row,
     )
 
 
-def _get_review(store: Store, review_id: int) -> dict[str, Any]:
-    return fetch_dict(
+def _get_review(store: Store, review_id: int) -> PlanReview:
+    return fetch_result(
         store,
         _REVIEW_SELECT + " WHERE r.id = ?",
         (review_id,),
         missing=f"plan review {review_id} does not exist",
+        convert=plan_review_from_row,
     )
 
 
@@ -162,7 +179,7 @@ def review_nutrition_plan(
     new_daily_kcal: int | None = None,
     next_review_on: str | None = None,
     notes: str | None = None,
-) -> dict[str, Any]:
+) -> PlanReviewResult:
     actor = require_actor(actor)
     require_choice(decision, REVIEW_DECISIONS, field="decision")
     reviewed = parse_date(reviewed_on, field="reviewed on")
@@ -187,18 +204,18 @@ def review_nutrition_plan(
                 f"nutrition plan {plan_id} is {plan['status']}; only active plans are reviewed"
             )
         require_active_veterinarian(store, reviewer_id)
-        if reviewed < parse_date(str(plan["starts_on"]), field="starts on"):
+        if reviewed < parse_date(plan["starts_on"], field="starts on"):
             raise ValidationError("reviewed on must not be before the plan starts")
         previous = store.connection.execute(
             "SELECT MAX(reviewed_on) FROM plan_reviews WHERE plan_id = ?", (plan_id,)
         ).fetchone()[0]
         if previous is not None and reviewed.isoformat() < str(previous):
             raise ValidationError("reviewed on must not be before the previous review")
-        if decision == "adjust" and new_daily_kcal == int(plan["daily_kcal"]):
+        if decision == "adjust" and new_daily_kcal == plan["daily_kcal"]:
             raise ValidationError("new daily kcal must differ from the current allowance")
         if decision == "achieve":
             entries = plan_entries(store, plan_id)
-            if not entries or not target_reached(plan, int(entries[-1]["weight_grams"])):
+            if not entries or not target_reached(plan, entries[-1]["weight_grams"]):
                 raise InvalidStateError(
                     "the latest recorded weight has not reached the target;"
                     " the plan cannot be achieved at this review"

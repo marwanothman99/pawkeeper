@@ -15,6 +15,9 @@ from vetora.billing import add_invoice_line, create_invoice, invoice_detail, iss
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.care_plans import complete_care_plan, create_care_plan
 from vetora.clinical import add_diagnosis, add_treatment, open_visit, visit_record
+from vetora.nutrition import create_nutrition_plan
+from vetora.nutrition_progress import overdue_reviews, plan_progress, review_nutrition_plan
+from vetora.nutrition_weights import record_weight
 from vetora.payments import issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item
 from vetora.registry import get_animal, get_owner, get_room, get_staff
@@ -42,6 +45,14 @@ from vetora.results_finance import (
     Payment,
     PriceItem,
     Refund,
+)
+from vetora.results_nutrition import (
+    NutritionPlan,
+    OverdueReview,
+    PlanProgress,
+    PlanReview,
+    PlanReviewResult,
+    WeightEntry,
 )
 from vetora.results_services import (
     BoardingStay,
@@ -221,3 +232,54 @@ def test_boarding_and_service_result_keys(store: Store, clinic: dict[str, int]) 
     assert set(expiry) == set(PackageExpiry.__annotations__)
     assert expiry["expired"] == 1
     assert json.loads(json.dumps(booking)) == booking
+
+
+def test_nutrition_result_keys(store: Store, clinic: dict[str, int]) -> None:
+    plan = create_nutrition_plan(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        goal="lose",
+        start_weight_grams=8200,
+        target_weight_grams=7500,
+        daily_kcal=300,
+        food_name="Satiety",
+        grams_per_day=80,
+        starts_on="2026-01-05",
+        review_on="2026-02-01",
+    )
+    assert set(plan) == set(NutritionPlan.__annotations__)
+    entry = record_weight(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        recorded_on="2026-01-05",
+        weight_grams=8200,
+    )
+    assert set(entry) == set(WeightEntry.__annotations__)
+    record_weight(
+        store,
+        actor=ACTOR,
+        animal_id=clinic["animal_id"],
+        recorded_on="2026-01-19",
+        weight_grams=8000,
+    )
+    progress = plan_progress(store, plan_id=plan["id"], as_of="2026-01-20")
+    assert set(progress) == set(PlanProgress.__annotations__)
+    overdue = overdue_reviews(store, as_of="2026-02-10")
+    assert set(overdue[0]) == set(OverdueReview.__annotations__)
+    assert overdue[0]["days_overdue"] == 9
+    reviewed = review_nutrition_plan(
+        store,
+        actor=ACTOR,
+        plan_id=plan["id"],
+        reviewer_id=clinic["veterinarian_id"],
+        reviewed_on="2026-02-02",
+        decision="continue",
+        next_review_on="2026-03-01",
+    )
+    assert set(reviewed) == set(PlanReviewResult.__annotations__)
+    assert set(reviewed["plan"]) == set(NutritionPlan.__annotations__)
+    assert set(reviewed["review"]) == set(PlanReview.__annotations__)
+    assert json.loads(json.dumps(progress)) == progress
