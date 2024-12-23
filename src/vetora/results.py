@@ -21,7 +21,9 @@ no domain module carries its own row-dict or bool fix-up copy.
 from __future__ import annotations
 
 import sqlite3
-from typing import Any, TypedDict, cast
+from typing import TypedDict, cast
+
+from vetora.common import bool_fields
 
 
 class Owner(TypedDict):
@@ -214,60 +216,53 @@ class CarePlanCompletion(TypedDict):
     event: CarePlanEvent
 
 
-def _row(row: sqlite3.Row, *bools: str) -> dict[str, Any]:
-    result = dict(row)
-    for field in bools:
-        result[field] = bool(result[field])
-    return result
-
-
 def owner_from_row(row: sqlite3.Row) -> Owner:
-    return cast(Owner, _row(row))
+    return cast(Owner, bool_fields(row))
 
 
 def animal_from_row(row: sqlite3.Row) -> Animal:
-    return cast(Animal, _row(row, "neutered"))
+    return cast(Animal, bool_fields(row, "neutered"))
 
 
 def staff_from_row(row: sqlite3.Row) -> StaffMember:
-    return cast(StaffMember, _row(row, "active"))
+    return cast(StaffMember, bool_fields(row, "active"))
 
 
 def room_from_row(row: sqlite3.Row) -> Room:
-    return cast(Room, _row(row))
+    return cast(Room, bool_fields(row))
 
 
 def appointment_from_row(row: sqlite3.Row) -> Appointment:
-    return cast(Appointment, _row(row))
+    return cast(Appointment, bool_fields(row))
 
 
 def waitlist_entry_from_row(row: sqlite3.Row) -> WaitlistEntry:
-    return cast(WaitlistEntry, _row(row))
+    return cast(WaitlistEntry, bool_fields(row))
 
 
 def visit_from_row(row: sqlite3.Row) -> Visit:
-    return cast(Visit, _row(row))
+    return cast(Visit, bool_fields(row))
 
 
 def diagnosis_from_row(row: sqlite3.Row) -> Diagnosis:
-    return cast(Diagnosis, _row(row))
+    return cast(Diagnosis, bool_fields(row))
 
 
 def treatment_from_row(row: sqlite3.Row) -> Treatment:
-    return cast(Treatment, _row(row))
+    return cast(Treatment, bool_fields(row))
 
 
 def vaccination_from_row(row: sqlite3.Row) -> Vaccination:
-    return cast(Vaccination, _row(row))
+    return cast(Vaccination, bool_fields(row))
 
 
 def vaccination_due_from_row(row: sqlite3.Row) -> VaccinationDue:
-    return cast(VaccinationDue, _row(row))
+    return cast(VaccinationDue, bool_fields(row))
 
 
 def care_plan_from_row(row: sqlite3.Row) -> CarePlan:
-    return cast(CarePlan, _row(row))
+    return cast(CarePlan, bool_fields(row))
 
 
 def care_plan_event_from_row(row: sqlite3.Row) -> CarePlanEvent:
-    return cast(CarePlanEvent, _row(row))
+    return cast(CarePlanEvent, bool_fields(row))
