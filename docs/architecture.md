@@ -65,7 +65,8 @@ standard library.
    backup/restore) and `reporting.py` (set-based SQL aggregation over
    validated periods). Domain functions validate, write inside one
    transaction, audit the mutation and return plain dicts - typed
-   result dicts in the registry, scheduling and clinical domains
+   result dicts in the registry, scheduling, clinical, billing,
+   boarding, grooming/daycare and nutrition domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -89,21 +90,31 @@ standard library.
 `results.py` declares the registry, scheduling and clinical result
 shapes (`Owner`, `Animal`, `StaffMember`, `Room`, `Appointment`,
 `WaitlistEntry`, `Visit`, `Diagnosis`, `Treatment`, `Vaccination`,
-`CarePlan` and their composite records) as `TypedDict`s whose keys
-mirror the SELECT column lists one for one: nullable columns are
-`| None`, 0/1 columns presented as booleans are `bool`, and status
-fields stay `str` because schema CHECK constraints and the domain
-choice guards enforce their values. Runtime payloads are unchanged
-plain dicts, so CLI text and `--json` output are identical. Row
-conversion happens once, in the `*_from_row` converters in
-`results.py` driven by `common.fetch_result` / `fetch_results`;
-that SQLite Row boundary is the one place a cast is allowed, since
-the SELECT list is the contract the shape describes, and mypy
-strict passes with no other `Any` escapes in those domains. The
-CLI renderer accepts any `Mapping`. Tests pin each result's exact
-key set against its declared shape, so a SELECT list and its type
-cannot drift apart silently. Other domains still return
-`dict[str, Any]` and can adopt the same pattern incrementally.
+`CarePlan` and their composite records), `results_finance.py` the
+billing shapes (`PriceItem`, `Invoice`, `InvoiceLine`, `Payment`,
+`CreditNote`, `Refund` and the composite `InvoiceDetail`),
+`results_services.py` the boarding and grooming/daycare shapes
+(`Kennel`, `BoardingStay`, `ServiceArea`, `ServicePackage`,
+`PackagePurchase`, `ServiceBooking`, `ServiceOccupancy`) and
+`results_nutrition.py` the nutrition shapes (`NutritionPlan`,
+`WeightEntry`, `PlanReview`, `PlanProgress` and their composites),
+all as `TypedDict`s whose keys mirror the SELECT column lists one
+for one plus the derived keys the domain presents beside them (the
+formatted money twins, `sessions_remaining`, `days_overdue`):
+nullable columns are `| None`, 0/1 columns presented as booleans
+are `bool`, and status fields stay `str` because schema CHECK
+constraints and the domain choice guards enforce their values.
+Runtime payloads are unchanged plain dicts, so CLI text and
+`--json` output are identical. Row conversion happens once, in
+the `*_from_row` converters in those modules driven by
+`common.fetch_result` / `fetch_results`; that SQLite Row boundary
+is the one place a cast is allowed, since the SELECT list is the
+contract the shape describes, and mypy strict passes with no
+other `Any` escapes in those domains. The CLI renderer accepts
+any `Mapping`. Tests pin each result's exact key set against its
+declared shape, so a SELECT list and its type cannot drift apart
+silently. Other domains still return `dict[str, Any]` and can
+adopt the same pattern incrementally.
 
 ## Data and egress
 
