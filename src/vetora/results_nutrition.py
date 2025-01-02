@@ -1,19 +1,9 @@
-"""Typed result shapes for nutrition plans, weights and reviews.
+"""Typed nutrition result shapes; see ``vetora.results`` for the contract.
 
-Same contract as ``vetora.results``: plain dicts at runtime, declared
-``TypedDict`` shapes whose keys mirror the SELECT column lists in
-``vetora.nutrition``, ``vetora.nutrition_weights`` and
-``vetora.nutrition_progress`` one for one, plus the computed shapes
-the domain presents alongside them - plan progress and an overdue
-review's ``days_overdue``. Nullable columns are ``| None``. Goal,
-status, source and decision fields stay ``str``: schema CHECK
-constraints and the domain choice guards enforce their values.
-
-Conversion from a SQLite row happens once, in the ``*_from_row``
-converters below, driven by ``vetora.common.fetch_result`` /
-``fetch_results``. That Row boundary is the one place a cast is
-allowed, because the SELECT list is the contract the shape
-describes, so no nutrition module carries its own row-dict copy.
+Keys mirror the plan, weight-entry and review SELECT lists plus
+the computed shapes presented beside them: plan progress and an
+overdue review's ``days_overdue``. The converters below are the
+Row boundary for the three stored shapes.
 """
 
 from __future__ import annotations

@@ -1,21 +1,10 @@
-"""Typed result shapes for the billing domain.
+"""Typed billing result shapes; see ``vetora.results`` for the contract.
 
-Same contract as ``vetora.results``: plain dicts at runtime, declared
-``TypedDict`` shapes whose keys mirror the SELECT column lists in
-``vetora.prices`` / ``vetora.billing`` one for one, plus the derived
-keys the domain presents alongside them - the formatted money twins
-(``total`` beside ``total_cents``) and a price item's ``unit_price``.
-Nullable columns are ``| None`` and the 0/1 ``active`` column is
-``bool``. Status and method fields stay ``str``: schema CHECK
-constraints and the domain choice guards enforce their values.
-
-Conversion from a SQLite row happens once, in the ``*_from_row``
-converters below, driven by ``vetora.common.fetch_result`` /
-``fetch_results``. That Row boundary is the one place a cast is
-allowed, because the SELECT list is the contract the shape
-describes; the converters also present 0/1 columns as booleans and
-derive the formatted twins, so no billing module carries its own
-row-dict, bool or money fix-up copy.
+Keys mirror the price/invoice SELECT lists plus the derived keys
+presented beside them: the formatted money twins (``total`` beside
+``total_cents``) and a price item's ``unit_price``. The converters
+below are the Row boundary: they present ``active`` as a bool and
+derive those twins, so billing modules carry no fix-up copies.
 """
 
 from __future__ import annotations

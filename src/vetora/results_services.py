@@ -1,23 +1,10 @@
-"""Typed result shapes for boarding and grooming/daycare.
+"""Typed boarding and grooming/daycare shapes; see ``vetora.results``.
 
-Same contract as ``vetora.results``: plain dicts at runtime, declared
-``TypedDict`` shapes whose keys mirror the SELECT column lists in
-``vetora.boarding``, ``vetora.services``, ``vetora.service_bookings``
-and ``vetora.service_purchases`` one for one, plus the derived keys
-the domain presents alongside them - a purchase's
-``sessions_remaining`` and the occupancy report's peak figures.
-Nullable columns are ``| None`` and 0/1 columns presented as
-booleans (``isolation``, ``active``) are ``bool``. Status and kind
-fields stay ``str``: schema CHECK constraints and the domain choice
-guards enforce their values.
-
-Conversion from a SQLite row happens once, in the ``*_from_row``
-converters below, driven by ``vetora.common.fetch_result`` /
-``fetch_results``. That Row boundary is the one place a cast is
-allowed, because the SELECT list is the contract the shape
-describes; the converters also present 0/1 columns as booleans and
-derive ``sessions_remaining``, so no service module carries its own
-row-dict or bool fix-up copy.
+Keys mirror the kennel, stay, area, package, purchase and booking
+SELECT lists plus the derived keys presented beside them: a
+purchase's ``sessions_remaining`` and the occupancy peak figures.
+The converters below are the Row boundary: they present
+``isolation``/``active`` as bools and derive ``sessions_remaining``.
 """
 
 from __future__ import annotations

@@ -44,17 +44,33 @@ def _money_input(
     return cents, clean_reference, stamp
 
 
-def _require_money_invoice(
-    store: Store,
-    invoice_id: int,
-    *,
-    actor: str,
-    statuses: tuple[str, ...],
-    noun: str,
-    segregated_by: Literal["created_by", "issued_by"],
-    segregation: str,
-) -> Invoice:
+# Per movement: allowed statuses, the noun its refusal uses, whose
+# hands are segregated from it, and that refusal's wording.
+_MONEY_GUARDS: dict[str, tuple[tuple[str, ...], str, Literal["created_by", "issued_by"], str]] = {
+    "payment": (
+        ("issued", "partially_paid"),
+        "payments",
+        "issued_by",
+        "segregation of duties: the invoice issuer cannot record its payments",
+    ),
+    "credit": (
+        ("issued", "partially_paid", "paid"),
+        "credits",
+        "created_by",
+        "segregation of duties: the invoice creator cannot credit it",
+    ),
+    "refund": (
+        ("issued", "partially_paid", "paid"),
+        "refunds",
+        "issued_by",
+        "segregation of duties: the invoice issuer cannot record its refunds",
+    ),
+}
+
+
+def _require_money_invoice(store: Store, invoice_id: int, *, actor: str, movement: str) -> Invoice:
     """The status and segregation guards every money movement shares."""
+    statuses, noun, segregated_by, segregation = _MONEY_GUARDS[movement]
     invoice = get_invoice(store, invoice_id)
     if invoice["status"] not in statuses:
         raise InvalidStateError(
@@ -81,15 +97,7 @@ def record_payment(
         amount, noun="payment", reference=reference, paid_at=paid_at
     )
     with store.transaction():
-        invoice = _require_money_invoice(
-            store,
-            invoice_id,
-            actor=actor,
-            statuses=("issued", "partially_paid"),
-            noun="payments",
-            segregated_by="issued_by",
-            segregation="segregation of duties: the invoice issuer cannot record its payments",
-        )
+        invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="payment")
         if cents > invoice["balance_cents"]:
             raise ValidationError(
                 f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
@@ -155,15 +163,7 @@ def issue_credit_note(
     clean_reason = require_text(reason, field="credit reason", max_length=500)
     cents, clean_reference, _stamp = _money_input(amount, noun="credit", reference=reference)
     with store.transaction():
-        invoice = _require_money_invoice(
-            store,
-            invoice_id,
-            actor=actor,
-            statuses=("issued", "partially_paid", "paid"),
-            noun="credits",
-            segregated_by="created_by",
-            segregation="segregation of duties: the invoice creator cannot credit it",
-        )
+        invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="credit")
         creditable = invoice["total_cents"] - invoice["credited_cents"]
         if cents > creditable:
             raise ValidationError(
@@ -215,15 +215,7 @@ def record_refund(
         amount, noun="refund", reference=reference, paid_at=paid_at
     )
     with store.transaction():
-        invoice = _require_money_invoice(
-            store,
-            invoice_id,
-            actor=actor,
-            statuses=("issued", "partially_paid", "paid"),
-            noun="refunds",
-            segregated_by="issued_by",
-            segregation="segregation of duties: the invoice issuer cannot record its refunds",
-        )
+        invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="refund")
         excess = (
             invoice["paid_cents"]
             + invoice["credited_cents"]
