@@ -10,12 +10,11 @@ headline weight follows its newest entry, never a backdated one.
 
 from __future__ import annotations
 
-from typing import Any
-
-from vetora.common import fetch_dict, fetch_dicts, fetch_row, now_iso
+from vetora.common import fetch_result, fetch_results, fetch_row, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
 from vetora.registry import get_animal
+from vetora.results_nutrition import WeightEntry, weight_entry_from_row
 from vetora.store import Store
 from vetora.validation import (
     parse_date,
@@ -38,11 +37,11 @@ def _resolve_entry_plan(
         ).fetchone()
         return int(row[0]) if row else None
     plan = get_nutrition_plan(store, plan_id)
-    if int(plan["animal_id"]) != animal_id:
+    if plan["animal_id"] != animal_id:
         raise ValidationError("nutrition plan is for a different animal")
     if plan["status"] in ("achieved", "cancelled"):
         raise InvalidStateError(f"nutrition plan {plan_id} is {plan['status']} and closed")
-    if recorded_on < str(plan["starts_on"]):
+    if recorded_on < plan["starts_on"]:
         raise ValidationError("recorded on must not be before the plan starts")
     return plan_id
 
@@ -58,7 +57,7 @@ def record_weight(
     source: str = "manual",
     plan_id: int | None = None,
     visit_id: int | None = None,
-) -> dict[str, Any]:
+) -> WeightEntry:
     actor = require_actor(actor)
     require_choice(source, WEIGHT_SOURCES, field="source")
     weight = weight_grams_bounded(weight_grams, field="weight grams")
@@ -118,13 +117,14 @@ def record_weight(
     return get_weight_entry(store, entry_id)
 
 
-def get_weight_entry(store: Store, entry_id: int) -> dict[str, Any]:
+def get_weight_entry(store: Store, entry_id: int) -> WeightEntry:
     require_positive_id(entry_id, field="weight entry id")
-    return fetch_dict(
+    return fetch_result(
         store,
         ENTRY_SELECT + " WHERE w.id = ?",
         (entry_id,),
         missing=f"weight entry {entry_id} does not exist",
+        convert=weight_entry_from_row,
     )
 
 
@@ -134,12 +134,13 @@ def list_weight_entries(
     animal_id: int | None = None,
     plan_id: int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[WeightEntry]:
     require_limit(limit)
-    return fetch_dicts(
+    return fetch_results(
         store,
         ENTRY_SELECT + " WHERE (:animal IS NULL OR w.animal_id = :animal)"
         " AND (:plan IS NULL OR w.plan_id = :plan)"
         " ORDER BY w.recorded_on, w.id LIMIT :limit",
         {"animal": animal_id, "plan": plan_id, "limit": limit},
+        convert=weight_entry_from_row,
     )

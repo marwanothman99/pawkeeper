@@ -20,18 +20,23 @@ plan reviews live in ``vetora.nutrition_progress``.
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
 
 from vetora.common import (
     audit_status,
-    fetch_dict,
-    fetch_dicts,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
     require_transition,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
+from vetora.results_nutrition import (
+    NutritionPlan,
+    WeightEntry,
+    nutrition_plan_from_row,
+    weight_entry_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -101,9 +106,9 @@ def _check_goal_direction(goal: str, start: int, target: int) -> None:
         )
 
 
-def target_reached(plan: dict[str, Any], latest_weight_grams: int) -> bool:
+def target_reached(plan: NutritionPlan, latest_weight_grams: int) -> bool:
     """Whether a weight crosses (or, for maintain, holds) the target."""
-    target = int(plan["target_weight_grams"])
+    target = plan["target_weight_grams"]
     if plan["goal"] == "lose":
         return latest_weight_grams <= target
     if plan["goal"] == "gain":
@@ -125,7 +130,7 @@ def create_nutrition_plan(
     grams_per_day: int,
     starts_on: str,
     review_on: str,
-) -> dict[str, Any]:
+) -> NutritionPlan:
     actor = require_actor(actor)
     require_choice(goal, GOALS, field="goal")
     start_weight = weight_grams_bounded(start_weight_grams, field="start weight grams")
@@ -167,13 +172,14 @@ def create_nutrition_plan(
     return get_nutrition_plan(store, plan_id)
 
 
-def get_nutrition_plan(store: Store, plan_id: int) -> dict[str, Any]:
+def get_nutrition_plan(store: Store, plan_id: int) -> NutritionPlan:
     require_positive_id(plan_id, field="nutrition plan id")
-    return fetch_dict(
+    return fetch_result(
         store,
         PLAN_SELECT + " WHERE p.id = ?",
         (plan_id,),
         missing=f"nutrition plan {plan_id} does not exist",
+        convert=nutrition_plan_from_row,
     )
 
 
@@ -184,45 +190,47 @@ def list_nutrition_plans(
     status: str | None = None,
     goal: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[NutritionPlan]:
     require_choice(status, PLAN_STATUSES, field="status")
     require_choice(goal, GOALS, field="goal")
     require_limit(limit)
-    return fetch_dicts(
+    return fetch_results(
         store,
         PLAN_SELECT + " WHERE (:animal IS NULL OR p.animal_id = :animal)"
         " AND (:status IS NULL OR p.status = :status)"
         " AND (:goal IS NULL OR p.goal = :goal)"
         " ORDER BY p.review_on, p.id LIMIT :limit",
         {"animal": animal_id, "status": status, "goal": goal, "limit": limit},
+        convert=nutrition_plan_from_row,
     )
 
 
-def plan_entries(store: Store, plan_id: int) -> list[dict[str, Any]]:
+def plan_entries(store: Store, plan_id: int) -> list[WeightEntry]:
     """A plan's entries collapsed to one weight per day, oldest first.
 
     Same-day entries supersede in recording order, so the last row
     written for a date is that date's weight; the superseded rows
     remain visible through ``nutrition_weights.list_weight_entries``.
     """
-    rows = fetch_dicts(
+    rows = fetch_results(
         store,
         ENTRY_SELECT + " WHERE w.plan_id = ? ORDER BY w.recorded_on, w.id",
         (plan_id,),
+        convert=weight_entry_from_row,
     )
-    by_date: dict[str, dict[str, Any]] = {}
+    by_date: dict[str, WeightEntry] = {}
     for row in rows:
-        by_date[str(row["recorded_on"])] = row
+        by_date[row["recorded_on"]] = row
     return [by_date[day] for day in sorted(by_date)]
 
 
-def _require_achievable(store: Store, plan: dict[str, Any]) -> None:
-    entries = plan_entries(store, int(plan["id"]))
+def _require_achievable(store: Store, plan: NutritionPlan) -> None:
+    entries = plan_entries(store, plan["id"])
     if not entries:
         raise InvalidStateError(
             f"nutrition plan {plan['id']} has no recorded weights; it cannot be achieved yet"
         )
-    latest = int(entries[-1]["weight_grams"])
+    latest = entries[-1]["weight_grams"]
     if not target_reached(plan, latest):
         raise InvalidStateError(
             f"latest weight {latest}g has not reached the {plan['goal']}"
@@ -232,7 +240,7 @@ def _require_achievable(store: Store, plan: dict[str, Any]) -> None:
 
 def change_nutrition_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str, reason: str | None = None
-) -> dict[str, Any]:
+) -> NutritionPlan:
     actor = require_actor(actor)
     require_choice(new_status, PLAN_STATUSES, field="status")
     clean_reason = optional_text(reason, field="reason", max_length=500)
@@ -241,7 +249,7 @@ def change_nutrition_plan_status(
         require_transition(
             TRANSITIONS,
             label=f"nutrition plan {plan_id}",
-            current=str(plan["status"]),
+            current=plan["status"],
             new_status=new_status,
         )
         if new_status == "achieved":
@@ -269,7 +277,7 @@ def change_nutrition_plan_status(
             actor=actor,
             entity="nutrition_plan",
             entity_id=plan_id,
-            current=str(plan["status"]),
+            current=plan["status"],
             new_status=new_status,
         )
     return get_nutrition_plan(store, plan_id)

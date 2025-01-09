@@ -11,12 +11,16 @@ unique per branch); packages are network-wide.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import fetch_result, fetch_results, insert_or_conflict, now_iso
 from vetora.errors import ValidationError
 from vetora.prices import require_active_price_item
+from vetora.results_services import (
+    ServiceArea,
+    ServicePackage,
+    service_area_from_row,
+    service_package_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     require_actor,
@@ -52,7 +56,7 @@ def create_service_area(
     max_weight_grams: int | None = None,
     active: bool = True,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> ServiceArea:
     actor = require_actor(actor)
     clean_name = require_text(name, field="service area name", max_length=80)
     require_choice(kind, SERVICE_KINDS, field="kind")
@@ -80,16 +84,14 @@ def create_service_area(
     return get_service_area(store, area_id)
 
 
-def get_service_area(store: Store, area_id: int) -> dict[str, Any]:
+def get_service_area(store: Store, area_id: int) -> ServiceArea:
     require_positive_id(area_id, field="service area id")
-    return bool_fields(
-        fetch_dict(
-            store,
-            _AREA_SELECT + " WHERE a.id = ?",
-            (area_id,),
-            missing=f"service area {area_id} does not exist",
-        ),
-        "active",
+    return fetch_result(
+        store,
+        _AREA_SELECT + " WHERE a.id = ?",
+        (area_id,),
+        missing=f"service area {area_id} does not exist",
+        convert=service_area_from_row,
     )
 
 
@@ -99,16 +101,16 @@ def list_service_areas(
     kind: str | None = None,
     branch: str | int | None = None,
     active_only: bool = False,
-) -> list[dict[str, Any]]:
+) -> list[ServiceArea]:
     require_choice(kind, SERVICE_KINDS, field="kind")
     branch_id = branch_filter_id(store, branch)
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         _AREA_SELECT + " WHERE (? IS NULL OR a.kind = ?)"
         " AND (? IS NULL OR a.branch_id = ?) AND (? = 0 OR a.active = 1)"
         " ORDER BY b.code, a.kind, a.name, a.id",
         (kind, kind, branch_id, branch_id, 1 if active_only else 0),
-        "active",
+        convert=service_area_from_row,
     )
 
 
@@ -123,7 +125,7 @@ def create_service_package(
     validity_days: int,
     price_code: str | None = None,
     active: bool = True,
-) -> dict[str, Any]:
+) -> ServicePackage:
     actor = require_actor(actor)
     clean_code = require_text(code, field="package code", max_length=64).upper()
     clean_name = require_text(name, field="package name", max_length=200)
@@ -133,7 +135,7 @@ def create_service_package(
     with store.transaction():
         clean_price = None
         if price_code is not None:
-            clean_price = str(require_active_price_item(store, price_code)["code"])
+            clean_price = require_active_price_item(store, price_code)["code"]
         package_id = insert_or_conflict(
             store,
             "INSERT INTO service_packages (code, name, kind, sessions_total,"
@@ -155,27 +157,25 @@ def create_service_package(
     return get_service_package(store, clean_code)
 
 
-def get_service_package(store: Store, code: str) -> dict[str, Any]:
+def get_service_package(store: Store, code: str) -> ServicePackage:
     clean_code = require_text(code, field="package code", max_length=64).upper()
-    return bool_fields(
-        fetch_dict(
-            store,
-            _PACKAGE_SELECT + " WHERE code = ?",
-            (clean_code,),
-            missing=f"package code {clean_code} does not exist",
-        ),
-        "active",
+    return fetch_result(
+        store,
+        _PACKAGE_SELECT + " WHERE code = ?",
+        (clean_code,),
+        missing=f"package code {clean_code} does not exist",
+        convert=service_package_from_row,
     )
 
 
 def list_service_packages(
     store: Store, *, kind: str | None = None, active_only: bool = False
-) -> list[dict[str, Any]]:
+) -> list[ServicePackage]:
     require_choice(kind, SERVICE_KINDS, field="kind")
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         _PACKAGE_SELECT + " WHERE (? IS NULL OR kind = ?) AND (? = 0 OR active = 1)"
         " ORDER BY kind, code",
         (kind, kind, 1 if active_only else 0),
-        "active",
+        convert=service_package_from_row,
     )

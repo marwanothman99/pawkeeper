@@ -89,7 +89,7 @@ def create_care_plan(
         clean_code = None
         if price_code is not None:
             item = require_active_price_item(store, price_code)
-            clean_code = str(item["code"])
+            clean_code = item["code"]
         cursor = store.connection.execute(
             "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"
             " next_due_on, ends_on, status, price_code, notes, created_at)"

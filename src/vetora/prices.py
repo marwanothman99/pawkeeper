@@ -6,11 +6,10 @@ intact while refusing new invoice lines against it.
 
 from __future__ import annotations
 
-from typing import Any
-
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.common import fetch_result, fetch_results, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError
-from vetora.money import format_cents, parse_cents, require_non_negative
+from vetora.money import parse_cents, require_non_negative
+from vetora.results_finance import PriceItem, price_item_from_row
 from vetora.store import Store
 from vetora.validation import require_actor, require_text
 
@@ -23,7 +22,7 @@ def create_price_item(
     name: str,
     unit_price: str,
     active: bool | None = None,
-) -> dict[str, Any]:
+) -> PriceItem:
     actor = require_actor(actor)
     clean_code = require_text(code, field="price code", max_length=64).upper()
     clean_name = require_text(name, field="name", max_length=200)
@@ -40,24 +39,18 @@ def create_price_item(
     return get_price_item(store, clean_code)
 
 
-def _price_row(row: Any) -> dict[str, Any]:
-    item = bool_fields(row, "active")
-    item["unit_price"] = format_cents(int(item["unit_cents"]))
-    return item
-
-
-def get_price_item(store: Store, code: str) -> dict[str, Any]:
+def get_price_item(store: Store, code: str) -> PriceItem:
     clean_code = require_text(code, field="price code", max_length=64).upper()
-    row = fetch_row(
+    return fetch_result(
         store,
         "SELECT id, code, name, unit_cents, active, created_at FROM price_items WHERE code = ?",
         (clean_code,),
         missing=f"price code {clean_code} does not exist",
+        convert=price_item_from_row,
     )
-    return _price_row(row)
 
 
-def require_active_price_item(store: Store, code: str) -> dict[str, Any]:
+def require_active_price_item(store: Store, code: str) -> PriceItem:
     """The one active-price check, shared by billing and care plans."""
     item = get_price_item(store, code)
     if not item["active"]:
@@ -65,23 +58,22 @@ def require_active_price_item(store: Store, code: str) -> dict[str, Any]:
     return item
 
 
-def list_price_items(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:
-    rows = store.connection.execute(
+def list_price_items(store: Store, *, active_only: bool = False) -> list[PriceItem]:
+    return fetch_results(
+        store,
         "SELECT id, code, name, unit_cents, active, created_at FROM price_items"
         " WHERE (? = 0 OR active = 1) ORDER BY code",
         (1 if active_only else 0,),
-    ).fetchall()
-    return [_price_row(row) for row in rows]
+        convert=price_item_from_row,
+    )
 
 
-def deactivate_price_item(store: Store, *, actor: str, code: str) -> dict[str, Any]:
+def deactivate_price_item(store: Store, *, actor: str, code: str) -> PriceItem:
     actor = require_actor(actor)
     with store.transaction():
         item = get_price_item(store, code)
         if not item["active"]:
             raise InvalidStateError(f"price code {item['code']} is already inactive")
         store.connection.execute("UPDATE price_items SET active = 0 WHERE id = ?", (item["id"],))
-        store.audit(
-            actor, "deactivate", "price_item", int(item["id"]), str(item["code"]), now_iso()
-        )
+        store.audit(actor, "deactivate", "price_item", item["id"], item["code"], now_iso())
     return get_price_item(store, code)

@@ -5,6 +5,40 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-22
+
+### Changed
+
+- Typed domain results, part two (no behaviour change): the
+  billing, boarding, grooming/daycare and nutrition domains -
+  price items, invoices, invoice lines, payments, credit notes,
+  refunds, kennels, boarding stays, service areas, packages,
+  package purchases, service bookings, service occupancy,
+  nutrition plans, weight entries, plan reviews and plan
+  progress, plus their composite records - now return declared
+  `TypedDict` shapes from the new `results_finance`,
+  `results_services` and `results_nutrition` modules instead of
+  `dict[str, Any]`, with keys mirroring the SELECT lists exactly
+  plus the derived keys presented beside them (formatted money
+  twins, `sessions_remaining`, `days_overdue`), nullable columns
+  typed `| None` and 0/1 columns typed `bool`. Row conversion,
+  boolean fix-ups and those derivations live once in the
+  `*_from_row` converters driven by the shared `fetch_result` /
+  `fetch_results` helpers; that SQLite Row boundary is the one
+  documented cast, and mypy strict passes with no `Any` escapes
+  left in those domains. Runtime payloads stay plain dicts, so
+  CLI text and `--json` output are byte-identical, and tests pin
+  each result's exact key set against its declared shape.
+- Consolidation in the touched code, deleting the copies: the
+  kennel/area weight-limit guard is one shared helper, the
+  payment/credit/refund status and segregation guards are one
+  table-driven check, boarding and service-booking status stamps
+  use the closed stamp-column map, the registry/clinical Row
+  converters share the common boolean fix-up instead of their
+  own copy, and redundant `int()`/`str()` conversions the types
+  now make unnecessary are gone throughout these domains and
+  their price-code callers.
+
 ## [0.31.0] - 2026-12-22
 
 ### Changed

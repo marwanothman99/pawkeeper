@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id
-from vetora.common import row_dict
+from vetora.results_services import ServiceOccupancy
 from vetora.service_bookings import BLOCKING_STATUSES
 from vetora.services import SERVICE_KINDS
 from vetora.store import Store
@@ -25,7 +24,7 @@ def service_occupancy(
     on_date: str,
     kind: str | None = None,
     branch: str | int | None = None,
-) -> list[dict[str, Any]]:
+) -> list[ServiceOccupancy]:
     require_choice(kind, SERVICE_KINDS, field="kind")
     midnight = utc_midnight(on_date)
     day_start = format_instant(midnight)
@@ -50,7 +49,7 @@ def service_occupancy(
         by_area.setdefault(int(row["area_id"]), []).append(
             (max(str(row["starts_at"]), day_start), min(str(row["ends_at"]), day_end))
         )
-    report = []
+    report: list[ServiceOccupancy] = []
     for area_row in areas:
         windows = by_area.get(int(area_row["area_id"]), [])
         events = sorted(
@@ -64,7 +63,11 @@ def service_occupancy(
         capacity = int(area_row["capacity"])
         report.append(
             {
-                **row_dict(area_row),
+                "area_id": int(area_row["area_id"]),
+                "area_name": str(area_row["area_name"]),
+                "kind": str(area_row["kind"]),
+                "capacity": capacity,
+                "branch_code": str(area_row["branch_code"]),
                 "date": on_date,
                 "bookings": len(windows),
                 "peak_concurrent": peak,

@@ -101,9 +101,7 @@ def plan_drug(
             if concentration is not None
             else None
         )
-        clean_price = (
-            str(require_active_price_item(store, price_code)["code"]) if price_code else None
-        )
+        clean_price = require_active_price_item(store, price_code)["code"] if price_code else None
         cursor = store.connection.execute(
             "INSERT INTO anaesthesia_drugs (case_id, medicine_id, dose_mg_per_kg,"
             " concentration_mg_per_ml, planned_dose_mg, planned_volume_ml,"

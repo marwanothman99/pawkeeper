@@ -10,15 +10,23 @@ catches the common one-person-does-everything mistake.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
-from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import fetch_result, fetch_results, fetch_row, insert_or_conflict, now_iso
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.money import add_formatted_cents, parse_cents, require_non_negative
+from vetora.money import parse_cents, require_non_negative
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, get_owner
+from vetora.results_finance import (
+    Invoice,
+    InvoiceDetail,
+    InvoiceLine,
+    credit_note_from_row,
+    invoice_from_row,
+    invoice_line_from_row,
+    payment_from_row,
+    refund_from_row,
+)
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
@@ -46,19 +54,6 @@ _INVOICE_SELECT = (
 )
 
 
-def _money_fields(row: dict[str, Any]) -> dict[str, Any]:
-    return add_formatted_cents(
-        row,
-        "subtotal_cents",
-        "tax_cents",
-        "total_cents",
-        "paid_cents",
-        "credited_cents",
-        "refunded_cents",
-        "balance_cents",
-    )
-
-
 def create_invoice(
     store: Store,
     *,
@@ -70,7 +65,7 @@ def create_invoice(
     surgery_case_id: int | None = None,
     discount: str = "0",
     tax_rate_bps: int = 0,
-) -> dict[str, Any]:
+) -> Invoice:
     actor = require_actor(actor)
     anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
     given = [value is not None for value in anchors]
@@ -84,12 +79,12 @@ def create_invoice(
         raise ValidationError("tax rate must be between 0 and 10000 basis points")
     with store.transaction():
         if visit_id is not None:
-            resolved_owner = int(get_visit(store, visit_id)["owner_id"])
+            resolved_owner = get_visit(store, visit_id)["owner_id"]
         elif appointment_id is not None:
             appointment = get_appointment(store, appointment_id)
-            resolved_owner = int(get_animal(store, int(appointment["animal_id"]))["owner_id"])
+            resolved_owner = get_animal(store, appointment["animal_id"])["owner_id"]
         elif boarding_stay_id is not None:
-            resolved_owner = int(get_stay(store, boarding_stay_id)["owner_id"])
+            resolved_owner = get_stay(store, boarding_stay_id)["owner_id"]
         elif surgery_case_id is not None:
             row = fetch_row(
                 store,
@@ -130,63 +125,67 @@ def create_invoice(
     return get_invoice(store, invoice_id)
 
 
-def get_invoice(store: Store, invoice_id: int) -> dict[str, Any]:
+def get_invoice(store: Store, invoice_id: int) -> Invoice:
     require_positive_id(invoice_id, field="invoice id")
-    row = fetch_row(
+    return fetch_result(
         store,
         _INVOICE_SELECT + " WHERE i.id = ?",
         (invoice_id,),
         missing=f"invoice {invoice_id} does not exist",
+        convert=invoice_from_row,
     )
-    return _money_fields(row_dict(row))
 
 
 def list_invoices(
     store: Store, *, owner_id: int | None = None, status: str | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
+) -> list[Invoice]:
     require_choice(status, INVOICE_STATUSES, field="status")
     require_limit(limit)
-    rows = store.connection.execute(
+    return fetch_results(
+        store,
         _INVOICE_SELECT + " WHERE (? IS NULL OR i.owner_id = ?)"
         " AND (? IS NULL OR i.status = ?) ORDER BY i.id DESC LIMIT ?",
         (owner_id, owner_id, status, status, limit),
-    ).fetchall()
-    return [_money_fields(row_dict(row)) for row in rows]
+        convert=invoice_from_row,
+    )
 
 
-def invoice_detail(store: Store, invoice_id: int) -> dict[str, Any]:
-    invoice = get_invoice(store, invoice_id)
-    lines = store.connection.execute(
-        "SELECT id, invoice_id, price_code, description, quantity, unit_cents,"
-        " quantity * unit_cents AS line_total_cents, created_at"
-        " FROM invoice_lines WHERE invoice_id = ? ORDER BY id",
-        (invoice_id,),
-    ).fetchall()
-    payments = store.connection.execute(
-        "SELECT id, invoice_id, amount_cents, method, reference, recorded_by, paid_at,"
-        " created_at FROM payments WHERE invoice_id = ? ORDER BY paid_at, id",
-        (invoice_id,),
-    ).fetchall()
-    credits = store.connection.execute(
-        "SELECT id, invoice_id, amount_cents, reason, reference, created_by, created_at"
-        " FROM credit_notes WHERE invoice_id = ? ORDER BY id",
-        (invoice_id,),
-    ).fetchall()
-    refunds = store.connection.execute(
-        "SELECT id, invoice_id, amount_cents, method, reference, recorded_by, paid_at,"
-        " created_at FROM refunds WHERE invoice_id = ? ORDER BY paid_at, id",
-        (invoice_id,),
-    ).fetchall()
+def invoice_detail(store: Store, invoice_id: int) -> InvoiceDetail:
     return {
-        "invoice": invoice,
-        "lines": [row_dict(row) for row in lines],
-        "payments": [row_dict(row) for row in payments],
-        "credit_notes": [row_dict(row) for row in credits],
-        "refunds": [row_dict(row) for row in refunds],
+        "invoice": get_invoice(store, invoice_id),
+        "lines": fetch_results(
+            store,
+            "SELECT id, invoice_id, price_code, description, quantity, unit_cents,"
+            " quantity * unit_cents AS line_total_cents, created_at"
+            " FROM invoice_lines WHERE invoice_id = ? ORDER BY id",
+            (invoice_id,),
+            convert=invoice_line_from_row,
+        ),
+        "payments": fetch_results(
+            store,
+            "SELECT id, invoice_id, amount_cents, method, reference, recorded_by, paid_at,"
+            " created_at FROM payments WHERE invoice_id = ? ORDER BY paid_at, id",
+            (invoice_id,),
+            convert=payment_from_row,
+        ),
+        "credit_notes": fetch_results(
+            store,
+            "SELECT id, invoice_id, amount_cents, reason, reference, created_by, created_at"
+            " FROM credit_notes WHERE invoice_id = ? ORDER BY id",
+            (invoice_id,),
+            convert=credit_note_from_row,
+        ),
+        "refunds": fetch_results(
+            store,
+            "SELECT id, invoice_id, amount_cents, method, reference, recorded_by, paid_at,"
+            " created_at FROM refunds WHERE invoice_id = ? ORDER BY paid_at, id",
+            (invoice_id,),
+            convert=refund_from_row,
+        ),
     }
 
 
-def _require_draft(store: Store, invoice_id: int) -> dict[str, Any]:
+def _require_draft(store: Store, invoice_id: int) -> Invoice:
     invoice = get_invoice(store, invoice_id)
     if invoice["status"] != "draft":
         raise InvalidStateError(
@@ -204,7 +203,7 @@ def add_invoice_line(
     price_code: str | None = None,
     quantity: int = 1,
     unit_price: str | None = None,
-) -> dict[str, Any]:
+) -> InvoiceLine:
     actor = require_actor(actor)
     if quantity <= 0:
         raise ValidationError("quantity must be positive")
@@ -213,10 +212,10 @@ def add_invoice_line(
         clean_code = None
         if price_code is not None:
             item = require_active_price_item(store, price_code)
-            clean_code = str(item["code"])
-            cents = int(item["unit_cents"])
+            clean_code = item["code"]
+            cents = item["unit_cents"]
             clean_description = require_text(
-                description or str(item["name"]), field="description", max_length=500
+                description or item["name"], field="description", max_length=500
             )
             if unit_price is not None:
                 raise ValidationError("give a price code or a unit price, not both")
@@ -238,34 +237,34 @@ def add_invoice_line(
     return next(line for line in detail["lines"] if line["id"] == line_id)
 
 
-def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> dict[str, Any]:
+def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> Invoice:
     actor = require_actor(actor)
     with store.transaction():
         invoice = _require_draft(store, invoice_id)
         if invoice["created_by"] == actor:
             raise InvalidStateError("segregation of duties: the invoice creator cannot issue it")
-        if int(invoice["subtotal_cents"]) <= 0:
+        if invoice["subtotal_cents"] <= 0:
             raise InvalidStateError(f"invoice {invoice_id} has no chargeable lines")
-        if int(invoice["discount_cents"]) > int(invoice["subtotal_cents"]):
+        if invoice["discount_cents"] > invoice["subtotal_cents"]:
             raise ValidationError("discount must not exceed the subtotal")
         store.connection.execute(
             "UPDATE invoices SET status = 'issued', issued_by = ?, issued_at = ? WHERE id = ?",
             (actor, now_iso(), invoice_id),
         )
-        store.audit(actor, "issue", "invoice", invoice_id, str(invoice["total"]), now_iso())
+        store.audit(actor, "issue", "invoice", invoice_id, invoice["total"], now_iso())
     return get_invoice(store, invoice_id)
 
 
-def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> dict[str, Any]:
+def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> Invoice:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="void reason", max_length=500)
     with store.transaction():
         invoice = get_invoice(store, invoice_id)
         if invoice["status"] in ("paid", "void"):
             raise InvalidStateError(f"invoice {invoice_id} is {invoice['status']} and final")
-        if int(invoice["paid_cents"]) > 0:
+        if invoice["paid_cents"] > 0:
             raise InvalidStateError("an invoice with payments cannot be voided")
-        if int(invoice["credited_cents"]) > 0:
+        if invoice["credited_cents"] > 0:
             raise InvalidStateError("an invoice with credit notes cannot be voided")
         store.connection.execute(
             "UPDATE invoices SET status = 'void', void_reason = ? WHERE id = ?",

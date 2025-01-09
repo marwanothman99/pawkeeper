@@ -35,9 +35,7 @@ def create_procedure(
             f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
         )
     with store.transaction():
-        clean_price = (
-            str(require_active_price_item(store, price_code)["code"]) if price_code else None
-        )
+        clean_price = require_active_price_item(store, price_code)["code"] if price_code else None
         procedure_id = insert_or_conflict(
             store,
             "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"

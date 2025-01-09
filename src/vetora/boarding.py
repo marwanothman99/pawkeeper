@@ -14,20 +14,20 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_status,
-    bool_fields,
-    fetch_dict,
-    fetch_dicts,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
+    refuse_overweight,
     require_transition,
 )
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal
+from vetora.results_services import BoardingStay, Kennel, boarding_stay_from_row, kennel_from_row
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -50,6 +50,7 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
     "cancelled": (),
 }
 MAX_STAY_DAYS = 90
+_STAMP_COLUMNS = {"checked_in": "checked_in_at", "checked_out": "checked_out_at"}
 
 _KENNEL_SELECT = (
     "SELECT k.id, k.branch_id, b.code AS branch_code, k.name, k.capacity,"
@@ -76,7 +77,7 @@ def create_kennel(
     max_weight_grams: int | None = None,
     isolation: bool = False,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> Kennel:
     actor = require_actor(actor)
     clean_name = require_text(name, field="kennel name", max_length=80)
     if capacity <= 0:
@@ -98,27 +99,25 @@ def create_kennel(
     return get_kennel(store, kennel_id)
 
 
-def get_kennel(store: Store, kennel_id: int) -> dict[str, Any]:
+def get_kennel(store: Store, kennel_id: int) -> Kennel:
     require_positive_id(kennel_id, field="kennel id")
-    return bool_fields(
-        fetch_dict(
-            store,
-            _KENNEL_SELECT + " WHERE k.id = ?",
-            (kennel_id,),
-            missing=f"kennel {kennel_id} does not exist",
-        ),
-        "isolation",
+    return fetch_result(
+        store,
+        _KENNEL_SELECT + " WHERE k.id = ?",
+        (kennel_id,),
+        missing=f"kennel {kennel_id} does not exist",
+        convert=kennel_from_row,
     )
 
 
-def list_kennels(store: Store, *, branch: str | int | None = None) -> list[dict[str, Any]]:
+def list_kennels(store: Store, *, branch: str | int | None = None) -> list[Kennel]:
     branch_id = branch_filter_id(store, branch)
-    kennels = fetch_dicts(
+    return fetch_results(
         store,
         _KENNEL_SELECT + " WHERE (? IS NULL OR k.branch_id = ?) ORDER BY b.code, k.name, k.id",
         (branch_id, branch_id),
+        convert=kennel_from_row,
     )
-    return [{**k, "isolation": bool(k["isolation"])} for k in kennels]
 
 
 def reserve_stay(
@@ -131,7 +130,7 @@ def reserve_stay(
     ends_at: str,
     feeding_notes: str | None = None,
     medication_notes: str | None = None,
-) -> dict[str, Any]:
+) -> BoardingStay:
     actor = require_actor(actor)
     start = parse_instant(starts_at, field="starts at")
     end = parse_instant(ends_at, field="ends at")
@@ -144,19 +143,14 @@ def reserve_stay(
     with store.transaction():
         animal = get_animal(store, animal_id)
         kennel = get_kennel(store, kennel_id)
-        resolve_branch(store, int(kennel["branch_id"]), require_active=True)
-        limit = kennel["max_weight_grams"]
-        if limit is not None:
-            if animal["weight_grams"] is None:
-                raise ValidationError(
-                    f"kennel {kennel['name']} has a weight limit but animal"
-                    f" {animal_id} has no recorded weight"
-                )
-            if int(animal["weight_grams"]) > int(limit):
-                raise ValidationError(
-                    f"animal weighs {animal['weight_grams']}g, over kennel"
-                    f" {kennel['name']} limit of {limit}g"
-                )
+        resolve_branch(store, kennel["branch_id"], require_active=True)
+        refuse_overweight(
+            animal_id=animal_id,
+            weight_grams=animal["weight_grams"],
+            limit=kennel["max_weight_grams"],
+            kind="kennel",
+            name=kennel["name"],
+        )
         overlapping = store.connection.execute(
             "SELECT b.id, b.animal_id, b.kennel_id, a.species, b.starts_at, b.ends_at"
             " FROM boarding_stays b JOIN animals a ON a.id = b.animal_id"
@@ -184,7 +178,7 @@ def reserve_stay(
                     f"kennel {kennel['name']} already holds a {row['species']}"
                     " in that window; species are not mixed"
                 )
-        if len(same_kennel) >= int(kennel["capacity"]):
+        if len(same_kennel) >= kennel["capacity"]:
             raise ConflictError(
                 f"kennel {kennel['name']} is full (capacity {kennel['capacity']})" " in that window"
             )
@@ -202,17 +196,18 @@ def reserve_stay(
             ),
         )
         stay_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "reserve", "boarding_stay", stay_id, str(kennel["name"]), now_iso())
+        store.audit(actor, "reserve", "boarding_stay", stay_id, kennel["name"], now_iso())
     return get_stay(store, stay_id)
 
 
-def get_stay(store: Store, stay_id: int) -> dict[str, Any]:
+def get_stay(store: Store, stay_id: int) -> BoardingStay:
     require_positive_id(stay_id, field="stay id")
-    return fetch_dict(
+    return fetch_result(
         store,
         _STAY_SELECT + " WHERE b.id = ?",
         (stay_id,),
         missing=f"boarding stay {stay_id} does not exist",
+        convert=boarding_stay_from_row,
     )
 
 
@@ -224,7 +219,7 @@ def list_stays(
     overlapping_date: str | None = None,
     branch: str | int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[BoardingStay]:
     require_choice(status, STAY_STATUSES, field="status")
     require_limit(limit)
     day_start = day_end = None
@@ -233,7 +228,7 @@ def list_stays(
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_dicts(
+    return fetch_results(
         store,
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"
@@ -252,30 +247,28 @@ def list_stays(
             day_start,
             limit,
         ),
+        convert=boarding_stay_from_row,
     )
 
 
 def change_stay_status(
     store: Store, *, actor: str, stay_id: int, new_status: str, at: str | None = None
-) -> dict[str, Any]:
+) -> BoardingStay:
     actor = require_actor(actor)
     require_choice(new_status, STAY_STATUSES, field="status")
     stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
     with store.transaction():
         stay = get_stay(store, stay_id)
         require_transition(
-            TRANSITIONS, label=f"stay {stay_id}", current=str(stay["status"]), new_status=new_status
+            TRANSITIONS, label=f"stay {stay_id}", current=stay["status"], new_status=new_status
         )
-        if new_status == "checked_in":
+        if new_status == "checked_out" and stay["checked_in_at"] and stamp < stay["checked_in_at"]:
+            raise ValidationError("check-out must not be before check-in")
+        column = _STAMP_COLUMNS.get(new_status)
+        if column is not None:
+            # Column names come from the closed map above, never input.
             store.connection.execute(
-                "UPDATE boarding_stays SET status = ?, checked_in_at = ? WHERE id = ?",
-                (new_status, stamp, stay_id),
-            )
-        elif new_status == "checked_out":
-            if stay["checked_in_at"] and stamp < str(stay["checked_in_at"]):
-                raise ValidationError("check-out must not be before check-in")
-            store.connection.execute(
-                "UPDATE boarding_stays SET status = ?, checked_out_at = ? WHERE id = ?",
+                f"UPDATE boarding_stays SET status = ?, {column} = ? WHERE id = ?",  # noqa: S608
                 (new_status, stamp, stay_id),
             )
         else:
@@ -287,7 +280,7 @@ def change_stay_status(
             actor=actor,
             entity="boarding_stay",
             entity_id=stay_id,
-            current=str(stay["status"]),
+            current=stay["status"],
             new_status=new_status,
         )
     return get_stay(store, stay_id)
