@@ -24,6 +24,7 @@ from vetora import (
     cli_clinical,
     cli_communications,
     cli_controlled,
+    cli_dental,
     cli_insurance,
     cli_interop,
     cli_inventory,
@@ -63,12 +64,14 @@ _HANDLER_MODULES = {
     cli_boarding: ("kennel", "boarding"),
     cli_services: ("service-area", "package", "package-purchase", "service-booking"),
     cli_nutrition: ("nutrition-plan", "weight"),
+    cli_dental: ("dental-chart", "tooth-finding", "dental-treatment"),
     cli_telemedicine: ("tele-consult",),
     cli_referrals: ("referral",),
     cli_communications: ("preference", "consent", "communication"),
     cli_inventory: ("medicine", "stock-count"),
     cli_procurement: ("supplier", "purchase-order"),
     cli_controlled: ("controlled",),
+    cli_insurance: ("insurer", "policy", "claim"),
     cli_lab: ("lab",),
     cli_permissions: ("actor", "settings"),
     cli_transfer: ("export", "snapshot", "import", "backup"),
@@ -76,7 +79,6 @@ _HANDLER_MODULES = {
     cli_reporting: ("report", "audit", "reminder"),
     cli_rota: ("rota",),
     cli_payroll: ("pay-rate", "timesheet"),
-    cli_insurance: ("insurer", "policy", "claim"),
     cli_surgery: ("procedure", "surgery"),
     cli_interop: ("bundle", "hl7"),
 }
@@ -125,29 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="create or migrate the database")
     commands.add_parser("health", help="check database integrity, schema and counts")
 
-    cli_branches.add_commands(commands)
-    cli_registry.add_commands(commands)
-    cli_clinical.add_commands(commands)
-    cli_billing.add_commands(commands)
-    cli_boarding.add_commands(commands)
-    cli_services.add_commands(commands)
-    cli_nutrition.add_commands(commands)
-    cli_telemedicine.add_commands(commands)
-    cli_referrals.add_commands(commands)
-    cli_communications.add_commands(commands)
-    cli_inventory.add_commands(commands)
-    cli_procurement.add_commands(commands)
-    cli_controlled.add_commands(commands)
-    cli_insurance.add_commands(commands)
-    cli_lab.add_commands(commands)
-    cli_permissions.add_commands(commands)
-    cli_transfer.add_commands(commands)
-    cli_quality.add_commands(commands)
-    cli_reporting.add_commands(commands)
-    cli_rota.add_commands(commands)
-    cli_payroll.add_commands(commands)
-    cli_surgery.add_commands(commands)
-    cli_interop.add_commands(commands)
+    for module in _HANDLER_MODULES:
+        module.add_commands(commands)
     return parser
 
 
