@@ -171,6 +171,11 @@ def parse_date(value: str, *, field: str) -> date:
     return parsed
 
 
+def parse_as_of(value: str | None) -> date:
+    """An optional report date; today (UTC) when not given."""
+    return parse_date(value, field="as of") if value else utc_today()
+
+
 def utc_midnight(value: str, *, field: str = "date") -> datetime:
     """Validated calendar date as the UTC instant that starts it."""
     day = parse_date(value, field=field)

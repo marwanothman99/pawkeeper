@@ -88,3 +88,13 @@ def add_group(
     """One command group whose leaves all carry ``action``."""
     group = commands.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
     return cast("argparse._SubParsersAction[Any]", group)
+
+
+def add_limit_argument(parser: argparse.ArgumentParser) -> None:
+    """The shared ``--limit`` every list command carries (default 200)."""
+    parser.add_argument("--limit", type=int, default=200)
+
+
+def add_as_of_argument(parser: argparse.ArgumentParser) -> None:
+    """The shared date ``--as-of`` report commands carry (default today)."""
+    parser.add_argument("--as-of", help="YYYY-MM-DD (default today, UTC)")

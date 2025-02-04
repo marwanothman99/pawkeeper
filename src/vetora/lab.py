@@ -17,6 +17,7 @@ from vetora.common import (
     fetch_dicts,
     insert_or_conflict,
     now_iso,
+    require_same_animal,
     require_transition,
     row_dict,
 )
@@ -85,9 +86,7 @@ def order_lab_test(
         get_animal(store, animal_id)
         get_staff(store, ordered_by)
         if visit_id is not None:
-            visit = get_visit(store, visit_id)
-            if visit["animal_id"] != animal_id:
-                raise ValidationError("visit is for a different animal")
+            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
         order_id = insert_or_conflict(
             store,
             "INSERT INTO lab_orders (animal_id, visit_id, test_name, sample_type,"

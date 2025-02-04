@@ -16,7 +16,7 @@ from typing import Any
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import fetch_row, now_iso
+from vetora.common import fetch_row, now_iso, require_same_animal
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
@@ -200,9 +200,7 @@ def dispense(
         get_animal(store, animal_id)
         visit_branch_id: int | None = None
         if visit_id is not None:
-            visit = get_visit(store, visit_id)
-            if visit["animal_id"] != animal_id:
-                raise ValidationError("visit is for a different animal")
+            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
             visit_branch_id = _visit_branch_id(store, visit_id)
         if branch is not None:
             site = resolve_branch(store, branch, require_active=True)

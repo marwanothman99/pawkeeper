@@ -42,6 +42,7 @@ from vetora.results_nutrition import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
+    parse_as_of,
     parse_date,
     require_actor,
     require_bounded_int,
@@ -61,10 +62,6 @@ _REVIEW_SELECT = (
 
 def _entry_day(entry: WeightEntry) -> date:
     return parse_date(entry["recorded_on"], field="recorded on")
-
-
-def _as_of_day(as_of: str | None) -> date:
-    return parse_date(as_of, field="as of") if as_of else utc_today()
 
 
 def _projected_date(plan: NutritionPlan, entries: list[WeightEntry], latest: int) -> str | None:
@@ -91,7 +88,7 @@ def plan_progress(store: Store, *, plan_id: int, as_of: str | None = None) -> Pl
     start = plan["start_weight_grams"]
     target = plan["target_weight_grams"]
     latest = entries[-1]["weight_grams"] if entries else start
-    today = _as_of_day(as_of)
+    today = parse_as_of(as_of)
     weekly_rate: float | None = None
     if len(entries) >= 2:
         first_day = _entry_day(entries[0])
@@ -131,7 +128,7 @@ def overdue_reviews(
 ) -> list[OverdueReview]:
     """Active plans whose review date has passed, most overdue first."""
     require_limit(limit)
-    today = _as_of_day(as_of)
+    today = parse_as_of(as_of)
     plans = fetch_results(
         store,
         PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < ?"

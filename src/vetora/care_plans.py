@@ -19,6 +19,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     now_iso,
+    require_same_animal,
     require_transition,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -179,9 +180,7 @@ def complete_care_plan(
         if completed < parse_date(plan["starts_on"], field="starts on"):
             raise ValidationError("completed on must not be before the plan starts")
         if visit_id is not None:
-            visit = get_visit(store, visit_id)
-            if visit["animal_id"] != plan["animal_id"]:
-                raise ValidationError("visit is for a different animal")
+            require_same_animal(get_visit(store, visit_id), plan["animal_id"], label="visit")
         vaccination_id = None
         if plan["kind"] == "vaccination" and administered_by is not None:
             vaccination = record_vaccination(

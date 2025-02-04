@@ -12,7 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import TypedDict, cast
 
-from vetora.common import bool_fields
+from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
 
 
@@ -136,17 +136,7 @@ def invoice_from_row(row: sqlite3.Row) -> Invoice:
     )
 
 
-def invoice_line_from_row(row: sqlite3.Row) -> InvoiceLine:
-    return cast(InvoiceLine, dict(row))
-
-
-def payment_from_row(row: sqlite3.Row) -> Payment:
-    return cast(Payment, dict(row))
-
-
-def credit_note_from_row(row: sqlite3.Row) -> CreditNote:
-    return cast(CreditNote, dict(row))
-
-
-def refund_from_row(row: sqlite3.Row) -> Refund:
-    return cast(Refund, dict(row))
+invoice_line_from_row = row_converter(InvoiceLine)
+payment_from_row = row_converter(Payment)
+credit_note_from_row = row_converter(CreditNote)
+refund_from_row = row_converter(Refund)
