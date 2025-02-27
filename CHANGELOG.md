@@ -5,6 +5,38 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-22
+
+### Added
+
+- Dental health (schema 27): dental charts are a veterinarian's
+  examination of an animal's mouth on one day, graded overall 0-4
+  and optionally tied to a visit of the same animal. Tooth findings
+  record individual teeth by modified Triadan code (quadrant 1-4,
+  position 01-11) with a finding (`healthy`, `plaque`, `tartar`,
+  `gingivitis`, `periodontal`, `fracture`, `missing`, `resorption`,
+  `mobility`) and severity 0-3; one finding per tooth per chart, so
+  a missing tooth cannot carry another finding in the same
+  examination, and no severity may exceed the chart's overall
+  grade. Dental treatments (`scale`, `polish`, `extraction`,
+  `root_canal`, `crown`, `filling`, `other`) are planned from a
+  chart, scheduled, then done or cancelled; extraction, root canal
+  and crown completion requires linking a discharged surgery case
+  for the same animal, the anaesthetic the work was done under.
+  `dental-treatment overdue` lists pending work past its planned
+  date and `dental-treatment summary` reports the latest chart, its
+  finding counts and pending, overdue and done treatments. Typed
+  `results_dental` shapes from the start, health counts, and
+  export-only transfer entities.
+- Consolidation in the touched code, deleting the copies: the
+  cross-animal link guard is one shared `require_same_animal`, every
+  pure `*_from_row` converter is built by `common.row_converter`
+  from its shape (the one Row cast), the report-date default is
+  `validation.parse_as_of`, the shared `--limit`/`--as-of` CLI
+  arguments have dispatch helpers, CLI command registration loops
+  the handler-module map, and the migration-era partition test is
+  table-driven over the era modules.
+
 ## [0.32.0] - 2026-12-22
 
 ### Changed
