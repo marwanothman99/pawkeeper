@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime, timezone
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
@@ -104,6 +104,17 @@ def refuse_overweight(
         )
 
 
+def require_same_animal(record: Any, animal_id: int, *, label: str) -> None:
+    """Refuse a linked record (visit, chart, case...) of another animal.
+
+    The cross-animal guard every domain applies when a caller links
+    two records: the link is only meaningful within one animal's
+    record, so a mismatch is a validation error naming the link.
+    """
+    if int(record["animal_id"]) != animal_id:
+        raise ValidationError(f"{label} is for a different animal")
+
+
 def audit_now(
     store: Store, actor: str, action: str, entity: str, entity_id: int, detail: str
 ) -> None:
@@ -161,3 +172,19 @@ def fetch_results(
 ) -> list[_Result]:
     """All rows of a query as typed results, for the list functions."""
     return [convert(row) for row in store.connection.execute(sql, params).fetchall()]
+
+
+def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sqlite3.Row], _Result]:
+    """The Row converter for one typed result shape, in one place.
+
+    ``shape`` is the ``TypedDict`` the SELECT list mirrors; the cast
+    here is the single Row boundary every ``results*`` module shares,
+    with any 0/1 columns named for presentation as booleans. Shapes
+    whose converter derives extra keys keep their own function.
+    """
+    del shape  # typing only: the SELECT list is the runtime contract
+
+    def convert(row: sqlite3.Row) -> _Result:
+        return cast(_Result, bool_fields(row, *bool_field_names))
+
+    return convert

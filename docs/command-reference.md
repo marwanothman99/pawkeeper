@@ -510,6 +510,57 @@ passed, most overdue first. In strict mode these mutations are open
 to any registered actor; the named veterinarian and reviewer carry
 the clinical decision.
 
+## dental-chart / tooth-finding / dental-treatment
+
+```text
+vetora dental-chart add --animal-id ID --examined-by ID
+                        --examined-on YYYY-MM-DD --overall-grade 0-4
+                        [--visit-id ID] [--notes TEXT]
+vetora dental-chart show ID
+vetora dental-chart list [--animal-id ID] [--examined-by ID]
+                         [--limit N]
+vetora tooth-finding add --chart-id ID --tooth-code CODE
+                         --finding FINDING [--severity 0-3]
+                         [--note TEXT]
+vetora tooth-finding list --chart-id ID
+vetora dental-treatment plan --animal-id ID --procedure PROCEDURE
+                             --planned-on YYYY-MM-DD
+                             [--chart-id ID] [--tooth-code CODE]
+                             [--price-code CODE] [--notes TEXT]
+vetora dental-treatment list [--animal-id ID] [--status STATUS]
+                             [--procedure PROCEDURE] [--limit N]
+vetora dental-treatment schedule ID [--planned-on YYYY-MM-DD]
+vetora dental-treatment done ID --performed-by ID
+                             [--done-on YYYY-MM-DD]
+                             [--anaesthesia-case-id ID]
+vetora dental-treatment cancel ID
+vetora dental-treatment overdue [--as-of YYYY-MM-DD] [--limit N]
+vetora dental-treatment summary --animal-id ID [--as-of YYYY-MM-DD]
+```
+
+The examiner (and the performer named at completion) must be an
+active veterinarian, the examination and done dates are never in the
+future, and a chart's visit must be the same animal's. Tooth codes
+are modified Triadan numbers - quadrant 1-4, position 01-11, a
+species-agnostic superset - and findings are `healthy`, `plaque`,
+`tartar`, `gingivitis`, `periodontal`, `fracture`, `missing`,
+`resorption` or `mobility`. Healthy and missing teeth carry severity
+0, every other finding severity 1-3, and no severity may exceed the
+chart's overall grade (0-4): the grade must cover its findings,
+though it may sit above them. One finding per tooth per chart, so a
+missing tooth cannot carry another finding in the same examination.
+Treatments move `planned -> scheduled -> done`, or to `cancelled`;
+done and cancelled are final. `extraction`, `root_canal` and `crown`
+require `--anaesthesia-case-id` at completion: a discharged surgery
+case for the same animal. Other procedures may link a case under
+the same checks. A treatment's chart must be the same animal's and
+its price code, when given, active. `overdue` lists pending
+treatments past their planned date, most overdue first; `summary`
+reports the latest chart, its finding counts and pending, overdue
+and done treatment counts. In strict mode these mutations are open
+to any registered actor; the named veterinarian carries the
+clinical decision.
+
 ## tele-consult
 
 ```text
@@ -947,7 +998,8 @@ nutrition_plans, weight_entries, plan_reviews, tele_consults,
 tele_consents, tele_notes, referrals, referral_documents,
 referral_notes, owner_preferences, communication_consents,
 communications, suppliers, purchase_orders, purchase_order_lines,
-pay_rates, timesheet_periods, timesheet_entries and audit_log.
+pay_rates, timesheet_periods, timesheet_entries, dental_charts,
+tooth_findings, dental_treatments and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,

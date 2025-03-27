@@ -75,6 +75,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations import MIGRATIONS
     from vetora.migrations_communications import COMMUNICATIONS_MIGRATIONS
     from vetora.migrations_controlled import CONTROLLED_MIGRATIONS
+    from vetora.migrations_dental import DENTAL_MIGRATIONS
     from vetora.migrations_early import EARLY_MIGRATIONS
     from vetora.migrations_insurance import INSURANCE_MIGRATIONS
     from vetora.migrations_late import LATE_MIGRATIONS
@@ -86,42 +87,25 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
 
     # Era modules partition the sequence with no gap or overlap, so the
     # assembled order Store applies is exactly 1..latest.
-    assert [version for version, _ in EARLY_MIGRATIONS] == list(range(1, len(EARLY_MIGRATIONS) + 1))
-    late_end = len(EARLY_MIGRATIONS) + len(LATE_MIGRATIONS)
-    assert [version for version, _ in LATE_MIGRATIONS] == list(
-        range(len(EARLY_MIGRATIONS) + 1, late_end + 1)
+    eras = (
+        EARLY_MIGRATIONS,
+        LATE_MIGRATIONS,
+        NETWORK_MIGRATIONS,
+        INSURANCE_MIGRATIONS,
+        SURGERY_MIGRATIONS,
+        CONTROLLED_MIGRATIONS,
+        SERVICES_MIGRATIONS,
+        COMMUNICATIONS_MIGRATIONS,
+        PROCUREMENT_MIGRATIONS,
+        PAYROLL_MIGRATIONS,
+        DENTAL_MIGRATIONS,
     )
-    network_end = late_end + len(NETWORK_MIGRATIONS)
-    assert [version for version, _ in NETWORK_MIGRATIONS] == list(
-        range(late_end + 1, network_end + 1)
-    )
-    insurance_end = network_end + len(INSURANCE_MIGRATIONS)
-    assert [version for version, _ in INSURANCE_MIGRATIONS] == list(
-        range(network_end + 1, insurance_end + 1)
-    )
-    surgery_end = insurance_end + len(SURGERY_MIGRATIONS)
-    assert [version for version, _ in SURGERY_MIGRATIONS] == list(
-        range(insurance_end + 1, surgery_end + 1)
-    )
-    controlled_end = surgery_end + len(CONTROLLED_MIGRATIONS)
-    assert [version for version, _ in CONTROLLED_MIGRATIONS] == list(
-        range(surgery_end + 1, controlled_end + 1)
-    )
-    services_end = controlled_end + len(SERVICES_MIGRATIONS)
-    assert [version for version, _ in SERVICES_MIGRATIONS] == list(
-        range(controlled_end + 1, services_end + 1)
-    )
-    communications_end = services_end + len(COMMUNICATIONS_MIGRATIONS)
-    assert [version for version, _ in COMMUNICATIONS_MIGRATIONS] == list(
-        range(services_end + 1, communications_end + 1)
-    )
-    procurement_end = communications_end + len(PROCUREMENT_MIGRATIONS)
-    assert [version for version, _ in PROCUREMENT_MIGRATIONS] == list(
-        range(communications_end + 1, procurement_end + 1)
-    )
-    assert [version for version, _ in PAYROLL_MIGRATIONS] == list(
-        range(procurement_end + 1, len(MIGRATIONS) + 1)
-    )
+    expected = 1
+    for era in eras:
+        versions = [version for version, _ in era]
+        assert versions == list(range(expected, expected + len(era)))
+        expected += len(era)
+    assert expected - 1 == MIGRATIONS[-1][0] == 27
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
 

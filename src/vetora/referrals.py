@@ -27,6 +27,7 @@ from vetora.results import StaffMember
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
+    parse_as_of,
     parse_date,
     require_actor,
     require_choice,
@@ -250,7 +251,7 @@ def awaiting_referrals(
     """
     require_choice(urgency, URGENCIES, field="urgency")
     require_limit(limit)
-    day = parse_date(as_of, field="as of") if as_of is not None else utc_today()
+    day = parse_as_of(as_of)
     filters = {
         "urgency": urgency,
         "destination": branch_filter_id(store, to_branch),

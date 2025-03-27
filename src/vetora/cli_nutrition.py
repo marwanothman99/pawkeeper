@@ -5,7 +5,14 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, add_group, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_as_of_argument,
+    add_group,
+    add_limit_argument,
+    add_status_verbs,
+    dispatch_table,
+)
 from vetora.nutrition import (
     GOALS,
     PLAN_STATUSES,
@@ -45,7 +52,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--animal-id", type=int)
     listing.add_argument("--status", choices=PLAN_STATUSES)
     listing.add_argument("--goal", choices=GOALS)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     show = plan.add_parser("show", help="show one nutrition plan")
     show.add_argument("plan_id", type=int)
     add_status_verbs(plan, _STATUS_VERBS, id_dest="plan_id", noun="a nutrition plan")
@@ -64,11 +71,11 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     reviews = plan.add_parser("reviews", help="list a plan's reviews")
     reviews.add_argument("plan_id", type=int)
     overdue = plan.add_parser("overdue", help="active plans past their review date")
-    overdue.add_argument("--as-of", help="YYYY-MM-DD (default today, UTC)")
-    overdue.add_argument("--limit", type=int, default=200)
+    add_as_of_argument(overdue)
+    add_limit_argument(overdue)
     progress = plan.add_parser("progress", help="progress towards the target weight")
     progress.add_argument("plan_id", type=int)
-    progress.add_argument("--as-of", help="YYYY-MM-DD (default today, UTC)")
+    add_as_of_argument(progress)
 
     weight = add_group(commands, "weight", "append-only weight history")
     record = weight.add_parser("record", help="record a weight for an animal")
@@ -82,7 +89,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = weight.add_parser("list", help="list weight entries")
     listing.add_argument("--animal-id", type=int)
     listing.add_argument("--plan-id", type=int)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {

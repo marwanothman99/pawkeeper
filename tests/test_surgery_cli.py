@@ -248,7 +248,7 @@ def test_upgrade_from_schema_17_preserves_live_data(tmp_path: Path) -> None:
     stamp = "2026-01-01T00:00:00Z"
     seed_legacy_invoice_reminder(connection, stamp)
     with Store(path) as store:
-        assert store.schema_version == 26
+        assert store.schema_version == 27
         invoice = store.connection.execute(
             "SELECT status, surgery_case_id FROM invoices WHERE id = 1"
         ).fetchone()

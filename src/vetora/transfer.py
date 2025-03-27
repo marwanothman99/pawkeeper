@@ -32,7 +32,10 @@ ignored on import (supplier ids are not stable across databases);
 relink with ``medicine set-supplier`` after importing suppliers.
 Pay rates, timesheet periods and their entries export for the record
 only; recreating them would forge pay rates and the approval and
-export history behind a payroll file.
+export history behind a payroll file. Dental charts, tooth findings
+and dental treatments likewise export for the record only;
+recreating them would forge a clinical examination, its findings
+and the anaesthesia link behind completed work.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -201,6 +204,14 @@ ENTITY_QUERIES: dict[str, str] = {
     " FROM timesheet_periods ORDER BY id",
     "timesheet_entries": "SELECT id, period_id, staff_id, shift_id, work_date, minutes,"
     " kind, source, note, created_by, created_at FROM timesheet_entries ORDER BY id",
+    "dental_charts": "SELECT id, animal_id, visit_id, examined_by, examined_on,"
+    " overall_grade, notes, created_by, created_at FROM dental_charts ORDER BY id",
+    "tooth_findings": "SELECT id, chart_id, tooth_code, finding, severity, note,"
+    " created_by, created_at FROM tooth_findings ORDER BY id",
+    "dental_treatments": "SELECT id, animal_id, chart_id, tooth_code, procedure,"
+    " status, price_code, planned_on, done_on, performed_by,"
+    " anaesthesia_case_id, notes, created_by, created_at"
+    " FROM dental_treatments ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

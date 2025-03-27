@@ -11,19 +11,18 @@ as booleans are ``bool``. Status, sex, role and kind fields stay
 constraints and the domain choice guards, not by the type.
 
 Conversion from a SQLite row happens once, in the ``*_from_row``
-converters below, driven by ``vetora.common.fetch_result`` /
-``fetch_results``. That Row boundary is the one place a cast is
-allowed, because the SELECT list is the contract the shape
-describes; the converters also present 0/1 columns as booleans, so
-no domain module carries its own row-dict or bool fix-up copy.
+converters below - each built by ``vetora.common.row_converter``
+for its shape, naming any 0/1 columns to present as booleans - and
+driven by ``fetch_result`` / ``fetch_results``. That factory holds
+the one cast, because the SELECT list is the contract the shape
+describes; no domain module carries its own row-dict copy.
 """
 
 from __future__ import annotations
 
-import sqlite3
-from typing import TypedDict, cast
+from typing import TypedDict
 
-from vetora.common import bool_fields
+from vetora.common import row_converter
 
 
 class Owner(TypedDict):
@@ -216,53 +215,16 @@ class CarePlanCompletion(TypedDict):
     event: CarePlanEvent
 
 
-def owner_from_row(row: sqlite3.Row) -> Owner:
-    return cast(Owner, bool_fields(row))
-
-
-def animal_from_row(row: sqlite3.Row) -> Animal:
-    return cast(Animal, bool_fields(row, "neutered"))
-
-
-def staff_from_row(row: sqlite3.Row) -> StaffMember:
-    return cast(StaffMember, bool_fields(row, "active"))
-
-
-def room_from_row(row: sqlite3.Row) -> Room:
-    return cast(Room, bool_fields(row))
-
-
-def appointment_from_row(row: sqlite3.Row) -> Appointment:
-    return cast(Appointment, bool_fields(row))
-
-
-def waitlist_entry_from_row(row: sqlite3.Row) -> WaitlistEntry:
-    return cast(WaitlistEntry, bool_fields(row))
-
-
-def visit_from_row(row: sqlite3.Row) -> Visit:
-    return cast(Visit, bool_fields(row))
-
-
-def diagnosis_from_row(row: sqlite3.Row) -> Diagnosis:
-    return cast(Diagnosis, bool_fields(row))
-
-
-def treatment_from_row(row: sqlite3.Row) -> Treatment:
-    return cast(Treatment, bool_fields(row))
-
-
-def vaccination_from_row(row: sqlite3.Row) -> Vaccination:
-    return cast(Vaccination, bool_fields(row))
-
-
-def vaccination_due_from_row(row: sqlite3.Row) -> VaccinationDue:
-    return cast(VaccinationDue, bool_fields(row))
-
-
-def care_plan_from_row(row: sqlite3.Row) -> CarePlan:
-    return cast(CarePlan, bool_fields(row))
-
-
-def care_plan_event_from_row(row: sqlite3.Row) -> CarePlanEvent:
-    return cast(CarePlanEvent, bool_fields(row))
+owner_from_row = row_converter(Owner)
+animal_from_row = row_converter(Animal, "neutered")
+staff_from_row = row_converter(StaffMember, "active")
+room_from_row = row_converter(Room)
+appointment_from_row = row_converter(Appointment)
+waitlist_entry_from_row = row_converter(WaitlistEntry)
+visit_from_row = row_converter(Visit)
+diagnosis_from_row = row_converter(Diagnosis)
+treatment_from_row = row_converter(Treatment)
+vaccination_from_row = row_converter(Vaccination)
+vaccination_due_from_row = row_converter(VaccinationDue)
+care_plan_from_row = row_converter(CarePlan)
+care_plan_event_from_row = row_converter(CarePlanEvent)

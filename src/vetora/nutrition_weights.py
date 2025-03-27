@@ -10,7 +10,7 @@ headline weight follows its newest entry, never a backdated one.
 
 from __future__ import annotations
 
-from vetora.common import fetch_result, fetch_results, fetch_row, now_iso
+from vetora.common import fetch_result, fetch_results, fetch_row, now_iso, require_same_animal
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
 from vetora.registry import get_animal
@@ -37,8 +37,7 @@ def _resolve_entry_plan(
         ).fetchone()
         return int(row[0]) if row else None
     plan = get_nutrition_plan(store, plan_id)
-    if plan["animal_id"] != animal_id:
-        raise ValidationError("nutrition plan is for a different animal")
+    require_same_animal(plan, animal_id, label="nutrition plan")
     if plan["status"] in ("achieved", "cancelled"):
         raise InvalidStateError(f"nutrition plan {plan_id} is {plan['status']} and closed")
     if recorded_on < plan["starts_on"]:
@@ -81,8 +80,7 @@ def record_weight(
                 (visit_id,),
                 missing=f"visit {visit_id} does not exist",
             )
-            if int(visit["animal_id"]) != animal_id:
-                raise ValidationError("visit is for a different animal")
+            require_same_animal(visit, animal_id, label="visit")
         attached = _resolve_entry_plan(
             store, animal_id=animal_id, plan_id=plan_id, recorded_on=recorded.isoformat()
         )

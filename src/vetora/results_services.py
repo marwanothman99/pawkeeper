@@ -12,7 +12,7 @@ from __future__ import annotations
 import sqlite3
 from typing import TypedDict, cast
 
-from vetora.common import bool_fields
+from vetora.common import row_converter
 
 
 class _CapacityPlace(TypedDict):
@@ -128,20 +128,10 @@ class ServiceOccupancy(TypedDict):
     utilisation_percent: float
 
 
-def kennel_from_row(row: sqlite3.Row) -> Kennel:
-    return cast(Kennel, bool_fields(row, "isolation"))
-
-
-def boarding_stay_from_row(row: sqlite3.Row) -> BoardingStay:
-    return cast(BoardingStay, dict(row))
-
-
-def service_area_from_row(row: sqlite3.Row) -> ServiceArea:
-    return cast(ServiceArea, bool_fields(row, "active"))
-
-
-def service_package_from_row(row: sqlite3.Row) -> ServicePackage:
-    return cast(ServicePackage, bool_fields(row, "active"))
+kennel_from_row = row_converter(Kennel, "isolation")
+boarding_stay_from_row = row_converter(BoardingStay)
+service_area_from_row = row_converter(ServiceArea, "active")
+service_package_from_row = row_converter(ServicePackage, "active")
 
 
 def package_purchase_from_row(row: sqlite3.Row) -> PackagePurchase:
@@ -152,5 +142,4 @@ def package_purchase_from_row(row: sqlite3.Row) -> PackagePurchase:
     return cast(PackagePurchase, purchase)
 
 
-def service_booking_from_row(row: sqlite3.Row) -> ServiceBooking:
-    return cast(ServiceBooking, dict(row))
+service_booking_from_row = row_converter(ServiceBooking)

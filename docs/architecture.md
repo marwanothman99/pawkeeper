@@ -66,14 +66,14 @@ standard library.
    validated periods). Domain functions validate, write inside one
    transaction, audit the mutation and return plain dicts - typed
    result dicts in the registry, scheduling, clinical, billing,
-   boarding, grooming/daycare and nutrition domains
+   boarding, grooming/daycare, nutrition and dental domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
    `migrations_network.py` 15-16, `migrations_insurance.py` 17,
    `migrations_surgery.py` 18, `migrations_controlled.py` 19,
    `migrations_services.py` 20-23, `migrations_communications.py` 24,
-   `migrations_procurement.py` 25, `migrations_payroll.py` 26); shared helpers live in
+   `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27); shared helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -97,7 +97,10 @@ billing shapes (`PriceItem`, `Invoice`, `InvoiceLine`, `Payment`,
 (`Kennel`, `BoardingStay`, `ServiceArea`, `ServicePackage`,
 `PackagePurchase`, `ServiceBooking`, `ServiceOccupancy`) and
 `results_nutrition.py` the nutrition shapes (`NutritionPlan`,
-`WeightEntry`, `PlanReview`, `PlanProgress` and their composites),
+`WeightEntry`, `PlanReview`, `PlanProgress` and their composites)
+and `results_dental.py` the dental shapes (`DentalChart`,
+`ToothFinding`, `DentalTreatment`, `DentalSummary` and their
+composites),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the
 formatted money twins, `sessions_remaining`, `days_overdue`):
@@ -106,11 +109,13 @@ are `bool`, and status fields stay `str` because schema CHECK
 constraints and the domain choice guards enforce their values.
 Runtime payloads are unchanged plain dicts, so CLI text and
 `--json` output are identical. Row conversion happens once, in
-the `*_from_row` converters in those modules driven by
-`common.fetch_result` / `fetch_results`; that SQLite Row boundary
-is the one place a cast is allowed, since the SELECT list is the
-contract the shape describes, and mypy strict passes with no
-other `Any` escapes in those domains. The CLI renderer accepts
+the `*_from_row` converters in those modules - built by
+`common.row_converter` for each shape, naming any 0/1 columns to
+present as booleans, with hand-written converters only where a
+shape derives extra keys - driven by `common.fetch_result` /
+`fetch_results`. That factory holds the one cast, since the SELECT
+list is the contract the shape describes, and mypy strict passes
+with no other `Any` escapes in those domains. The CLI renderer accepts
 any `Mapping`. Tests pin each result's exact key set against its
 declared shape, so a SELECT list and its type cannot drift apart
 silently. Other domains still return `dict[str, Any]` and can

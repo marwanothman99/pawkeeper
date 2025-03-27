@@ -14,7 +14,14 @@ import sqlite3
 from collections.abc import Callable
 from typing import Literal, overload
 
-from vetora.common import audit_now, fetch_result, fetch_results, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_or_conflict,
+    now_iso,
+    require_same_animal,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.results import (
@@ -78,8 +85,7 @@ def open_visit(
             raise ValidationError(f"staff member {veterinarian_id} is not a veterinarian")
         if appointment_id is not None:
             appointment = get_appointment(store, appointment_id)
-            if appointment["animal_id"] != animal_id:
-                raise ValidationError("appointment is for a different animal")
+            require_same_animal(appointment, animal_id, label="appointment")
             if appointment["veterinarian_id"] != veterinarian_id:
                 raise ValidationError("appointment is with a different veterinarian")
             if appointment["status"] not in ("checked_in", "completed"):

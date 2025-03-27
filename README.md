@@ -231,6 +231,46 @@ vetora --db clinic.db weight list --animal-id 1
 vetora --db clinic.db nutrition-plan overdue --as-of 2026-03-02
 ```
 
+## Dental health
+
+A dental chart is a veterinarian's examination of an animal's mouth
+on one day, graded overall 0 (healthy) to 4 (severe), optionally
+during a visit. Tooth findings record individual teeth by modified
+Triadan code (quadrant 1-4, position 01-11, so `104` is the
+upper-right canine) with a finding - `healthy`, `plaque`, `tartar`,
+`gingivitis`, `periodontal`, `fracture`, `missing`, `resorption` or
+`mobility` - and a severity 0-3. One finding per tooth per chart, so
+a missing tooth cannot also be fractured in the same examination,
+and a severity may not exceed the chart's overall grade: the grade
+must cover its findings. Dental treatments (`scale`, `polish`,
+`extraction`, `root_canal`, `crown`, `filling`, `other`) are planned
+from a chart, scheduled, then done or cancelled. Extraction, root
+canal and crown work is done under general anaesthesia, so marking
+one done links the discharged surgery case that provided it - the
+same animal's case, never another's. `dental-treatment overdue`
+lists pending work past its planned date, and
+`dental-treatment summary` reports an animal's latest chart, its
+finding counts and pending, overdue and done treatments.
+
+```bash
+vetora --db clinic.db --actor reception dental-chart add \
+  --animal-id 1 --examined-by 1 --examined-on 2026-02-16 \
+  --overall-grade 2
+vetora --db clinic.db --actor reception tooth-finding add \
+  --chart-id 1 --tooth-code 104 --finding tartar --severity 2
+vetora --db clinic.db --actor reception tooth-finding add \
+  --chart-id 1 --tooth-code 411 --finding missing
+vetora --db clinic.db dental-chart show 1
+vetora --db clinic.db --actor reception dental-treatment plan \
+  --animal-id 1 --chart-id 1 --tooth-code 104 --procedure scale \
+  --planned-on 2026-02-20
+vetora --db clinic.db --actor reception dental-treatment schedule 1
+vetora --db clinic.db --actor reception dental-treatment done 1 \
+  --performed-by 1 --done-on 2026-02-20
+vetora --db clinic.db dental-treatment summary --animal-id 1 \
+  --as-of 2026-02-21
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

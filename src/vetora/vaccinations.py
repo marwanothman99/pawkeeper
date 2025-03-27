@@ -10,7 +10,14 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.clinical import get_visit
-from vetora.common import audit_now, fetch_result, fetch_results, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_or_conflict,
+    now_iso,
+    require_same_animal,
+)
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.results import (
@@ -61,9 +68,7 @@ def record_vaccination(
         get_animal(store, animal_id)
         get_staff(store, administered_by)
         if visit_id is not None:
-            visit = get_visit(store, visit_id)
-            if visit["animal_id"] != animal_id:
-                raise ValidationError("visit is for a different animal")
+            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
         vaccination_id = insert_or_conflict(
             store,
             "INSERT INTO vaccinations (animal_id, visit_id, vaccine, batch, administered_on,"

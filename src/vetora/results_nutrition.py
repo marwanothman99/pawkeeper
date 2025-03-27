@@ -2,14 +2,15 @@
 
 Keys mirror the plan, weight-entry and review SELECT lists plus
 the computed shapes presented beside them: plan progress and an
-overdue review's ``days_overdue``. The converters below are the
-Row boundary for the three stored shapes.
+overdue review's ``days_overdue``. The converters below are built by
+``row_converter`` for the three stored shapes.
 """
 
 from __future__ import annotations
 
-import sqlite3
-from typing import TypedDict, cast
+from typing import TypedDict
+
+from vetora.common import row_converter
 
 
 class NutritionPlan(TypedDict):
@@ -97,13 +98,6 @@ class PlanProgress(TypedDict):
     review_overdue: bool
 
 
-def nutrition_plan_from_row(row: sqlite3.Row) -> NutritionPlan:
-    return cast(NutritionPlan, dict(row))
-
-
-def weight_entry_from_row(row: sqlite3.Row) -> WeightEntry:
-    return cast(WeightEntry, dict(row))
-
-
-def plan_review_from_row(row: sqlite3.Row) -> PlanReview:
-    return cast(PlanReview, dict(row))
+nutrition_plan_from_row = row_converter(NutritionPlan)
+weight_entry_from_row = row_converter(WeightEntry)
+plan_review_from_row = row_converter(PlanReview)

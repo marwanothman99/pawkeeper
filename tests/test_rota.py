@@ -296,7 +296,7 @@ def test_upgrade_from_schema_15_keeps_live_data_and_defaults_off(tmp_path: Path)
     connection.commit()
     connection.close()
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 26
+        assert store.schema_version == MIGRATIONS[-1][0] == 27
         assert get_branch_by_code(store, "MAIN")["rota_enforced"] is False
         for table in ("rota_weeks", "shifts", "shift_swaps"):
             count = store.connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
