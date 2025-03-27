@@ -7,9 +7,12 @@ from typing import Any
 
 from vetora.cli_dispatch import (
     Spec,
+    add_animal_argument,
     add_as_of_argument,
+    add_date_argument,
     add_group,
     add_limit_argument,
+    add_status_argument,
     add_status_verbs,
     dispatch_table,
 )
@@ -38,7 +41,7 @@ _STATUS_VERBS = {"pause": "paused", "resume": "active"}
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     plan = add_group(commands, "nutrition-plan", "nutrition and weight-management plans")
     add = plan.add_parser("add", help="start a nutrition plan for an animal")
-    add.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(add, required=True)
     add.add_argument("--veterinarian-id", type=int, required=True)
     add.add_argument("--goal", choices=GOALS, required=True)
     add.add_argument("--start-weight-grams", type=int, required=True)
@@ -46,11 +49,11 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--daily-kcal", type=int, required=True)
     add.add_argument("--food-name", required=True)
     add.add_argument("--grams-per-day", type=int, required=True)
-    add.add_argument("--starts-on", required=True, help="YYYY-MM-DD")
-    add.add_argument("--review-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(add, "--starts-on", required=True)
+    add_date_argument(add, "--review-on", required=True)
     listing = plan.add_parser("list", help="list nutrition plans")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=PLAN_STATUSES)
+    add_animal_argument(listing)
+    add_status_argument(listing, PLAN_STATUSES)
     listing.add_argument("--goal", choices=GOALS)
     add_limit_argument(listing)
     show = plan.add_parser("show", help="show one nutrition plan")
@@ -63,10 +66,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     review = plan.add_parser("review", help="review a plan and decide its next step")
     review.add_argument("plan_id", type=int)
     review.add_argument("--reviewer-id", type=int, required=True)
-    review.add_argument("--reviewed-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(review, "--reviewed-on", required=True)
     review.add_argument("--decision", choices=REVIEW_DECISIONS, required=True)
     review.add_argument("--new-daily-kcal", type=int)
-    review.add_argument("--next-review-on", help="YYYY-MM-DD")
+    add_date_argument(review, "--next-review-on")
     review.add_argument("--notes")
     reviews = plan.add_parser("reviews", help="list a plan's reviews")
     reviews.add_argument("plan_id", type=int)
@@ -79,15 +82,15 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     weight = add_group(commands, "weight", "append-only weight history")
     record = weight.add_parser("record", help="record a weight for an animal")
-    record.add_argument("--animal-id", type=int, required=True)
-    record.add_argument("--recorded-on", required=True, help="YYYY-MM-DD")
+    add_animal_argument(record, required=True)
+    add_date_argument(record, "--recorded-on", required=True)
     record.add_argument("--weight-grams", type=int, required=True)
     record.add_argument("--body-condition-score", type=int, help="1-9 scale")
     record.add_argument("--source", choices=WEIGHT_SOURCES, default="manual")
     record.add_argument("--plan-id", type=int)
     record.add_argument("--visit-id", type=int)
     listing = weight.add_parser("list", help="list weight entries")
-    listing.add_argument("--animal-id", type=int)
+    add_animal_argument(listing)
     listing.add_argument("--plan-id", type=int)
     add_limit_argument(listing)
 

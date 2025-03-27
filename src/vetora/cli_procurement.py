@@ -6,7 +6,13 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_group,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.procurement import (
     PO_STATUSES,
     add_purchase_order_line,
@@ -67,10 +73,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     _order_id(remove_line)
     remove_line.add_argument("--sku", required=True)
     listing = order.add_parser("list", help="list purchase orders, newest first")
-    listing.add_argument("--status", choices=PO_STATUSES)
+    add_status_argument(listing, PO_STATUSES)
     listing.add_argument("--supplier", help="supplier code")
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     for verb, help_text in (
         ("show", "show one order with its lines"),
         ("submit", "submit a draft for approval"),

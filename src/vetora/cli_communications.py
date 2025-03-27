@@ -5,7 +5,15 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_group,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.communication_consent import (
     CONSENT_METHODS,
     CONSENT_STATUSES,
@@ -49,14 +57,14 @@ _MESSAGE_FIELDS = (
 
 def _message_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--owner-id", type=int, required=True)
-    parser.add_argument("--animal-id", type=int)
+    add_animal_argument(parser)
     parser.add_argument("--channel", choices=CHANNELS, required=True)
     parser.add_argument("--purpose", choices=PURPOSES, required=True)
     parser.add_argument("--subject")
     parser.add_argument("--body", required=True)
     parser.add_argument("--related-entity", help="entity this message is about, e.g. invoice")
     parser.add_argument("--related-id", type=int)
-    parser.add_argument("--at", help="ISO-8601 with timezone")
+    add_instant_argument(parser, "--at")
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -78,10 +86,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     record = consent.add_parser("record", help="record a consent position")
     record.add_argument("--owner-id", type=int, required=True)
     record.add_argument("--purpose", choices=PURPOSES, required=True)
-    record.add_argument("--status", choices=CONSENT_STATUSES, required=True)
+    add_status_argument(record, CONSENT_STATUSES, required=True)
     record.add_argument("--method", choices=CONSENT_METHODS, required=True)
     record.add_argument("--notes")
-    record.add_argument("--at", help="ISO-8601 with timezone")
+    add_instant_argument(record, "--at")
     listing = consent.add_parser("list", help="consent history, latest marked current")
     listing.add_argument("--owner-id", type=int, required=True)
     listing.add_argument("--purpose", choices=PURPOSES)
@@ -89,7 +97,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     check.add_argument("--owner-id", type=int, required=True)
     check.add_argument("--purpose", choices=PURPOSES, required=True)
     check.add_argument("--channel", choices=PREFERRED_CHANNELS, required=True)
-    check.add_argument("--at", help="ISO-8601 with timezone")
+    add_instant_argument(check, "--at")
 
     communication = add_group(commands, "communication", "client communications log")
     _message_args(communication.add_parser("queue", help="queue an outbound message"))
@@ -98,12 +106,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     messages = communication.add_parser("list", help="list messages, newest first")
     messages.add_argument("--owner-id", type=int)
-    messages.add_argument("--animal-id", type=int)
+    add_animal_argument(messages)
     messages.add_argument("--channel", choices=CHANNELS)
     messages.add_argument("--direction", choices=DIRECTIONS)
     messages.add_argument("--purpose", choices=PURPOSES)
-    messages.add_argument("--status", choices=STATUSES)
-    messages.add_argument("--limit", type=int, default=200)
+    add_status_argument(messages, STATUSES)
+    add_limit_argument(messages)
     communication.add_parser("show", help="show one message").add_argument(
         "communication_id", type=int
     )
@@ -112,13 +120,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("communication_id", type=int)
         if verb == "mark-failed":
             step.add_argument("--failure-reason", required=True)
-        step.add_argument("--at", help="ISO-8601 with timezone")
+        add_instant_argument(step, "--at")
     summary = communication.add_parser("summary", help="counts by purpose and status")
     summary.add_argument("--owner-id", type=int)
     stale = communication.add_parser("stale", help="queued messages nobody sent")
     stale.add_argument("--older-than-hours", type=int, default=48)
-    stale.add_argument("--as-of", help="ISO-8601 with timezone")
-    stale.add_argument("--limit", type=int, default=200)
+    add_instant_argument(stale, "--as-of")
+    add_limit_argument(stale)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {

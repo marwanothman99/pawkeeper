@@ -14,58 +14,63 @@ from vetora import __version__
 from vetora.quality import quality_counts
 from vetora.store import MIGRATIONS, Store
 
-# One literal UNION ALL over the closed table list: no assembled
-# SQL, and one round trip instead of a query per table.
-_COUNTS_SQL = (
-    "SELECT 'branches', COUNT(*) FROM branches "
-    "UNION ALL SELECT 'owners', COUNT(*) FROM owners "
-    "UNION ALL SELECT 'animals', COUNT(*) FROM animals "
-    "UNION ALL SELECT 'staff', COUNT(*) FROM staff "
-    "UNION ALL SELECT 'rooms', COUNT(*) FROM rooms "
-    "UNION ALL SELECT 'appointments', COUNT(*) FROM appointments "
-    "UNION ALL SELECT 'visits', COUNT(*) FROM visits "
-    "UNION ALL SELECT 'vaccinations', COUNT(*) FROM vaccinations "
-    "UNION ALL SELECT 'kennels', COUNT(*) FROM kennels "
-    "UNION ALL SELECT 'medicine_batches', COUNT(*) FROM medicine_batches "
-    "UNION ALL SELECT 'rota_weeks', COUNT(*) FROM rota_weeks "
-    "UNION ALL SELECT 'shifts', COUNT(*) FROM shifts "
-    "UNION ALL SELECT 'shift_swaps', COUNT(*) FROM shift_swaps "
-    "UNION ALL SELECT 'surgery_procedures', COUNT(*) FROM surgery_procedures "
-    "UNION ALL SELECT 'surgery_cases', COUNT(*) FROM surgery_cases "
-    "UNION ALL SELECT 'anaesthesia_drugs', COUNT(*) FROM anaesthesia_drugs "
-    "UNION ALL SELECT 'controlled_investigations', COUNT(*) FROM controlled_investigations "
-    "UNION ALL SELECT 'controlled_signoffs', COUNT(*) FROM controlled_signoffs "
-    "UNION ALL SELECT 'surgery_vitals', COUNT(*) FROM surgery_vitals "
-    "UNION ALL SELECT 'surgery_complications', COUNT(*) FROM surgery_complications "
-    "UNION ALL SELECT 'insurers', COUNT(*) FROM insurers "
-    "UNION ALL SELECT 'policies', COUNT(*) FROM policies "
-    "UNION ALL SELECT 'claims', COUNT(*) FROM claims "
-    "UNION ALL SELECT 'service_areas', COUNT(*) FROM service_areas "
-    "UNION ALL SELECT 'service_packages', COUNT(*) FROM service_packages "
-    "UNION ALL SELECT 'package_purchases', COUNT(*) FROM package_purchases "
-    "UNION ALL SELECT 'service_bookings', COUNT(*) FROM service_bookings "
-    "UNION ALL SELECT 'nutrition_plans', COUNT(*) FROM nutrition_plans "
-    "UNION ALL SELECT 'weight_entries', COUNT(*) FROM weight_entries "
-    "UNION ALL SELECT 'plan_reviews', COUNT(*) FROM plan_reviews "
-    "UNION ALL SELECT 'dental_charts', COUNT(*) FROM dental_charts "
-    "UNION ALL SELECT 'tooth_findings', COUNT(*) FROM tooth_findings "
-    "UNION ALL SELECT 'dental_treatments', COUNT(*) FROM dental_treatments "
-    "UNION ALL SELECT 'tele_consults', COUNT(*) FROM tele_consults "
-    "UNION ALL SELECT 'tele_consents', COUNT(*) FROM tele_consents "
-    "UNION ALL SELECT 'tele_notes', COUNT(*) FROM tele_notes "
-    "UNION ALL SELECT 'referrals', COUNT(*) FROM referrals "
-    "UNION ALL SELECT 'referral_documents', COUNT(*) FROM referral_documents "
-    "UNION ALL SELECT 'referral_notes', COUNT(*) FROM referral_notes "
-    "UNION ALL SELECT 'owner_preferences', COUNT(*) FROM owner_preferences "
-    "UNION ALL SELECT 'communication_consents', COUNT(*) FROM communication_consents "
-    "UNION ALL SELECT 'communications', COUNT(*) FROM communications "
-    "UNION ALL SELECT 'suppliers', COUNT(*) FROM suppliers "
-    "UNION ALL SELECT 'purchase_orders', COUNT(*) FROM purchase_orders "
-    "UNION ALL SELECT 'purchase_order_lines', COUNT(*) FROM purchase_order_lines "
-    "UNION ALL SELECT 'pay_rates', COUNT(*) FROM pay_rates "
-    "UNION ALL SELECT 'timesheet_periods', COUNT(*) FROM timesheet_periods "
-    "UNION ALL SELECT 'timesheet_entries', COUNT(*) FROM timesheet_entries "
-    "UNION ALL SELECT 'audit_log', COUNT(*) FROM audit_log "
+# One UNION ALL over the closed table list below: the identifiers are
+# literals in this module, never user input, and one round trip
+# replaces a query per table.
+_COUNT_TABLES = (
+    "branches",
+    "owners",
+    "animals",
+    "staff",
+    "rooms",
+    "appointments",
+    "visits",
+    "vaccinations",
+    "kennels",
+    "medicine_batches",
+    "rota_weeks",
+    "shifts",
+    "shift_swaps",
+    "surgery_procedures",
+    "surgery_cases",
+    "anaesthesia_drugs",
+    "controlled_investigations",
+    "controlled_signoffs",
+    "surgery_vitals",
+    "surgery_complications",
+    "insurers",
+    "policies",
+    "claims",
+    "service_areas",
+    "service_packages",
+    "package_purchases",
+    "service_bookings",
+    "nutrition_plans",
+    "weight_entries",
+    "plan_reviews",
+    "dental_charts",
+    "tooth_findings",
+    "dental_treatments",
+    "tele_consults",
+    "tele_consents",
+    "tele_notes",
+    "referrals",
+    "referral_documents",
+    "referral_notes",
+    "owner_preferences",
+    "communication_consents",
+    "communications",
+    "suppliers",
+    "purchase_orders",
+    "purchase_order_lines",
+    "pay_rates",
+    "timesheet_periods",
+    "timesheet_entries",
+    "audit_log",
+)
+_COUNTS_SQL = " UNION ALL ".join(
+    f"SELECT '{table}', COUNT(*) FROM {table}"  # noqa: S608 - closed literal list
+    for table in _COUNT_TABLES
 )
 
 

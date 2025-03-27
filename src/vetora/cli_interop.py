@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, add_animal_argument, dispatch_table
 from vetora.hl7 import export_animal_message, export_lab_message, validate_message_file
 from vetora.store import Store
 
@@ -16,7 +16,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "bundle", help="FHIR-inspired animal bundle export/import"
     ).add_subparsers(dest="action", required=True)
     export = bundle.add_parser("export", help="export one animal as a bundle file")
-    export.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(export, required=True)
     export.add_argument("--out", required=True)
     export.add_argument("--since", help="ISO-8601 with timezone; drop older dated records")
     export.add_argument("--branch", help="branch code; keep only that branch's records")
@@ -32,7 +32,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     lab.add_argument("--order-id", type=int, required=True)
     lab.add_argument("--out", required=True)
     animal = hl7.add_parser("animal", help="write an ADT^A08 message for an animal")
-    animal.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(animal, required=True)
     animal.add_argument("--out", required=True)
     check = hl7.add_parser("validate", help="validate an HL7 message file")
     check.add_argument("--in", dest="in_path", required=True)

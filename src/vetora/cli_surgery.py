@@ -6,7 +6,15 @@ import argparse
 from typing import Any
 
 from vetora import anaesthesia, surgery, surgery_lifecycle, surgery_observations
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.clinical import SEVERITIES
 from vetora.store import Store
 from vetora.surgery_procedures import (
@@ -32,20 +40,20 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     case = commands.add_parser("surgery", help="surgery cases and anaesthesia")
     actions = case.add_subparsers(dest="action", required=True)
     schedule = actions.add_parser("schedule", help="schedule a surgery case")
-    schedule.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(schedule, required=True)
     schedule.add_argument("--procedure-code", required=True)
     schedule.add_argument("--surgeon-id", type=int, required=True)
     schedule.add_argument("--anaesthetist-id", type=int, required=True)
     schedule.add_argument("--theatre-room-id", type=int, required=True)
-    schedule.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(schedule, "--starts-at", required=True)
     schedule.add_argument("--duration-minutes", type=int, help="default: procedure typical")
     listing = actions.add_parser("list", help="list surgery cases")
-    listing.add_argument("--status", choices=surgery.CASE_STATUSES)
-    listing.add_argument("--animal-id", type=int)
+    add_status_argument(listing, surgery.CASE_STATUSES)
+    add_animal_argument(listing)
     listing.add_argument("--surgeon-id", type=int)
-    listing.add_argument("--date", help="YYYY-MM-DD")
+    add_date_argument(listing, "--date")
     listing.add_argument("--branch", help="branch code")
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     show = actions.add_parser("show", help="show a case with its anaesthesia record")
     show.add_argument("case_id", type=int)
     checklist = actions.add_parser("checklist", help="record pre-op checklist items")
@@ -62,7 +70,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     ):
         step = actions.add_parser(verb, help=help_text)
         step.add_argument("case_id", type=int)
-        step.add_argument("--at", help="ISO-8601 with timezone")
+        add_instant_argument(step, "--at")
         step.set_defaults(reason=None)
     for verb in ("cancel", "postpone"):
         step = actions.add_parser(verb, help=f"{verb} a case with a reason")
@@ -71,14 +79,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.set_defaults(at=None)
     reschedule = actions.add_parser("reschedule", help="move a scheduled/postponed case")
     reschedule.add_argument("case_id", type=int)
-    reschedule.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(reschedule, "--starts-at", required=True)
     reschedule.add_argument("--duration-minutes", type=int)
     discharge = actions.add_parser("discharge", help="discharge from recovery")
     discharge.add_argument("case_id", type=int)
     discharge.add_argument("--instructions", required=True, help="post-op instructions")
     discharge.add_argument("--outcome", choices=surgery_lifecycle.OUTCOMES, default="recovered")
-    discharge.add_argument("--at", help="ISO-8601 with timezone")
-    discharge.add_argument("--follow-up-at", help="ISO-8601 with timezone")
+    add_instant_argument(discharge, "--at")
+    add_instant_argument(discharge, "--follow-up-at")
     discharge.add_argument("--follow-up-room-id", type=int)
     discharge.add_argument("--follow-up-duration-minutes", type=int, default=30)
     plan = actions.add_parser("plan-drug", help="plan an anaesthesia protocol drug")
@@ -93,14 +101,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     administer.add_argument("drug_id", type=int)
     administer.add_argument("--witness", help="required for controlled medicines")
-    administer.add_argument("--administered-at", help="ISO-8601 with timezone")
+    add_instant_argument(administer, "--administered-at")
     administer.add_argument("--dose-mg-per-kg", help="actual rate, exact decimal")
     administer.add_argument("--quantity-units", type=int)
     cancel_drug = actions.add_parser("cancel-drug", help="cancel a planned drug")
     cancel_drug.add_argument("drug_id", type=int)
     vitals = actions.add_parser("vitals", help="record a vitals observation")
     vitals.add_argument("case_id", type=int)
-    vitals.add_argument("--recorded-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(vitals, "--recorded-at", required=True)
     vitals.add_argument("--heart-rate-bpm", type=int)
     vitals.add_argument("--respiratory-rate", type=int)
     vitals.add_argument("--spo2-percent", type=int)
@@ -113,10 +121,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     complication.add_argument("case_id", type=int)
     complication.add_argument("--description", required=True)
     complication.add_argument("--severity", choices=SEVERITIES, default="moderate")
-    complication.add_argument("--recorded-at", help="ISO-8601 with timezone")
+    add_instant_argument(complication, "--recorded-at")
     resolve = actions.add_parser("complication-resolve", help="mark a complication resolved")
     resolve.add_argument("complication_id", type=int)
-    resolve.add_argument("--resolved-at", help="ISO-8601 with timezone")
+    add_instant_argument(resolve, "--resolved-at")
 
 
 # Dispatch table: (command, action) -> domain function, the argument

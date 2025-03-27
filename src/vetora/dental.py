@@ -22,7 +22,6 @@ Treatments planned from a chart live in
 from __future__ import annotations
 
 import re
-from datetime import date
 
 from vetora.clinical import get_visit
 from vetora.common import (
@@ -50,8 +49,8 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
+    require_not_future,
     require_positive_id,
-    utc_today,
 )
 
 FINDINGS = (
@@ -94,12 +93,6 @@ def require_tooth_code(value: str) -> str:
             f" 01-11, e.g. 104), got {value!r}"
         )
     return cleaned
-
-
-def require_not_future(day: date, *, field: str) -> date:
-    if day > utc_today():
-        raise ValidationError(f"{field} must not be in the future")
-    return day
 
 
 def create_dental_chart(

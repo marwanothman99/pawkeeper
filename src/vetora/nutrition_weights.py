@@ -22,8 +22,8 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
+    require_not_future,
     require_positive_id,
-    utc_today,
 )
 
 
@@ -64,9 +64,7 @@ def record_weight(
         require_bounded_int(
             body_condition_score, field="body condition score", minimum=1, maximum=9
         )
-    recorded = parse_date(recorded_on, field="recorded on")
-    if recorded > utc_today():
-        raise ValidationError("recorded on must not be in the future")
+    recorded = require_not_future(parse_date(recorded_on, field="recorded on"), field="recorded on")
     if visit_id is not None and source != "visit":
         raise ValidationError("a visit id only applies to visit-sourced weights")
     if source == "visit" and visit_id is None:

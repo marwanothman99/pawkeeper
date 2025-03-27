@@ -6,7 +6,14 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_date_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.registry import STAFF_ROLES
 from vetora.rota import (
     SHIFT_STATUSES,
@@ -43,22 +50,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add = rota.add_parser("add", help="plan a shift for a staff member at a branch")
     add.add_argument("--staff-id", type=int, required=True)
     add_branch_option(add)
-    add.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
-    add.add_argument("--ends-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(add, "--starts-at", required=True)
+    add_instant_argument(add, "--ends-at", required=True)
     add.add_argument("--role", choices=STAFF_ROLES, help="role on shift (default: their role)")
     listing = rota.add_parser("list", help="list shifts")
     add_branch_option(listing, only=True)
     listing.add_argument("--staff-id", type=int)
-    listing.add_argument("--status", choices=SHIFT_STATUSES)
-    listing.add_argument("--from", dest="from_date", help="YYYY-MM-DD")
-    listing.add_argument("--to", dest="to_date", help="YYYY-MM-DD")
-    listing.add_argument("--limit", type=int, default=500)
+    add_status_argument(listing, SHIFT_STATUSES)
+    add_date_argument(listing, "--from", dest="from_date")
+    add_date_argument(listing, "--to", dest="to_date")
+    add_limit_argument(listing, default=500)
     show = rota.add_parser("show", help="show one shift")
     show.add_argument("shift_id", type=int)
     update = rota.add_parser("update", help="move a planned shift")
     update.add_argument("shift_id", type=int)
-    update.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
-    update.add_argument("--ends-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(update, "--starts-at", required=True)
+    add_instant_argument(update, "--ends-at", required=True)
     cancel = rota.add_parser("cancel", help="cancel a shift with a reason")
     cancel.add_argument("shift_id", type=int)
     cancel.add_argument("--reason", required=True)
@@ -66,7 +73,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     complete.add_argument("shift_id", type=int)
     weeks = rota.add_parser("weeks", help="list rota weeks")
     add_branch_option(weeks, only=True)
-    weeks.add_argument("--status", choices=WEEK_STATUSES)
+    add_status_argument(weeks, WEEK_STATUSES)
     publish = rota.add_parser("publish", help="publish a branch's draft rota week")
     add_branch_option(publish)
     publish.add_argument("--week", required=True, help="any date in the week, YYYY-MM-DD")
@@ -76,8 +83,8 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     enforcement.add_argument("code", help="branch code, e.g. NORTH")
     enforcement.add_argument("state", choices=("on", "off"))
     coverage = rota.add_parser("coverage", help="vet cover and gaps per branch and day")
-    coverage.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
-    coverage.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(coverage, "--from", required=True, dest="from_date")
+    add_date_argument(coverage, "--to", required=True, dest="to_date")
     add_branch_option(coverage, only=True)
     hours = rota.add_parser("hours", help="rostered hours and overtime for one week")
     hours.add_argument("--week", required=True, help="any date in the week, YYYY-MM-DD")
@@ -91,7 +98,7 @@ def _add_swap_commands(rota: argparse._SubParsersAction[Any]) -> None:
     request.add_argument("--counterpart-shift-id", type=int, required=True)
     request.add_argument("--reason")
     listing = rota.add_parser("swaps", help="list shift swaps")
-    listing.add_argument("--status", choices=SWAP_STATUSES)
+    add_status_argument(listing, SWAP_STATUSES)
     listing.add_argument("--staff-id", type=int)
     show = rota.add_parser("swap-show", help="show one shift swap")
     show.add_argument("swap_id", type=int)

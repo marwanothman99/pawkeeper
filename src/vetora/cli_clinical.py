@@ -15,7 +15,16 @@ from vetora.care_plans import (
     create_care_plan,
     list_care_plans,
 )
-from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    add_status_verbs,
+    dispatch_table,
+)
 from vetora.clinical import (
     DIAGNOSIS_STATUSES,
     SEVERITIES,
@@ -38,22 +47,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     opening = visit.add_parser("open", help="open a visit")
-    opening.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(opening, required=True)
     opening.add_argument("--veterinarian-id", type=int, required=True)
     opening.add_argument("--appointment-id", type=int)
-    opening.add_argument("--started-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(opening, "--started-at", required=True)
     opening.add_argument("--complaint", required=True)
     opening.add_argument("--notes")
     opening.add_argument("--weight-grams", type=int)
     listing = visit.add_parser("list", help="list visits")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=("open", "closed"))
-    listing.add_argument("--limit", type=int, default=100)
+    add_animal_argument(listing)
+    add_status_argument(listing, ("open", "closed"))
+    add_limit_argument(listing, default=100)
     show = visit.add_parser("show", help="show a visit with diagnoses and treatments")
     show.add_argument("visit_id", type=int)
     closing = visit.add_parser("close", help="close a visit")
     closing.add_argument("visit_id", type=int)
-    closing.add_argument("--ended-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(closing, "--ended-at", required=True)
     closing.add_argument("--notes")
 
     diagnosis = commands.add_parser("diagnosis", help="visit diagnoses").add_subparsers(
@@ -66,7 +75,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--severity", choices=SEVERITIES, default="moderate")
     status = diagnosis.add_parser("status", help="set a diagnosis status")
     status.add_argument("diagnosis_id", type=int)
-    status.add_argument("--status", choices=DIAGNOSIS_STATUSES, required=True)
+    add_status_argument(status, DIAGNOSIS_STATUSES, required=True)
 
     treatment = commands.add_parser("treatment", help="visit treatments").add_subparsers(
         dest="action", required=True
@@ -80,7 +89,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     done = treatment.add_parser("done", help="mark a treatment done")
     done.add_argument("treatment_id", type=int)
     done.add_argument("--performed-by", type=int, required=True)
-    done.add_argument("--performed-at", help="ISO-8601 with timezone")
+    add_instant_argument(done, "--performed-at")
     cancel = treatment.add_parser("cancel", help="cancel a planned treatment")
     cancel.add_argument("treatment_id", type=int)
     cancel.set_defaults(performed_by=None, performed_at=None)
@@ -89,39 +98,39 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     record = vaccination.add_parser("record", help="record a vaccination")
-    record.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(record, required=True)
     record.add_argument("--vaccine", required=True)
-    record.add_argument("--administered-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(record, "--administered-on", required=True)
     record.add_argument("--interval-days", type=int, required=True)
     record.add_argument("--administered-by", type=int, required=True)
     record.add_argument("--batch")
     record.add_argument("--visit-id", type=int)
     due = vaccination.add_parser("due", help="list boosters due on or before a date")
-    due.add_argument("--on-or-before", required=True, help="YYYY-MM-DD")
-    due.add_argument("--limit", type=int, default=200)
+    add_date_argument(due, "--on-or-before", required=True)
+    add_limit_argument(due)
 
     plan = commands.add_parser("plan", help="recurring care plans").add_subparsers(
         dest="action", required=True
     )
     add = plan.add_parser("add", help="start a recurring care plan")
-    add.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(add, required=True)
     add.add_argument("--kind", choices=PLAN_KINDS, required=True)
     add.add_argument("--name", required=True)
     add.add_argument("--interval-days", type=int, required=True)
-    add.add_argument("--starts-on", required=True, help="YYYY-MM-DD")
-    add.add_argument("--ends-on", help="YYYY-MM-DD")
+    add_date_argument(add, "--starts-on", required=True)
+    add_date_argument(add, "--ends-on")
     add.add_argument("--price-code")
     add.add_argument("--notes")
     listing = plan.add_parser("list", help="list care plans")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=PLAN_STATUSES)
-    listing.add_argument("--limit", type=int, default=200)
+    add_animal_argument(listing)
+    add_status_argument(listing, PLAN_STATUSES)
+    add_limit_argument(listing)
     due = plan.add_parser("due", help="active plans due on or before a date")
-    due.add_argument("--on-or-before", required=True, help="YYYY-MM-DD")
-    due.add_argument("--limit", type=int, default=200)
+    add_date_argument(due, "--on-or-before", required=True)
+    add_limit_argument(due)
     complete = plan.add_parser("complete", help="record one occurrence")
     complete.add_argument("plan_id", type=int)
-    complete.add_argument("--completed-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(complete, "--completed-on", required=True)
     complete.add_argument("--visit-id", type=int)
     complete.add_argument("--administered-by", type=int, help="vaccination plans only")
     complete.add_argument("--batch")

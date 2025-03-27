@@ -14,7 +14,15 @@ from vetora.boarding import (
     reserve_stay,
 )
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    add_status_verbs,
+    dispatch_table,
+)
 from vetora.reporting_daily import occupancy
 from vetora.store import Store
 
@@ -39,18 +47,18 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     reserve = boarding.add_parser("reserve", help="reserve a stay")
-    reserve.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(reserve, required=True)
     reserve.add_argument("--kennel-id", type=int, required=True)
-    reserve.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
-    reserve.add_argument("--ends-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(reserve, "--starts-at", required=True)
+    add_instant_argument(reserve, "--ends-at", required=True)
     reserve.add_argument("--feeding-notes")
     reserve.add_argument("--medication-notes")
     listing = boarding.add_parser("list", help="list stays")
     listing.add_argument("--kennel-id", type=int)
-    listing.add_argument("--status", choices=STAY_STATUSES)
+    add_status_argument(listing, STAY_STATUSES)
     listing.add_argument("--date", help="UTC date the stay overlaps, YYYY-MM-DD")
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     add_status_verbs(
         boarding,
         {"check-in": "checked_in", "check-out": "checked_out", "cancel": "cancelled"},
