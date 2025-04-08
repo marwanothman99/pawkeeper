@@ -456,7 +456,7 @@ def test_migration_27_upgrades_a_schema_26_database(tmp_path: Path) -> None:
     connection.commit()
     connection.close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 27
+        assert upgraded.schema_version == 28
         tables = {
             row[0]
             for row in upgraded.connection.execute(
