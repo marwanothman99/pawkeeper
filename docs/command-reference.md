@@ -561,6 +561,81 @@ and done treatment counts. In strict mode these mutations are open
 to any registered actor; the named veterinarian carries the
 clinical decision.
 
+## chronic-condition / monitoring / medication-schedule / adherence / flare
+
+```text
+vetora chronic-condition add --animal-id ID --condition-code CODE
+                             --diagnosed-on YYYY-MM-DD
+                             --diagnosed-by ID [--label TEXT]
+                             [--stage TEXT] [--target-metric METRIC
+                             --target-unit UNIT
+                             --target-low-milli N
+                             --target-high-milli N]
+                             [--review-interval-days N]
+                             [--next-review-on YYYY-MM-DD]
+                             [--notes TEXT]
+vetora chronic-condition show ID
+vetora chronic-condition list [--animal-id ID] [--status STATUS]
+                              [--condition-code CODE] [--limit N]
+vetora chronic-condition status ID --status STATUS
+                                [--reason TEXT] [--on YYYY-MM-DD]
+vetora chronic-condition review ID [--reviewed-on YYYY-MM-DD]
+vetora chronic-condition review-due [--as-of YYYY-MM-DD] [--limit N]
+vetora chronic-condition summary --animal-id ID [--as-of YYYY-MM-DD]
+vetora monitoring record --condition-id ID --metric METRIC
+                         --value-milli N --unit UNIT
+                         --recorded-by NAME [--recorded-at ISO8601]
+                         [--source clinic|home|lab]
+                         [--lab-order-id ID]
+vetora monitoring list --condition-id ID [--metric METRIC]
+                       [--limit N]
+vetora medication-schedule add --condition-id ID --drug-name NAME
+                               --dose-text TEXT
+                               --frequency-per-day 1-6
+                               --starts-on YYYY-MM-DD
+                               [--ends-on YYYY-MM-DD]
+                               --prescribed-by ID [--medicine-id ID]
+vetora medication-schedule list --condition-id ID
+                                [--status STATUS] [--limit N]
+vetora medication-schedule pause|resume|stop ID [--on YYYY-MM-DD]
+vetora adherence log --schedule-id ID --due-on YYYY-MM-DD
+                     --taken|--missed --recorded-by NAME
+                     [--note TEXT]
+vetora adherence report --schedule-id ID [--from-on YYYY-MM-DD]
+                        [--to-on YYYY-MM-DD]
+vetora flare start --condition-id ID --started-on YYYY-MM-DD
+                   --severity mild|moderate|severe --signs TEXT
+                   --recorded-by NAME [--treatment-notes TEXT]
+vetora flare end ID --ended-on YYYY-MM-DD [--treatment-notes TEXT]
+vetora flare list --condition-id ID [--limit N]
+```
+
+Condition codes are `diabetes`, `ckd`, `hyperthyroid`, `epilepsy`,
+`arthritis` and `other` (which needs `--label`); one open condition
+per animal, code and label. The diagnosing and prescribing
+veterinarians must be active, and diagnosis, reading, adherence and
+flare dates are never in the future. The target range is all-or-none
+- metric, unit and both milli-unit bounds, low below high - and
+metrics (`glucose`, `fructosamine`, `creatinine`, `sdma`, `t4`,
+`weight`, `seizure_count`, `pain_score`, `other`) each allow only
+their own units, with plausible value ceilings. A reading's
+`in_target` is derived when metric and unit match the target, else
+`null`; a lab-order link needs `--source lab` and the same animal's
+order. Conditions move `active <-> remission`, either can resolve
+(reason and `--on` required, then final and closed to new readings,
+schedules and flares), and `review` advances the next review date
+one interval. The same drug cannot be scheduled over overlapping
+windows for one condition, paused schedules included; schedules move
+`active <-> paused` and stop final, closing the window. Adherence
+logs once per due day inside the schedule window; `report` gives the
+taken percent of logged days (SQL) and the current missed streak
+over the window (default the last 30 days). One flare may be open
+per condition. `summary` reports latest reading per metric,
+in-target percent, 30-day adherence percent, open flares and review
+overdue days per condition. In strict mode these mutations are open
+to any registered actor; the named veterinarian carries the
+clinical decision.
+
 ## tele-consult
 
 ```text
@@ -999,7 +1074,9 @@ tele_consents, tele_notes, referrals, referral_documents,
 referral_notes, owner_preferences, communication_consents,
 communications, suppliers, purchase_orders, purchase_order_lines,
 pay_rates, timesheet_periods, timesheet_entries, dental_charts,
-tooth_findings, dental_treatments and audit_log.
+tooth_findings, dental_treatments, chronic_conditions,
+monitoring_readings, medication_schedules, adherence_logs,
+flare_episodes and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
