@@ -46,18 +46,23 @@ class ReviewDueCondition(ChronicCondition):
     days_overdue: int
 
 
-class MonitoringReading(TypedDict):
+class _ConditionRecord(TypedDict):
+    """The identity every condition child row carries."""
+
     id: int
     condition_id: int
+    recorded_by: str
+    created_at: str
+
+
+class MonitoringReading(_ConditionRecord):
     metric: str
     value_milli: int
     unit: str
     recorded_at: str
     source: str
-    recorded_by: str
     lab_order_id: int | None
     in_target: bool | None
-    created_at: str
 
 
 class MedicationSchedule(TypedDict):
@@ -99,16 +104,12 @@ class AdherenceReport(TypedDict):
     missed_streak: int
 
 
-class FlareEpisode(TypedDict):
-    id: int
-    condition_id: int
+class FlareEpisode(_ConditionRecord):
     started_on: str
     ended_on: str | None
     severity: str
     signs: str
     treatment_notes: str | None
-    recorded_by: str
-    created_at: str
 
 
 class ChronicConditionDetail(TypedDict):

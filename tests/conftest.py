@@ -288,6 +288,16 @@ def seed_legacy_invoice_reminder(
     connection.close()
 
 
+def seed_legacy_owner(connection: sqlite3.Connection) -> None:
+    """Owner 1 as an old build left her, for upgrade tests; closes."""
+    connection.execute(
+        "INSERT INTO owners (id, full_name, email, created_at)"
+        " VALUES (1, 'Ada', 'ada@example.com', '2026-01-01T00:00:00Z')"
+    )
+    connection.commit()
+    connection.close()
+
+
 def table_names(store: Store) -> set[str]:
     return {
         row[0]

@@ -19,6 +19,8 @@ from conftest import (
     ok_json_as,
     schedule_surgery_case,
     seed_cli_clinic,
+    seed_legacy_owner,
+    table_names,
 )
 from vetora.clinical import open_visit
 from vetora.dental import (
@@ -449,22 +451,10 @@ def test_dental_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtur
 def test_migration_27_upgrades_a_schema_26_database(tmp_path: Path) -> None:
     path = tmp_path / "legacy.db"
     connection = database_at_schema(path, 26)
-    connection.execute(
-        "INSERT INTO owners (id, full_name, email, created_at)"
-        " VALUES (1, 'Ada', 'ada@example.com', '2026-01-01T00:00:00Z')"
-    )
-    connection.commit()
-    connection.close()
+    seed_legacy_owner(connection)
     with Store(path) as upgraded:
         assert upgraded.schema_version == 28
-        tables = {
-            row[0]
-            for row in upgraded.connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-                " AND name LIKE 'dental%' OR name = 'tooth_findings'"
-            )
-        }
-        assert tables == {"dental_charts", "dental_treatments", "tooth_findings"}
+        assert {"dental_charts", "dental_treatments", "tooth_findings"} <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
         assert owner[0] == "Ada"
         assert health_report(upgraded)["counts"]["dental_charts"] == 0

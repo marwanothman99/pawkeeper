@@ -15,6 +15,8 @@ from conftest import (
     err_cli_as,
     ok_json_as,
     seed_cli_clinic,
+    seed_legacy_owner,
+    table_names,
 )
 from vetora.chronic import (
     change_condition_status,
@@ -572,7 +574,7 @@ def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
         "30",
     )
     assert condition["next_review_on"] == "2026-03-03"
-    reading = run(
+    record_argv = (
         "monitoring",
         "record",
         "--condition-id",
@@ -581,6 +583,9 @@ def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
         "glucose",
         "--value-milli",
         "8000",
+    )
+    reading = run(
+        *record_argv,
         "--unit",
         "mmol/L",
         "--recorded-by",
@@ -607,28 +612,18 @@ def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
         "--prescribed-by",
         "1",
     )
-    run(
-        "adherence",
-        "log",
-        "--schedule-id",
-        "1",
-        "--due-on",
-        "2026-02-10",
-        "--taken",
-        "--recorded-by",
-        "owner",
-    )
-    run(
-        "adherence",
-        "log",
-        "--schedule-id",
-        "1",
-        "--due-on",
-        "2026-02-11",
-        "--missed",
-        "--recorded-by",
-        "owner",
-    )
+    for due_on, flag in (("2026-02-10", "--taken"), ("2026-02-11", "--missed")):
+        run(
+            "adherence",
+            "log",
+            "--schedule-id",
+            "1",
+            "--due-on",
+            due_on,
+            flag,
+            "--recorded-by",
+            "owner",
+        )
     report = run(
         "adherence",
         "report",
@@ -678,21 +673,7 @@ def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
     )
     assert run("medication-schedule", "stop", "1", "--on", "2026-03-10")["status"] == "stopped"
     code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "monitoring",
-        "record",
-        "--condition-id",
-        "1",
-        "--metric",
-        "glucose",
-        "--value-milli",
-        "8000",
-        "--unit",
-        "kg",
-        "--recorded-by",
-        "owner",
+        db, ACTOR, capsys, *record_argv, "--unit", "kg", "--recorded-by", "owner"
     )
     assert code == 2 and "unit for glucose" in err
     code, err = err_cli_as(db, ACTOR, capsys, "chronic-condition", "show", "99")
@@ -702,30 +683,16 @@ def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixtu
 def test_migration_28_upgrades_a_schema_27_database(tmp_path: Path) -> None:
     path = tmp_path / "legacy.db"
     connection = database_at_schema(path, 27)
-    connection.execute(
-        "INSERT INTO owners (id, full_name, email, created_at)"
-        " VALUES (1, 'Ada', 'ada@example.com', '2026-01-01T00:00:00Z')"
-    )
-    connection.commit()
-    connection.close()
+    seed_legacy_owner(connection)
     with Store(path) as upgraded:
         assert upgraded.schema_version == 28
-        tables = {
-            row[0]
-            for row in upgraded.connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-                " AND (name LIKE 'chronic%' OR name LIKE 'monitoring%'"
-                " OR name LIKE 'medication%' OR name LIKE 'adherence%'"
-                " OR name LIKE 'flare%')"
-            )
-        }
-        assert tables == {
+        assert {
             "chronic_conditions",
             "monitoring_readings",
             "medication_schedules",
             "adherence_logs",
             "flare_episodes",
-        }
+        } <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
         assert owner[0] == "Ada"
         assert health_report(upgraded)["counts"]["chronic_conditions"] == 0
