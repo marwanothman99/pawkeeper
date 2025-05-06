@@ -5,7 +5,15 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_group,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.referral_lifecycle import expire_referrals, transition_referral
 from vetora.referral_records import (
     add_referral_document,
@@ -62,12 +70,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     create.add_argument("--expires-on", help="response deadline (default by urgency)")
     listing = referral.add_parser("list", help="list referrals, newest first")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=STATUSES)
+    add_animal_argument(listing)
+    add_status_argument(listing, STATUSES)
     listing.add_argument("--urgency", choices=URGENCIES)
     listing.add_argument("--from-branch", help="origin branch code")
     listing.add_argument("--to-branch", help="destination branch code")
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     for verb, help_text in _ID_ONLY.items():
         referral.add_parser(verb, help=help_text).add_argument("referral_id", type=int)
     for verb, (_status, _extra) in _TRANSITION_VERBS.items():
@@ -84,7 +92,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
             )
         if verb == "complete":
             step.add_argument("--outcome", required=True)
-        step.add_argument("--at", help="ISO-8601 with timezone")
+        add_instant_argument(step, "--at")
     expire = referral.add_parser("expire", help="expire sent referrals past their window")
     expire.add_argument("--on", help="sweep date (default today, UTC)")
     document = referral.add_parser("document", help="attach a document to the checklist")
@@ -98,7 +106,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     awaiting.add_argument("--urgency", choices=URGENCIES)
     awaiting.add_argument("--to-branch", help="destination branch code")
     awaiting.add_argument("--as-of", help="report date (default today, UTC)")
-    awaiting.add_argument("--limit", type=int, default=200)
+    add_limit_argument(awaiting)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {

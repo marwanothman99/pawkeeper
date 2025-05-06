@@ -6,7 +6,14 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.inventory import create_medicine, list_medicines
 from vetora.procurement_suppliers import set_medicine_supplier
 from vetora.stock import adjust_stock, dispense, receive_stock
@@ -51,7 +58,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     receive = medicine.add_parser("receive", help="receive stock into a batch")
     receive.add_argument("--sku", required=True)
     receive.add_argument("--lot", required=True)
-    receive.add_argument("--expires-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(receive, "--expires-on", required=True)
     receive.add_argument("--quantity", type=int, required=True)
     receive.add_argument("--reason", default="delivery")
     receive.add_argument("--witness")
@@ -59,7 +66,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     dispensing = medicine.add_parser("dispense", help="dispense FEFO to an animal")
     dispensing.add_argument("--sku", required=True)
     dispensing.add_argument("--quantity", type=int, required=True)
-    dispensing.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(dispensing, required=True)
     dispensing.add_argument("--visit-id", type=int)
     dispensing.add_argument("--reason", default="treatment")
     dispensing.add_argument("--witness")
@@ -80,7 +87,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_branch_option(expiring, only=True)
     history = medicine.add_parser("history", help="movement history for a medicine")
     history.add_argument("--sku", required=True)
-    history.add_argument("--limit", type=int, default=200)
+    add_limit_argument(history)
     transfer = medicine.add_parser("transfer", help="transfer stock between branches")
     transfer.add_argument("--sku", required=True)
     transfer.add_argument("--quantity", type=int, required=True)
@@ -91,18 +98,18 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     register = medicine.add_parser("register", help="controlled-drug register")
     register.add_argument("--sku")
     add_branch_option(register, only=True)
-    register.add_argument("--limit", type=int, default=200)
+    add_limit_argument(register)
 
     count = commands.add_parser("stock-count", help="physical stock counts").add_subparsers(
         dest="action", required=True
     )
     start = count.add_parser("start", help="snapshot expected quantities")
-    start.add_argument("--counted-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(start, "--counted-on", required=True)
     add_branch_option(start)
     listing = count.add_parser("list", help="list stock counts")
-    listing.add_argument("--status", choices=COUNT_STATUSES)
+    add_status_argument(listing, COUNT_STATUSES)
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=50)
+    add_limit_argument(listing, default=50)
     lines = count.add_parser("lines", help="count lines with variances")
     lines.add_argument("count_id", type=int)
     record = count.add_parser("record", help="record a counted quantity")

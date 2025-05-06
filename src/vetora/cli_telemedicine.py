@@ -5,7 +5,15 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_group,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.store import Store
 from vetora.telemedicine import (
     CHANNELS,
@@ -39,10 +47,10 @@ _TRANSITION_VERBS: dict[str, tuple[str, tuple[str, ...]]] = {
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     consult = add_group(commands, "tele-consult", "telemedicine consultations")
     book = consult.add_parser("book", help="book a tele consult for an animal")
-    book.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(book, required=True)
     book.add_argument("--veterinarian-id", type=int, required=True)
     book.add_argument("--channel", choices=CHANNELS, required=True)
-    book.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(book, "--starts-at", required=True)
     book.add_argument("--duration-minutes", type=int, required=True)
     book.add_argument("--reason", required=True)
     book.add_argument("--branch", help="branch code the consult sits on")
@@ -54,22 +62,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         help="recording is planned, so recording consent gates the start",
     )
     listing = consult.add_parser("list", help="list tele consults")
-    listing.add_argument("--animal-id", type=int)
+    add_animal_argument(listing)
     listing.add_argument("--veterinarian-id", type=int)
-    listing.add_argument("--status", choices=STATUSES)
+    add_status_argument(listing, STATUSES)
     listing.add_argument("--channel", choices=CHANNELS)
     listing.add_argument("--branch", help="branch code")
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     show = consult.add_parser("show", help="show one tele consult")
     show.add_argument("consult_id", type=int)
     consent = consult.add_parser("consent", help="record an owner consent decision")
     consent.add_argument("consult_id", type=int)
     consent.add_argument("--type", choices=CONSENT_TYPES, required=True, dest="consent_type")
-    consent.add_argument("--status", choices=CONSENT_STATUSES, required=True)
+    add_status_argument(consent, CONSENT_STATUSES, required=True)
     consent.add_argument("--method", choices=CONSENT_METHODS, required=True)
     consent.add_argument("--owner-id", type=int, help="must be the animal's owner")
     consent.add_argument("--notes")
-    consent.add_argument("--at", help="ISO-8601 with timezone")
+    add_instant_argument(consent, "--at")
     consents = consult.add_parser("consents", help="list a consult's consent history")
     consents.add_argument("consult_id", type=int)
     for verb, (_status, _extra) in _TRANSITION_VERBS.items():
@@ -82,7 +90,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
             step.add_argument("--follow-up-required", action="store_true")
         if verb in ("cancel", "no-show", "fail"):
             step.add_argument("--reason", required=verb == "fail")
-        step.add_argument("--at", help="ISO-8601 with timezone")
+        add_instant_argument(step, "--at")
     note = consult.add_parser("note", help="add a note, advice or prescription reference")
     note.add_argument("consult_id", type=int)
     note.add_argument("--kind", choices=NOTE_KINDS, default="note")

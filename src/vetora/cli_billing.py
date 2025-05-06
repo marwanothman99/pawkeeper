@@ -14,7 +14,13 @@ from vetora.billing import (
     list_invoices,
     void_invoice,
 )
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
 from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
@@ -55,8 +61,8 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     line.add_argument("--unit-price")
     listing = invoice.add_parser("list", help="list invoices with balances")
     listing.add_argument("--owner-id", type=int)
-    listing.add_argument("--status", choices=INVOICE_STATUSES)
-    listing.add_argument("--limit", type=int, default=100)
+    add_status_argument(listing, INVOICE_STATUSES)
+    add_limit_argument(listing, default=100)
     show = invoice.add_parser("show", help="show an invoice with lines and payments")
     show.add_argument("invoice_id", type=int)
     issue = invoice.add_parser("issue", help="issue a draft invoice (not its creator)")
@@ -69,7 +75,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     pay.add_argument("--amount", required=True)
     pay.add_argument("--method", choices=PAYMENT_METHODS, required=True)
     pay.add_argument("--reference")
-    pay.add_argument("--paid-at", help="ISO-8601 with timezone")
+    add_instant_argument(pay, "--paid-at")
     from_boarding = invoice.add_parser("from-boarding", help="draft an invoice for a stay")
     from_boarding.add_argument("--stay-id", type=int, required=True)
     from_boarding.add_argument("--price-code")
@@ -92,7 +98,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     refund.add_argument("--amount", required=True)
     refund.add_argument("--method", choices=PAYMENT_METHODS, required=True)
     refund.add_argument("--reference")
-    refund.add_argument("--paid-at", help="ISO-8601 with timezone")
+    add_instant_argument(refund, "--paid-at")
 
 
 # Dispatch table, as in cli_registry: (command, action) -> domain

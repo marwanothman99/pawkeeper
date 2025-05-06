@@ -6,7 +6,17 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_group, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_group,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    add_status_verbs,
+    dispatch_table,
+)
 from vetora.service_bookings import (
     BOOKING_STATUSES,
     book_service,
@@ -69,33 +79,33 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     purchase = add_group(commands, "package-purchase", "packages bought for an animal")
     buy = purchase.add_parser("buy", help="buy a package for an animal")
-    buy.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(buy, required=True)
     buy.add_argument("--package-code", required=True)
     buy.add_argument("--purchased-on", help="YYYY-MM-DD (default today, UTC)")
     listing = purchase.add_parser("list", help="list package purchases")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=PURCHASE_STATUSES)
-    listing.add_argument("--limit", type=int, default=200)
+    add_animal_argument(listing)
+    add_status_argument(listing, PURCHASE_STATUSES)
+    add_limit_argument(listing)
     cancel = purchase.add_parser("cancel", help="cancel an unused purchase")
     cancel.add_argument("purchase_id", type=int)
     expire = purchase.add_parser("expire", help="expire purchases past validity")
-    expire.add_argument("--as-of", required=True, help="YYYY-MM-DD")
+    add_date_argument(expire, "--as-of", required=True)
 
     booking = add_group(commands, "service-booking", "grooming and daycare bookings")
     book = booking.add_parser("book", help="book a grooming/daycare session")
-    book.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(book, required=True)
     book.add_argument("--area-id", type=int, required=True)
-    book.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
-    book.add_argument("--ends-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(book, "--starts-at", required=True)
+    add_instant_argument(book, "--ends-at", required=True)
     book.add_argument("--package-purchase-id", type=int)
     book.add_argument("--notes")
     listing = booking.add_parser("list", help="list service bookings")
-    listing.add_argument("--animal-id", type=int)
+    add_animal_argument(listing)
     listing.add_argument("--area-id", type=int)
-    listing.add_argument("--status", choices=BOOKING_STATUSES)
+    add_status_argument(listing, BOOKING_STATUSES)
     listing.add_argument("--date", help="UTC date the booking overlaps, YYYY-MM-DD")
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     add_status_verbs(booking, _STATUS_VERBS, id_dest="booking_id", noun="a booking", at=True)
 
 

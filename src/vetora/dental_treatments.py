@@ -23,11 +23,7 @@ from vetora.common import (
     require_same_animal,
     require_transition,
 )
-from vetora.dental import (
-    get_dental_chart,
-    require_not_future,
-    require_tooth_code,
-)
+from vetora.dental import get_dental_chart, require_tooth_code
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.registry import get_animal, require_active_veterinarian
@@ -43,6 +39,7 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
+    require_not_future,
     require_positive_id,
     utc_today,
 )

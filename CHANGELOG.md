@@ -5,6 +5,42 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-22
+
+### Added
+
+- Chronic disease management (schema 28): a chronic condition
+  registers a long-lived diagnosis (`diabetes`, `ckd`,
+  `hyperthyroid`, `epilepsy`, `arthritis` or a labelled `other`)
+  with the diagnosing veterinarian, an optional stage, a review
+  cadence and an all-or-none target range for one monitoring
+  metric in integer milli-units. Monitoring readings (clinic, home
+  or a same-animal lab order) follow per-metric unit allowlists and
+  plausible value ceilings, with `in_target` derived only when
+  metric and unit match the target. Medication schedules prescribe
+  one drug over a window - the same drug cannot overlap itself,
+  paused schedules included - and move active/paused/stopped;
+  adherence is logged once per due day inside the window, with the
+  report's taken percent computed in SQL plus the current missed
+  streak. Flare episodes record exacerbations, one open per
+  condition. Conditions move `active <-> remission` and resolve
+  only with a reason and date, after which the record closes to
+  new readings, schedules and flares. `chronic-condition
+  review-due` lists open conditions whose review has arrived and
+  `summary` reports latest readings, in-target and adherence
+  percents, open flares and review overdue days per condition.
+  Typed `results_chronic` shapes from the start, health counts,
+  and export-only transfer entities.
+- Consolidation in the touched code, deleting the copies: the
+  shared `--animal-id`, date, instant, `--status` and defaulted
+  `--limit` CLI arguments are `cli_dispatch` helpers used by every
+  CLI module; `require_not_future` and `overdue_days` live in
+  `validation`, replacing the dental copy, the hand-rolled future
+  checks in nutrition and registry birth dates, and the copied
+  overdue arithmetic; health counts generate their UNION ALL from
+  the closed literal table list; migration-upgrade tests share
+  `seed_legacy_owner` from conftest.
+
 ## [0.33.0] - 2026-12-22
 
 ### Added

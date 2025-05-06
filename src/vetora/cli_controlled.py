@@ -12,7 +12,13 @@ from typing import Any
 
 from vetora import controlled_cases, controlled_signoffs
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_date_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit
 from vetora.controlled_export import export_register, verify_register_export
 from vetora.controlled_reports import activity_report, waste_audit
@@ -20,8 +26,8 @@ from vetora.store import Store
 
 
 def _period(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
-    parser.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(parser, "--from", required=True, dest="from_date")
+    add_date_argument(parser, "--to", required=True, dest="to_date")
     parser.add_argument("--sku", help="one controlled medicine")
     add_branch_option(parser, only=True)
 
@@ -53,10 +59,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     opening.add_argument("--stock-count-id", type=int)
     add_branch_option(opening)
     listing = controlled.add_parser("investigation-list", help="list discrepancy cases")
-    listing.add_argument("--status", choices=controlled_cases.INVESTIGATION_STATUSES)
+    add_status_argument(listing, controlled_cases.INVESTIGATION_STATUSES)
     listing.add_argument("--sku")
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=100)
+    add_limit_argument(listing, default=100)
     for verb, help_text in (
         ("investigation-show", "show a case with its notes timeline"),
         ("investigation-start", "start investigating a case"),
@@ -80,13 +86,13 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     signoff.add_argument("--counted-quantity", type=int, required=True)
     signoff.add_argument("--counted-by", required=True)
     signoff.add_argument("--unit-price", required=True, help="exact decimal per unit")
-    signoff.add_argument("--period-start", required=True, help="YYYY-MM-DD")
-    signoff.add_argument("--period-end", required=True, help="YYYY-MM-DD")
+    add_date_argument(signoff, "--period-start", required=True)
+    add_date_argument(signoff, "--period-end", required=True)
     add_branch_option(signoff)
     signoffs = controlled.add_parser("signoffs", help="list reconciliation sign-offs")
     signoffs.add_argument("--sku")
     add_branch_option(signoffs, only=True)
-    signoffs.add_argument("--limit", type=int, default=100)
+    add_limit_argument(signoffs, default=100)
 
 
 def _period_report(function: Any) -> Any:

@@ -6,7 +6,14 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_group, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_date_argument,
+    add_group,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.payroll import (
     ENTRY_KINDS,
     PERIOD_STATUSES,
@@ -35,20 +42,20 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     setting = rate.add_parser("set", help="state or correct an hourly rate")
     setting.add_argument("--staff-id", type=int, required=True)
     setting.add_argument("--hourly", required=True, help="decimal, e.g. 25.50")
-    setting.add_argument("--effective-from", required=True, help="YYYY-MM-DD")
+    add_date_argument(setting, "--effective-from", required=True)
     listing = rate.add_parser("list", help="list pay rates")
     listing.add_argument("--staff-id", type=int)
-    listing.add_argument("--limit", type=int, default=500)
+    add_limit_argument(listing, default=500)
 
     sheet = add_group(commands, "timesheet", "staff hours from rotas, approved and exported")
     create = sheet.add_parser("create", help="open a pay period for one branch")
-    create.add_argument("--starts-on", required=True, help="YYYY-MM-DD")
-    create.add_argument("--ends-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(create, "--starts-on", required=True)
+    add_date_argument(create, "--ends-on", required=True)
     add_branch_option(create)
     periods = sheet.add_parser("list", help="list pay periods, newest first")
     add_branch_option(periods, only=True)
-    periods.add_argument("--status", choices=PERIOD_STATUSES)
-    periods.add_argument("--limit", type=int, default=200)
+    add_status_argument(periods, PERIOD_STATUSES)
+    add_limit_argument(periods)
     for verb, help_text in (
         ("show", "show one period with its entries"),
         ("generate", "reconcile entries with the published rota"),

@@ -6,7 +6,15 @@ import argparse
 from typing import Any
 
 from vetora import claim_lifecycle, claim_payouts, claims, insurance
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.store import Store
 
 
@@ -30,22 +38,22 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     add = policy.add_parser("add", help="record a policy for an animal")
     add.add_argument("--insurer-id", type=int, required=True)
-    add.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(add, required=True)
     add.add_argument("--policy-number", required=True)
     add.add_argument("--coverage-percent", type=int, required=True)
     add.add_argument("--annual-limit", required=True, help="decimal amount")
     add.add_argument("--deductible", default="0", help="decimal amount")
     add.add_argument("--excess", default="0", help="per-claim excess, decimal amount")
     add.add_argument("--copay-percent", type=int, default=0)
-    add.add_argument("--starts-on", required=True, help="YYYY-MM-DD")
-    add.add_argument("--ends-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(add, "--starts-on", required=True)
+    add_date_argument(add, "--ends-on", required=True)
     add.add_argument("--exclusion-code", action="append", default=[])
     add.add_argument("--exclusion-text", action="append", default=[])
     listing = policy.add_parser("list", help="list policies")
-    listing.add_argument("--animal-id", type=int)
+    add_animal_argument(listing)
     listing.add_argument("--insurer-id", type=int)
-    listing.add_argument("--status", choices=insurance.POLICY_STATUSES)
-    listing.add_argument("--limit", type=int, default=200)
+    add_status_argument(listing, insurance.POLICY_STATUSES)
+    add_limit_argument(listing)
     show = policy.add_parser("show", help="show a policy with exclusions and usage")
     show.add_argument("policy_id", type=int)
     for verb in ("lapse", "cancel"):
@@ -66,7 +74,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     create = claim.add_parser("create", help="draft a claim from issued invoices")
     create.add_argument("--policy-id", type=int, required=True)
     create.add_argument("--invoice-id", type=int, action="append", required=True)
-    create.add_argument("--incident-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(create, "--incident-on", required=True)
     create.add_argument("--description", required=True)
     create.add_argument("--visit-id", type=int)
     create.add_argument("--diagnosis-code")
@@ -74,38 +82,38 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = claim.add_parser("list", help="list claims")
     listing.add_argument("--policy-id", type=int)
     listing.add_argument("--insurer-id", type=int)
-    listing.add_argument("--status", choices=claims.CLAIM_STATUSES)
-    listing.add_argument("--limit", type=int, default=200)
+    add_status_argument(listing, claims.CLAIM_STATUSES)
+    add_limit_argument(listing)
     show = claim.add_parser("show", help="show a claim with lines, checklist and payouts")
     show.add_argument("claim_id", type=int)
     document = claim.add_parser("document", help="attach a checklist document")
     document.add_argument("claim_id", type=int)
     document.add_argument("--kind", choices=claims.DOCUMENT_KINDS, required=True)
     document.add_argument("--reference", required=True)
-    document.add_argument("--received-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(document, "--received-on", required=True)
     submit = claim.add_parser("submit", help="submit a draft claim to the insurer")
     submit.add_argument("claim_id", type=int)
-    submit.add_argument("--submitted-at", help="ISO-8601 with timezone")
+    add_instant_argument(submit, "--submitted-at")
     review = claim.add_parser("review", help="mark a submitted claim under review")
     review.add_argument("claim_id", type=int)
     decide = claim.add_parser("decide", help="record the insurer decision")
     decide.add_argument("claim_id", type=int)
     decide.add_argument("--approved", required=True, help="decimal amount; 0 denies")
     decide.add_argument("--denial-reason")
-    decide.add_argument("--decided-at", help="ISO-8601 with timezone")
+    add_instant_argument(decide, "--decided-at")
     payout = claim.add_parser("payout", help="reconcile an insurer payout to an invoice")
     payout.add_argument("claim_id", type=int)
     payout.add_argument("--invoice-id", type=int, required=True)
     payout.add_argument("--amount", required=True, help="decimal amount")
     payout.add_argument("--reference")
-    payout.add_argument("--paid-at", help="ISO-8601 with timezone")
+    add_instant_argument(payout, "--paid-at")
     close = claim.add_parser("close", help="close a denied or paid claim")
     close.add_argument("claim_id", type=int)
     ageing = claim.add_parser("ageing", help="open claims by days since submission")
-    ageing.add_argument("--on", dest="on_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(ageing, "--on", required=True, dest="on_date")
     summary = claim.add_parser("insurer-summary", help="per-insurer claim outcomes")
-    summary.add_argument("--from", dest="from_date", help="YYYY-MM-DD")
-    summary.add_argument("--to", dest="to_date", help="YYYY-MM-DD")
+    add_date_argument(summary, "--from", dest="from_date")
+    add_date_argument(summary, "--to", dest="to_date")
 
 
 def _create_policy(store: Store, **kwargs: Any) -> Any:

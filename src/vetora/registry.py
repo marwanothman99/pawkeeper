@@ -11,8 +11,6 @@ transaction, audit the mutation, and return typed result dicts (see
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
-
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import audit_now, fetch_result, fetch_results
 from vetora.common import insert_or_conflict as _insert
@@ -33,10 +31,12 @@ from vetora.validation import (
     escape_like,
     optional_phone,
     optional_text,
+    parse_date,
     require_actor,
     require_choice,
     require_email,
     require_limit,
+    require_not_future,
     require_positive_id,
     require_text,
     require_weight_grams,
@@ -159,12 +159,7 @@ def _validate_birth_date(value: str | None) -> str | None:
     cleaned = optional_text(value, field="birth date", max_length=10)
     if cleaned is None:
         return None
-    try:
-        parsed = date.fromisoformat(cleaned)
-    except ValueError as exc:
-        raise ValidationError(f"birth date is not an ISO date: {value!r}") from exc
-    if parsed > datetime.now(timezone.utc).date():
-        raise ValidationError("birth date must not be in the future")
+    parsed = require_not_future(parse_date(cleaned, field="birth date"), field="birth date")
     return parsed.isoformat()
 
 

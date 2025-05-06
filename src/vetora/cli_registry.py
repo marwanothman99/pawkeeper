@@ -6,7 +6,15 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, add_status_verbs, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    add_status_verbs,
+    dispatch_table,
+)
 from vetora.registry import (
     ROOM_KINDS,
     SEXES,
@@ -50,7 +58,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--address")
     listing = owner.add_parser("list", help="list owners")
     listing.add_argument("--search")
-    listing.add_argument("--limit", type=int, default=100)
+    add_limit_argument(listing, default=100)
 
     animal = commands.add_parser("animal", help="manage animals").add_subparsers(
         dest="action", required=True
@@ -67,7 +75,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--weight-grams", type=int)
     listing = animal.add_parser("list", help="list animals")
     listing.add_argument("--owner-id", type=int)
-    listing.add_argument("--limit", type=int, default=100)
+    add_limit_argument(listing, default=100)
 
     staff = commands.add_parser("staff", help="manage staff").add_subparsers(
         dest="action", required=True
@@ -95,18 +103,18 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "appointment", help="book and track appointments"
     ).add_subparsers(dest="action", required=True)
     book = appointment.add_parser("book", help="book an appointment")
-    book.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(book, required=True)
     book.add_argument("--veterinarian-id", type=int, required=True)
     book.add_argument("--room-id", type=int, required=True)
-    book.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(book, "--starts-at", required=True)
     book.add_argument("--duration-minutes", type=int, default=30)
     book.add_argument("--reason", required=True)
     listing = appointment.add_parser("list", help="list appointments")
-    listing.add_argument("--status", choices=STATUSES)
+    add_status_argument(listing, STATUSES)
     listing.add_argument("--veterinarian-id", type=int)
     listing.add_argument("--date", help="UTC date, YYYY-MM-DD")
     add_branch_option(listing, only=True)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     add_status_verbs(
         appointment,
         {
@@ -122,32 +130,32 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     summary.add_argument("--date", required=True, help="UTC date, YYYY-MM-DD")
     move = appointment.add_parser("reschedule", help="move a booked appointment")
     move.add_argument("appointment_id", type=int)
-    move.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(move, "--starts-at", required=True)
     move.add_argument("--duration-minutes", type=int)
 
     waitlist = commands.add_parser("waitlist", help="appointment waitlist").add_subparsers(
         dest="action", required=True
     )
     add = waitlist.add_parser("add", help="add an animal to the waitlist")
-    add.add_argument("--animal-id", type=int, required=True)
-    add.add_argument("--earliest-at", required=True, help="ISO-8601 with timezone")
-    add.add_argument("--latest-at", required=True, help="ISO-8601 with timezone")
+    add_animal_argument(add, required=True)
+    add_instant_argument(add, "--earliest-at", required=True)
+    add_instant_argument(add, "--latest-at", required=True)
     add.add_argument("--duration-minutes", type=int, default=30)
     add.add_argument("--reason", required=True)
     add.add_argument("--veterinarian-id", type=int)
     add.add_argument("--room-id", type=int)
     listing = waitlist.add_parser("list", help="list waitlist entries")
-    listing.add_argument("--status", choices=WAITLIST_STATUSES, default="waiting")
-    listing.add_argument("--limit", type=int, default=200)
+    add_status_argument(listing, WAITLIST_STATUSES, default="waiting")
+    add_limit_argument(listing)
     cancel = waitlist.add_parser("cancel", help="cancel a waiting entry")
     cancel.add_argument("entry_id", type=int)
     promote = waitlist.add_parser("promote", help="book a waiting entry into a slot")
     promote.add_argument("entry_id", type=int)
-    promote.add_argument("--starts-at", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(promote, "--starts-at", required=True)
     promote.add_argument("--veterinarian-id", type=int)
     promote.add_argument("--room-id", type=int)
     expire = waitlist.add_parser("expire", help="expire entries whose window has passed")
-    expire.add_argument("--before", required=True, help="ISO-8601 with timezone")
+    add_instant_argument(expire, "--before", required=True)
 
 
 # Dispatch table, as in cli_surgery: (command, action) -> domain

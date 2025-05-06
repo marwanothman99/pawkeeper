@@ -19,7 +19,7 @@ from vetora.results_dental import (
     dental_treatment_from_row,
 )
 from vetora.store import Store
-from vetora.validation import parse_as_of, parse_date, require_limit
+from vetora.validation import overdue_days, parse_as_of, require_limit
 
 
 def overdue_dental_treatments(
@@ -38,7 +38,7 @@ def overdue_dental_treatments(
     return [
         {
             **row,
-            "days_overdue": (today - parse_date(row["planned_on"], field="planned on")).days,
+            "days_overdue": overdue_days(today, row["planned_on"], field="planned on"),
         }
         for row in rows
     ]

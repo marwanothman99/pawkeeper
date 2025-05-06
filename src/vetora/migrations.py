@@ -1,7 +1,7 @@
 """Append-only schema migrations, assembled from era modules.
 
 Never edit a shipped entry; add the next version to the latest era
-module (``migrations_dental``). ``Store`` checks the assembled versions
+module (``migrations_chronic``). ``Store`` checks the assembled versions
 are contiguous from 1 and applies each atomically, so an existing
 database upgrades through exactly the same SQL in the same order as
 a fresh one.
@@ -9,6 +9,7 @@ a fresh one.
 
 from __future__ import annotations
 
+from vetora.migrations_chronic import CHRONIC_MIGRATIONS
 from vetora.migrations_communications import COMMUNICATIONS_MIGRATIONS
 from vetora.migrations_controlled import CONTROLLED_MIGRATIONS
 from vetora.migrations_dental import DENTAL_MIGRATIONS
@@ -33,4 +34,5 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     + PROCUREMENT_MIGRATIONS
     + PAYROLL_MIGRATIONS
     + DENTAL_MIGRATIONS
+    + CHRONIC_MIGRATIONS
 )

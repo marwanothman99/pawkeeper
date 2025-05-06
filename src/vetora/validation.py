@@ -176,6 +176,18 @@ def parse_as_of(value: str | None) -> date:
     return parse_date(value, field="as of") if value else utc_today()
 
 
+def require_not_future(day: date, *, field: str) -> date:
+    """A calendar date that has already happened, never a future one."""
+    if day > utc_today():
+        raise ValidationError(f"{field} must not be in the future")
+    return day
+
+
+def overdue_days(today: date, due_on: str, *, field: str) -> int:
+    """Whole days ``due_on`` sits before ``today`` (0 when due today)."""
+    return max(0, (today - parse_date(due_on, field=field)).days)
+
+
 def utc_midnight(value: str, *, field: str = "date") -> datetime:
     """Validated calendar date as the UTC instant that starts it."""
     day = parse_date(value, field=field)

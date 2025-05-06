@@ -90,11 +90,45 @@ def add_group(
     return cast("argparse._SubParsersAction[Any]", group)
 
 
-def add_limit_argument(parser: argparse.ArgumentParser) -> None:
+def add_limit_argument(parser: argparse.ArgumentParser, default: int = 200) -> None:
     """The shared ``--limit`` every list command carries (default 200)."""
-    parser.add_argument("--limit", type=int, default=200)
+    parser.add_argument("--limit", type=int, default=default)
 
 
 def add_as_of_argument(parser: argparse.ArgumentParser) -> None:
     """The shared date ``--as-of`` report commands carry (default today)."""
     parser.add_argument("--as-of", help="YYYY-MM-DD (default today, UTC)")
+
+
+def add_animal_argument(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
+    """The shared ``--animal-id`` filter or target argument."""
+    parser.add_argument("--animal-id", type=int, required=required)
+
+
+def add_date_argument(
+    parser: argparse.ArgumentParser,
+    name: str,
+    *,
+    required: bool = False,
+    dest: str | None = None,
+) -> None:
+    """One ``YYYY-MM-DD`` date argument, help text in one place."""
+    parser.add_argument(name, dest=dest, required=required, help="YYYY-MM-DD")
+
+
+def add_instant_argument(
+    parser: argparse.ArgumentParser, name: str, *, required: bool = False
+) -> None:
+    """One ISO-8601 instant argument, help text in one place."""
+    parser.add_argument(name, required=required, help="ISO-8601 with timezone")
+
+
+def add_status_argument(
+    parser: argparse.ArgumentParser,
+    choices: tuple[str, ...],
+    *,
+    required: bool = False,
+    default: str | None = None,
+) -> None:
+    """The shared ``--status`` choice argument."""
+    parser.add_argument("--status", choices=choices, required=required, default=default)

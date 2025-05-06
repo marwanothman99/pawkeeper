@@ -14,7 +14,7 @@ from vetora.branches import (
     get_branch_by_code,
     list_branches,
 )
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, add_date_argument, add_status_argument, dispatch_table
 from vetora.store import Store
 
 
@@ -36,10 +36,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--address")
     add.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/London")
     summary = branch.add_parser("summary", help="counts, appointments and revenue per branch")
-    summary.add_argument("--from", dest="from_date", help="YYYY-MM-DD")
-    summary.add_argument("--to", dest="to_date", help="YYYY-MM-DD")
+    add_date_argument(summary, "--from", dest="from_date")
+    add_date_argument(summary, "--to", dest="to_date")
     listing = branch.add_parser("list", help="list branches, main first")
-    listing.add_argument("--status", choices=BRANCH_STATUSES)
+    add_status_argument(listing, BRANCH_STATUSES)
     for verb, help_text in (
         ("show", "show one branch by code"),
         ("deactivate", "deactivate a branch with no future work"),

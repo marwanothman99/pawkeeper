@@ -7,9 +7,12 @@ from typing import Any
 
 from vetora.cli_dispatch import (
     Spec,
+    add_animal_argument,
     add_as_of_argument,
+    add_date_argument,
     add_group,
     add_limit_argument,
+    add_status_argument,
     dispatch_table,
 )
 from vetora.dental import (
@@ -34,16 +37,16 @@ from vetora.store import Store
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     chart = add_group(commands, "dental-chart", "dental examinations and overall grades")
     add = chart.add_parser("add", help="chart an animal's mouth")
-    add.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(add, required=True)
     add.add_argument("--examined-by", type=int, required=True, help="veterinarian staff id")
-    add.add_argument("--examined-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(add, "--examined-on", required=True)
     add.add_argument("--overall-grade", type=int, required=True, help="0-4")
     add.add_argument("--visit-id", type=int)
     add.add_argument("--notes")
     show = chart.add_parser("show", help="show one chart with its tooth findings")
     show.add_argument("chart_id", type=int)
     listing = chart.add_parser("list", help="list dental charts, newest first")
-    listing.add_argument("--animal-id", type=int)
+    add_animal_argument(listing)
     listing.add_argument("--examined-by", type=int)
     add_limit_argument(listing)
 
@@ -59,16 +62,16 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     treatment = add_group(commands, "dental-treatment", "planned dental work and its lifecycle")
     plan = treatment.add_parser("plan", help="plan a dental treatment")
-    plan.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(plan, required=True)
     plan.add_argument("--procedure", choices=PROCEDURES, required=True)
-    plan.add_argument("--planned-on", required=True, help="YYYY-MM-DD")
+    add_date_argument(plan, "--planned-on", required=True)
     plan.add_argument("--chart-id", type=int)
     plan.add_argument("--tooth-code", help="Triadan code, e.g. 104")
     plan.add_argument("--price-code")
     plan.add_argument("--notes")
     listing = treatment.add_parser("list", help="list dental treatments")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=TREATMENT_STATUSES)
+    add_animal_argument(listing)
+    add_status_argument(listing, TREATMENT_STATUSES)
     listing.add_argument("--procedure", choices=PROCEDURES)
     add_limit_argument(listing)
     schedule = treatment.add_parser("schedule", help="schedule a planned treatment")
@@ -89,7 +92,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_as_of_argument(overdue)
     add_limit_argument(overdue)
     summary = treatment.add_parser("summary", help="one animal's dental position")
-    summary.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(summary, required=True)
     add_as_of_argument(summary)
 
 

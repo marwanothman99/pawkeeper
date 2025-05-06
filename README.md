@@ -271,6 +271,55 @@ vetora --db clinic.db dental-treatment summary --animal-id 1 \
   --as-of 2026-02-21
 ```
 
+## Chronic disease management
+
+A chronic condition registers a long-lived diagnosis - `diabetes`,
+`ckd`, `hyperthyroid`, `epilepsy`, `arthritis` or a labelled
+`other` - with the veterinarian who diagnosed it, an optional stage,
+a review cadence and, when the clinic manages to a number, a target
+range for one monitoring metric. Values are integer milli-units
+(value x 1000, so glucose 8.0 mmol/L is `8000`), and a reading is
+judged `in_target` only when its metric and unit both match the
+target - mmol/L is never silently compared with mg/dL bounds.
+Monitoring readings come from the clinic, home or a lab order;
+medication schedules prescribe one drug over a window (the same
+drug cannot overlap itself), adherence is logged once per due day
+taken or missed, and flare episodes record exacerbations, one open
+at a time. Conditions move `active <-> remission` and resolve only
+with a reason and date; resolved records close to new readings,
+schedules and flares. `chronic-condition review-due` lists open
+conditions whose review has arrived, and `summary` reports each
+condition's latest readings, in-target and adherence percents, open
+flares and review overdue days.
+
+```bash
+vetora --db clinic.db --actor reception chronic-condition add \
+  --animal-id 1 --condition-code diabetes --diagnosed-on 2026-02-21 \
+  --diagnosed-by 1 --target-metric glucose --target-unit mmol/L \
+  --target-low-milli 4500 --target-high-milli 12000 \
+  --review-interval-days 30
+vetora --db clinic.db --actor reception monitoring record \
+  --condition-id 1 --metric glucose --value-milli 8000 \
+  --unit mmol/L --recorded-by owner --source home \
+  --recorded-at 2026-02-22T08:00:00Z
+vetora --db clinic.db --actor reception medication-schedule add \
+  --condition-id 1 --drug-name insulin --dose-text "2 units" \
+  --frequency-per-day 2 --starts-on 2026-02-21 --prescribed-by 1
+vetora --db clinic.db --actor reception adherence log \
+  --schedule-id 1 --due-on 2026-02-22 --taken --recorded-by owner
+vetora --db clinic.db adherence report --schedule-id 1 \
+  --from-on 2026-02-21 --to-on 2026-02-28
+vetora --db clinic.db --actor reception flare start \
+  --condition-id 1 --started-on 2026-02-23 --severity mild \
+  --signs lethargy --recorded-by owner
+vetora --db clinic.db --actor reception flare end 1 \
+  --ended-on 2026-02-24
+vetora --db clinic.db chronic-condition summary --animal-id 1 \
+  --as-of 2026-02-25
+vetora --db clinic.db chronic-condition review-due \
+  --as-of 2026-03-25
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

@@ -6,7 +6,14 @@ import argparse
 from typing import Any
 
 from vetora.audit import list_audit_log
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_date_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
 from vetora.reporting import (
     clinical_report,
@@ -30,21 +37,21 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         ("clinical", "visits, diagnoses and treatments over a period"),
     ):
         command = report.add_parser(name, help=help_text)
-        command.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
-        command.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+        add_date_argument(command, "--from", required=True, dest="from_date")
+        add_date_argument(command, "--to", required=True, dest="to_date")
     surgery = report.add_parser(
         "surgery", help="theatre utilisation and case outcomes over a period"
     )
-    surgery.add_argument("--from", dest="from_date", required=True, help="YYYY-MM-DD")
-    surgery.add_argument("--to", dest="to_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(surgery, "--from", required=True, dest="from_date")
+    add_date_argument(surgery, "--to", required=True, dest="to_date")
     surgery.add_argument("--branch", help="branch code")
     balances = report.add_parser("balances", help="owners with outstanding balances")
-    balances.add_argument("--limit", type=int, default=100)
+    add_limit_argument(balances, default=100)
     vaccinations = report.add_parser("vaccinations", help="overdue and due-soon boosters")
-    vaccinations.add_argument("--on", dest="on_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(vaccinations, "--on", required=True, dest="on_date")
     vaccinations.add_argument("--within-days", type=int, default=30)
     summary = report.add_parser("summary", help="one-day operations summary")
-    summary.add_argument("--date", required=True, help="YYYY-MM-DD")
+    add_date_argument(summary, "--date", required=True)
 
     audit = commands.add_parser("audit", help="audit log").add_subparsers(
         dest="action", required=True
@@ -54,19 +61,19 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--entity")
     listing.add_argument("--entity-id", type=int)
     listing.add_argument("--audit-action", dest="audit_action")
-    listing.add_argument("--since", help="ISO-8601 with timezone")
-    listing.add_argument("--until", help="ISO-8601 with timezone")
-    listing.add_argument("--limit", type=int, default=200)
+    add_instant_argument(listing, "--since")
+    add_instant_argument(listing, "--until")
+    add_limit_argument(listing)
 
     reminder = commands.add_parser("reminder", help="reminder outbox").add_subparsers(
         dest="action", required=True
     )
     generate = reminder.add_parser("generate", help="collect reminders for due work")
-    generate.add_argument("--on", dest="on_date", required=True, help="YYYY-MM-DD")
+    add_date_argument(generate, "--on", required=True, dest="on_date")
     generate.add_argument("--within-days", type=int, default=7)
     listing = reminder.add_parser("list", help="list reminders")
-    listing.add_argument("--status", choices=REMINDER_STATUSES, default="pending")
-    listing.add_argument("--limit", type=int, default=200)
+    add_status_argument(listing, REMINDER_STATUSES, default="pending")
+    add_limit_argument(listing)
     for verb in ("mark-sent", "mark-failed", "cancel"):
         step = reminder.add_parser(verb, help=f"mark a reminder {verb}")
         step.add_argument("reminder_id", type=int)

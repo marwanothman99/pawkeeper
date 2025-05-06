@@ -35,7 +35,11 @@ only; recreating them would forge pay rates and the approval and
 export history behind a payroll file. Dental charts, tooth findings
 and dental treatments likewise export for the record only;
 recreating them would forge a clinical examination, its findings
-and the anaesthesia link behind completed work.
+and the anaesthesia link behind completed work. Chronic conditions,
+monitoring readings, medication schedules, adherence logs and flare
+episodes export for the record only too; recreating them would
+forge a diagnosis, its target range and the adherence history
+behind a management decision.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -212,6 +216,22 @@ ENTITY_QUERIES: dict[str, str] = {
     " status, price_code, planned_on, done_on, performed_by,"
     " anaesthesia_case_id, notes, created_by, created_at"
     " FROM dental_treatments ORDER BY id",
+    "chronic_conditions": "SELECT id, animal_id, condition_code, label,"
+    " diagnosed_on, diagnosed_by, stage, status, status_reason, status_on,"
+    " target_metric, target_unit, target_low_milli, target_high_milli,"
+    " review_interval_days, next_review_on, notes, created_by, created_at"
+    " FROM chronic_conditions ORDER BY id",
+    "monitoring_readings": "SELECT id, condition_id, metric, value_milli, unit,"
+    " recorded_at, source, recorded_by, lab_order_id, created_at"
+    " FROM monitoring_readings ORDER BY id",
+    "medication_schedules": "SELECT id, condition_id, medicine_id, drug_name,"
+    " dose_text, frequency_per_day, starts_on, ends_on, status, prescribed_by,"
+    " created_by, created_at FROM medication_schedules ORDER BY id",
+    "adherence_logs": "SELECT id, schedule_id, due_on, taken, recorded_by,"
+    " recorded_at, note FROM adherence_logs ORDER BY id",
+    "flare_episodes": "SELECT id, condition_id, started_on, ended_on, severity,"
+    " signs, treatment_notes, recorded_by, created_at"
+    " FROM flare_episodes ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

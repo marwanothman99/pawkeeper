@@ -6,7 +6,14 @@ import argparse
 from typing import Any
 
 from vetora import lab as lab_domain
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_instant_argument,
+    add_limit_argument,
+    add_status_argument,
+    dispatch_table,
+)
 from vetora.store import Store
 
 
@@ -15,23 +22,23 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     order = lab.add_parser("order", help="order a laboratory test")
-    order.add_argument("--animal-id", type=int, required=True)
+    add_animal_argument(order, required=True)
     order.add_argument("--test-name", required=True)
     order.add_argument("--sample-type", required=True)
     order.add_argument("--ordered-by", type=int, required=True)
     order.add_argument("--visit-id", type=int)
     order.add_argument("--priority", choices=lab_domain.LAB_PRIORITIES, default="routine")
-    order.add_argument("--ordered-at", help="ISO-8601 with timezone")
+    add_instant_argument(order, "--ordered-at")
     listing = lab.add_parser("list", help="list lab orders, urgent first")
-    listing.add_argument("--animal-id", type=int)
-    listing.add_argument("--status", choices=lab_domain.LAB_STATUSES)
+    add_animal_argument(listing)
+    add_status_argument(listing, lab_domain.LAB_STATUSES)
     listing.add_argument("--priority", choices=lab_domain.LAB_PRIORITIES)
-    listing.add_argument("--limit", type=int, default=200)
+    add_limit_argument(listing)
     show = lab.add_parser("show", help="show an order with its results")
     show.add_argument("order_id", type=int)
     collect = lab.add_parser("collect", help="mark the sample collected")
     collect.add_argument("order_id", type=int)
-    collect.add_argument("--collected-at", help="ISO-8601 with timezone")
+    add_instant_argument(collect, "--collected-at")
     cancel = lab.add_parser("cancel", help="cancel an order before results")
     cancel.add_argument("order_id", type=int)
     result = lab.add_parser("result", help="record one analyte result")
@@ -44,9 +51,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     result.add_argument("--reference-low", type=float)
     result.add_argument("--reference-high", type=float)
     result.add_argument("--abnormal", action="store_true", help="for non-numeric results")
-    result.add_argument("--resulted-at", help="ISO-8601 with timezone")
+    add_instant_argument(result, "--resulted-at")
     abnormal = lab.add_parser("abnormal", help="list non-normal results")
-    abnormal.add_argument("--limit", type=int, default=200)
+    add_limit_argument(abnormal)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {
