@@ -31,12 +31,11 @@ from vetora.validation import (
     escape_like,
     optional_phone,
     optional_text,
-    parse_date,
+    parse_past_date,
     require_actor,
     require_choice,
     require_email,
     require_limit,
-    require_not_future,
     require_positive_id,
     require_text,
     require_weight_grams,
@@ -159,7 +158,7 @@ def _validate_birth_date(value: str | None) -> str | None:
     cleaned = optional_text(value, field="birth date", max_length=10)
     if cleaned is None:
         return None
-    parsed = require_not_future(parse_date(cleaned, field="birth date"), field="birth date")
+    parsed = parse_past_date(cleaned, field="birth date")
     return parsed.isoformat()
 
 

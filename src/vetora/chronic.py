@@ -26,6 +26,7 @@ from vetora.common import (
     insert_or_conflict,
     now_iso,
     require_transition,
+    with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -37,16 +38,15 @@ from vetora.results_chronic import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    overdue_days,
     parse_as_of,
     parse_date,
+    parse_past_date,
+    parse_past_or_today,
     require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
-    utc_today,
 )
 
 CONDITION_CODES = ("diabetes", "ckd", "hyperthyroid", "epilepsy", "arthritis", "other")
@@ -117,9 +117,7 @@ def create_condition(
     clean_label = optional_text(label, field="label", max_length=120)
     if condition_code == "other" and clean_label is None:
         raise ValidationError("an 'other' condition needs a label naming it")
-    diagnosed = require_not_future(
-        parse_date(diagnosed_on, field="diagnosed on"), field="diagnosed on"
-    )
+    diagnosed = parse_past_date(diagnosed_on, field="diagnosed on")
     interval = require_bounded_int(
         review_interval_days, field="review interval days", minimum=1, maximum=3650
     )
@@ -230,7 +228,7 @@ def change_condition_status(
     clean_reason = optional_text(reason, field="reason", max_length=500)
     if new_status == "resolved" and (clean_reason is None or on is None):
         raise ValidationError("resolving a condition needs a reason and a date (--on)")
-    day = require_not_future(parse_date(on, field="on"), field="on") if on else utc_today()
+    day = parse_past_or_today(on, field="on")
     with store.transaction():
         condition = get_condition(store, condition_id)
         require_transition(
@@ -262,11 +260,7 @@ def review_condition(
 ) -> ChronicCondition:
     """Record a review; the next falls one interval after this one."""
     actor = require_actor(actor)
-    day = (
-        require_not_future(parse_date(reviewed_on, field="reviewed on"), field="reviewed on")
-        if reviewed_on
-        else utc_today()
-    )
+    day = parse_past_or_today(reviewed_on, field="reviewed on")
     with store.transaction():
         condition = require_open_condition(store, condition_id)
         if day < parse_date(condition["diagnosed_on"], field="diagnosed on"):
@@ -293,7 +287,4 @@ def conditions_review_due(
         (today.isoformat(), limit),
         convert=condition_from_row,
     )
-    return [
-        {**row, "days_overdue": overdue_days(today, row["next_review_on"], field="next review on")}
-        for row in rows
-    ]
+    return with_days_overdue(rows, today, due_field="next_review_on", field="next review on")

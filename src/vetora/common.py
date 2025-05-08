@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, TypeVar, cast
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
-from vetora.validation import format_instant, require_actor
+from vetora.validation import format_instant, overdue_days, require_actor
 
 
 def now_iso() -> str:
@@ -188,3 +188,15 @@ def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sql
         return cast(_Result, bool_fields(row, *bool_field_names))
 
     return convert
+
+
+def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: str) -> list[Any]:
+    """Due rows with ``days_overdue`` derived from their due date.
+
+    The enrichment every overdue list presents - chronic reviews,
+    dental work, nutrition reviews, wellness checks, parasite
+    cover - so the arithmetic and its clamping at zero live once.
+    """
+    return [
+        {**row, "days_overdue": overdue_days(today, row[due_field], field=field)} for row in rows
+    ]

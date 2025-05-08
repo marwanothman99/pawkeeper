@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from vetora.common import audit_status, fetch_result, fetch_results, now_iso
+from vetora.common import audit_status, fetch_result, fetch_results, now_iso, with_days_overdue
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
     MAX_DAILY_KCAL,
@@ -42,14 +42,13 @@ from vetora.results_nutrition import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    overdue_days,
     parse_as_of,
     parse_date,
+    parse_past_date,
     require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
-    require_not_future,
 )
 
 REVIEW_DECISIONS = ("continue", "adjust", "achieve", "pause")
@@ -137,13 +136,7 @@ def overdue_reviews(
         (today.isoformat(), limit),
         convert=nutrition_plan_from_row,
     )
-    return [
-        {
-            **plan,
-            "days_overdue": overdue_days(today, plan["review_on"], field="review on"),
-        }
-        for plan in plans
-    ]
+    return with_days_overdue(plans, today, due_field="review_on", field="review on")
 
 
 def list_plan_reviews(store: Store, *, plan_id: int) -> list[PlanReview]:
@@ -180,7 +173,7 @@ def review_nutrition_plan(
 ) -> PlanReviewResult:
     actor = require_actor(actor)
     require_choice(decision, REVIEW_DECISIONS, field="decision")
-    reviewed = require_not_future(parse_date(reviewed_on, field="reviewed on"), field="reviewed on")
+    reviewed = parse_past_date(reviewed_on, field="reviewed on")
     next_review = parse_date(next_review_on, field="next review on") if next_review_on else None
     if next_review is not None and next_review < reviewed:
         raise ValidationError("next review on must not be before the review")

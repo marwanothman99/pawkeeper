@@ -34,14 +34,13 @@ from vetora.results_chronic import (
 from vetora.store import Store
 from vetora.validation import (
     parse_date,
+    parse_past_or_today,
     require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
     require_text,
-    utc_today,
 )
 
 SCHEDULE_STATUSES = ("active", "paused", "stopped")
@@ -195,7 +194,7 @@ def change_schedule_status(
     """Pause, resume or stop; stopping closes the window at ``on``."""
     actor = require_actor(actor)
     require_choice(new_status, SCHEDULE_STATUSES, field="status", include_value=False)
-    day = require_not_future(parse_date(on, field="on"), field="on") if on else utc_today()
+    day = parse_past_or_today(on, field="on")
     with store.transaction():
         schedule = get_schedule(store, schedule_id)
         require_transition(

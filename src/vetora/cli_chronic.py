@@ -42,6 +42,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     dispatch_table,
+    status_specs,
 )
 from vetora.store import Store
 
@@ -225,15 +226,12 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("condition_id", "status", "limit"),
         False,
     ),
-    **{
-        ("medication-schedule", verb): (
-            change_schedule_status,
-            ("schedule_id", "on"),
-            True,
-            {"new_status": status},
-        )
-        for verb, status in (("pause", "paused"), ("resume", "active"), ("stop", "stopped"))
-    },
+    **status_specs(
+        "medication-schedule",
+        {"pause": "paused", "resume": "active", "stop": "stopped"},
+        change_schedule_status,
+        ("schedule_id", "on"),
+    ),
     ("adherence", "log"): (
         log_adherence,
         ("schedule_id", "due_on", "taken", "recorded_by", "note"),

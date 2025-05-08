@@ -44,12 +44,11 @@ from vetora.results_dental import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_date,
+    parse_past_date,
     require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
 )
 
@@ -110,7 +109,7 @@ def create_dental_chart(
     grade = require_bounded_int(
         overall_grade, field="overall grade", minimum=0, maximum=MAX_OVERALL_GRADE
     )
-    examined = require_not_future(parse_date(examined_on, field="examined on"), field="examined on")
+    examined = parse_past_date(examined_on, field="examined on")
     clean_notes = optional_text(notes, field="notes", max_length=2000)
     with store.transaction():
         get_animal(store, animal_id)

@@ -41,10 +41,10 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_instant,
+    parse_past_date,
     require_actor,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
     require_text,
 )
@@ -177,7 +177,7 @@ def start_flare(
 ) -> FlareEpisode:
     actor = require_actor(actor)
     require_choice(severity, FLARE_SEVERITIES, field="severity")
-    started = require_not_future(parse_date(started_on, field="started on"), field="started on")
+    started = parse_past_date(started_on, field="started on")
     clean_signs = require_text(signs, field="signs", max_length=1000)
     recorder = require_text(recorded_by, field="recorded by", max_length=80)
     clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
@@ -234,7 +234,7 @@ def end_flare(
     treatment_notes: str | None = None,
 ) -> FlareEpisode:
     actor = require_actor(actor)
-    ended = require_not_future(parse_date(ended_on, field="ended on"), field="ended on")
+    ended = parse_past_date(ended_on, field="ended on")
     clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
     with store.transaction():
         flare = get_flare(store, flare_id)

@@ -36,12 +36,11 @@ from vetora.surgery import get_case
 from vetora.validation import (
     optional_text,
     parse_date,
+    parse_past_or_today,
     require_actor,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
-    utc_today,
 )
 
 PROCEDURES = ("scale", "polish", "extraction", "root_canal", "crown", "filling", "other")
@@ -227,11 +226,7 @@ def _complete(
     if performed_by is None:
         raise ValidationError("marking a dental treatment done needs --performed-by")
     require_active_veterinarian(store, performed_by)
-    done = (
-        require_not_future(parse_date(done_on, field="done on"), field="done on")
-        if done_on is not None
-        else utc_today()
-    )
+    done = parse_past_or_today(done_on, field="done on")
     case_id = _require_anaesthesia_case(store, treatment, anaesthesia_case_id)
     store.connection.execute(
         "UPDATE dental_treatments SET status = 'done', done_on = ?,"

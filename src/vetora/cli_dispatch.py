@@ -82,6 +82,25 @@ def add_status_verbs(
         step.set_defaults(target_status=target)
 
 
+def status_specs(
+    command: str,
+    verbs: dict[str, str],
+    function: Callable[..., Any],
+    fields: tuple[str, ...],
+) -> dict[tuple[str, str], Spec]:
+    """Dispatch specs for status verbs sharing one guarded move.
+
+    Each verb implies its target status as a constant, so the table
+    entry is the move, the shared fields and ``new_status`` - the
+    comprehension chronic schedules, dental treatments, nutrition
+    plans and wellness enrolments each hand-rolled before.
+    """
+    return {
+        (command, verb): (function, fields, True, {"new_status": status})
+        for verb, status in verbs.items()
+    }
+
+
 def add_group(
     commands: argparse._SubParsersAction[Any], name: str, help_text: str
 ) -> argparse._SubParsersAction[Any]:

@@ -183,6 +183,26 @@ def require_not_future(day: date, *, field: str) -> date:
     return day
 
 
+def parse_past_date(value: str, *, field: str) -> date:
+    """A required date that has already happened, in one guard.
+
+    The parse-then-refuse-future pair every clinical record date
+    needs - diagnosis, examination, review, dose - so no module
+    hand-rolls the two-step check or drifts on the message.
+    """
+    return require_not_future(parse_date(value, field=field), field=field)
+
+
+def parse_past_or_today(value: str | None, *, field: str) -> date:
+    """An optional past date, defaulting to today when not given.
+
+    The status-step and completion shape: the caller may backdate
+    the act, never future-date it, and omitting the date means the
+    act happens today.
+    """
+    return parse_past_date(value, field=field) if value else utc_today()
+
+
 def overdue_days(today: date, due_on: str, *, field: str) -> int:
     """Whole days ``due_on`` sits before ``today`` (0 when due today)."""
     return max(0, (today - parse_date(due_on, field=field)).days)

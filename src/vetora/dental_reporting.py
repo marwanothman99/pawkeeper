@@ -9,7 +9,7 @@ animal's whole dental history.
 
 from __future__ import annotations
 
-from vetora.common import fetch_results
+from vetora.common import fetch_results, with_days_overdue
 from vetora.dental import latest_dental_chart
 from vetora.dental_treatments import TREATMENT_SELECT
 from vetora.registry import get_animal
@@ -19,7 +19,7 @@ from vetora.results_dental import (
     dental_treatment_from_row,
 )
 from vetora.store import Store
-from vetora.validation import overdue_days, parse_as_of, require_limit
+from vetora.validation import parse_as_of, require_limit
 
 
 def overdue_dental_treatments(
@@ -35,13 +35,7 @@ def overdue_dental_treatments(
         (today.isoformat(), limit),
         convert=dental_treatment_from_row,
     )
-    return [
-        {
-            **row,
-            "days_overdue": overdue_days(today, row["planned_on"], field="planned on"),
-        }
-        for row in rows
-    ]
+    return with_days_overdue(rows, today, due_field="planned_on", field="planned on")
 
 
 def dental_summary(store: Store, *, animal_id: int, as_of: str | None = None) -> DentalSummary:

@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_status_argument,
     add_status_verbs,
     dispatch_table,
+    status_specs,
 )
 from vetora.nutrition import (
     GOALS,
@@ -122,15 +123,12 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("nutrition-plan", verb): (change_nutrition_plan_status, ("plan_id", "target_status"), True)
         for verb in _STATUS_VERBS
     },
-    **{
-        ("nutrition-plan", verb): (
-            change_nutrition_plan_status,
-            ("plan_id", "reason"),
-            True,
-            {"new_status": status},
-        )
-        for verb, status in (("cancel", "cancelled"), ("achieve", "achieved"))
-    },
+    **status_specs(
+        "nutrition-plan",
+        {"cancel": "cancelled", "achieve": "achieved"},
+        change_nutrition_plan_status,
+        ("plan_id", "reason"),
+    ),
     ("nutrition-plan", "review"): (
         review_nutrition_plan,
         (
