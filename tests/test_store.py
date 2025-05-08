@@ -85,6 +85,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations_procurement import PROCUREMENT_MIGRATIONS
     from vetora.migrations_services import SERVICES_MIGRATIONS
     from vetora.migrations_surgery import SURGERY_MIGRATIONS
+    from vetora.migrations_wellness import WELLNESS_MIGRATIONS
 
     # Era modules partition the sequence with no gap or overlap, so the
     # assembled order Store applies is exactly 1..latest.
@@ -101,13 +102,14 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
         PAYROLL_MIGRATIONS,
         DENTAL_MIGRATIONS,
         CHRONIC_MIGRATIONS,
+        WELLNESS_MIGRATIONS,
     )
     expected = 1
     for era in eras:
         versions = [version for version, _ in era]
         assert versions == list(range(expected, expected + len(era)))
         expected += len(era)
-    assert expected - 1 == MIGRATIONS[-1][0] == 28
+    assert expected - 1 == MIGRATIONS[-1][0] == 29
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
 

@@ -39,7 +39,12 @@ and the anaesthesia link behind completed work. Chronic conditions,
 monitoring readings, medication schedules, adherence logs and flare
 episodes export for the record only too; recreating them would
 forge a diagnosis, its target range and the adherence history
-behind a management decision.
+behind a management decision. Screening protocols and their
+checklist items are reference data and import like procedures;
+wellness enrolments, checks, check items and parasite treatments
+export for the record only, because recreating them would forge a
+clinical examination, its findings and the cover history behind a
+compliance figure.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -232,6 +237,22 @@ ENTITY_QUERIES: dict[str, str] = {
     "flare_episodes": "SELECT id, condition_id, started_on, ended_on, severity,"
     " signs, treatment_notes, recorded_by, created_at"
     " FROM flare_episodes ORDER BY id",
+    "screening_protocols": "SELECT id, code, name, species, life_stage,"
+    " interval_days, active, created_by, created_at"
+    " FROM screening_protocols ORDER BY id",
+    "protocol_items": "SELECT id, protocol_id, kind, label, required,"
+    " created_by, created_at FROM protocol_items ORDER BY id",
+    "wellness_enrolments": "SELECT id, animal_id, protocol_id, enrolled_on,"
+    " next_due_on, status, enrolled_by, created_by, created_at"
+    " FROM wellness_enrolments ORDER BY id",
+    "wellness_checks": "SELECT id, enrolment_id, checked_on, checked_by,"
+    " overall_status, notes, next_due_on, created_by, created_at"
+    " FROM wellness_checks ORDER BY id",
+    "wellness_check_items": "SELECT id, check_id, protocol_item_id, status,"
+    " finding FROM wellness_check_items ORDER BY id",
+    "parasite_treatments": "SELECT id, animal_id, product, kind,"
+    " administered_on, next_due_on, administered_by, batch, created_by,"
+    " created_at FROM parasite_treatments ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
