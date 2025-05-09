@@ -636,6 +636,83 @@ overdue days per condition. In strict mode these mutations are open
 to any registered actor; the named veterinarian carries the
 clinical decision.
 
+## screening-protocol / wellness-enrolment / wellness-check / parasite-treatment
+
+```text
+vetora screening-protocol add --code CODE --name NAME
+                              --species SPECIES|any
+                              --life-stage puppy|kitten|adult|senior|any
+                              --interval-days N
+vetora screening-protocol list [--species SPECIES]
+                               [--life-stage STAGE] [--active-only]
+                               [--limit N]
+vetora screening-protocol show ID
+vetora screening-protocol deactivate|activate ID
+vetora screening-protocol item-add --protocol-id ID --kind KIND
+                                   --label TEXT [--optional]
+vetora screening-protocol item-list --protocol-id ID
+vetora wellness-enrolment add --animal-id ID --protocol-id ID
+                              --enrolled-by ID
+                              [--enrolled-on YYYY-MM-DD]
+                              [--next-due-on YYYY-MM-DD]
+vetora wellness-enrolment list [--animal-id ID] [--status STATUS]
+                               [--limit N]
+vetora wellness-enrolment show ID
+vetora wellness-enrolment pause|resume|complete|cancel ID
+vetora wellness-enrolment overdue [--as-of YYYY-MM-DD] [--limit N]
+vetora wellness-enrolment compliance [--as-of YYYY-MM-DD]
+                                     [--branch CODE|ID]
+                                     [--species SPECIES]
+vetora wellness-check record --enrolment-id ID --checked-by ID
+                             --overall-status pass|follow_up|refer
+                             [--checked-on YYYY-MM-DD] [--notes TEXT]
+                             [--item ID:STATUS[:FINDING]]...
+vetora wellness-check list --enrolment-id ID [--limit N]
+vetora wellness-check show ID
+vetora parasite-treatment record --animal-id ID --product NAME
+                                 --kind flea|tick|worm|heartworm|combined
+                                 --administered-by ID
+                                 [--administered-on YYYY-MM-DD]
+                                 [--interval-days N] [--batch TEXT]
+vetora parasite-treatment list --animal-id ID [--kind KIND]
+                               [--limit N]
+vetora parasite-treatment due [--as-of YYYY-MM-DD] [--limit N]
+```
+
+A protocol's code is unique; `puppy` protocols are for dogs and
+`kitten` protocols for cats. Checklist item kinds are `exam`,
+`blood`, `urine`, `faecal`, `dental`, `weight`,
+`vaccination_review` and `parasite`, unique per protocol, kind and
+label, required unless `--optional`. Life stage derives from
+species and birth date in whole days: dogs are `puppy` under 365
+days and `senior` from 2555, cats `kitten` under 365 and `senior`
+from 3650, other species `juvenile` under 365 (matching only an
+`any` protocol), then `adult`, `senior` from 2555. Enrolment
+refuses a species or life-stage mismatch, an inactive protocol,
+and a life-stage-specific protocol for an animal whose birth date
+is unknown; one open (active or paused) enrolment per animal and
+protocol. The first check is due on the enrolment date unless
+`--next-due-on` says later. Enrolments move `active <-> paused`,
+either can complete or cancel (final), and pausing never moves
+the due date. A check needs an active enrolment and an active
+veterinarian; required items must be recorded, a skipped required
+item needs its reason as the finding, an abnormal item needs its
+finding, optional items may be omitted, and a `pass` overall
+cannot sit beside an abnormal item. Recording a check sets the
+next due date one protocol interval after the visit. Parasite
+cover defaults to 30 days (90 for `worm`) unless `--interval-days`
+overrides; the same kind cannot be recorded twice on one day for
+one animal, and `due` lists only the latest treatment of each
+kind whose cover has run out. `compliance` counts active
+enrolments per branch (of the enrolling staff member) and species,
+up to date when the next check falls after the as-of date, with
+the percent computed in SQL. In strict mode protocol creation,
+deactivation and checklist changes are manager acts; enrolment,
+check and treatment mutations are open to any registered actor,
+with the named veterinarian carrying the clinical decision.
+Protocols and items import as reference data; enrolments, checks
+and treatments export for the record only.
+
 ## tele-consult
 
 ```text
