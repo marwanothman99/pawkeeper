@@ -13,7 +13,7 @@ from vetora.cli_dispatch import (
     add_group,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.dental import (
     FINDINGS,
@@ -31,7 +31,6 @@ from vetora.dental_treatments import (
     list_dental_treatments,
     plan_dental_treatment,
 )
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -146,5 +145,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

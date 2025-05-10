@@ -21,11 +21,11 @@ from vetora.chronic_metrics import require_metric_unit, require_value_milli
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_transition,
+    result_getter,
     with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -46,7 +46,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 CONDITION_CODES = ("diabetes", "ckd", "hyperthyroid", "epilepsy", "arthritis", "other")
@@ -170,15 +169,13 @@ def create_condition(
     return get_condition(store, condition_id)
 
 
-def get_condition(store: Store, condition_id: int) -> ChronicCondition:
-    require_positive_id(condition_id, field="chronic condition id")
-    return fetch_result(
-        store,
-        CONDITION_SELECT + " WHERE c.id = ?",
-        (condition_id,),
-        missing=f"chronic condition {condition_id} does not exist",
-        convert=condition_from_row,
-    )
+get_condition = result_getter(
+    CONDITION_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="chronic condition id",
+    label="chronic condition",
+    convert=condition_from_row,
+)
 
 
 def require_open_condition(store: Store, condition_id: int) -> ChronicCondition:

@@ -14,13 +14,12 @@ Checks: ``wellness_checks``; compliance: ``wellness_reporting``.
 from __future__ import annotations
 
 from vetora.common import (
+    apply_transition,
     audit_now,
-    audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
-    require_transition,
+    result_getter,
     with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -39,7 +38,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 from vetora.wellness import get_protocol, require_protocol_match
 
@@ -117,15 +115,13 @@ def enrol_animal(
     return get_enrolment(store, enrolment_id)
 
 
-def get_enrolment(store: Store, enrolment_id: int) -> WellnessEnrolment:
-    require_positive_id(enrolment_id, field="wellness enrolment id")
-    return fetch_result(
-        store,
-        ENROLMENT_SELECT + " WHERE e.id = ?",
-        (enrolment_id,),
-        missing=f"wellness enrolment {enrolment_id} does not exist",
-        convert=enrolment_from_row,
-    )
+get_enrolment = result_getter(
+    ENROLMENT_SELECT,
+    where=" WHERE e.id = ?",
+    id_field="wellness enrolment id",
+    label="wellness enrolment",
+    convert=enrolment_from_row,
+)
 
 
 def list_enrolments(
@@ -155,23 +151,17 @@ def change_enrolment_status(
     require_choice(new_status, ENROLMENT_STATUSES, field="status", include_value=False)
     with store.transaction():
         enrolment = get_enrolment(store, enrolment_id)
-        require_transition(
-            TRANSITIONS,
-            label=f"wellness enrolment {enrolment_id}",
-            current=enrolment["status"],
-            new_status=new_status,
-        )
-        store.connection.execute(
-            "UPDATE wellness_enrolments SET status = ? WHERE id = ?",
-            (new_status, enrolment_id),
-        )
-        audit_status(
+        apply_transition(
             store,
             actor=actor,
             entity="wellness_enrolment",
-            entity_id=enrolment_id,
+            record_id=enrolment_id,
+            label=f"wellness enrolment {enrolment_id}",
             current=enrolment["status"],
+            transitions=TRANSITIONS,
             new_status=new_status,
+            update_sql="UPDATE wellness_enrolments SET status = ? WHERE id = ?",
+            update_params=(new_status, enrolment_id),
         )
     return get_enrolment(store, enrolment_id)
 

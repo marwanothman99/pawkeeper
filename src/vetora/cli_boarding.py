@@ -21,10 +21,9 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
+    table_handler,
 )
 from vetora.reporting_daily import occupancy
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -101,5 +100,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

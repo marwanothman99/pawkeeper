@@ -17,7 +17,13 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.common import audit_now, fetch_result, fetch_results, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_results,
+    insert_or_conflict,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import require_active_veterinarian
 from vetora.results_wellness import (
@@ -36,7 +42,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 from vetora.wellness import get_protocol, list_protocol_items
 from vetora.wellness_enrolments import get_enrolment
@@ -158,15 +163,13 @@ def record_check(
     return check_detail(store, check_id=check_id)
 
 
-def get_check(store: Store, check_id: int) -> WellnessCheck:
-    require_positive_id(check_id, field="wellness check id")
-    return fetch_result(
-        store,
-        CHECK_SELECT + " WHERE c.id = ?",
-        (check_id,),
-        missing=f"wellness check {check_id} does not exist",
-        convert=check_from_row,
-    )
+get_check = result_getter(
+    CHECK_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="wellness check id",
+    label="wellness check",
+    convert=check_from_row,
+)
 
 
 def list_checks(store: Store, *, enrolment_id: int, limit: int = 200) -> list[WellnessCheck]:

@@ -13,8 +13,8 @@ from vetora.cli_dispatch import (
     add_group,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
     status_specs,
+    table_handler,
 )
 from vetora.errors import ValidationError
 from vetora.store import Store
@@ -236,5 +236,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

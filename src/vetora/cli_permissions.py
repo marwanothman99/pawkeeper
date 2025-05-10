@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, table_handler
 from vetora.errors import ValidationError
 from vetora.permissions import (
     ACTOR_ROLES,
@@ -55,5 +55,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

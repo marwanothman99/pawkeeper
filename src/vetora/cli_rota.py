@@ -12,7 +12,7 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.registry import STAFF_ROLES
 from vetora.rota import (
@@ -166,5 +166,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

@@ -17,10 +17,10 @@ from datetime import timedelta
 
 from vetora.common import (
     audit_now,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
+    result_getter,
     with_days_overdue,
 )
 from vetora.registry import get_animal
@@ -38,7 +38,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 from vetora.wellness_enrolments import require_active_staff
@@ -110,15 +109,13 @@ def record_treatment(
     return get_treatment(store, treatment_id)
 
 
-def get_treatment(store: Store, treatment_id: int) -> ParasiteTreatment:
-    require_positive_id(treatment_id, field="parasite treatment id")
-    return fetch_result(
-        store,
-        TREATMENT_SELECT + " WHERE t.id = ?",
-        (treatment_id,),
-        missing=f"parasite treatment {treatment_id} does not exist",
-        convert=treatment_from_row,
-    )
+get_treatment = result_getter(
+    TREATMENT_SELECT,
+    where=" WHERE t.id = ?",
+    id_field="parasite treatment id",
+    label="parasite treatment",
+    convert=treatment_from_row,
+)
 
 
 def list_treatments(
@@ -149,7 +146,7 @@ def treatments_due(
     today = parse_as_of(as_of)
     rows = fetch_results(
         store,
-        "WITH latest AS ("
+        "WITH latest AS ("  # noqa: S608 - closed literal SELECT
         " SELECT animal_id, kind, MAX(administered_on) AS last_given"
         " FROM parasite_treatments GROUP BY animal_id, kind)"
         + TREATMENT_SELECT

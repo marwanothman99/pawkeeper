@@ -15,7 +15,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
+    table_handler,
 )
 from vetora.service_bookings import (
     BOOKING_STATUSES,
@@ -38,7 +38,6 @@ from vetora.services import (
     list_service_areas,
     list_service_packages,
 )
-from vetora.store import Store
 
 _STATUS_VERBS = {
     "check-in": "checked_in",
@@ -173,5 +172,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

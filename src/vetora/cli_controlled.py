@@ -17,7 +17,7 @@ from vetora.cli_dispatch import (
     add_date_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit
 from vetora.controlled_export import export_register, verify_register_export
@@ -195,5 +195,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

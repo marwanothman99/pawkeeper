@@ -125,6 +125,19 @@ def screened(store: Store, clinic: dict[str, int]) -> tuple[int, int, int, int]:
     return protocol["id"], exam["id"], blood["id"], enrolment["id"]
 
 
+def treat(store: Store, clinic: dict[str, int], animal_id: int, **overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "actor": ACTOR,
+        "animal_id": animal_id,
+        "product": "SpotOn",
+        "kind": "flea",
+        "administered_by": clinic["nurse_id"],
+        "administered_on": "2026-01-01",
+        **overrides,
+    }
+    return dict(record_treatment(store, **values))
+
+
 def check(
     store: Store, clinic: dict[str, int], enrolment_id: int, items: list[dict], **kw: Any
 ) -> dict[str, Any]:
@@ -361,58 +374,24 @@ def test_check_guards(store: Store, clinic: dict[str, int]) -> None:
 
 def test_parasite_defaults_override_duplicate_and_due(store: Store, clinic: dict[str, int]) -> None:
     animal = make_animal(store, clinic)
-    flea = record_treatment(
-        store,
-        actor=ACTOR,
-        animal_id=animal["id"],
-        product="SpotOn",
-        kind="flea",
-        administered_by=clinic["nurse_id"],
-        administered_on="2026-01-01",
-    )
+    flea = treat(store, clinic, animal["id"])
     assert flea["next_due_on"] == "2026-01-31"
-    worm = record_treatment(
-        store,
-        actor=ACTOR,
-        animal_id=animal["id"],
-        product="Wormer",
-        kind="worm",
-        administered_by=clinic["nurse_id"],
-        administered_on="2026-01-01",
-        batch="B7",
-    )
+    worm = treat(store, clinic, animal["id"], product="Wormer", kind="worm", batch="B7")
     assert worm["next_due_on"] == "2026-04-01" and worm["batch"] == "B7"
     with pytest.raises(ConflictError, match="flea cover was already recorded"):
-        record_treatment(
-            store,
-            actor=ACTOR,
-            animal_id=animal["id"],
-            product="Other",
-            kind="flea",
-            administered_by=clinic["nurse_id"],
-            administered_on="2026-01-01",
-        )
-    combined = record_treatment(
+        treat(store, clinic, animal["id"], product="Other")
+    combined = treat(
         store,
-        actor=ACTOR,
-        animal_id=animal["id"],
+        clinic,
+        animal["id"],
         product="AllInOne",
         kind="combined",
-        administered_by=clinic["nurse_id"],
         administered_on="2026-01-15",
         interval_days=84,
     )
     assert combined["next_due_on"] == "2026-04-09"
     # Renewing flea cover early supersedes the old due date.
-    record_treatment(
-        store,
-        actor=ACTOR,
-        animal_id=animal["id"],
-        product="SpotOn",
-        kind="flea",
-        administered_by=clinic["nurse_id"],
-        administered_on="2026-01-20",
-    )
+    treat(store, clinic, animal["id"], administered_on="2026-01-20")
     due = treatments_due(store, as_of="2026-02-10")
     assert due == []  # latest flea cover runs to 2026-02-19
     due = treatments_due(store, as_of="2026-04-02")
@@ -428,15 +407,7 @@ def test_parasite_defaults_override_duplicate_and_due(store: Store, clinic: dict
     ]
     assert len(list_treatments(store, animal_id=animal["id"], kind="flea")) == 2
     with pytest.raises(ValidationError, match="must not be in the future"):
-        record_treatment(
-            store,
-            actor=ACTOR,
-            animal_id=animal["id"],
-            product="SpotOn",
-            kind="tick",
-            administered_by=clinic["nurse_id"],
-            administered_on="2999-01-01",
-        )
+        treat(store, clinic, animal["id"], kind="tick", administered_on="2999-01-01")
 
 
 def test_compliance_per_branch_and_species(store: Store, clinic: dict[str, int]) -> None:
@@ -478,15 +449,7 @@ def test_result_shapes_health_and_transfer(
     protocol_id, exam, _, enrolment_id = screened(store, clinic)
     result = check(store, clinic, enrolment_id, [{"protocol_item_id": exam, "status": "done"}])
     animal_id = get_enrolment(store, enrolment_id)["animal_id"]
-    treatment = record_treatment(
-        store,
-        actor=ACTOR,
-        animal_id=animal_id,
-        product="SpotOn",
-        kind="flea",
-        administered_by=clinic["nurse_id"],
-        administered_on="2026-01-01",
-    )
+    treatment = treat(store, clinic, animal_id)
     detail = protocol_detail(store, protocol_id=protocol_id)
     assert set(detail) == set(ProtocolDetail.__annotations__)
     assert set(detail["protocol"]) == set(ScreeningProtocol.__annotations__)
@@ -585,10 +548,7 @@ def test_cli_wellness_json_and_exit_codes(
         "--enrolled-on",
         "2026-01-01",
     )
-    payload = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    record_argv = (
         "wellness-check",
         "record",
         "--enrolment-id",
@@ -597,29 +557,14 @@ def test_cli_wellness_json_and_exit_codes(
         "1",
         "--overall-status",
         "pass",
-        "--checked-on",
-        "2026-01-01",
-        "--item",
-        "1:done:bright",
+    )
+    payload = ok_json_as(
+        db, ACTOR, capsys, *record_argv, "--checked-on", "2026-01-01", "--item", "1:done:bright"
     )
     assert isinstance(payload, dict)
     assert payload["check"]["next_due_on"] == "2027-01-01"
     assert payload["items"][0]["finding"] == "bright"
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "wellness-check",
-        "record",
-        "--enrolment-id",
-        "1",
-        "--checked-by",
-        "1",
-        "--overall-status",
-        "pass",
-        "--item",
-        "nonsense",
-    )
+    code, err = err_cli_as(db, ACTOR, capsys, *record_argv, "--item", "nonsense")
     assert code == 2 and "ID:STATUS" in err
     code, err = err_cli_as(
         db,
@@ -659,14 +604,11 @@ def test_migration_29_upgrades_a_schema_28_database(tmp_path: Path) -> None:
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
         assert upgraded.schema_version == 29
-        assert {
-            "screening_protocols",
-            "protocol_items",
-            "wellness_enrolments",
-            "wellness_checks",
-            "wellness_check_items",
-            "parasite_treatments",
-        } <= table_names(upgraded)
+        wellness_tables = set(
+            "screening_protocols protocol_items wellness_enrolments"
+            " wellness_checks wellness_check_items parasite_treatments".split()
+        )
+        assert wellness_tables <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
         assert owner[0] == "Ada"
         assert health_report(upgraded)["counts"]["wellness_enrolments"] == 0

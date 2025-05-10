@@ -16,12 +16,12 @@ from __future__ import annotations
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_same_animal,
     require_transition,
+    result_getter,
 )
 from vetora.dental import get_dental_chart, require_tooth_code
 from vetora.errors import InvalidStateError, ValidationError
@@ -40,7 +40,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 PROCEDURES = ("scale", "polish", "extraction", "root_canal", "crown", "filling", "other")
@@ -110,15 +109,13 @@ def plan_dental_treatment(
     return get_dental_treatment(store, treatment_id)
 
 
-def get_dental_treatment(store: Store, treatment_id: int) -> DentalTreatment:
-    require_positive_id(treatment_id, field="dental treatment id")
-    return fetch_result(
-        store,
-        TREATMENT_SELECT + " WHERE t.id = ?",
-        (treatment_id,),
-        missing=f"dental treatment {treatment_id} does not exist",
-        convert=dental_treatment_from_row,
-    )
+get_dental_treatment = result_getter(
+    TREATMENT_SELECT,
+    where=" WHERE t.id = ?",
+    id_field="dental treatment id",
+    label="dental treatment",
+    convert=dental_treatment_from_row,
+)
 
 
 def list_dental_treatments(

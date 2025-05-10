@@ -29,10 +29,10 @@ from datetime import date
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_wellness import (
@@ -49,7 +49,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -168,15 +167,13 @@ def create_protocol(
     return get_protocol(store, protocol_id)
 
 
-def get_protocol(store: Store, protocol_id: int) -> ScreeningProtocol:
-    require_positive_id(protocol_id, field="screening protocol id")
-    return fetch_result(
-        store,
-        PROTOCOL_SELECT + " WHERE id = ?",
-        (protocol_id,),
-        missing=f"screening protocol {protocol_id} does not exist",
-        convert=protocol_from_row,
-    )
+get_protocol = result_getter(
+    PROTOCOL_SELECT,
+    where=" WHERE id = ?",
+    id_field="screening protocol id",
+    label="screening protocol",
+    convert=protocol_from_row,
+)
 
 
 def list_protocols(
@@ -258,15 +255,13 @@ def add_protocol_item(
     return get_protocol_item(store, item_id)
 
 
-def get_protocol_item(store: Store, item_id: int) -> ProtocolItem:
-    require_positive_id(item_id, field="protocol item id")
-    return fetch_result(
-        store,
-        ITEM_SELECT + " WHERE id = ?",
-        (item_id,),
-        missing=f"protocol item {item_id} does not exist",
-        convert=item_from_row,
-    )
+get_protocol_item = result_getter(
+    ITEM_SELECT,
+    where=" WHERE id = ?",
+    id_field="protocol item id",
+    label="protocol item",
+    convert=item_from_row,
+)
 
 
 def list_protocol_items(store: Store, *, protocol_id: int) -> list[ProtocolItem]:

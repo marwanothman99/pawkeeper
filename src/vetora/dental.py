@@ -31,6 +31,7 @@ from vetora.common import (
     insert_or_conflict,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -49,7 +50,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 FINDINGS = (
@@ -137,11 +137,13 @@ def create_dental_chart(
     return get_dental_chart(store, chart_id)
 
 
-def get_dental_chart(store: Store, chart_id: int) -> DentalChart:
-    require_positive_id(chart_id, field="dental chart id")
-    missing = f"dental chart {chart_id} does not exist"
-    sql = CHART_SELECT + " WHERE c.id = ?"
-    return fetch_result(store, sql, (chart_id,), missing=missing, convert=dental_chart_from_row)
+get_dental_chart = result_getter(
+    CHART_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="dental chart id",
+    label="dental chart",
+    convert=dental_chart_from_row,
+)
 
 
 def list_dental_charts(

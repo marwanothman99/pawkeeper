@@ -14,13 +14,12 @@ from datetime import timedelta
 
 from vetora.clinical import get_visit
 from vetora.common import (
+    apply_transition,
     audit_now,
-    audit_status,
     fetch_result,
     fetch_results,
     now_iso,
     require_same_animal,
-    require_transition,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
@@ -248,22 +247,17 @@ def change_care_plan_status(store: Store, *, actor: str, plan_id: int, new_statu
     require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
     with store.transaction():
         plan = get_care_plan(store, plan_id)
-        require_transition(
-            TRANSITIONS,
-            label=f"care plan {plan_id}",
-            current=plan["status"],
-            new_status=new_status,
-        )
-        store.connection.execute(
-            "UPDATE care_plans SET status = ? WHERE id = ?", (new_status, plan_id)
-        )
-        audit_status(
+        apply_transition(
             store,
             actor=actor,
             entity="care_plan",
-            entity_id=plan_id,
+            record_id=plan_id,
+            label=f"care plan {plan_id}",
             current=plan["status"],
+            transitions=TRANSITIONS,
             new_status=new_status,
+            update_sql="UPDATE care_plans SET status = ? WHERE id = ?",
+            update_params=(new_status, plan_id),
         )
     return get_care_plan(store, plan_id)
 

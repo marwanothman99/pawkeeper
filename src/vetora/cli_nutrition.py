@@ -14,8 +14,8 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
     status_specs,
+    table_handler,
 )
 from vetora.nutrition import (
     GOALS,
@@ -34,7 +34,6 @@ from vetora.nutrition_progress import (
     review_nutrition_plan,
 )
 from vetora.nutrition_weights import list_weight_entries, record_weight
-from vetora.store import Store
 
 _STATUS_VERBS = {"pause": "paused", "resume": "active"}
 
@@ -163,5 +162,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 _RENAMES = {("nutrition-plan", verb): {"target_status": "new_status"} for verb in _STATUS_VERBS}
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

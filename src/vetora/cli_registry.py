@@ -13,7 +13,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
+    table_handler,
 )
 from vetora.registry import (
     ROOM_KINDS,
@@ -36,7 +36,6 @@ from vetora.scheduling import (
     list_appointments,
     reschedule_appointment,
 )
-from vetora.store import Store
 from vetora.waitlist import (
     WAITLIST_STATUSES,
     add_waitlist_entry,
@@ -254,5 +253,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES, {"date": "on_date"})
+handle = table_handler(_SPECS, _RENAMES, {"date": "on_date"})

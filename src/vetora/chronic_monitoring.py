@@ -26,6 +26,7 @@ from vetora.common import (
     insert_or_conflict,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.lab import get_lab_order
@@ -45,7 +46,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -214,15 +214,13 @@ def start_flare(
     return get_flare(store, flare_id)
 
 
-def get_flare(store: Store, flare_id: int) -> FlareEpisode:
-    require_positive_id(flare_id, field="flare id")
-    return fetch_result(
-        store,
-        FLARE_SELECT + " WHERE id = ?",
-        (flare_id,),
-        missing=f"flare episode {flare_id} does not exist",
-        convert=flare_from_row,
-    )
+get_flare = result_getter(
+    FLARE_SELECT,
+    where=" WHERE id = ?",
+    id_field="flare id",
+    label="flare episode",
+    convert=flare_from_row,
+)
 
 
 def end_flare(

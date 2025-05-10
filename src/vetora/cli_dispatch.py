@@ -151,3 +151,21 @@ def add_status_argument(
 ) -> None:
     """The shared ``--status`` choice argument."""
     parser.add_argument("--status", choices=choices, required=required, default=default)
+
+
+def table_handler(
+    specs: dict[tuple[str, str], Spec],
+    renames: dict[tuple[str, str], dict[str, str]] | None = None,
+    extra_renames: dict[str, str] | None = None,
+) -> Callable[[Store, argparse.Namespace], Any | None]:
+    """A CLI module's ``handle`` over its dispatch table, in one place.
+
+    Every command-surface module ended with the same two-line
+    handler forwarding to ``dispatch_table``; the table and its
+    renames are the only part that differs.
+    """
+
+    def handle(store: Store, args: argparse.Namespace) -> Any | None:
+        return dispatch_table(store, args, specs, renames, extra_renames)
+
+    return handle

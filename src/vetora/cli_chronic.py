@@ -41,10 +41,9 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
     status_specs,
+    table_handler,
 )
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -254,5 +253,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 _RENAMES = {("chronic-condition", "status"): {"status": "new_status"}}
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

@@ -19,11 +19,11 @@ from vetora.chronic import get_condition, require_open_condition
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_transition,
+    result_getter,
 )
 from vetora.errors import NotFoundError, ValidationError
 from vetora.registry import require_active_veterinarian
@@ -152,15 +152,13 @@ def create_schedule(
     return get_schedule(store, schedule_id)
 
 
-def get_schedule(store: Store, schedule_id: int) -> MedicationSchedule:
-    require_positive_id(schedule_id, field="medication schedule id")
-    return fetch_result(
-        store,
-        SCHEDULE_SELECT + " WHERE m.id = ?",
-        (schedule_id,),
-        missing=f"medication schedule {schedule_id} does not exist",
-        convert=schedule_from_row,
-    )
+get_schedule = result_getter(
+    SCHEDULE_SELECT,
+    where=" WHERE m.id = ?",
+    id_field="medication schedule id",
+    label="medication schedule",
+    convert=schedule_from_row,
+)
 
 
 def list_schedules(
