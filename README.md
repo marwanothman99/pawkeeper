@@ -320,6 +320,55 @@ vetora --db clinic.db chronic-condition review-due \
   --as-of 2026-03-25
 ```
 
+## Preventive wellness
+
+A screening protocol is a checklist for one species (or `any`) at
+one life stage - `puppy`, `kitten`, `adult`, `senior` or `any` -
+repeated every interval: exam, blood, urine, faecal, dental,
+weight, vaccination-review and parasite items, each required or
+optional. Life stage derives from species and birth date in whole
+days (dogs: puppy under a year, senior from seven years; cats:
+kitten under a year, senior from ten; other species are juvenile
+under a year, then adult, senior from seven), and an animal with
+no recorded birth date cannot enrol on a life-stage-specific
+protocol rather than having its age guessed. One open enrolment
+per animal and protocol; enrolments pause and resume, or complete
+and cancel finally, and pausing never moves the due date. A
+wellness check works through the checklist: required items must
+be recorded, a skipped required item needs its reason, an abnormal
+item needs its finding, and a check with an abnormal item cannot
+pass overall. Recording a check sets the next due date one
+interval after the visit. Parasite treatments record flea, tick,
+worm, heartworm or combined cover with the kind's default
+interval (monthly, worming quarterly) or a product override; the
+same kind cannot be recorded twice on one day, and only the
+latest cover of each kind counts as due. `wellness-enrolment
+compliance` reports the up-to-date percent per branch and species.
+
+```bash
+vetora --db clinic.db --actor reception screening-protocol add \
+  --code DOG-SCREEN --name "Dog wellness screen" --species dog \
+  --life-stage any --interval-days 365
+vetora --db clinic.db --actor reception screening-protocol item-add \
+  --protocol-id 1 --kind exam --label "Full exam"
+vetora --db clinic.db --actor reception screening-protocol item-add \
+  --protocol-id 1 --kind blood --label "Blood panel" --optional
+vetora --db clinic.db --actor reception wellness-enrolment add \
+  --animal-id 1 --protocol-id 1 --enrolled-by 1 \
+  --enrolled-on 2026-02-26
+vetora --db clinic.db --actor reception wellness-check record \
+  --enrolment-id 1 --checked-by 1 --overall-status pass \
+  --checked-on 2026-02-26 --item 1:done --item 2:skipped
+vetora --db clinic.db --actor reception parasite-treatment record \
+  --animal-id 1 --product SpotOn --kind flea --administered-by 1 \
+  --administered-on 2026-02-26
+vetora --db clinic.db wellness-enrolment compliance \
+  --as-of 2026-02-27
+vetora --db clinic.db wellness-enrolment overdue \
+  --as-of 2027-03-01
+vetora --db clinic.db parasite-treatment due --as-of 2026-03-30
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

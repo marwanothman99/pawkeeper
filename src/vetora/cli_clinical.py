@@ -23,7 +23,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
+    table_handler,
 )
 from vetora.clinical import (
     DIAGNOSIS_STATUSES,
@@ -38,7 +38,6 @@ from vetora.clinical import (
     set_treatment_status,
     visit_record,
 )
-from vetora.store import Store
 from vetora.vaccinations import record_vaccination, vaccinations_due
 
 
@@ -233,5 +232,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

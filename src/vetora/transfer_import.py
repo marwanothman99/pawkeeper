@@ -29,6 +29,7 @@ from vetora.store import Store
 from vetora.surgery_procedures import create_procedure
 from vetora.transfer import EXPORT_FORMATS, read_bounded_text
 from vetora.validation import require_actor, require_choice
+from vetora.wellness import add_protocol_item, create_protocol
 
 # Import specifications: field -> converter kind. Anything not listed
 # (besides an exported ``id``/``created_at``, which are ignored on the
@@ -115,6 +116,20 @@ _IMPORT_SPECS: dict[str, dict[str, str]] = {
         "lead_time_days": "int?",
         "active": "bool?",
     },
+    "screening_protocols": {
+        "code": "text",
+        "name": "text",
+        "species": "text",
+        "life_stage": "text",
+        "interval_days": "int",
+        "active": "bool?",
+    },
+    "protocol_items": {
+        "protocol_id": "int",
+        "kind": "text",
+        "label": "text",
+        "required": "bool",
+    },
     "service_packages": {
         "code": "text",
         "name": "text",
@@ -139,6 +154,7 @@ _IGNORED_FIELDS = {
     "updated_by",
     "updated_at",
     "preferred_supplier_id",
+    "created_by",
 }
 
 
@@ -201,6 +217,17 @@ def _creators(store: Store, actor: str) -> dict[str, Callable[[dict[str, Any]], 
         "service_packages": lambda row: create_service_package(store, actor=actor, **row),
         "owner_preferences": lambda row: set_owner_preferences(store, actor=actor, **row),
         "suppliers": lambda row: create_supplier(store, actor=actor, **row),
+        "screening_protocols": lambda row: create_protocol(
+            store,
+            actor=actor,
+            code=row["code"],
+            name=row["name"],
+            species=row["species"],
+            life_stage=row["life_stage"],
+            interval_days=row["interval_days"],
+            active=bool(row.get("active", True)),
+        ),
+        "protocol_items": lambda row: add_protocol_item(store, actor=actor, **row),
     }
 
 

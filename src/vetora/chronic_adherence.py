@@ -21,8 +21,8 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_date,
+    parse_past_date,
     require_actor,
-    require_not_future,
     require_text,
     utc_today,
 )
@@ -41,7 +41,7 @@ def log_adherence(
     actor = require_actor(actor)
     if not isinstance(taken, bool):
         raise ValidationError("taken must be true or false")
-    due = require_not_future(parse_date(due_on, field="due on"), field="due on")
+    due = parse_past_date(due_on, field="due on")
     recorder = require_text(recorded_by, field="recorded by", max_length=80)
     clean_note = optional_text(note, field="note", max_length=500)
     with store.transaction():

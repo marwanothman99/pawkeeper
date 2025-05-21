@@ -26,7 +26,7 @@ def test_no_cli_module_branches_on_command_or_action() -> None:
         text = path.read_text(encoding="utf-8")
         if "args.action ==" in text or "args.command ==" in text:
             offenders.append(path.name)
-        assert "dispatch_table" in text, path.name
+        assert "table_handler(_SPECS" in text, path.name
     assert offenders == []
 
 

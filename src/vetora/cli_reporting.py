@@ -12,7 +12,7 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
 from vetora.reporting import (
@@ -23,7 +23,6 @@ from vetora.reporting import (
     utilisation_report,
     vaccination_report,
 )
-from vetora.store import Store
 from vetora.surgery_reporting import surgery_report
 
 
@@ -111,5 +110,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

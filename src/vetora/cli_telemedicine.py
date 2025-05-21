@@ -12,9 +12,8 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
-from vetora.store import Store
 from vetora.telemedicine import (
     CHANNELS,
     STATUSES,
@@ -141,5 +140,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

@@ -82,6 +82,25 @@ def add_status_verbs(
         step.set_defaults(target_status=target)
 
 
+def status_specs(
+    command: str,
+    verbs: dict[str, str],
+    function: Callable[..., Any],
+    fields: tuple[str, ...],
+) -> dict[tuple[str, str], Spec]:
+    """Dispatch specs for status verbs sharing one guarded move.
+
+    Each verb implies its target status as a constant, so the table
+    entry is the move, the shared fields and ``new_status`` - the
+    comprehension chronic schedules, dental treatments, nutrition
+    plans and wellness enrolments each hand-rolled before.
+    """
+    return {
+        (command, verb): (function, fields, True, {"new_status": status})
+        for verb, status in verbs.items()
+    }
+
+
 def add_group(
     commands: argparse._SubParsersAction[Any], name: str, help_text: str
 ) -> argparse._SubParsersAction[Any]:
@@ -132,3 +151,21 @@ def add_status_argument(
 ) -> None:
     """The shared ``--status`` choice argument."""
     parser.add_argument("--status", choices=choices, required=required, default=default)
+
+
+def table_handler(
+    specs: dict[tuple[str, str], Spec],
+    renames: dict[tuple[str, str], dict[str, str]] | None = None,
+    extra_renames: dict[str, str] | None = None,
+) -> Callable[[Store, argparse.Namespace], Any | None]:
+    """A CLI module's ``handle`` over its dispatch table, in one place.
+
+    Every command-surface module ended with the same two-line
+    handler forwarding to ``dispatch_table``; the table and its
+    renames are the only part that differs.
+    """
+
+    def handle(store: Store, args: argparse.Namespace) -> Any | None:
+        return dispatch_table(store, args, specs, renames, extra_renames)
+
+    return handle

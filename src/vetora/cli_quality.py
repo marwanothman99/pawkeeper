@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, dispatch_table
+from vetora.cli_dispatch import Spec, table_handler
 from vetora.quality import list_checks, run_quality
 from vetora.quality_repairs import repair_quality
 from vetora.quality_types import DEFAULT_CLAIM_AGEING_DAYS, SEVERITIES
@@ -70,5 +70,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

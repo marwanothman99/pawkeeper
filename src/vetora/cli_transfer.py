@@ -6,8 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.backup import backup_database
-from vetora.cli_dispatch import Spec, dispatch_table
-from vetora.store import Store
+from vetora.cli_dispatch import Spec, table_handler
 from vetora.transfer import ENTITY_QUERIES, EXPORT_FORMATS, export_entity, export_snapshot
 from vetora.transfer_import import import_entity
 
@@ -48,5 +47,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

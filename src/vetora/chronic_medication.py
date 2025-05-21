@@ -19,11 +19,11 @@ from vetora.chronic import get_condition, require_open_condition
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_transition,
+    result_getter,
 )
 from vetora.errors import NotFoundError, ValidationError
 from vetora.registry import require_active_veterinarian
@@ -34,14 +34,13 @@ from vetora.results_chronic import (
 from vetora.store import Store
 from vetora.validation import (
     parse_date,
+    parse_past_or_today,
     require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
-    require_not_future,
     require_positive_id,
     require_text,
-    utc_today,
 )
 
 SCHEDULE_STATUSES = ("active", "paused", "stopped")
@@ -153,15 +152,13 @@ def create_schedule(
     return get_schedule(store, schedule_id)
 
 
-def get_schedule(store: Store, schedule_id: int) -> MedicationSchedule:
-    require_positive_id(schedule_id, field="medication schedule id")
-    return fetch_result(
-        store,
-        SCHEDULE_SELECT + " WHERE m.id = ?",
-        (schedule_id,),
-        missing=f"medication schedule {schedule_id} does not exist",
-        convert=schedule_from_row,
-    )
+get_schedule = result_getter(
+    SCHEDULE_SELECT,
+    where=" WHERE m.id = ?",
+    id_field="medication schedule id",
+    label="medication schedule",
+    convert=schedule_from_row,
+)
 
 
 def list_schedules(
@@ -195,7 +192,7 @@ def change_schedule_status(
     """Pause, resume or stop; stopping closes the window at ``on``."""
     actor = require_actor(actor)
     require_choice(new_status, SCHEDULE_STATUSES, field="status", include_value=False)
-    day = require_not_future(parse_date(on, field="on"), field="on") if on else utc_today()
+    day = parse_past_or_today(on, field="on")
     with store.transaction():
         schedule = get_schedule(store, schedule_id)
         require_transition(

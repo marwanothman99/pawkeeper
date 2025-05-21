@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, TypeVar, cast
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
-from vetora.validation import format_instant, require_actor
+from vetora.validation import format_instant, overdue_days, require_actor, require_positive_id
 
 
 def now_iso() -> str:
@@ -52,6 +52,38 @@ def audit_status(
 ) -> None:
     """The audit entry every status transition writes, in one place."""
     store.audit(actor, "status", entity, entity_id, f"{current} -> {new_status}", now_iso())
+
+
+def apply_transition(
+    store: Store,
+    *,
+    actor: str,
+    entity: str,
+    record_id: int,
+    label: str,
+    current: str,
+    transitions: dict[str, tuple[str, ...]],
+    new_status: str,
+    update_sql: str,
+    update_params: tuple[Any, ...],
+) -> None:
+    """Guard, write and audit one status move, in one place.
+
+    The require-transition, UPDATE, audit-status sequence the plain
+    status movers (care plans, wellness enrolments) each repeated;
+    movers with stamps or side effects keep their own sequence.
+    ``update_sql`` is a closed literal from the caller, never input.
+    """
+    require_transition(transitions, label=label, current=current, new_status=new_status)
+    store.connection.execute(update_sql, update_params)
+    audit_status(
+        store,
+        actor=actor,
+        entity=entity,
+        entity_id=record_id,
+        current=current,
+        new_status=new_status,
+    )
 
 
 def fetch_row(store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: str) -> sqlite3.Row:
@@ -188,3 +220,43 @@ def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sql
         return cast(_Result, bool_fields(row, *bool_field_names))
 
     return convert
+
+
+def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: str) -> list[Any]:
+    """Due rows with ``days_overdue`` derived from their due date.
+
+    The enrichment every overdue list presents - chronic reviews,
+    dental work, nutrition reviews, wellness checks, parasite
+    cover - so the arithmetic and its clamping at zero live once.
+    """
+    return [
+        {**row, "days_overdue": overdue_days(today, row[due_field], field=field)} for row in rows
+    ]
+
+
+def result_getter(
+    select: str,
+    *,
+    where: str,
+    id_field: str,
+    label: str,
+    convert: Callable[[sqlite3.Row], _Result],
+) -> Callable[[Store, int], _Result]:
+    """One typed getter by id, built from its SELECT and label.
+
+    The validate-id, fetch-one, name-the-missing-record shape every
+    domain getter repeated; ``where`` carries the table alias the
+    SELECT uses, ``label`` names the record in both messages.
+    """
+
+    def get(store: Store, record_id: int) -> _Result:
+        require_positive_id(record_id, field=id_field)
+        return fetch_result(
+            store,
+            select + where,
+            (record_id,),
+            missing=f"{label} {record_id} does not exist",
+            convert=convert,
+        )
+
+    return get

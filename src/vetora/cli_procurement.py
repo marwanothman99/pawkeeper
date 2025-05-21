@@ -11,7 +11,7 @@ from vetora.cli_dispatch import (
     add_group,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.procurement import (
     PO_STATUSES,
@@ -30,7 +30,6 @@ from vetora.procurement_receipt import (
     reorder_report,
 )
 from vetora.procurement_suppliers import create_supplier, deactivate_supplier, list_suppliers
-from vetora.store import Store
 
 
 def _order_id(parser: argparse.ArgumentParser) -> None:
@@ -143,5 +142,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

@@ -6,9 +6,8 @@ import argparse
 from typing import Any
 
 from vetora.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
-from vetora.cli_dispatch import Spec, add_animal_argument, dispatch_table
+from vetora.cli_dispatch import Spec, add_animal_argument, table_handler
 from vetora.hl7 import export_animal_message, export_lab_message, validate_message_file
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -57,5 +56,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

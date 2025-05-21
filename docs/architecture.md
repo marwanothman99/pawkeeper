@@ -66,7 +66,8 @@ standard library.
    validated periods). Domain functions validate, write inside one
    transaction, audit the mutation and return plain dicts - typed
    result dicts in the registry, scheduling, clinical, billing,
-   boarding, grooming/daycare, nutrition, dental and chronic-care domains
+   boarding, grooming/daycare, nutrition, dental, chronic-care and
+   preventive-wellness domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -74,7 +75,8 @@ standard library.
    `migrations_surgery.py` 18, `migrations_controlled.py` 19,
    `migrations_services.py` 20-23, `migrations_communications.py` 24,
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
-   `migrations_chronic.py` 28); shared helpers live in
+   `migrations_chronic.py` 28, `migrations_wellness.py` 29); shared
+   helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
@@ -101,9 +103,12 @@ billing shapes (`PriceItem`, `Invoice`, `InvoiceLine`, `Payment`,
 `WeightEntry`, `PlanReview`, `PlanProgress` and their composites)
 `results_dental.py` the dental shapes (`DentalChart`,
 `ToothFinding`, `DentalTreatment`, `DentalSummary` and their
-composites) and `results_chronic.py` the chronic-care shapes
+composites), `results_chronic.py` the chronic-care shapes
 (`ChronicCondition`, `MonitoringReading`, `MedicationSchedule`,
 `AdherenceReport`, `FlareEpisode`, `ChronicSummary` and their
+composites) and `results_wellness.py` the preventive-wellness
+shapes (`ScreeningProtocol`, `ProtocolItem`, `WellnessEnrolment`,
+`WellnessCheck`, `ParasiteTreatment`, `ComplianceRow` and their
 composites),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the

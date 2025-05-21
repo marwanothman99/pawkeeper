@@ -12,7 +12,7 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.referral_lifecycle import expire_referrals, transition_referral
 from vetora.referral_records import (
@@ -30,7 +30,6 @@ from vetora.referrals import (
     get_referral,
     list_referrals,
 )
-from vetora.store import Store
 
 # Verb -> (status it sets, extra arguments beyond the referral id).
 _TRANSITION_VERBS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -155,5 +154,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

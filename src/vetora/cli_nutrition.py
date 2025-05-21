@@ -14,7 +14,8 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
-    dispatch_table,
+    status_specs,
+    table_handler,
 )
 from vetora.nutrition import (
     GOALS,
@@ -33,7 +34,6 @@ from vetora.nutrition_progress import (
     review_nutrition_plan,
 )
 from vetora.nutrition_weights import list_weight_entries, record_weight
-from vetora.store import Store
 
 _STATUS_VERBS = {"pause": "paused", "resume": "active"}
 
@@ -122,15 +122,12 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("nutrition-plan", verb): (change_nutrition_plan_status, ("plan_id", "target_status"), True)
         for verb in _STATUS_VERBS
     },
-    **{
-        ("nutrition-plan", verb): (
-            change_nutrition_plan_status,
-            ("plan_id", "reason"),
-            True,
-            {"new_status": status},
-        )
-        for verb, status in (("cancel", "cancelled"), ("achieve", "achieved"))
-    },
+    **status_specs(
+        "nutrition-plan",
+        {"cancel": "cancelled", "achieve": "achieved"},
+        change_nutrition_plan_status,
+        ("plan_id", "reason"),
+    ),
     ("nutrition-plan", "review"): (
         review_nutrition_plan,
         (
@@ -165,5 +162,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 _RENAMES = {("nutrition-plan", verb): {"target_status": "new_status"} for verb in _STATUS_VERBS}
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

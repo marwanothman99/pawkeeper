@@ -12,7 +12,7 @@ from vetora.cli_dispatch import (
     add_date_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.inventory import create_medicine, list_medicines
 from vetora.procurement_suppliers import set_medicine_supplier
@@ -33,7 +33,6 @@ from vetora.stock_ledger import (
     movement_history,
 )
 from vetora.stock_transfer import transfer_stock
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -173,5 +172,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

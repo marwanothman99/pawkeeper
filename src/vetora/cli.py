@@ -43,6 +43,7 @@ from vetora import (
     cli_surgery,
     cli_telemedicine,
     cli_transfer,
+    cli_wellness,
 )
 from vetora.backup import restore_database
 from vetora.errors import StorageError, ValidationError, VetoraError
@@ -72,6 +73,12 @@ _HANDLER_MODULES = {
         "medication-schedule",
         "adherence",
         "flare",
+    ),
+    cli_wellness: (
+        "screening-protocol",
+        "wellness-enrolment",
+        "wellness-check",
+        "parasite-treatment",
     ),
     cli_telemedicine: ("tele-consult",),
     cli_referrals: ("referral",),

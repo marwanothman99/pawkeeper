@@ -19,12 +19,11 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
 from vetora.payments import PAYMENT_METHODS, issue_credit_note, record_payment, record_refund
 from vetora.prices import create_price_item, deactivate_price_item, list_price_items
-from vetora.store import Store
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -156,5 +155,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS)
+handle = table_handler(_SPECS)

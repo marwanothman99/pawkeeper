@@ -5,6 +5,51 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-22
+
+### Added
+
+- Preventive wellness (schema 29): screening protocols are
+  reference data for one species (or `any`) at one life stage
+  (`puppy`, `kitten`, `adult`, `senior`, `any`) with a repeat
+  interval and a checklist of exam, blood, urine, faecal, dental,
+  weight, vaccination-review and parasite items, each required or
+  optional. Life stage derives from species and birth date in
+  whole days (dogs puppy under a year, senior from seven years;
+  cats kitten under a year, senior from ten; other species
+  juvenile, then adult, senior from seven), and an animal with no
+  recorded birth date cannot enrol on a life-stage-specific
+  protocol. One open enrolment per animal and protocol;
+  enrolments pause and resume or complete and cancel finally, and
+  pausing never moves the due date. A wellness check by an active
+  veterinarian works through the checklist: required items must
+  be recorded, a skipped required item needs its reason, an
+  abnormal item needs its finding, and a check with an abnormal
+  item cannot pass overall; recording a check sets the next due
+  date one interval after the visit. Parasite treatments record
+  flea, tick, worm, heartworm or combined cover with the kind's
+  default interval (monthly, worming quarterly) or an override,
+  never the same kind twice on one day, and only the latest cover
+  of each kind counts as due. `wellness-enrolment overdue` lists
+  checks that have arrived and `compliance` reports the
+  up-to-date percent per branch and species, computed in SQL.
+  Typed `results_wellness` shapes from the start, health counts,
+  protocols and items importable as reference data, enrolments,
+  checks and treatments export-only.
+- Consolidation in the touched code, deleting the copies:
+  `parse_past_date` and `parse_past_or_today` in `validation`
+  replace the hand-rolled parse-then-refuse-future pairs across
+  chronic, dental, nutrition and registry dates;
+  `common.with_days_overdue` is the one overdue enrichment behind
+  chronic, dental, nutrition and wellness due lists;
+  `cli_dispatch.status_specs` builds the status-verb dispatch
+  entries chronic schedules, nutrition plans and wellness
+  enrolments share, and `table_handler` is every CLI module's
+  handler over its table; `common.result_getter` builds the typed
+  by-id getters chronic, dental and wellness domains repeated,
+  and `common.apply_transition` guards, writes and audits the
+  plain status moves.
+
 ## [0.34.0] - 2026-12-22
 
 ### Added

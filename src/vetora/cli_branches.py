@@ -14,8 +14,7 @@ from vetora.branches import (
     get_branch_by_code,
     list_branches,
 )
-from vetora.cli_dispatch import Spec, add_date_argument, add_status_argument, dispatch_table
-from vetora.store import Store
+from vetora.cli_dispatch import Spec, add_date_argument, add_status_argument, table_handler
 
 
 def add_branch_option(parser: argparse.ArgumentParser, *, only: bool = False) -> None:
@@ -63,5 +62,4 @@ _RENAMES = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, _RENAMES)
+handle = table_handler(_SPECS, _RENAMES)

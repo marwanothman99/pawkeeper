@@ -13,10 +13,9 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
-    dispatch_table,
+    table_handler,
 )
 from vetora.clinical import SEVERITIES
-from vetora.store import Store
 from vetora.surgery_procedures import (
     create_procedure,
     deactivate_procedure,
@@ -263,5 +262,4 @@ _SPECS: dict[tuple[str, str], Spec] = {
 }
 
 
-def handle(store: Store, args: argparse.Namespace) -> Any | None:
-    return dispatch_table(store, args, _SPECS, extra_renames={"date": "on_date"})
+handle = table_handler(_SPECS, extra_renames={"date": "on_date"})
