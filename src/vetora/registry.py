@@ -228,6 +228,14 @@ def get_staff(store: Store, staff_id: int) -> StaffMember:
     )
 
 
+def require_active_staff(store: Store, staff_id: int) -> StaffMember:
+    """A staff member who can still act; shared by every recorder."""
+    member = get_staff(store, staff_id)
+    if not member["active"]:
+        raise InvalidStateError(f"staff member {staff_id} is inactive")
+    return member
+
+
 def require_active_veterinarian(store: Store, staff_id: int) -> StaffMember:
     """The one veterinarian capability check, shared by every caller."""
     veterinarian = get_staff(store, staff_id)

@@ -6,7 +6,13 @@ intact while refusing new invoice lines against it.
 
 from __future__ import annotations
 
-from vetora.common import fetch_result, fetch_results, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError
 from vetora.money import parse_cents, require_non_negative
 from vetora.results_finance import PriceItem, price_item_from_row
@@ -35,7 +41,7 @@ def create_price_item(
             (clean_code, clean_name, cents, 0 if active is False else 1, now_iso()),
             conflict=f"price code {clean_code} already exists",
         )
-        store.audit(actor, "create", "price_item", item_id, clean_code, now_iso())
+        audit_now(store, actor, "create", "price_item", item_id, clean_code)
     return get_price_item(store, clean_code)
 
 
@@ -75,5 +81,5 @@ def deactivate_price_item(store: Store, *, actor: str, code: str) -> PriceItem:
         if not item["active"]:
             raise InvalidStateError(f"price code {item['code']} is already inactive")
         store.connection.execute("UPDATE price_items SET active = 0 WHERE id = ?", (item["id"],))
-        store.audit(actor, "deactivate", "price_item", item["id"], item["code"], now_iso())
+        audit_now(store, actor, "deactivate", "price_item", item["id"], item["code"])
     return get_price_item(store, code)

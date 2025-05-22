@@ -11,15 +11,18 @@ from __future__ import annotations
 from typing import Literal
 
 from vetora.billing import get_invoice
-from vetora.common import insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import format_cents, parse_cents
 from vetora.results_finance import Invoice, InvoicePayment
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
     require_text,
@@ -40,7 +43,7 @@ def _money_input(
     if cents <= 0:
         raise ValidationError(f"{noun} amount must be positive")
     clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    stamp = instant_or_now(paid_at, field="paid at")
     return cents, clean_reference, stamp
 
 
@@ -114,13 +117,13 @@ def record_payment(
             ),
         )
         _refresh_status(store, invoice_id)
-        store.audit(
+        audit_now(
+            store,
             actor,
             "payment",
             "invoice",
             invoice_id,
             f"payment {payment_id}: {format_cents(cents)}",
-            now_iso(),
         )
     return {**get_invoice(store, invoice_id), "payment_id": payment_id}
 
@@ -182,13 +185,13 @@ def issue_credit_note(
             ),
         )
         updated = _refresh_status(store, invoice_id)
-        store.audit(
+        audit_now(
+            store,
             actor,
             "credit_note",
             "invoice",
             invoice_id,
             f"credit {credit_id}: {format_cents(cents)} {clean_reason}",
-            now_iso(),
         )
     return updated
 
@@ -239,12 +242,12 @@ def record_refund(
             ),
         )
         updated = _refresh_status(store, invoice_id)
-        store.audit(
+        audit_now(
+            store,
             actor,
             "refund",
             "invoice",
             invoice_id,
             f"refund {refund_id}: {format_cents(cents)}",
-            now_iso(),
         )
     return updated

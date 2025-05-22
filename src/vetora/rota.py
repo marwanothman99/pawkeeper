@@ -40,7 +40,13 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dicts, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError
 from vetora.store import Store
 from vetora.validation import (
@@ -158,13 +164,13 @@ def ensure_week(store: Store, actor: str, branch_id: int, start: datetime) -> di
     week = week_row(store, branch_id, monday)
     if week is not None:
         return week
-    cursor = store.connection.execute(
+    week_id = insert_row(
+        store,
         "INSERT INTO rota_weeks (branch_id, week_start, status, created_by, created_at)"
         " VALUES (?, ?, 'draft', ?, ?)",
         (branch_id, monday.isoformat(), actor, now_iso()),
     )
-    week_id = int(cursor.lastrowid or 0)
-    store.audit(actor, "create", "rota_week", week_id, monday.isoformat(), now_iso())
+    audit_now(store, actor, "create", "rota_week", week_id, monday.isoformat())
     created = week_row(store, branch_id, monday)
     if created is None:  # pragma: no cover - just inserted in this transaction
         raise NotFoundError("rota week vanished during creation")
@@ -201,13 +207,8 @@ def publish_week(
             " published_at = ? WHERE id = ?",
             (actor, now_iso(), week["id"]),
         )
-        store.audit(
-            actor,
-            "publish",
-            "rota_week",
-            int(week["id"]),
-            f"{cursor.rowcount} shift(s)",
-            now_iso(),
+        audit_now(
+            store, actor, "publish", "rota_week", int(week["id"]), f"{cursor.rowcount} shift(s)"
         )
         published = cursor.rowcount
     result = week_row(store, int(site["id"]), monday)
@@ -244,13 +245,8 @@ def set_rota_enforcement(
             "UPDATE branches SET rota_enforced = ? WHERE id = ?",
             (1 if enabled else 0, site["id"]),
         )
-        store.audit(
-            actor,
-            "rota_enforcement",
-            "branch",
-            int(site["id"]),
-            "on" if enabled else "off",
-            now_iso(),
+        audit_now(
+            store, actor, "rota_enforcement", "branch", int(site["id"]), "on" if enabled else "off"
         )
     return resolve_branch(store, int(site["id"]))
 

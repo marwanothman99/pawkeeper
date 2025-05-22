@@ -19,6 +19,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    insert_row,
     now_iso,
     require_same_animal,
 )
@@ -37,6 +38,7 @@ from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
@@ -229,23 +231,19 @@ def add_treatment(
     require_choice(kind, TREATMENT_KINDS, field="treatment kind")
     # Bundle import replays the original authoredOn so a re-export is
     # semantically identical; interactive use stamps now.
-    stamp = (
-        format_instant(parse_instant(recorded_at, field="recorded at"))
-        if recorded_at
-        else now_iso()
-    )
+    stamp = instant_or_now(recorded_at, field="recorded at")
     clean_description = require_text(description, field="description", max_length=500)
     clean_price_code = optional_text(price_code, field="price code", max_length=64)
     if quantity <= 0:
         raise ValidationError("quantity must be positive")
     with store.transaction():
         _require_open_visit(store, visit_id)
-        cursor = store.connection.execute(
+        treatment_id = insert_row(
+            store,
             "INSERT INTO treatments (visit_id, kind, description, price_code, quantity,"
             " created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (visit_id, kind, clean_description, clean_price_code, quantity, stamp),
         )
-        treatment_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "treat", "visit", visit_id, clean_description)
     return _get_child(store, "treatments", treatment_id)
 

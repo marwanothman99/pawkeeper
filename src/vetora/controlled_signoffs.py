@@ -14,7 +14,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    insert_or_conflict,
+    now_iso,
+    row_dict,
+)
 from vetora.controlled_audit import require_controlled_medicine
 from vetora.controlled_cases import add_note_row, insert_investigation
 from vetora.errors import InvalidStateError, ValidationError
@@ -122,13 +127,13 @@ def signoff_reconciliation(
                 f"Opened by sign-off {signoff_id}: counted {counted_quantity}"
                 f" against book {book}",
             )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "signoff",
             "controlled_signoff",
             signoff_id,
             f"{site['code']} {medicine['sku']} {variance:+d}",
-            now_iso(),
         )
     result = _signoff_row(store, signoff_id)
     result["investigation_id"] = investigation_id

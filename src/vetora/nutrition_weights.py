@@ -10,7 +10,15 @@ headline weight follows its newest entry, never a backdated one.
 
 from __future__ import annotations
 
-from vetora.common import fetch_result, fetch_results, fetch_row, now_iso, require_same_animal
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    fetch_row,
+    insert_row,
+    now_iso,
+    require_same_animal,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
 from vetora.registry import get_animal
@@ -81,7 +89,8 @@ def record_weight(
         attached = _resolve_entry_plan(
             store, animal_id=animal_id, plan_id=plan_id, recorded_on=recorded.isoformat()
         )
-        cursor = store.connection.execute(
+        entry_id = insert_row(
+            store,
             "INSERT INTO weight_entries (animal_id, plan_id, recorded_on,"
             " weight_grams, body_condition_score, recorded_by, source, visit_id,"
             " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -97,7 +106,6 @@ def record_weight(
                 now_iso(),
             ),
         )
-        entry_id = int(cursor.lastrowid or 0)
         # The animal's headline weight follows its newest entry; a
         # backdated entry is history and must not overwrite it.
         newest = store.connection.execute(
@@ -108,7 +116,7 @@ def record_weight(
             store.connection.execute(
                 "UPDATE animals SET weight_grams = ? WHERE id = ?", (weight, animal_id)
             )
-        store.audit(actor, "record", "weight_entry", entry_id, f"{weight}g", now_iso())
+        audit_now(store, actor, "record", "weight_entry", entry_id, f"{weight}g")
     return get_weight_entry(store, entry_id)
 
 

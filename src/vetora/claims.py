@@ -24,7 +24,13 @@ from typing import Any
 from vetora.billing import get_invoice
 from vetora.claim_eligibility import recompute_eligibility
 from vetora.clinical import get_visit
-from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    fetch_row,
+    insert_or_conflict,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.insurance import get_policy
 from vetora.money import add_formatted_cents, format_cents, split_cents
@@ -198,7 +204,7 @@ def create_claim(
                 ),
                 conflict=f"invoice line {line['id']} is already on a claim",
             )
-        store.audit(actor, "create", "claim", claim_id, clean_description, now_iso())
+        audit_now(store, actor, "create", "claim", claim_id, clean_description)
     return claim_detail(store, claim_id)
 
 

@@ -29,7 +29,13 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.store import Store
@@ -122,7 +128,8 @@ def book_tele_consult(
             start=start,
             end=end,
         )
-        cursor = store.connection.execute(
+        consult_id = insert_row(
+            store,
             "INSERT INTO tele_consults (animal_id, veterinarian_id, branch_id,"
             " channel, starts_at, ends_at, status, reason, meeting_ref,"
             " recording_requested, created_by, created_at)"
@@ -141,8 +148,7 @@ def book_tele_consult(
                 now_iso(),
             ),
         )
-        consult_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "book", "tele_consult", consult_id, clean_reason, now_iso())
+        audit_now(store, actor, "book", "tele_consult", consult_id, clean_reason)
     return get_tele_consult(store, consult_id)
 
 

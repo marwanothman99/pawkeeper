@@ -18,6 +18,7 @@ from vetora.common import (
     audit_now,
     fetch_result,
     fetch_results,
+    insert_row,
     now_iso,
     require_same_animal,
 )
@@ -90,7 +91,8 @@ def create_care_plan(
         if price_code is not None:
             item = require_active_price_item(store, price_code)
             clean_code = item["code"]
-        cursor = store.connection.execute(
+        plan_id = insert_row(
+            store,
             "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"
             " next_due_on, ends_on, status, price_code, notes, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
@@ -107,7 +109,6 @@ def create_care_plan(
                 now_iso(),
             ),
         )
-        plan_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "create", "care_plan", plan_id, clean_name)
     return get_care_plan(store, plan_id)
 
@@ -204,7 +205,8 @@ def complete_care_plan(
             next_due += interval
         ends = parse_date(plan["ends_on"], field="ends on") if plan["ends_on"] else None
         finished = ends is not None and next_due > ends
-        cursor = store.connection.execute(
+        event_id = insert_row(
+            store,
             "INSERT INTO care_plan_events (plan_id, completed_on, scheduled_on,"
             " next_due_on, occurrences_missed, visit_id, vaccination_id, notes, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -220,7 +222,6 @@ def complete_care_plan(
                 now_iso(),
             ),
         )
-        event_id = int(cursor.lastrowid or 0)
         store.connection.execute(
             "UPDATE care_plans SET next_due_on = ?, status = ? WHERE id = ?",
             (

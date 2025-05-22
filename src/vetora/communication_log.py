@@ -13,16 +13,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import audit_status, fetch_dict, fetch_dicts, now_iso, require_transition
+from vetora.common import (
+    audit_status,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    require_transition,
+)
 from vetora.communication_consent import can_contact
 from vetora.communications import CHANNELS, PURPOSES
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_owner
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
     require_limit,
@@ -86,7 +91,7 @@ def _create(
     """The queue/record-inbound shape; only outbound is consent-gated."""
     actor = require_actor(actor)
     at = fields.pop("at", None)
-    stamp = format_instant(parse_instant(at, field="at")) if at is not None else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         subject, body, entity = _clean_message(
             store,
@@ -114,7 +119,8 @@ def _create(
                     f" by {fields['channel']}: {decision['reason']}"
                 )
             scheduled_after = decision["scheduled_after"]
-        cursor = store.connection.execute(
+        message_id = insert_row(
+            store,
             "INSERT INTO communications (owner_id, animal_id, channel, direction, purpose,"
             " subject, body, status, related_entity, related_id, created_by, created_at,"
             " scheduled_after) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -134,7 +140,6 @@ def _create(
                 scheduled_after,
             ),
         )
-        message_id = int(cursor.lastrowid or 0)
         store.audit(
             actor, direction, "communication", message_id, f"{fields['purpose']}:{status}", stamp
         )
@@ -220,7 +225,7 @@ def _move(
         raise ValidationError("marking a communication failed requires a failure reason")
     if new_status != "failed" and clean_failure is not None:
         raise ValidationError("a failure reason belongs only to a failed communication")
-    stamp = format_instant(parse_instant(at, field="at")) if at is not None else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         message = get_communication(store, communication_id)
         require_transition(

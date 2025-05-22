@@ -10,6 +10,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_date_argument,
+    add_id_verbs,
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
@@ -71,10 +72,15 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("case_id", type=int)
         add_instant_argument(step, "--at")
         step.set_defaults(reason=None)
-    for verb in ("cancel", "postpone"):
-        step = actions.add_parser(verb, help=f"{verb} a case with a reason")
-        step.add_argument("case_id", type=int)
-        step.add_argument("--reason", required=True)
+    closing = add_id_verbs(
+        actions,
+        ("cancel", "postpone"),
+        id_dest="case_id",
+        noun="a case",
+        help_template="{verb} {noun} with a reason",
+        reason="required",
+    )
+    for step in closing.values():
         step.set_defaults(at=None)
     reschedule = actions.add_parser("reschedule", help="move a scheduled/postponed case")
     reschedule.add_argument("case_id", type=int)

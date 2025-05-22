@@ -11,6 +11,7 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_verbs,
     add_limit_argument,
     add_status_argument,
     status_specs,
@@ -61,9 +62,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(listing)
     show = protocol.add_parser("show", help="show one protocol with its checklist")
     show.add_argument("protocol_id", type=int)
-    for verb in ("deactivate", "activate"):
-        step = protocol.add_parser(verb, help=f"{verb} a screening protocol")
-        step.add_argument("protocol_id", type=int)
+    add_id_verbs(
+        protocol, ("deactivate", "activate"), id_dest="protocol_id", noun="a screening protocol"
+    )
     item = protocol.add_parser("item-add", help="add a checklist item to a protocol")
     item.add_argument("--protocol-id", type=int, required=True)
     item.add_argument("--kind", choices=ITEM_KINDS, required=True)
@@ -85,9 +86,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(listing)
     show = enrolment.add_parser("show", help="show one wellness enrolment")
     show.add_argument("enrolment_id", type=int)
-    for verb in ("pause", "resume", "complete", "cancel"):
-        step = enrolment.add_parser(verb, help=f"{verb} a wellness enrolment")
-        step.add_argument("enrolment_id", type=int)
+    add_id_verbs(
+        enrolment,
+        ("pause", "resume", "complete", "cancel"),
+        id_dest="enrolment_id",
+        noun="a wellness enrolment",
+    )
     overdue = enrolment.add_parser("overdue", help="active enrolments whose check is due")
     add_as_of_argument(overdue)
     add_limit_argument(overdue)

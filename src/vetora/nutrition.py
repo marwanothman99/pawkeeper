@@ -22,6 +22,7 @@ from __future__ import annotations
 import sqlite3
 
 from vetora.common import (
+    audit_now,
     audit_status,
     fetch_result,
     fetch_results,
@@ -168,7 +169,7 @@ def create_nutrition_plan(
             ),
             conflict=f"animal {animal_id} already has an active nutrition plan",
         )
-        store.audit(actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}", now_iso())
+        audit_now(store, actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}")
     return get_nutrition_plan(store, plan_id)
 
 

@@ -29,7 +29,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from vetora.common import bool_fields, fetch_row, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    bool_fields,
+    fetch_row,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.money import format_cents
 from vetora.results import Room, StaffMember
@@ -109,7 +115,7 @@ def create_branch(
             ),
             conflict=f"a branch with code {clean_code} already exists",
         )
-        store.audit(actor, "create", "branch", branch_id, clean_code, now_iso())
+        audit_now(store, actor, "create", "branch", branch_id, clean_code)
     return get_branch(store, branch_id)
 
 
@@ -259,7 +265,7 @@ def _set_status(store: Store, actor: str, branch: dict[str, Any], *, status: str
         (status, now_iso() if status == "inactive" else None, branch["id"]),
     )
     action = "deactivate" if status == "inactive" else "activate"
-    store.audit(actor, action, "branch", int(branch["id"]), str(branch["code"]), now_iso())
+    audit_now(store, actor, action, "branch", int(branch["id"]), str(branch["code"]))
 
 
 def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> dict[str, Any]:

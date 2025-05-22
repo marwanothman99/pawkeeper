@@ -16,7 +16,13 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from vetora.common import bool_fields, fetch_row, now_iso
+from vetora.common import (
+    audit_now,
+    bool_fields,
+    fetch_row,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.prices import require_active_price_item
@@ -25,9 +31,8 @@ from vetora.store import Store
 from vetora.surgery import get_case
 from vetora.validation import (
     format_decimal,
-    format_instant,
+    instant_or_now,
     parse_decimal,
-    parse_instant,
     require_actor,
     require_positive_id,
     require_weight_grams,
@@ -102,7 +107,8 @@ def plan_drug(
             else None
         )
         clean_price = require_active_price_item(store, price_code)["code"] if price_code else None
-        cursor = store.connection.execute(
+        drug_id = insert_row(
+            store,
             "INSERT INTO anaesthesia_drugs (case_id, medicine_id, dose_mg_per_kg,"
             " concentration_mg_per_ml, planned_dose_mg, planned_volume_ml,"
             " quantity_units, price_code, created_at)"
@@ -119,8 +125,7 @@ def plan_drug(
                 now_iso(),
             ),
         )
-        drug_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "plan_drug", "surgery_case", case_id, str(medicine["sku"]), now_iso())
+        audit_now(store, actor, "plan_drug", "surgery_case", case_id, str(medicine["sku"]))
     return get_drug(store, drug_id)
 
 
@@ -136,11 +141,7 @@ def administer_drug(
 ) -> dict[str, Any]:
     """Administer a planned drug, dispensing its stock in the same txn."""
     actor = require_actor(actor)
-    stamp = (
-        format_instant(parse_instant(administered_at, field="administered at"))
-        if administered_at
-        else now_iso()
-    )
+    stamp = instant_or_now(administered_at, field="administered at")
     if quantity_units is not None and quantity_units <= 0:
         raise ValidationError("quantity units must be positive")
     with store.transaction():
@@ -180,8 +181,8 @@ def administer_drug(
             " administered_at = ?, witness = ? WHERE id = ?",
             (administered, units, actor, stamp, witness, drug_id),
         )
-        store.audit(
-            actor, "administer_drug", "surgery_case", int(case["id"]), str(drug["sku"]), now_iso()
+        audit_now(
+            store, actor, "administer_drug", "surgery_case", int(case["id"]), str(drug["sku"])
         )
     return get_drug(store, drug_id)
 
@@ -195,7 +196,7 @@ def cancel_drug(store: Store, *, actor: str, drug_id: int) -> dict[str, Any]:
         store.connection.execute(
             "UPDATE anaesthesia_drugs SET status = 'cancelled' WHERE id = ?", (drug_id,)
         )
-        store.audit(
-            actor, "cancel_drug", "surgery_case", int(drug["case_id"]), str(drug["sku"]), now_iso()
+        audit_now(
+            store, actor, "cancel_drug", "surgery_case", int(drug["case_id"]), str(drug["sku"])
         )
     return get_drug(store, drug_id)

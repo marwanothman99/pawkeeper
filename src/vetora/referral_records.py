@@ -10,7 +10,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dict, fetch_dicts, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    insert_or_conflict,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError
 from vetora.referrals import DOCUMENT_KINDS, FINAL_STATUSES, get_referral
 from vetora.store import Store
@@ -47,9 +54,8 @@ def _insert_child(
         if conflict is not None:
             child_id = insert_or_conflict(store, insert_sql, params, conflict=conflict)
         else:
-            cursor = store.connection.execute(insert_sql, params)
-            child_id = int(cursor.lastrowid or 0)
-        store.audit(actor, action, "referral", referral_id, detail, now_iso())
+            child_id = insert_row(store, insert_sql, params)
+        audit_now(store, actor, action, "referral", referral_id, detail)
     return fetch_dict(
         store,
         select + " WHERE id = ?",

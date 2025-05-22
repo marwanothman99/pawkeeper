@@ -19,7 +19,15 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from vetora.common import audit_status, fetch_result, fetch_results, now_iso, with_days_overdue
+from vetora.common import (
+    audit_now,
+    audit_status,
+    fetch_result,
+    fetch_results,
+    insert_row,
+    now_iso,
+    with_days_overdue,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
     MAX_DAILY_KCAL,
@@ -209,7 +217,8 @@ def review_nutrition_plan(
                     "the latest recorded weight has not reached the target;"
                     " the plan cannot be achieved at this review"
                 )
-        cursor = store.connection.execute(
+        review_id = insert_row(
+            store,
             "INSERT INTO plan_reviews (plan_id, reviewed_on, reviewer_id, decision,"
             " new_daily_kcal, next_review_on, notes, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -224,7 +233,6 @@ def review_nutrition_plan(
                 now_iso(),
             ),
         )
-        review_id = int(cursor.lastrowid or 0)
         new_status = {"pause": "paused", "achieve": "achieved"}.get(decision, "active")
         closing = new_status == "achieved"
         store.connection.execute(
@@ -241,7 +249,7 @@ def review_nutrition_plan(
                 plan_id,
             ),
         )
-        store.audit(actor, "review", "nutrition_plan", plan_id, decision, now_iso())
+        audit_now(store, actor, "review", "nutrition_plan", plan_id, decision)
         if new_status != "active":
             audit_status(
                 store,

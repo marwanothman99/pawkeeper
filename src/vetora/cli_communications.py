@@ -9,6 +9,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_group,
+    add_id_verbs,
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
@@ -114,11 +115,15 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     communication.add_parser("show", help="show one message").add_argument(
         "communication_id", type=int
     )
-    for verb in ("mark-sent", "mark-delivered", "mark-failed"):
-        step = communication.add_parser(verb, help=f"{verb.replace('-', ' ')} a message")
-        step.add_argument("communication_id", type=int)
-        if verb == "mark-failed":
-            step.add_argument("--failure-reason", required=True)
+    steps = add_id_verbs(
+        communication,
+        ("mark-sent", "mark-delivered", "mark-failed"),
+        id_dest="communication_id",
+        noun="a message",
+        help_template="{verb} {noun}",
+    )
+    steps["mark-failed"].add_argument("--failure-reason", required=True)
+    for step in steps.values():
         add_instant_argument(step, "--at")
     summary = communication.add_parser("summary", help="counts by purpose and status")
     summary.add_argument("--owner-id", type=int)

@@ -9,6 +9,7 @@ from vetora.audit import list_audit_log
 from vetora.cli_dispatch import (
     Spec,
     add_date_argument,
+    add_id_verbs,
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
@@ -73,12 +74,16 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = reminder.add_parser("list", help="list reminders")
     add_status_argument(listing, REMINDER_STATUSES, default="pending")
     add_limit_argument(listing)
-    for verb in ("mark-sent", "mark-failed", "cancel"):
-        step = reminder.add_parser(verb, help=f"mark a reminder {verb}")
-        step.add_argument("reminder_id", type=int)
+    steps = add_id_verbs(
+        reminder,
+        ("mark-sent", "mark-failed", "cancel"),
+        id_dest="reminder_id",
+        noun="a reminder",
+        help_template="mark {noun} {verb}",
+    )
+    for verb, step in steps.items():
         step.set_defaults(outcome=verb.replace("mark-", ""), error=None)
-        if verb == "mark-failed":
-            step.add_argument("--error", required=True)
+    steps["mark-failed"].add_argument("--error", required=True)
 
 
 # Dispatch table, as in cli_registry: (command, action) -> domain

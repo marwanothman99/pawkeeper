@@ -21,7 +21,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.rota import validate_assignment
 from vetora.rota_shifts import get_shift, refuse_orphaning_appointments
@@ -98,7 +104,8 @@ def request_swap(
         ).fetchone()
         if pending is not None:
             raise ConflictError(f"swap {pending[0]} is already pending for one of these shifts")
-        cursor = store.connection.execute(
+        swap_id = insert_row(
+            store,
             "INSERT INTO shift_swaps (shift_id, counterpart_shift_id,"
             " requested_by_staff_id, counterpart_staff_id, status, reason,"
             " created_at, updated_at) VALUES (?, ?, ?, ?, 'pending_counterpart', ?, ?, ?)",
@@ -112,8 +119,7 @@ def request_swap(
                 now_iso(),
             ),
         )
-        swap_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "request", "shift_swap", swap_id, clean_reason or "", now_iso())
+        audit_now(store, actor, "request", "shift_swap", swap_id, clean_reason or "")
     return get_swap(store, swap_id)
 
 
@@ -147,7 +153,7 @@ def _set_status(store: Store, actor: str, swap_id: int, status: str, action: str
         "UPDATE shift_swaps SET status = ?, decided_by = ?, updated_at = ? WHERE id = ?",
         (status, actor, now_iso(), swap_id),
     )
-    store.audit(actor, action, "shift_swap", swap_id, status, now_iso())
+    audit_now(store, actor, action, "shift_swap", swap_id, status)
 
 
 def respond_swap(

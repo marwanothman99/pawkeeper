@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.common import (
+    audit_now,
     bool_fields,
     fetch_bool_dicts,
     fetch_dict,
@@ -72,7 +73,7 @@ def create_insurer(
             (clean_name, clean_email, clean_phone, now_iso()),
             conflict=f"insurer {clean_name} already exists",
         )
-        store.audit(actor, "create", "insurer", insurer_id, clean_name, now_iso())
+        audit_now(store, actor, "create", "insurer", insurer_id, clean_name)
     return get_insurer(store, insurer_id)
 
 
@@ -114,7 +115,7 @@ def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str
         if int(open_claims):
             raise InvalidStateError(f"insurer {insurer_id} still has {open_claims} open claim(s)")
         store.connection.execute("UPDATE insurers SET active = 0 WHERE id = ?", (insurer_id,))
-        store.audit(actor, "deactivate", "insurer", insurer_id, "", now_iso())
+        audit_now(store, actor, "deactivate", "insurer", insurer_id, "")
     return get_insurer(store, insurer_id)
 
 
@@ -189,7 +190,7 @@ def create_policy(
         )
         for pattern, kind in cleaned:
             _insert_exclusion(store, policy_id, kind, pattern)
-        store.audit(actor, "create", "policy", policy_id, clean_number, now_iso())
+        audit_now(store, actor, "create", "policy", policy_id, clean_number)
     return policy_detail(store, policy_id)
 
 
@@ -221,7 +222,7 @@ def add_exclusion(
         if policy["status"] == "cancelled":
             raise InvalidStateError(f"policy {policy_id} is cancelled and cannot change")
         exclusion_id = _insert_exclusion(store, policy_id, kind, cleaned)
-        store.audit(actor, "add_exclusion", "policy", policy_id, cleaned, now_iso())
+        audit_now(store, actor, "add_exclusion", "policy", policy_id, cleaned)
     return {"id": exclusion_id, "policy_id": policy_id, "kind": kind, "pattern": cleaned}
 
 
@@ -301,5 +302,5 @@ def set_policy_status(
             "UPDATE policies SET status = ?, status_reason = ? WHERE id = ?",
             (status, clean_reason, policy_id),
         )
-        store.audit(actor, f"policy_{status}", "policy", policy_id, clean_reason or "", now_iso())
+        audit_now(store, actor, f"policy_{status}", "policy", policy_id, clean_reason or "")
     return get_policy(store, policy_id)

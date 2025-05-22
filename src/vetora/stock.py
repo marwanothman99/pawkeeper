@@ -16,7 +16,12 @@ from typing import Any
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import fetch_row, now_iso, require_same_animal
+from vetora.common import (
+    audit_now,
+    fetch_row,
+    now_iso,
+    require_same_animal,
+)
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
@@ -160,13 +165,8 @@ def receive_stock(
             actor=actor,
             witness=clean_witness,
         )
-        store.audit(
-            actor,
-            "receive",
-            "medicine",
-            int(medicine["id"]),
-            f"{site['code']} {clean_lot}",
-            now_iso(),
+        audit_now(
+            store, actor, "receive", "medicine", int(medicine["id"]), f"{site['code']} {clean_lot}"
         )
     return _stock_result(store, sku, site, movement=movement)
 
@@ -242,13 +242,8 @@ def dispense(
             }
             for row, take in fefo_allocations(batches, quantity)
         ]
-        store.audit(
-            actor,
-            "dispense",
-            "medicine",
-            int(medicine["id"]),
-            f"{site['code']} {quantity}",
-            now_iso(),
+        audit_now(
+            store, actor, "dispense", "medicine", int(medicine["id"]), f"{site['code']} {quantity}"
         )
     return _stock_result(store, sku, site, movements=movements)
 
@@ -310,13 +305,8 @@ def adjust_stock(
             actor=actor,
             witness=clean_witness,
         )
-        store.audit(
-            actor,
-            kind,
-            "medicine",
-            int(medicine["id"]),
-            f"{site['code']} {clean_reason}",
-            now_iso(),
+        audit_now(
+            store, actor, kind, "medicine", int(medicine["id"]), f"{site['code']} {clean_reason}"
         )
     return _stock_result(store, sku, site, movement=movement)
 

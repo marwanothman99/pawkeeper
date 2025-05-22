@@ -14,7 +14,13 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import fetch_row, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    fetch_row,
+    insert_row,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
@@ -229,7 +235,8 @@ def schedule_case(
             end,
             exclude=None,
         )
-        cursor = store.connection.execute(
+        case_id = insert_row(
+            store,
             "INSERT INTO surgery_cases (animal_id, procedure_id, surgeon_id,"
             " anaesthetist_id, theatre_room_id, starts_at, ends_at, created_by,"
             " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -245,8 +252,7 @@ def schedule_case(
                 now_iso(),
             ),
         )
-        case_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "schedule", "surgery_case", case_id, str(procedure["code"]), now_iso())
+        audit_now(store, actor, "schedule", "surgery_case", case_id, str(procedure["code"]))
     return get_case(store, case_id)
 
 
@@ -287,5 +293,5 @@ def update_checklist(
                 case_id,
             ),
         )
-        store.audit(actor, "checklist", "surgery_case", case_id, "", now_iso())
+        audit_now(store, actor, "checklist", "surgery_case", case_id, "")
     return get_case(store, case_id)

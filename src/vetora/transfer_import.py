@@ -17,7 +17,9 @@ from typing import Any
 
 from vetora.boarding import create_kennel
 from vetora.branches import create_branch
-from vetora.common import now_iso
+from vetora.common import (
+    audit_now,
+)
 from vetora.communications import set_owner_preferences
 from vetora.errors import ValidationError, VetoraError
 from vetora.inventory import create_medicine
@@ -305,9 +307,7 @@ def import_entity(
                 imported += 1
             finally:
                 store.connection.execute("RELEASE import_row")
-        store.audit(
-            actor, "import", entity, 0, f"{imported} imported, {len(errors)} failed", now_iso()
-        )
+        audit_now(store, actor, "import", entity, 0, f"{imported} imported, {len(errors)} failed")
     return {
         "entity": entity,
         "imported": imported,

@@ -22,7 +22,14 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_now, audit_status, fetch_result, fetch_results, require_transition
+from vetora.common import (
+    audit_now,
+    audit_status,
+    fetch_result,
+    fetch_results,
+    insert_row,
+    require_transition,
+)
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -112,7 +119,8 @@ def book_appointment(
             start=start,
             end=end,
         )
-        cursor = store.connection.execute(
+        appointment_id = insert_row(
+            store,
             "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
             " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
             (
@@ -125,7 +133,6 @@ def book_appointment(
                 _now(),
             ),
         )
-        appointment_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "book", "appointment", appointment_id, clean_reason)
     return get_appointment(store, appointment_id)
 

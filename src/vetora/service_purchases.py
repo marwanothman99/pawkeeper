@@ -13,7 +13,13 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from vetora.common import fetch_result, fetch_results, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.results_services import (
@@ -66,14 +72,14 @@ def buy_package(
         if not package["active"]:
             raise InvalidStateError(f"package {package['code']} is inactive")
         expires = bought + timedelta(days=package["validity_days"] - 1)
-        cursor = store.connection.execute(
+        purchase_id = insert_row(
+            store,
             "INSERT INTO package_purchases (animal_id, package_id, purchased_on,"
             " expires_on, sessions_used, status, created_by, created_at)"
             " VALUES (?, ?, ?, ?, 0, 'active', ?, ?)",
             (animal_id, package["id"], bought.isoformat(), expires.isoformat(), actor, now_iso()),
         )
-        purchase_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "buy", "package_purchase", purchase_id, package["code"], now_iso())
+        audit_now(store, actor, "buy", "package_purchase", purchase_id, package["code"])
     return get_package_purchase(store, purchase_id)
 
 
@@ -144,7 +150,7 @@ def cancel_package_purchase(store: Store, *, actor: str, purchase_id: int) -> Pa
         store.connection.execute(
             "UPDATE package_purchases SET status = 'cancelled' WHERE id = ?", (purchase_id,)
         )
-        store.audit(actor, "cancel", "package_purchase", purchase_id, "", now_iso())
+        audit_now(store, actor, "cancel", "package_purchase", purchase_id, "")
     return get_package_purchase(store, purchase_id)
 
 
@@ -164,7 +170,7 @@ def expire_package_purchases(store: Store, *, actor: str, as_of: str) -> Package
                 "UPDATE package_purchases SET status = 'expired' WHERE id = ?",
                 (purchase_id,),
             )
-            store.audit(actor, "expire", "package_purchase", purchase_id, as_of, now_iso())
+            audit_now(store, actor, "expire", "package_purchase", purchase_id, as_of)
     return {"as_of": cutoff.isoformat(), "expired": len(ids), "purchase_ids": ids}
 
 

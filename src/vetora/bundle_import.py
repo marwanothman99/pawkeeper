@@ -35,7 +35,9 @@ from vetora.bundle_import_identity import (
 )
 from vetora.bundle_profile import TYPE_ORDER, extension_value, validate_bundle
 from vetora.clinical import close_visit, open_visit
-from vetora.common import now_iso
+from vetora.common import (
+    audit_now,
+)
 from vetora.errors import ValidationError, VetoraError
 from vetora.store import Store
 from vetora.validation import require_actor
@@ -164,13 +166,13 @@ def import_bundle(store: Store, *, actor: str, bundle: Any) -> dict[str, Any]:
                 errors.append({"resource": url, "error": error.code, "message": error.message})
             finally:
                 store.connection.execute("RELEASE bundle_close")
-        store.audit(
+        audit_now(
+            store,
             actor,
             "import",
             "bundle",
             0,
             f"{counts['imported']} imported, {counts['skipped']} skipped," f" {len(errors)} failed",
-            now_iso(),
         )
     return {
         "imported": counts["imported"],

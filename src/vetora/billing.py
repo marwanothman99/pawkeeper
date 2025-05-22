@@ -12,7 +12,15 @@ from __future__ import annotations
 
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
-from vetora.common import fetch_result, fetch_results, fetch_row, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    fetch_row,
+    insert_or_conflict,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.prices import require_active_price_item
@@ -121,7 +129,7 @@ def create_invoice(
             conflict="that visit, appointment, boarding stay or surgery case"
             " already has an invoice",
         )
-        store.audit(actor, "create", "invoice", invoice_id, "", now_iso())
+        audit_now(store, actor, "create", "invoice", invoice_id, "")
     return get_invoice(store, invoice_id)
 
 
@@ -226,13 +234,13 @@ def add_invoice_line(
             cents = require_non_negative(
                 parse_cents(unit_price, field="unit price"), field="unit price"
             )
-        cursor = store.connection.execute(
+        line_id = insert_row(
+            store,
             "INSERT INTO invoice_lines (invoice_id, price_code, description, quantity,"
             " unit_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (invoice_id, clean_code, clean_description, quantity, cents, now_iso()),
         )
-        line_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "add_line", "invoice", invoice_id, clean_description, now_iso())
+        audit_now(store, actor, "add_line", "invoice", invoice_id, clean_description)
     detail = invoice_detail(store, invoice_id)
     return next(line for line in detail["lines"] if line["id"] == line_id)
 
@@ -251,7 +259,7 @@ def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> Invoice:
             "UPDATE invoices SET status = 'issued', issued_by = ?, issued_at = ? WHERE id = ?",
             (actor, now_iso(), invoice_id),
         )
-        store.audit(actor, "issue", "invoice", invoice_id, invoice["total"], now_iso())
+        audit_now(store, actor, "issue", "invoice", invoice_id, invoice["total"])
     return get_invoice(store, invoice_id)
 
 
@@ -270,5 +278,5 @@ def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> I
             "UPDATE invoices SET status = 'void', void_reason = ? WHERE id = ?",
             (clean_reason, invoice_id),
         )
-        store.audit(actor, "void", "invoice", invoice_id, clean_reason, now_iso())
+        audit_now(store, actor, "void", "invoice", invoice_id, clean_reason)
     return get_invoice(store, invoice_id)

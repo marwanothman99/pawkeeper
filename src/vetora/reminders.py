@@ -13,7 +13,12 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.validation import (
@@ -156,14 +161,7 @@ def generate_reminders(
             )
             created += 1 if inserted else 0
             skipped += 0 if inserted else 1
-        store.audit(
-            actor,
-            "generate",
-            "reminder",
-            0,
-            f"{created} created, {skipped} existing",
-            now_iso(),
-        )
+        audit_now(store, actor, "generate", "reminder", 0, f"{created} created, {skipped} existing")
     return {
         "created": created,
         "already_existing": skipped,
@@ -218,5 +216,5 @@ def mark_reminder(
                 reminder_id,
             ),
         )
-        store.audit(actor, outcome, "reminder", reminder_id, clean_error or "", now_iso())
+        audit_now(store, actor, outcome, "reminder", reminder_id, clean_error or "")
     return _get(store, reminder_id)

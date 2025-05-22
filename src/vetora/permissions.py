@@ -13,7 +13,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    bool_fields,
+    fetch_bool_dicts,
+    fetch_dict,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
@@ -316,7 +323,7 @@ def create_actor(
             (clean_name, role, staff_id, now_iso()),
             conflict=f"actor {clean_name} already exists",
         )
-        store.audit(actor, "create", "actor", actor_id, role, now_iso())
+        audit_now(store, actor, "create", "actor", actor_id, role)
     return get_actor(store, clean_name)
 
 
@@ -357,7 +364,7 @@ def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:
                     "cannot deactivate the last active admin while strict mode is on"
                 )
         store.connection.execute("UPDATE actors SET active = 0 WHERE id = ?", (registered["id"],))
-        store.audit(actor, "deactivate", "actor", int(registered["id"]), "", now_iso())
+        audit_now(store, actor, "deactivate", "actor", int(registered["id"]), "")
     return get_actor(store, name)
 
 
@@ -384,14 +391,7 @@ def set_strict_actor(store: Store, *, actor: str, enabled: bool) -> dict[str, An
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (STRICT_KEY, "on" if enabled else "off"),
         )
-        store.audit(
-            actor,
-            "strict_actor",
-            "clinic_settings",
-            0,
-            "on" if enabled else "off",
-            now_iso(),
-        )
+        audit_now(store, actor, "strict_actor", "clinic_settings", 0, "on" if enabled else "off")
     return {"strict_actor": enabled}
 
 
