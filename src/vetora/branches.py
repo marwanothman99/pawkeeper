@@ -16,8 +16,9 @@ veterinarian, because the rota is the record of who works where. That
 keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
-future appointments, active boarding stays, open referrals (in
-either direction) or open purchase orders still depend on the site,
+future appointments, active boarding stays, open admissions,
+open referrals (in either direction) or open purchase orders
+still depend on the site,
 and the main branch cannot be deactivated at all, because it is the
 default every branch-less command resolves to. Reactivation is always
 allowed. The timezone is recorded for display and planning; instants
@@ -230,32 +231,30 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         "   AND status IN ('draft', 'submitted', 'approved',"
         "                  'partially_received')) AS open_purchase_orders,"
         " (SELECT COUNT(*) FROM timesheet_periods"
-        "   WHERE branch_id = ? AND status != 'locked') AS open_timesheets",
+        "   WHERE branch_id = ? AND status != 'locked') AS open_timesheets,"
+        " (SELECT COUNT(*) FROM admissions a JOIN ward_cages c ON c.id = a.cage_id"
+        "   WHERE c.branch_id = ?"
+        "   AND a.status IN ('admitted', 'stable', 'critical')) AS open_admissions",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
         + (branch_id, branch_id)
-        + (branch_id, branch_id),
+        + (branch_id, branch_id)
+        + (branch_id,),
     ).fetchone()
-    blockers = []
-    if int(counts["appointments"]):
-        blockers.append(f"{counts['appointments']} future appointment(s)")
-    if int(counts["stays"]):
-        blockers.append(f"{counts['stays']} active boarding stay(s)")
-    if int(counts["open_counts"]):
-        blockers.append(f"{counts['open_counts']} open stock count(s)")
-    if int(counts["shifts"]):
-        blockers.append(f"{counts['shifts']} future rota shift(s)")
-    if int(counts["service_bookings"]):
-        blockers.append(f"{counts['service_bookings']} active service booking(s)")
-    if int(counts["surgery_cases"]):
-        blockers.append(f"{counts['surgery_cases']} unfinished surgery case(s)")
-    if int(counts["open_referrals"]):
-        blockers.append(f"{counts['open_referrals']} open referral(s)")
-    if int(counts["open_purchase_orders"]):
-        blockers.append(f"{counts['open_purchase_orders']} open purchase order(s)")
-    if int(counts["open_timesheets"]):
-        blockers.append(f"{counts['open_timesheets']} open timesheet period(s)")
+    labels = (
+        ("appointments", "future appointment(s)"),
+        ("stays", "active boarding stay(s)"),
+        ("open_counts", "open stock count(s)"),
+        ("shifts", "future rota shift(s)"),
+        ("service_bookings", "active service booking(s)"),
+        ("surgery_cases", "unfinished surgery case(s)"),
+        ("open_referrals", "open referral(s)"),
+        ("open_purchase_orders", "open purchase order(s)"),
+        ("open_timesheets", "open timesheet period(s)"),
+        ("open_admissions", "open admission(s)"),
+    )
+    blockers = [f"{counts[key]} {label}" for key, label in labels if int(counts[key])]
     return blockers
 
 
