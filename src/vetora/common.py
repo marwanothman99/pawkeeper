@@ -263,7 +263,11 @@ def result_getter(
     SELECT uses, ``label`` names the record in both messages.
     """
 
-    def get(store: Store, record_id: int) -> _Result:
+    def get(store: Store, record_id: int | None = None, **named: int) -> _Result:
+        # CLI dispatch passes the id by its argument name
+        # (``admission_id=``); domain callers pass it positionally.
+        if record_id is None:
+            record_id = next(iter(named.values()))
         require_positive_id(record_id, field=id_field)
         return fetch_result(
             store,
