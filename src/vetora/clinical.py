@@ -22,6 +22,7 @@ from vetora.common import (
     insert_row,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
@@ -116,15 +117,13 @@ def open_visit(
     return get_visit(store, visit_id)
 
 
-def get_visit(store: Store, visit_id: int) -> Visit:
-    require_positive_id(visit_id, field="visit id")
-    return fetch_result(
-        store,
-        _VISIT_SELECT + " WHERE v.id = ?",
-        (visit_id,),
-        missing=f"visit {visit_id} does not exist",
-        convert=visit_from_row,
-    )
+get_visit = result_getter(
+    _VISIT_SELECT,
+    where=" WHERE v.id = ?",
+    id_field="visit id",
+    label="visit",
+    convert=visit_from_row,
+)
 
 
 def list_visits(

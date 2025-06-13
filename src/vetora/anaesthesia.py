@@ -19,9 +19,9 @@ from typing import Any
 from vetora.common import (
     audit_now,
     bool_fields,
-    fetch_row,
     insert_row,
     now_iso,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
@@ -34,7 +34,6 @@ from vetora.validation import (
     instant_or_now,
     parse_decimal,
     require_actor,
-    require_positive_id,
     require_weight_grams,
 )
 
@@ -62,15 +61,13 @@ def drug_row(row: Any) -> dict[str, Any]:
     return bool_fields(row, "controlled")
 
 
-def get_drug(store: Store, drug_id: int) -> dict[str, Any]:
-    require_positive_id(drug_id, field="anaesthesia drug id")
-    row = fetch_row(
-        store,
-        DRUG_SELECT + " WHERE d.id = ?",
-        (drug_id,),
-        missing=f"anaesthesia drug {drug_id} does not exist",
-    )
-    return drug_row(row)
+get_drug = result_getter(
+    DRUG_SELECT,
+    where=" WHERE d.id = ?",
+    id_field="anaesthesia drug id",
+    label="anaesthesia drug",
+    convert=drug_row,
+)
 
 
 def plan_drug(

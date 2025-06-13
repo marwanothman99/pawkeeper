@@ -16,9 +16,9 @@ from typing import Any
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_row,
     insert_row,
     now_iso,
+    result_getter,
     row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -35,7 +35,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_weight_grams,
     utc_midnight,
 )
@@ -83,15 +82,13 @@ def _case_row(row: Any) -> dict[str, Any]:
     return case
 
 
-def get_case(store: Store, case_id: int) -> dict[str, Any]:
-    require_positive_id(case_id, field="surgery case id")
-    row = fetch_row(
-        store,
-        _CASE_SELECT + " WHERE c.id = ?",
-        (case_id,),
-        missing=f"surgery case {case_id} does not exist",
-    )
-    return _case_row(row)
+get_case = result_getter(
+    _CASE_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="surgery case id",
+    label="surgery case",
+    convert=_case_row,
+)
 
 
 def list_cases(

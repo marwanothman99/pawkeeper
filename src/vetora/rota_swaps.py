@@ -23,10 +23,11 @@ from typing import Any
 
 from vetora.common import (
     audit_now,
-    fetch_dict,
     fetch_dicts,
     insert_row,
     now_iso,
+    result_getter,
+    row_dict,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.rota import validate_assignment
@@ -123,14 +124,13 @@ def request_swap(
     return get_swap(store, swap_id)
 
 
-def get_swap(store: Store, swap_id: int) -> dict[str, Any]:
-    require_positive_id(swap_id, field="swap id")
-    return fetch_dict(
-        store,
-        _SELECT + " WHERE sw.id = ?",
-        (swap_id,),
-        missing=f"shift swap {swap_id} does not exist",
-    )
+get_swap = result_getter(
+    _SELECT,
+    where=" WHERE sw.id = ?",
+    id_field="swap id",
+    label="shift swap",
+    convert=row_dict,
+)
 
 
 def list_swaps(

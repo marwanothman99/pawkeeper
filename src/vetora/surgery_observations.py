@@ -12,7 +12,14 @@ from typing import Any
 
 from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT, drug_row
 from vetora.clinical import SEVERITIES
-from vetora.common import audit_now, fetch_row, insert_row, metric_trend, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    insert_row,
+    metric_trend,
+    now_iso,
+    result_getter,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.surgery import get_case
@@ -24,7 +31,6 @@ from vetora.validation import (
     parse_temperature_tenths,
     require_actor,
     require_choice,
-    require_positive_id,
     require_text,
     require_vitals,
 )
@@ -94,17 +100,15 @@ def _vitals_row(row: Any) -> dict[str, Any]:
     return vitals
 
 
-def _get_vitals(store: Store, vitals_id: int) -> dict[str, Any]:
-    require_positive_id(vitals_id, field="vitals id")
-    row = fetch_row(
-        store,
-        "SELECT id, case_id, recorded_at, heart_rate_bpm, respiratory_rate,"
-        " spo2_percent, temperature_c_tenths, systolic_bp, diastolic_bp, recorded_by"
-        " FROM surgery_vitals WHERE id = ?",
-        (vitals_id,),
-        missing=f"surgery vitals {vitals_id} does not exist",
-    )
-    return _vitals_row(row)
+_get_vitals = result_getter(
+    "SELECT id, case_id, recorded_at, heart_rate_bpm, respiratory_rate,"
+    " spo2_percent, temperature_c_tenths, systolic_bp, diastolic_bp, recorded_by"
+    " FROM surgery_vitals",
+    where=" WHERE id = ?",
+    id_field="vitals id",
+    label="surgery vitals",
+    convert=_vitals_row,
+)
 
 
 def vitals_trend(store: Store, case_id: int) -> dict[str, Any]:
@@ -154,16 +158,14 @@ def add_complication(
     return _get_complication(store, complication_id)
 
 
-def _get_complication(store: Store, complication_id: int) -> dict[str, Any]:
-    require_positive_id(complication_id, field="complication id")
-    row = fetch_row(
-        store,
-        "SELECT id, case_id, recorded_at, severity, description, recorded_by,"
-        " resolved_at, created_at FROM surgery_complications WHERE id = ?",
-        (complication_id,),
-        missing=f"complication {complication_id} does not exist",
-    )
-    return row_dict(row)
+_get_complication = result_getter(
+    "SELECT id, case_id, recorded_at, severity, description, recorded_by,"
+    " resolved_at, created_at FROM surgery_complications",
+    where=" WHERE id = ?",
+    id_field="complication id",
+    label="complication",
+    convert=row_dict,
+)
 
 
 def resolve_complication(

@@ -18,6 +18,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     now_iso,
+    result_getter,
 )
 from vetora.prices import require_active_price_item
 from vetora.results_services import (
@@ -32,7 +33,6 @@ from vetora.validation import (
     require_bounded_int,
     require_capacity_weight,
     require_choice,
-    require_positive_id,
     require_text,
 )
 
@@ -88,15 +88,13 @@ def create_service_area(
     return get_service_area(store, area_id)
 
 
-def get_service_area(store: Store, area_id: int) -> ServiceArea:
-    require_positive_id(area_id, field="service area id")
-    return fetch_result(
-        store,
-        _AREA_SELECT + " WHERE a.id = ?",
-        (area_id,),
-        missing=f"service area {area_id} does not exist",
-        convert=service_area_from_row,
-    )
+get_service_area = result_getter(
+    _AREA_SELECT,
+    where=" WHERE a.id = ?",
+    id_field="service area id",
+    label="service area",
+    convert=service_area_from_row,
+)
 
 
 def list_service_areas(

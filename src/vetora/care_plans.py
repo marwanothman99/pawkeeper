@@ -21,6 +21,7 @@ from vetora.common import (
     insert_row,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
@@ -40,7 +41,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -113,15 +113,13 @@ def create_care_plan(
     return get_care_plan(store, plan_id)
 
 
-def get_care_plan(store: Store, plan_id: int) -> CarePlan:
-    require_positive_id(plan_id, field="care plan id")
-    return fetch_result(
-        store,
-        _SELECT + " WHERE p.id = ?",
-        (plan_id,),
-        missing=f"care plan {plan_id} does not exist",
-        convert=care_plan_from_row,
-    )
+get_care_plan = result_getter(
+    _SELECT,
+    where=" WHERE p.id = ?",
+    id_field="care plan id",
+    label="care plan",
+    convert=care_plan_from_row,
+)
 
 
 def list_care_plans(

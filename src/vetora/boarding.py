@@ -19,13 +19,13 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     insert_row,
     now_iso,
     refuse_overweight,
     require_transition,
+    result_getter,
 )
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal
@@ -40,7 +40,6 @@ from vetora.validation import (
     require_capacity_weight,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_midnight,
 )
@@ -100,15 +99,13 @@ def create_kennel(
     return get_kennel(store, kennel_id)
 
 
-def get_kennel(store: Store, kennel_id: int) -> Kennel:
-    require_positive_id(kennel_id, field="kennel id")
-    return fetch_result(
-        store,
-        _KENNEL_SELECT + " WHERE k.id = ?",
-        (kennel_id,),
-        missing=f"kennel {kennel_id} does not exist",
-        convert=kennel_from_row,
-    )
+get_kennel = result_getter(
+    _KENNEL_SELECT,
+    where=" WHERE k.id = ?",
+    id_field="kennel id",
+    label="kennel",
+    convert=kennel_from_row,
+)
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[Kennel]:
@@ -201,15 +198,13 @@ def reserve_stay(
     return get_stay(store, stay_id)
 
 
-def get_stay(store: Store, stay_id: int) -> BoardingStay:
-    require_positive_id(stay_id, field="stay id")
-    return fetch_result(
-        store,
-        _STAY_SELECT + " WHERE b.id = ?",
-        (stay_id,),
-        missing=f"boarding stay {stay_id} does not exist",
-        convert=boarding_stay_from_row,
-    )
+get_stay = result_getter(
+    _STAY_SELECT,
+    where=" WHERE b.id = ?",
+    id_field="stay id",
+    label="boarding stay",
+    convert=boarding_stay_from_row,
+)
 
 
 def list_stays(

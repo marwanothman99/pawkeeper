@@ -31,10 +31,11 @@ from typing import Any
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_dict,
     fetch_dicts,
     insert_row,
     now_iso,
+    result_getter,
+    row_dict,
 )
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.resource_conflicts import refuse_resource_conflicts
@@ -47,7 +48,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -152,16 +152,13 @@ def book_tele_consult(
     return get_tele_consult(store, consult_id)
 
 
-def get_tele_consult(store: Store, consult_id: int) -> dict[str, Any]:
-    require_positive_id(consult_id, field="tele consult id")
-    return _present(
-        fetch_dict(
-            store,
-            _SELECT + " WHERE t.id = ?",
-            (consult_id,),
-            missing=f"tele consult {consult_id} does not exist",
-        )
-    )
+get_tele_consult = result_getter(
+    _SELECT,
+    where=" WHERE t.id = ?",
+    id_field="tele consult id",
+    label="tele consult",
+    convert=lambda row: _present(row_dict(row)),
+)
 
 
 def list_tele_consults(

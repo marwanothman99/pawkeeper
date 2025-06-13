@@ -14,12 +14,12 @@ from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_result,
     fetch_results,
     fetch_row,
     insert_or_conflict,
     insert_row,
     now_iso,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
@@ -41,7 +41,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -133,15 +132,13 @@ def create_invoice(
     return get_invoice(store, invoice_id)
 
 
-def get_invoice(store: Store, invoice_id: int) -> Invoice:
-    require_positive_id(invoice_id, field="invoice id")
-    return fetch_result(
-        store,
-        _INVOICE_SELECT + " WHERE i.id = ?",
-        (invoice_id,),
-        missing=f"invoice {invoice_id} does not exist",
-        convert=invoice_from_row,
-    )
+get_invoice = result_getter(
+    _INVOICE_SELECT,
+    where=" WHERE i.id = ?",
+    id_field="invoice id",
+    label="invoice",
+    convert=invoice_from_row,
+)
 
 
 def list_invoices(

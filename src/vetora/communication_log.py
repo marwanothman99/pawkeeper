@@ -15,10 +15,11 @@ from typing import Any
 
 from vetora.common import (
     audit_status,
-    fetch_dict,
     fetch_dicts,
     insert_row,
     require_transition,
+    result_getter,
+    row_dict,
 )
 from vetora.communication_consent import can_contact
 from vetora.communications import CHANNELS, PURPOSES
@@ -163,14 +164,13 @@ def record_inbound_communication(store: Store, **fields: Any) -> dict[str, Any]:
     return _create(store, direction="inbound", status="received", gated=False, **fields)
 
 
-def get_communication(store: Store, communication_id: int) -> dict[str, Any]:
-    require_positive_id(communication_id, field="communication id")
-    return fetch_dict(
-        store,
-        SELECT + " WHERE m.id = ?",
-        (communication_id,),
-        missing=f"communication {communication_id} does not exist",
-    )
+get_communication = result_getter(
+    SELECT,
+    where=" WHERE m.id = ?",
+    id_field="communication id",
+    label="communication",
+    convert=row_dict,
+)
 
 
 def list_communications(

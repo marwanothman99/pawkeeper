@@ -12,12 +12,12 @@ from __future__ import annotations
 
 from vetora.common import (
     audit_now,
-    fetch_result,
     fetch_results,
     fetch_row,
     insert_row,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
@@ -30,7 +30,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 
@@ -120,15 +119,13 @@ def record_weight(
     return get_weight_entry(store, entry_id)
 
 
-def get_weight_entry(store: Store, entry_id: int) -> WeightEntry:
-    require_positive_id(entry_id, field="weight entry id")
-    return fetch_result(
-        store,
-        ENTRY_SELECT + " WHERE w.id = ?",
-        (entry_id,),
-        missing=f"weight entry {entry_id} does not exist",
-        convert=weight_entry_from_row,
-    )
+get_weight_entry = result_getter(
+    ENTRY_SELECT,
+    where=" WHERE w.id = ?",
+    id_field="weight entry id",
+    label="weight entry",
+    convert=weight_entry_from_row,
+)
 
 
 def list_weight_entries(

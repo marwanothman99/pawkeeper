@@ -22,12 +22,12 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_row,
     now_iso,
     refuse_overweight,
     require_transition,
+    result_getter,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal
@@ -43,7 +43,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     utc_midnight,
 )
 
@@ -158,15 +157,13 @@ def book_service(
     return get_service_booking(store, booking_id)
 
 
-def get_service_booking(store: Store, booking_id: int) -> ServiceBooking:
-    require_positive_id(booking_id, field="service booking id")
-    return fetch_result(
-        store,
-        _BOOKING_SELECT + " WHERE s.id = ?",
-        (booking_id,),
-        missing=f"service booking {booking_id} does not exist",
-        convert=service_booking_from_row,
-    )
+get_service_booking = result_getter(
+    _BOOKING_SELECT,
+    where=" WHERE s.id = ?",
+    id_field="service booking id",
+    label="service booking",
+    convert=service_booking_from_row,
+)
 
 
 def list_service_bookings(

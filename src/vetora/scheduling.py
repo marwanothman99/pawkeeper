@@ -25,10 +25,10 @@ from vetora.branches import branch_filter_id, require_same_branch, resolve_branc
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_row,
     require_transition,
+    result_getter,
 )
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
@@ -43,7 +43,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_midnight,
 )
@@ -137,15 +136,13 @@ def book_appointment(
     return get_appointment(store, appointment_id)
 
 
-def get_appointment(store: Store, appointment_id: int) -> Appointment:
-    require_positive_id(appointment_id, field="appointment id")
-    return fetch_result(
-        store,
-        _SELECT + " WHERE ap.id = ?",
-        (appointment_id,),
-        missing=f"appointment {appointment_id} does not exist",
-        convert=appointment_from_row,
-    )
+get_appointment = result_getter(
+    _SELECT,
+    where=" WHERE ap.id = ?",
+    id_field="appointment id",
+    label="appointment",
+    convert=appointment_from_row,
+)
 
 
 def list_appointments(

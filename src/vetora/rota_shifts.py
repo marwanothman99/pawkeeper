@@ -13,10 +13,11 @@ from typing import Any
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_dict,
     fetch_dicts,
     insert_row,
     now_iso,
+    result_getter,
+    row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import STAFF_ROLES, get_staff
@@ -110,14 +111,13 @@ def create_shift(
     return get_shift(store, shift_id)
 
 
-def get_shift(store: Store, shift_id: int) -> dict[str, Any]:
-    require_positive_id(shift_id, field="shift id")
-    return fetch_dict(
-        store,
-        SHIFT_SELECT + " WHERE sh.id = ?",
-        (shift_id,),
-        missing=f"shift {shift_id} does not exist",
-    )
+get_shift = result_getter(
+    SHIFT_SELECT,
+    where=" WHERE sh.id = ?",
+    id_field="shift id",
+    label="shift",
+    convert=row_dict,
+)
 
 
 def list_shifts(

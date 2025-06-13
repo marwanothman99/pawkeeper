@@ -26,9 +26,9 @@ from vetora.claim_eligibility import recompute_eligibility
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_row,
     insert_or_conflict,
     now_iso,
+    result_getter,
     row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -208,15 +208,13 @@ def create_claim(
     return claim_detail(store, claim_id)
 
 
-def get_claim(store: Store, claim_id: int) -> dict[str, Any]:
-    require_positive_id(claim_id, field="claim id")
-    row = fetch_row(
-        store,
-        _CLAIM_SELECT + " WHERE c.id = ?",
-        (claim_id,),
-        missing=f"claim {claim_id} does not exist",
-    )
-    return _claim_money(row_dict(row))
+get_claim = result_getter(
+    _CLAIM_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="claim id",
+    label="claim",
+    convert=lambda row: _claim_money(row_dict(row)),
+)
 
 
 def list_claims(

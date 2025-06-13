@@ -15,10 +15,10 @@ from datetime import datetime, timedelta, timezone
 
 from vetora.common import (
     audit_now,
-    fetch_result,
     fetch_results,
     insert_row,
     now_iso,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
@@ -36,7 +36,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 PURCHASE_STATUSES = ("active", "exhausted", "expired", "cancelled")
@@ -83,15 +82,13 @@ def buy_package(
     return get_package_purchase(store, purchase_id)
 
 
-def get_package_purchase(store: Store, purchase_id: int) -> PackagePurchase:
-    require_positive_id(purchase_id, field="package purchase id")
-    return fetch_result(
-        store,
-        _PURCHASE_SELECT + " WHERE p.id = ?",
-        (purchase_id,),
-        missing=f"package purchase {purchase_id} does not exist",
-        convert=package_purchase_from_row,
-    )
+get_package_purchase = result_getter(
+    _PURCHASE_SELECT,
+    where=" WHERE p.id = ?",
+    id_field="package purchase id",
+    label="package purchase",
+    convert=package_purchase_from_row,
+)
 
 
 def list_package_purchases(

@@ -21,10 +21,11 @@ from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
-    fetch_dict,
     fetch_dicts,
     insert_row,
     now_iso,
+    result_getter,
+    row_dict,
 )
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -37,7 +38,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_today,
 )
@@ -196,14 +196,13 @@ def _check_receiving_vet(
         )
 
 
-def get_referral(store: Store, referral_id: int) -> dict[str, Any]:
-    require_positive_id(referral_id, field="referral id")
-    return fetch_dict(
-        store,
-        _SELECT + " WHERE r.id = ?",
-        (referral_id,),
-        missing=f"referral {referral_id} does not exist",
-    )
+get_referral = result_getter(
+    _SELECT,
+    where=" WHERE r.id = ?",
+    id_field="referral id",
+    label="referral",
+    convert=row_dict,
+)
 
 
 def list_referrals(
