@@ -322,6 +322,10 @@ def test_fluid_overlap_volume_and_stop(store: Store, clinic: dict[str, int]) -> 
         stop_fluid_order(
             store, actor=ACTOR, fluid_order_id=restarted["id"], stopped_by=clinic["nurse_id"]
         )
+    with pytest.raises(ValidationError, match="completed must be"):
+        stop(store, clinic, order["id"], completed="yes")
+    with pytest.raises(ValidationError, match="must not be in the future"):
+        stop(store, clinic, order["id"], at="2999-01-01T09:00:00Z")
     with pytest.raises(ValidationError, match="must not be before the fluid order"):
         stop_fluid_order(
             store,
@@ -370,6 +374,10 @@ def test_discharge_gating_transitions_and_terminal_exits(
     with pytest.raises(InvalidStateError, match="active fluid order"):
         discharge(store, clinic, admission["id"])
     stop(store, clinic, order["id"])
+    with pytest.raises(ValidationError, match="must not be in the future"):
+        discharge(store, clinic, admission["id"], at="2999-01-01T09:00:00Z")
+    with pytest.raises(ValidationError, match="must not be before admission"):
+        discharge(store, clinic, admission["id"], at="2026-02-27T08:00:00Z")
     with pytest.raises(ValidationError, match="follow up on must not be before"):
         discharge(store, clinic, admission["id"], follow_up_on="2026-02-27")
     with pytest.raises(ValidationError, match="not a veterinarian"):
