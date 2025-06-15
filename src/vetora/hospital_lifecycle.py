@@ -60,6 +60,27 @@ def _exit_stamp(admission: Admission, at: str | None, *, field: str = "at") -> s
     return stamp
 
 
+def _close_admission(
+    store: Store,
+    *,
+    actor: str,
+    admission: Admission,
+    new_status: str,
+    update_sql: str,
+    update_params: tuple[object, ...],
+) -> None:
+    """Write a terminal exit and its status audit entry, in one place."""
+    store.connection.execute(update_sql, update_params)
+    audit_status(
+        store,
+        actor=actor,
+        entity="admission",
+        entity_id=int(admission["id"]),
+        current=admission["status"],
+        new_status=new_status,
+    )
+
+
 def change_admission_status(
     store: Store, *, actor: str, admission_id: int, new_status: str
 ) -> Admission:
@@ -129,18 +150,15 @@ def discharge_admission(
             ),
             conflict=f"admission {admission_id} already has a discharge summary",
         )
-        store.connection.execute(
-            "UPDATE admissions SET status = 'discharged', discharged_at = ? WHERE id = ?",
-            (stamp, admission_id),
-        )
         audit_now(store, actor, "create", "discharge_summary", summary_id, clean_summary[:80])
-        audit_status(
+        _close_admission(
             store,
             actor=actor,
-            entity="admission",
-            entity_id=admission_id,
-            current=admission["status"],
+            admission=admission,
             new_status="discharged",
+            update_sql="UPDATE admissions SET status = 'discharged', discharged_at = ?"
+            " WHERE id = ?",
+            update_params=(stamp, admission_id),
         )
     return get_admission(store, admission_id)
 
@@ -161,18 +179,14 @@ def end_admission(
     with store.transaction():
         admission = require_open_admission(store, admission_id)
         stamp = _exit_stamp(admission, at)
-        store.connection.execute(
-            "UPDATE admissions SET status = ?, discharged_at = ?, outcome_reason = ?"
-            " WHERE id = ?",
-            (new_status, stamp, clean_reason, admission_id),
-        )
-        audit_status(
+        _close_admission(
             store,
             actor=actor,
-            entity="admission",
-            entity_id=admission_id,
-            current=admission["status"],
+            admission=admission,
             new_status=new_status,
+            update_sql="UPDATE admissions SET status = ?, discharged_at = ?,"
+            " outcome_reason = ? WHERE id = ?",
+            update_params=(new_status, stamp, clean_reason, admission_id),
         )
         audit_now(store, actor, new_status, "admission", admission_id, clean_reason)
     return get_admission(store, admission_id)

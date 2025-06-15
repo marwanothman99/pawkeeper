@@ -121,6 +121,32 @@ def discharge(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any
     return dict(discharge_admission(store, **values))
 
 
+def north_vet(store: Store) -> dict[str, Any]:
+    """A second branch with its own veterinarian, for branch rules."""
+    create_branch(store, actor=ACTOR, code="NORTH", name="North")
+    return dict(
+        create_staff(
+            store,
+            actor=ACTOR,
+            full_name="Nora North",
+            role="veterinarian",
+            email="nora@north.example.com",
+            branch="NORTH",
+        )
+    )
+
+
+def stop(store: Store, clinic: dict[str, int], order_id: int, **kw: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "actor": ACTOR,
+        "fluid_order_id": order_id,
+        "stopped_by": clinic["nurse_id"],
+        "at": "2026-02-27T13:30:00Z",
+        **kw,
+    }
+    return dict(stop_fluid_order(store, **values))
+
+
 def test_cage_rules_and_listing(store: Store, clinic: dict[str, int]) -> None:
     cage = make_cage(store)
     assert cage["branch_code"] == "MAIN" and cage["active"] is True
@@ -197,17 +223,9 @@ def test_admission_guards(store: Store, clinic: dict[str, int]) -> None:
     former = create_inactive_veterinarian(store)
     with pytest.raises(InvalidStateError, match="is inactive"):
         admit(store, clinic, roomy["id"], attending_vet_id=former["id"])
-    create_branch(store, actor=ACTOR, code="NORTH", name="North")
-    north_vet = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="North Vet",
-        role="veterinarian",
-        email="north@example.com",
-        branch="NORTH",
-    )
+    vet_north = north_vet(store)
     with pytest.raises(ValidationError, match="based at branch NORTH"):
-        admit(store, clinic, roomy["id"], attending_vet_id=north_vet["id"])
+        admit(store, clinic, roomy["id"], attending_vet_id=vet_north["id"])
     with pytest.raises(ValidationError, match="must not be in the future"):
         admit(store, clinic, roomy["id"], admitted_at="2999-01-01T09:00:00Z")
     with pytest.raises(ValidationError, match="must not be before admission"):
@@ -351,13 +369,7 @@ def test_discharge_gating_transitions_and_terminal_exits(
     order = fluid(store, clinic, admission["id"])
     with pytest.raises(InvalidStateError, match="active fluid order"):
         discharge(store, clinic, admission["id"])
-    stop_fluid_order(
-        store,
-        actor=ACTOR,
-        fluid_order_id=order["id"],
-        stopped_by=clinic["nurse_id"],
-        at="2026-02-27T13:30:00Z",
-    )
+    stop(store, clinic, order["id"])
     with pytest.raises(ValidationError, match="follow up on must not be before"):
         discharge(store, clinic, admission["id"], follow_up_on="2026-02-27")
     with pytest.raises(ValidationError, match="not a veterinarian"):
@@ -416,15 +428,7 @@ def test_census_overdue_and_branch_guard(store: Store, clinic: dict[str, int]) -
     assert overdue_admissions(store, as_of="2026-03-01") == []
     overdue = overdue_admissions(store, as_of="2026-03-03")
     assert [row["days_overdue"] for row in overdue] == [2]
-    create_branch(store, actor=ACTOR, code="NORTH", name="North")
-    north_vet = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="North Vet",
-        role="veterinarian",
-        email="north@example.com",
-        branch="NORTH",
-    )
+    vet_north = north_vet(store)
     north_cage = make_cage(store, name="North Ward", branch="NORTH")
     north_animal = create_second_animal(store, clinic)
     north_admission = admit(
@@ -432,7 +436,7 @@ def test_census_overdue_and_branch_guard(store: Store, clinic: dict[str, int]) -
         clinic,
         north_cage["id"],
         animal_id=north_animal["id"],
-        attending_vet_id=north_vet["id"],
+        attending_vet_id=vet_north["id"],
         admitted_at="2026-03-05T09:00:00Z",
     )
     with pytest.raises(InvalidStateError, match="open admission"):
@@ -455,13 +459,7 @@ def test_result_shapes_health_and_transfer(
     admission = admit(store, clinic, cage["id"], estimated_discharge_on="2026-03-01")
     chart = observe(store, clinic, admission["id"])
     order = fluid(store, clinic, admission["id"])
-    stop_fluid_order(
-        store,
-        actor=ACTOR,
-        fluid_order_id=order["id"],
-        stopped_by=clinic["nurse_id"],
-        at="2026-02-27T13:30:00Z",
-    )
+    stop(store, clinic, order["id"])
     discharge(store, clinic, admission["id"])
     assert set(cage) == set(WardCage.__annotations__)
     assert set(get_admission(store, admission["id"])) == set(Admission.__annotations__)
@@ -546,16 +544,12 @@ def test_cli_hospital_json_and_exit_codes(
         "2026-03-01",
     )
     assert isinstance(admitted, dict) and admitted["status"] == "admitted"
+    record_argv = ("observation", "record", "--admission-id", "1", "--recorded-by", "1")
     chart = ok_json_as(
         db,
         ACTOR,
         capsys,
-        "observation",
-        "record",
-        "--admission-id",
-        "1",
-        "--recorded-by",
-        "1",
+        *record_argv,
         "--recorded-at",
         "2026-02-27T10:00:00Z",
         "--temperature-c",
@@ -633,19 +627,7 @@ def test_cli_hospital_json_and_exit_codes(
     assert json.loads(json.dumps(summary)) == summary
     code, err = err_cli_as(db, ACTOR, capsys, "admission", "show", "99")
     assert code == 1 and "does not exist" in err
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "observation",
-        "record",
-        "--admission-id",
-        "1",
-        "--recorded-by",
-        "1",
-        "--pain-score",
-        "99",
-    )
+    code, err = err_cli_as(db, ACTOR, capsys, *record_argv, "--pain-score", "99")
     assert code == 2 and "pain_score" in err
 
 

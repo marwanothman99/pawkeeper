@@ -75,8 +75,8 @@ def create_ward_cage(
     store: Store,
     *,
     actor: str,
-    name: str,
     kind: str,
+    name: str,
     capacity: int,
     max_weight_grams: int | None = None,
     active: bool = True,
@@ -94,13 +94,13 @@ def create_ward_cage(
         site = resolve_branch(store, branch, require_active=True)
         cage_id = insert_or_conflict(
             store,
-            "INSERT INTO ward_cages (branch_id, name, kind, capacity,"
+            "INSERT INTO ward_cages (branch_id, kind, name, capacity,"
             " max_weight_grams, active, created_by, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 site["id"],
-                clean_name,
                 kind,
+                clean_name,
                 capacity,
                 max_weight_grams,
                 int(active),
