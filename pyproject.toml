@@ -9,7 +9,8 @@ description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-authors = [{ name = "Ziad Yasser", email = "Yziad845@gmail.com" }]
+authors = [{ name = "Marwan Othman", email = "othmanmarwan472@gmail.com" }]
+maintainers = [{ name = "Marwan Othman", email = "othmanmarwan472@gmail.com" }]
 keywords = ["veterinary", "cli", "scheduling", "sqlite"]
 classifiers = [
   "Development Status :: 3 - Alpha",

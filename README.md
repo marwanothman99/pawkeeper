@@ -11,6 +11,9 @@ created with `0600` permissions.
 
 Vetora has no runtime dependencies. It needs Python 3.10 or newer.
 
+Author and maintainer: Marwan Othman <othmanmarwan472@gmail.com>,
+[github.com/marwanothman99](https://github.com/marwanothman99).
+
 ## Quick start
 
 ```bash
