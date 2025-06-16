@@ -48,7 +48,10 @@ compliance figure. Ward cages are reference data and import like
 kennels; admissions, observation charts, fluid orders and discharge
 summaries export for the record only, because recreating them would
 forge an inpatient stay, its charted vitals and the discharge
-decision behind both.
+decision behind both. Heat cycles, matings, pregnancy checks,
+litters and neonates likewise export for the record only;
+recreating them would forge parentage, a pregnancy diagnosis and
+the birth counts behind a survival figure.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -275,6 +278,20 @@ ENTITY_QUERIES: dict[str, str] = {
     "discharge_summaries": "SELECT id, admission_id, summary, medications,"
     " follow_up_on, discharged_by, created_by, created_at"
     " FROM discharge_summaries ORDER BY id",
+    "heat_cycles": "SELECT id, animal_id, started_on, ended_on, signs,"
+    " recorded_by, created_by, created_at FROM heat_cycles ORDER BY id",
+    "matings": "SELECT id, female_id, male_id, external_sire, method,"
+    " mated_on, performed_by, notes, created_by, created_at"
+    " FROM matings ORDER BY id",
+    "pregnancy_checks": "SELECT id, mating_id, animal_id, checked_on,"
+    " method, result, estimated_due_on, foetus_count, checked_by,"
+    " created_by, created_at FROM pregnancy_checks ORDER BY id",
+    "litters": "SELECT id, mother_id, mating_id, born_on, total_born,"
+    " born_alive, stillborn, complications, attended_by, created_by,"
+    " created_at FROM litters ORDER BY id",
+    "neonates": "SELECT id, litter_id, animal_id, sex,"
+    " birth_weight_grams, status, notes, created_by, created_at"
+    " FROM neonates ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
