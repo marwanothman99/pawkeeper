@@ -13,6 +13,7 @@ from typing import Any
 
 from vetora.clinical import get_visit
 from vetora.common import (
+    audit_now,
     fetch_dict,
     fetch_dicts,
     insert_or_conflict,
@@ -25,9 +26,8 @@ from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
     require_limit,
@@ -55,10 +55,6 @@ _SELECT = (
 )
 
 
-def _stamp(value: str | None, field: str) -> str:
-    return format_instant(parse_instant(value, field=field)) if value else now_iso()
-
-
 _RESULT_SELECT = (
     "SELECT id, order_id, analyte, value_text, numeric_value, unit, reference_low,"
     " reference_high, flag, resulted_by, resulted_at, created_at FROM lab_results"
@@ -81,7 +77,7 @@ def order_lab_test(
     clean_test = require_text(test_name, field="test name", max_length=200)
     clean_sample = require_text(sample_type, field="sample type", max_length=80)
     require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-    stamp = _stamp(ordered_at, "ordered at")
+    stamp = instant_or_now(ordered_at, field="ordered at")
     with store.transaction():
         get_animal(store, animal_id)
         get_staff(store, ordered_by)
@@ -95,7 +91,7 @@ def order_lab_test(
             (animal_id, visit_id, clean_test, clean_sample, priority, ordered_by, stamp, now_iso()),
             conflict="lab order conflicts with an existing record",
         )
-        store.audit(actor, "order", "lab_order", order_id, clean_test, now_iso())
+        audit_now(store, actor, "order", "lab_order", order_id, clean_test)
     return get_lab_order(store, order_id)
 
 
@@ -147,7 +143,7 @@ def collect_lab_sample(
     store: Store, *, actor: str, order_id: int, collected_at: str | None = None
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    stamp = _stamp(collected_at, "collected at")
+    stamp = instant_or_now(collected_at, field="collected at")
     with store.transaction():
         order = _transition(store, order_id, "collected")
         if stamp < str(order["ordered_at"]):
@@ -156,7 +152,7 @@ def collect_lab_sample(
             "UPDATE lab_orders SET status = 'collected', collected_at = ? WHERE id = ?",
             (stamp, order_id),
         )
-        store.audit(actor, "collect", "lab_order", order_id, "", now_iso())
+        audit_now(store, actor, "collect", "lab_order", order_id, "")
     return get_lab_order(store, order_id)
 
 
@@ -167,7 +163,7 @@ def cancel_lab_order(store: Store, *, actor: str, order_id: int) -> dict[str, An
         store.connection.execute(
             "UPDATE lab_orders SET status = 'cancelled' WHERE id = ?", (order_id,)
         )
-        store.audit(actor, "cancel", "lab_order", order_id, "", now_iso())
+        audit_now(store, actor, "cancel", "lab_order", order_id, "")
     return get_lab_order(store, order_id)
 
 
@@ -208,7 +204,7 @@ def add_lab_result(
     clean_unit = optional_text(unit, field="unit", max_length=32)
     if reference_low is not None and reference_high is not None and reference_high < reference_low:
         raise ValidationError("reference high must not be below reference low")
-    stamp = _stamp(resulted_at, "resulted at")
+    stamp = instant_or_now(resulted_at, field="resulted at")
     flag = _flag(numeric_value, reference_low, reference_high, abnormal)
     with store.transaction():
         order = get_lab_order(store, order_id)
@@ -240,7 +236,7 @@ def add_lab_result(
         store.connection.execute(
             "UPDATE lab_orders SET status = 'resulted' WHERE id = ?", (order_id,)
         )
-        store.audit(actor, "result", "lab_order", order_id, f"{clean_analyte}: {flag}", now_iso())
+        audit_now(store, actor, "result", "lab_order", order_id, f"{clean_analyte}: {flag}")
     row = store.connection.execute(_RESULT_SELECT + " WHERE id = ?", (result_id,)).fetchone()
     return row_dict(row)
 

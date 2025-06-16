@@ -14,7 +14,13 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import fetch_row, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    insert_row,
+    now_iso,
+    result_getter,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
@@ -29,7 +35,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_weight_grams,
     utc_midnight,
 )
@@ -77,15 +82,13 @@ def _case_row(row: Any) -> dict[str, Any]:
     return case
 
 
-def get_case(store: Store, case_id: int) -> dict[str, Any]:
-    require_positive_id(case_id, field="surgery case id")
-    row = fetch_row(
-        store,
-        _CASE_SELECT + " WHERE c.id = ?",
-        (case_id,),
-        missing=f"surgery case {case_id} does not exist",
-    )
-    return _case_row(row)
+get_case = result_getter(
+    _CASE_SELECT,
+    where=" WHERE c.id = ?",
+    id_field="surgery case id",
+    label="surgery case",
+    convert=_case_row,
+)
 
 
 def list_cases(
@@ -229,7 +232,8 @@ def schedule_case(
             end,
             exclude=None,
         )
-        cursor = store.connection.execute(
+        case_id = insert_row(
+            store,
             "INSERT INTO surgery_cases (animal_id, procedure_id, surgeon_id,"
             " anaesthetist_id, theatre_room_id, starts_at, ends_at, created_by,"
             " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -245,8 +249,7 @@ def schedule_case(
                 now_iso(),
             ),
         )
-        case_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "schedule", "surgery_case", case_id, str(procedure["code"]), now_iso())
+        audit_now(store, actor, "schedule", "surgery_case", case_id, str(procedure["code"]))
     return get_case(store, case_id)
 
 
@@ -287,5 +290,5 @@ def update_checklist(
                 case_id,
             ),
         )
-        store.audit(actor, "checklist", "surgery_case", case_id, "", now_iso())
+        audit_now(store, actor, "checklist", "surgery_case", case_id, "")
     return get_case(store, case_id)

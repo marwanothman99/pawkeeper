@@ -22,12 +22,13 @@ from __future__ import annotations
 import sqlite3
 
 from vetora.common import (
+    audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_transition,
+    result_getter,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -45,7 +46,6 @@ from vetora.validation import (
     require_bounded_int,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -168,19 +168,17 @@ def create_nutrition_plan(
             ),
             conflict=f"animal {animal_id} already has an active nutrition plan",
         )
-        store.audit(actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}", now_iso())
+        audit_now(store, actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}")
     return get_nutrition_plan(store, plan_id)
 
 
-def get_nutrition_plan(store: Store, plan_id: int) -> NutritionPlan:
-    require_positive_id(plan_id, field="nutrition plan id")
-    return fetch_result(
-        store,
-        PLAN_SELECT + " WHERE p.id = ?",
-        (plan_id,),
-        missing=f"nutrition plan {plan_id} does not exist",
-        convert=nutrition_plan_from_row,
-    )
+get_nutrition_plan = result_getter(
+    PLAN_SELECT,
+    where=" WHERE p.id = ?",
+    id_field="nutrition plan id",
+    label="nutrition plan",
+    convert=nutrition_plan_from_row,
+)
 
 
 def list_nutrition_plans(

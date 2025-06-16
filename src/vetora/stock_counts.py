@@ -17,7 +17,14 @@ import json
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_bool_dicts, fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_bool_dicts,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.stock import apply_movement
@@ -44,24 +51,19 @@ def start_stock_count(
                 f"stock count {open_count[0]} is still open at branch {site['code']};"
                 " complete or cancel it first"
             )
-        cursor = store.connection.execute(
+        count_id = insert_row(
+            store,
             "INSERT INTO stock_counts (branch_id, counted_on, status, created_by, created_at)"
             " VALUES (?, ?, 'open', ?, ?)",
             (site["id"], day.isoformat(), actor, now_iso()),
         )
-        count_id = int(cursor.lastrowid or 0)
         store.connection.execute(
             "INSERT INTO stock_count_lines (count_id, batch_id, expected_quantity)"
             " SELECT ?, id, quantity_on_hand FROM medicine_batches WHERE branch_id = ?",
             (count_id, site["id"]),
         )
-        store.audit(
-            actor,
-            "start",
-            "stock_count",
-            count_id,
-            f"{site['code']} {day.isoformat()}",
-            now_iso(),
+        audit_now(
+            store, actor, "start", "stock_count", count_id, f"{site['code']} {day.isoformat()}"
         )
     return get_stock_count(store, count_id)
 
@@ -159,13 +161,13 @@ def record_counted_quantity(
                 f"lot {clean_lot} of {medicine['sku']} at branch {count['branch_code']}"
                 f" is not part of count {count_id}"
             )
-        store.audit(
+        audit_now(
+            store,
             actor,
             "record",
             "stock_count",
             count_id,
             f"{medicine['sku']} {clean_lot}: {quantity}",
-            now_iso(),
         )
     return get_stock_count(store, count_id)
 
@@ -217,13 +219,8 @@ def complete_stock_count(
             " completed_at = ? WHERE id = ?",
             (actor, now_iso(), count_id),
         )
-        store.audit(
-            actor,
-            "complete",
-            "stock_count",
-            count_id,
-            f"{len(adjustments)} adjustment(s)",
-            now_iso(),
+        audit_now(
+            store, actor, "complete", "stock_count", count_id, f"{len(adjustments)} adjustment(s)"
         )
     return {"count": get_stock_count(store, count_id), "adjustments": adjustments}
 
@@ -235,5 +232,5 @@ def cancel_stock_count(store: Store, *, actor: str, count_id: int) -> dict[str, 
         store.connection.execute(
             "UPDATE stock_counts SET status = 'cancelled' WHERE id = ?", (count_id,)
         )
-        store.audit(actor, "cancel", "stock_count", count_id, "", now_iso())
+        audit_now(store, actor, "cancel", "stock_count", count_id, "")
     return get_stock_count(store, count_id)

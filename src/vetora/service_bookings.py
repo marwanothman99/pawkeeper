@@ -20,12 +20,14 @@ from datetime import timedelta
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
+    audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
+    insert_row,
     now_iso,
     refuse_overweight,
     require_transition,
+    result_getter,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal
@@ -35,12 +37,12 @@ from vetora.services import get_service_area
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     utc_midnight,
 )
 
@@ -135,7 +137,8 @@ def book_service(
             raise ConflictError(
                 f"area {area['name']} is full (capacity {area['capacity']}) in that window"
             )
-        cursor = store.connection.execute(
+        booking_id = insert_row(
+            store,
             "INSERT INTO service_bookings (animal_id, area_id,"
             " package_purchase_id, starts_at, ends_at, status, notes,"
             " created_by, created_at) VALUES (?, ?, ?, ?, ?, 'booked', ?, ?, ?)",
@@ -150,20 +153,17 @@ def book_service(
                 now_iso(),
             ),
         )
-        booking_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "book", "service_booking", booking_id, area["name"], now_iso())
+        audit_now(store, actor, "book", "service_booking", booking_id, area["name"])
     return get_service_booking(store, booking_id)
 
 
-def get_service_booking(store: Store, booking_id: int) -> ServiceBooking:
-    require_positive_id(booking_id, field="service booking id")
-    return fetch_result(
-        store,
-        _BOOKING_SELECT + " WHERE s.id = ?",
-        (booking_id,),
-        missing=f"service booking {booking_id} does not exist",
-        convert=service_booking_from_row,
-    )
+get_service_booking = result_getter(
+    _BOOKING_SELECT,
+    where=" WHERE s.id = ?",
+    id_field="service booking id",
+    label="service booking",
+    convert=service_booking_from_row,
+)
 
 
 def list_service_bookings(
@@ -211,7 +211,7 @@ def change_booking_status(
 ) -> ServiceBooking:
     actor = require_actor(actor)
     require_choice(new_status, BOOKING_STATUSES, field="status")
-    stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         booking = get_service_booking(store, booking_id)
         require_transition(

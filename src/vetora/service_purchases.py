@@ -13,7 +13,13 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from vetora.common import fetch_result, fetch_results, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_results,
+    insert_row,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.results_services import (
@@ -30,7 +36,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
 )
 
 PURCHASE_STATUSES = ("active", "exhausted", "expired", "cancelled")
@@ -66,26 +71,24 @@ def buy_package(
         if not package["active"]:
             raise InvalidStateError(f"package {package['code']} is inactive")
         expires = bought + timedelta(days=package["validity_days"] - 1)
-        cursor = store.connection.execute(
+        purchase_id = insert_row(
+            store,
             "INSERT INTO package_purchases (animal_id, package_id, purchased_on,"
             " expires_on, sessions_used, status, created_by, created_at)"
             " VALUES (?, ?, ?, ?, 0, 'active', ?, ?)",
             (animal_id, package["id"], bought.isoformat(), expires.isoformat(), actor, now_iso()),
         )
-        purchase_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "buy", "package_purchase", purchase_id, package["code"], now_iso())
+        audit_now(store, actor, "buy", "package_purchase", purchase_id, package["code"])
     return get_package_purchase(store, purchase_id)
 
 
-def get_package_purchase(store: Store, purchase_id: int) -> PackagePurchase:
-    require_positive_id(purchase_id, field="package purchase id")
-    return fetch_result(
-        store,
-        _PURCHASE_SELECT + " WHERE p.id = ?",
-        (purchase_id,),
-        missing=f"package purchase {purchase_id} does not exist",
-        convert=package_purchase_from_row,
-    )
+get_package_purchase = result_getter(
+    _PURCHASE_SELECT,
+    where=" WHERE p.id = ?",
+    id_field="package purchase id",
+    label="package purchase",
+    convert=package_purchase_from_row,
+)
 
 
 def list_package_purchases(
@@ -144,7 +147,7 @@ def cancel_package_purchase(store: Store, *, actor: str, purchase_id: int) -> Pa
         store.connection.execute(
             "UPDATE package_purchases SET status = 'cancelled' WHERE id = ?", (purchase_id,)
         )
-        store.audit(actor, "cancel", "package_purchase", purchase_id, "", now_iso())
+        audit_now(store, actor, "cancel", "package_purchase", purchase_id, "")
     return get_package_purchase(store, purchase_id)
 
 
@@ -164,7 +167,7 @@ def expire_package_purchases(store: Store, *, actor: str, as_of: str) -> Package
                 "UPDATE package_purchases SET status = 'expired' WHERE id = ?",
                 (purchase_id,),
             )
-            store.audit(actor, "expire", "package_purchase", purchase_id, as_of, now_iso())
+            audit_now(store, actor, "expire", "package_purchase", purchase_id, as_of)
     return {"as_of": cutoff.isoformat(), "expired": len(ids), "purchase_ids": ids}
 
 

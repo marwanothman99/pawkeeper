@@ -25,7 +25,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from vetora.common import fetch_bool_dicts, now_iso
+from vetora.common import (
+    fetch_bool_dicts,
+    insert_row,
+)
 from vetora.communications import (
     PREFERRED_CHANNELS,
     PURPOSES,
@@ -37,6 +40,7 @@ from vetora.registry import get_owner
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
@@ -80,7 +84,7 @@ def record_communication_consent(
     require_choice(status, CONSENT_STATUSES, field="consent status")
     require_choice(method, CONSENT_METHODS, field="consent method")
     clean_notes = optional_text(notes, field="notes", max_length=500)
-    stamp = format_instant(parse_instant(at, field="at")) if at is not None else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         get_owner(store, owner_id)
         current = latest_consent_status(store, owner_id, purpose)
@@ -96,12 +100,12 @@ def record_communication_consent(
                 f"owner {owner_id} {purpose} consent is granted;"
                 " revoke it rather than declining after the fact"
             )
-        cursor = store.connection.execute(
+        consent_id = insert_row(
+            store,
             "INSERT INTO communication_consents (owner_id, purpose, status, method,"
             " recorded_by, recorded_at, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (owner_id, purpose, status, method, actor, stamp, clean_notes),
         )
-        consent_id = int(cursor.lastrowid or 0)
         store.audit(
             actor, "consent", "communication_consent", consent_id, f"{purpose}:{status}", stamp
         )

@@ -369,6 +369,55 @@ vetora --db clinic.db wellness-enrolment overdue \
 vetora --db clinic.db parasite-treatment due --as-of 2026-03-30
 ```
 
+## Inpatient hospitalisation
+
+Ward cages are a branch's inpatient places - `standard`, `isolation`
+(exactly one animal, reserved for contagious cases, who may go
+nowhere else), `oxygen` or intensive-care `ic` - holding up to their
+capacity under an optional weight limit. An admission puts one
+animal in one cage under an attending veterinarian based at the
+ward's branch; concurrent admissions are judged half-open by
+discharge, and an animal has at most one open admission. Inpatients
+move `admitted -> stable <-> critical`; discharge is the planned
+exit and requires the written summary plus no active fluid orders,
+while transfer and death require their reason and are final.
+Observation charts record the ward round - temperature (exact
+tenths), heart and respiratory rate, pain score 0-10, appetite and
+mentation - only inside the stay, with a min/max/latest trend.
+Fluid orders run one fluid type at 1-2000 ml per hour; the same
+type cannot overlap itself, different fluids may run together, and
+the volume given derives from rate and duration. `ward-cage census`
+reports capacity and occupancy per branch and kind, and
+`admission overdue` lists open admissions past their estimated
+discharge date.
+
+```bash
+vetora --db clinic.db --actor reception ward-cage add \
+  --name "Ward 1" --kind standard --capacity 2
+vetora --db clinic.db --actor reception admission admit \
+  --animal-id 1 --cage-id 1 --attending-vet-id 1 \
+  --reason vomiting --admitted-at 2026-02-27T09:00:00Z \
+  --estimated-discharge-on 2026-03-01
+vetora --db clinic.db --actor reception observation record \
+  --admission-id 1 --recorded-by 1 \
+  --recorded-at 2026-02-27T10:00:00Z --temperature-c 38.5 \
+  --heart-rate 110 --pain-score 4 --appetite reduced
+vetora --db clinic.db --actor reception fluid-order start \
+  --admission-id 1 --fluid-type lactated_ringers \
+  --rate-ml-per-hour 50 --ordered-by 1 \
+  --starts-at 2026-02-27T09:30:00Z
+vetora --db clinic.db --actor reception fluid-order stop 1 \
+  --stopped-by 1 --at 2026-02-27T13:30:00Z
+vetora --db clinic.db --actor reception admission status 1 \
+  --status stable
+vetora --db clinic.db ward-cage census
+vetora --db clinic.db admission overdue --as-of 2026-03-03
+vetora --db clinic.db --actor reception admission discharge 1 \
+  --summary "Recovered, eating well" --discharged-by 1 \
+  --at 2026-02-28T09:00:00Z --follow-up-on 2026-03-07
+vetora --db clinic.db discharge-summary show 1
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

@@ -12,11 +12,11 @@ from datetime import timedelta
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, get_staff
@@ -32,7 +32,6 @@ from vetora.validation import (
     parse_date,
     require_actor,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -129,13 +128,11 @@ def vaccinations_due(
     )
 
 
-def get_vaccination(store: Store, vaccination_id: int) -> Vaccination:
-    require_positive_id(vaccination_id, field="vaccination id")
-    return fetch_result(
-        store,
-        "SELECT id, animal_id, visit_id, vaccine, batch, administered_on, due_on,"
-        " administered_by, created_at FROM vaccinations WHERE id = ?",
-        (vaccination_id,),
-        missing=f"vaccination {vaccination_id} does not exist",
-        convert=vaccination_from_row,
-    )
+get_vaccination = result_getter(
+    "SELECT id, animal_id, visit_id, vaccine, batch, administered_on, due_on,"
+    " administered_by, created_at FROM vaccinations",
+    where=" WHERE id = ?",
+    id_field="vaccination id",
+    label="vaccination",
+    convert=vaccination_from_row,
+)

@@ -44,7 +44,11 @@ checklist items are reference data and import like procedures;
 wellness enrolments, checks, check items and parasite treatments
 export for the record only, because recreating them would forge a
 clinical examination, its findings and the cover history behind a
-compliance figure.
+compliance figure. Ward cages are reference data and import like
+kennels; admissions, observation charts, fluid orders and discharge
+summaries export for the record only, because recreating them would
+forge an inpatient stay, its charted vitals and the discharge
+decision behind both.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -253,6 +257,24 @@ ENTITY_QUERIES: dict[str, str] = {
     "parasite_treatments": "SELECT id, animal_id, product, kind,"
     " administered_on, next_due_on, administered_by, batch, created_by,"
     " created_at FROM parasite_treatments ORDER BY id",
+    "ward_cages": "SELECT id, branch_id, name, kind, capacity,"
+    " max_weight_grams, active, created_by, created_at"
+    " FROM ward_cages ORDER BY id",
+    "admissions": "SELECT a.id, a.animal_id, a.cage_id, c.branch_id,"
+    " a.attending_vet_id, a.admitted_at, a.discharged_at, a.status,"
+    " a.reason, a.diagnosis, a.contagious, a.estimated_discharge_on,"
+    " a.outcome_reason, a.created_by, a.created_at"
+    " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id ORDER BY a.id",
+    "observation_charts": "SELECT id, admission_id, recorded_at, recorded_by,"
+    " temperature_tenths, heart_rate, respiratory_rate, pain_score,"
+    " appetite, mentation, notes, created_by, created_at"
+    " FROM observation_charts ORDER BY id",
+    "fluid_orders": "SELECT id, admission_id, fluid_type, rate_ml_per_hour,"
+    " starts_at, ends_at, status, ordered_by, stopped_by, stopped_at,"
+    " created_by, created_at FROM fluid_orders ORDER BY id",
+    "discharge_summaries": "SELECT id, admission_id, summary, medications,"
+    " follow_up_on, discharged_by, created_by, created_at"
+    " FROM discharge_summaries ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

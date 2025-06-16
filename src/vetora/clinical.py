@@ -19,8 +19,10 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    insert_row,
     now_iso,
     require_same_animal,
+    result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
@@ -37,6 +39,7 @@ from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
@@ -114,15 +117,13 @@ def open_visit(
     return get_visit(store, visit_id)
 
 
-def get_visit(store: Store, visit_id: int) -> Visit:
-    require_positive_id(visit_id, field="visit id")
-    return fetch_result(
-        store,
-        _VISIT_SELECT + " WHERE v.id = ?",
-        (visit_id,),
-        missing=f"visit {visit_id} does not exist",
-        convert=visit_from_row,
-    )
+get_visit = result_getter(
+    _VISIT_SELECT,
+    where=" WHERE v.id = ?",
+    id_field="visit id",
+    label="visit",
+    convert=visit_from_row,
+)
 
 
 def list_visits(
@@ -229,23 +230,19 @@ def add_treatment(
     require_choice(kind, TREATMENT_KINDS, field="treatment kind")
     # Bundle import replays the original authoredOn so a re-export is
     # semantically identical; interactive use stamps now.
-    stamp = (
-        format_instant(parse_instant(recorded_at, field="recorded at"))
-        if recorded_at
-        else now_iso()
-    )
+    stamp = instant_or_now(recorded_at, field="recorded at")
     clean_description = require_text(description, field="description", max_length=500)
     clean_price_code = optional_text(price_code, field="price code", max_length=64)
     if quantity <= 0:
         raise ValidationError("quantity must be positive")
     with store.transaction():
         _require_open_visit(store, visit_id)
-        cursor = store.connection.execute(
+        treatment_id = insert_row(
+            store,
             "INSERT INTO treatments (visit_id, kind, description, price_code, quantity,"
             " created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (visit_id, kind, clean_description, clean_price_code, quantity, stamp),
         )
-        treatment_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "treat", "visit", visit_id, clean_description)
     return _get_child(store, "treatments", treatment_id)
 

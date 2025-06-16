@@ -14,7 +14,9 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import now_iso
+from vetora.common import (
+    audit_now,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.stock import apply_movement, clean_stock_request, fefo_allocations, fefo_batches
@@ -93,8 +95,8 @@ def transfer_stock(
                 }
             )
         summary = f"{medicine['sku']} {quantity} {source['code']} -> {destination['code']}"
-        store.audit(actor, "transfer_out", "branch", int(source["id"]), summary, now_iso())
-        store.audit(actor, "transfer_in", "branch", int(destination["id"]), summary, now_iso())
+        audit_now(store, actor, "transfer_out", "branch", int(source["id"]), summary)
+        audit_now(store, actor, "transfer_in", "branch", int(destination["id"]), summary)
     return {
         "sku": medicine["sku"],
         "quantity": quantity,

@@ -154,6 +154,64 @@ def format_instant(value: datetime) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def instant_or_now(value: str | None, *, field: str) -> str:
+    """An optional instant as stored text, defaulting to now (UTC).
+
+    The stamp shape every lifecycle step shares: the caller may
+    backdate the act, never leave it unstamped.
+    """
+    if value:
+        return format_instant(parse_instant(value, field=field))
+    return format_instant(datetime.now(timezone.utc))
+
+
+# Physiological bounds for recorded vitals, shared by surgery
+# observations and ward observation charts so a heart rate means the
+# same range wherever it is charted. ``heart_rate`` is the ward
+# chart's name for the surgery timeline's ``heart_rate_bpm``.
+VITAL_RANGES: dict[str, tuple[int, int]] = {
+    "heart_rate_bpm": (10, 300),
+    "heart_rate": (10, 300),
+    "respiratory_rate": (2, 120),
+    "spo2_percent": (50, 100),
+    "systolic_bp": (40, 300),
+    "diastolic_bp": (20, 200),
+    "pain_score": (0, 10),
+}
+
+
+def require_vitals(values: dict[str, int | None]) -> None:
+    """Range-check each recorded vital; unrecorded ones pass."""
+    for field, value in values.items():
+        if value is None:
+            continue
+        low, high = VITAL_RANGES[field]
+        if isinstance(value, bool) or not low <= value <= high:
+            raise ValidationError(f"{field} must be between {low} and {high}, got {value}")
+
+
+def parse_temperature_tenths(value: str) -> int:
+    """A temperature in degrees C as exact tenths, range-checked."""
+    degrees = parse_decimal(value, field="temperature c", max_places=1)
+    tenths = int(degrees * 10)
+    if not 300 <= tenths <= 450:
+        raise ValidationError(f"temperature c must be between 30.0 and 45.0, got {value}")
+    return tenths
+
+
+def require_capacity_weight(
+    capacity: int, max_weight_grams: int | None, *, maximum: int = 500
+) -> None:
+    """A place's capacity and optional weight limit, in one guard.
+
+    Kennels, service areas and ward cages all hold up to ``capacity``
+    animals and refuse animals over an optional gram limit.
+    """
+    require_bounded_int(capacity, field="capacity", minimum=1, maximum=maximum)
+    if max_weight_grams is not None and max_weight_grams <= 0:
+        raise ValidationError("max weight must be a positive number of grams")
+
+
 def escape_like(value: str) -> str:
     """Escape LIKE wildcards so user search text matches literally."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

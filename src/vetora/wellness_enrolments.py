@@ -23,8 +23,7 @@ from vetora.common import (
     with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.registry import get_animal, get_staff
-from vetora.results import StaffMember
+from vetora.registry import get_animal, require_active_staff
 from vetora.results_wellness import (
     OverdueEnrolment,
     WellnessEnrolment,
@@ -60,14 +59,6 @@ ENROLMENT_SELECT = (
     " JOIN staff s ON s.id = e.enrolled_by"
     " JOIN branches b ON b.id = s.branch_id"
 )
-
-
-def require_active_staff(store: Store, staff_id: int) -> StaffMember:
-    """A staff member who can still act; shared by wellness records."""
-    member = get_staff(store, staff_id)
-    if not member["active"]:
-        raise InvalidStateError(f"staff member {staff_id} is inactive")
-    return member
 
 
 def enrol_animal(

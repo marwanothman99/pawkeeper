@@ -12,7 +12,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import require_same_branch, resolve_branch
-from vetora.common import audit_now, fetch_result, fetch_results, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_results,
+    insert_row,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
 from vetora.results import (
@@ -29,7 +35,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -80,7 +85,8 @@ def add_waitlist_entry(
             and not resolve_branch(store, room["branch_id"])["rota_enforced"]
         ):
             require_same_branch(veterinarian, room)
-        cursor = store.connection.execute(
+        entry_id = insert_row(
+            store,
             "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"
             " earliest_at, latest_at, duration_minutes, reason, status, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
@@ -95,20 +101,17 @@ def add_waitlist_entry(
                 now_iso(),
             ),
         )
-        entry_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "waitlist_add", "waitlist_entry", entry_id, clean_reason)
     return get_waitlist_entry(store, entry_id)
 
 
-def get_waitlist_entry(store: Store, entry_id: int) -> WaitlistEntry:
-    require_positive_id(entry_id, field="waitlist entry id")
-    return fetch_result(
-        store,
-        _SELECT + " WHERE w.id = ?",
-        (entry_id,),
-        missing=f"waitlist entry {entry_id} does not exist",
-        convert=waitlist_entry_from_row,
-    )
+get_waitlist_entry = result_getter(
+    _SELECT,
+    where=" WHERE w.id = ?",
+    id_field="waitlist entry id",
+    label="waitlist entry",
+    convert=waitlist_entry_from_row,
+)
 
 
 def list_waitlist(

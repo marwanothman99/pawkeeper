@@ -22,7 +22,13 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.money import add_formatted_cents, parse_cents
 from vetora.registry import get_staff
@@ -142,12 +148,12 @@ def create_timesheet(
                 f" from {clash['starts_on']} to {clash['ends_on']} overlapping"
                 f" {start.isoformat()} to {end.isoformat()}"
             )
-        cursor = store.connection.execute(
+        period_id = insert_row(
+            store,
             "INSERT INTO timesheet_periods (branch_id, starts_on, ends_on, status,"
             " created_by, created_at) VALUES (?, ?, ?, 'open', ?, ?)",
             (site["id"], start.isoformat(), end.isoformat(), actor, now_iso()),
         )
-        period_id = int(cursor.lastrowid or 0)
         audit_now(
             store,
             actor,

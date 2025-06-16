@@ -19,7 +19,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id
-from vetora.common import now_iso
+from vetora.common import (
+    audit_now,
+)
 from vetora.errors import ValidationError
 from vetora.quality import check_spec
 from vetora.quality_types import QualityContext
@@ -118,13 +120,13 @@ def repair_quality(
                 raise ValidationError(
                     f"{entity} {candidate['entity_id']} changed during repair; rolled back"
                 )
-            store.audit(
+            audit_now(
+                store,
                 clean_actor,
                 action,
                 entity,
                 int(candidate["entity_id"]),
                 f"{check}: {candidate['detail']}",
-                now_iso(),
             )
     return {
         "check": check,

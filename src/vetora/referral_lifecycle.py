@@ -25,10 +25,9 @@ from vetora.referrals import STATUSES, get_referral
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
     parse_date,
-    parse_instant,
     require_actor,
     require_choice,
     utc_today,
@@ -106,7 +105,7 @@ def transition_referral(
     clean_reason, clean_outcome = _check_transition_inputs(
         new_status, reason=reason, outcome=outcome, appointment_id=appointment_id
     )
-    stamp = format_instant(parse_instant(at, field="at")) if at is not None else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         referral = get_referral(store, referral_id)
         require_transition(

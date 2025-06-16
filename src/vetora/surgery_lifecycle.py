@@ -12,7 +12,10 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_status, now_iso
+from vetora.common import (
+    audit_now,
+    audit_status,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.reminders import create_reminder
@@ -26,6 +29,7 @@ from vetora.surgery import (
 )
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
@@ -66,7 +70,7 @@ def advance_case(
     require_choice(new_status, CASE_STATUSES, field="status")
     if new_status == "discharged":
         raise ValidationError("discharge needs post-op instructions; use discharge_case")
-    stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
+    stamp = instant_or_now(at, field="at")
     clean_reason = optional_text(reason, field="reason", max_length=500)
     if new_status in ("cancelled", "postponed") and clean_reason is None:
         raise ValidationError(f"a {new_status} case needs a reason")
@@ -147,7 +151,7 @@ def reschedule_case(
             " status = 'scheduled', status_reason = NULL WHERE id = ?",
             (format_instant(start), format_instant(end), case_id),
         )
-        store.audit(actor, "reschedule", "surgery_case", case_id, format_instant(start), now_iso())
+        audit_now(store, actor, "reschedule", "surgery_case", case_id, format_instant(start))
     return get_case(store, case_id)
 
 
@@ -173,7 +177,7 @@ def discharge_case(
     actor = require_actor(actor)
     clean_instructions = require_text(instructions, field="post-op instructions", max_length=2000)
     require_choice(outcome, OUTCOMES, field="outcome")
-    stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
+    stamp = instant_or_now(at, field="at")
     if (follow_up_at is None) != (follow_up_room_id is None):
         raise ValidationError("give both a follow-up time and room, or neither")
     with store.transaction():
@@ -223,5 +227,5 @@ def discharge_case(
             " WHERE id = ?",
             (stamp, clean_instructions, outcome, follow_up_id, case_id),
         )
-        store.audit(actor, "discharge", "surgery_case", case_id, outcome, now_iso())
+        audit_now(store, actor, "discharge", "surgery_case", case_id, outcome)
     return get_case(store, case_id)

@@ -16,16 +16,20 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.claims import claim_detail, get_claim
-from vetora.common import insert_or_conflict, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    insert_or_conflict,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import format_cents, parse_cents
 from vetora.payments import record_payment
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
     parse_date,
-    parse_instant,
     require_actor,
 )
 
@@ -45,7 +49,7 @@ def record_payout(
     if cents <= 0:
         raise ValidationError("payout amount must be positive")
     clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = format_instant(parse_instant(paid_at, field="paid at")) if paid_at else now_iso()
+    stamp = instant_or_now(paid_at, field="paid at")
     with store.transaction():
         claim = get_claim(store, claim_id)
         if claim["status"] not in ("approved", "partially_approved"):
@@ -90,13 +94,13 @@ def record_payout(
         )
         if cents == outstanding:
             store.connection.execute("UPDATE claims SET status = 'paid' WHERE id = ?", (claim_id,))
-        store.audit(
+        audit_now(
+            store,
             actor,
             "payout",
             "claim",
             claim_id,
             f"payout {payout_id}: {format_cents(cents)} to invoice {invoice_id}",
-            now_iso(),
         )
     detail = claim_detail(store, claim_id)
     return {"payout_id": payout_id, "claim": detail["claim"], "invoice": invoice}

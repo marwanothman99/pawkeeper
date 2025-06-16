@@ -24,7 +24,12 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
-from vetora.common import audit_now, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import ConflictError, NotFoundError, ValidationError
 from vetora.payroll import (
     ENTRY_KINDS,
@@ -193,7 +198,8 @@ def add_timesheet_entry(
                 f" {day.isoformat()}; adding {clean_minutes} would pass"
                 f" the {DAILY_CAP_MINUTES}-minute day"
             )
-        cursor = store.connection.execute(
+        entry_id = insert_row(
+            store,
             "INSERT INTO timesheet_entries (period_id, staff_id, shift_id, work_date,"
             " minutes, kind, source, note, created_by, created_at)"
             " VALUES (?, ?, NULL, ?, ?, ?, 'manual', ?, ?, ?)",
@@ -208,7 +214,6 @@ def add_timesheet_entry(
                 now_iso(),
             ),
         )
-        entry_id = int(cursor.lastrowid or 0)
         audit_now(
             store,
             actor,

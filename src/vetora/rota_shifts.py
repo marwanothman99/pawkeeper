@@ -11,7 +11,14 @@ from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+    result_getter,
+    row_dict,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import STAFF_ROLES, get_staff
 from vetora.rota import (
@@ -83,7 +90,8 @@ def create_shift(
         validate_assignment(store, staff_id=staff_id, start=start, end=end)
         week = ensure_week(store, actor, int(site["id"]), start)
         status = "published" if week["status"] == "published" else "planned"
-        cursor = store.connection.execute(
+        shift_id = insert_row(
+            store,
             "INSERT INTO shifts (rota_week_id, branch_id, staff_id, role_on_shift,"
             " starts_at, ends_at, status, created_by, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -99,19 +107,17 @@ def create_shift(
                 now_iso(),
             ),
         )
-        shift_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "create", "shift", shift_id, f"{site['code']} {status}", now_iso())
+        audit_now(store, actor, "create", "shift", shift_id, f"{site['code']} {status}")
     return get_shift(store, shift_id)
 
 
-def get_shift(store: Store, shift_id: int) -> dict[str, Any]:
-    require_positive_id(shift_id, field="shift id")
-    return fetch_dict(
-        store,
-        SHIFT_SELECT + " WHERE sh.id = ?",
-        (shift_id,),
-        missing=f"shift {shift_id} does not exist",
-    )
+get_shift = result_getter(
+    SHIFT_SELECT,
+    where=" WHERE sh.id = ?",
+    id_field="shift id",
+    label="shift",
+    convert=row_dict,
+)
 
 
 def list_shifts(
@@ -183,7 +189,7 @@ def update_shift(
             "UPDATE shifts SET rota_week_id = ?, starts_at = ?, ends_at = ? WHERE id = ?",
             (week["id"], format_instant(start), format_instant(end), shift_id),
         )
-        store.audit(actor, "update", "shift", shift_id, format_instant(start), now_iso())
+        audit_now(store, actor, "update", "shift", shift_id, format_instant(start))
     return get_shift(store, shift_id)
 
 
@@ -207,7 +213,7 @@ def cancel_shift(store: Store, *, actor: str, shift_id: int, reason: str) -> dic
             " AND (shift_id = ? OR counterpart_shift_id = ?)",
             (now_iso(), shift_id, shift_id),
         )
-        store.audit(actor, "cancel", "shift", shift_id, clean_reason, now_iso())
+        audit_now(store, actor, "cancel", "shift", shift_id, clean_reason)
     return get_shift(store, shift_id)
 
 
@@ -263,5 +269,5 @@ def complete_shift(store: Store, *, actor: str, shift_id: int) -> dict[str, Any]
         if str(shift["ends_at"]) > now_iso():
             raise InvalidStateError(f"shift {shift_id} has not ended yet")
         store.connection.execute("UPDATE shifts SET status = 'completed' WHERE id = ?", (shift_id,))
-        store.audit(actor, "complete", "shift", shift_id, "", now_iso())
+        audit_now(store, actor, "complete", "shift", shift_id, "")
     return get_shift(store, shift_id)

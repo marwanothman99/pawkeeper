@@ -23,7 +23,7 @@ from vetora.common import (
     result_getter,
     with_days_overdue,
 )
-from vetora.registry import get_animal
+from vetora.registry import get_animal, require_active_staff
 from vetora.results_wellness import (
     ParasiteDue,
     ParasiteTreatment,
@@ -40,7 +40,6 @@ from vetora.validation import (
     require_limit,
     require_text,
 )
-from vetora.wellness_enrolments import require_active_staff
 
 PARASITE_KINDS = ("flea", "tick", "worm", "heartworm", "combined")
 DEFAULT_INTERVAL_DAYS = {

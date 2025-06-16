@@ -15,7 +15,14 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import fetch_row, insert_or_conflict, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    fetch_row,
+    insert_or_conflict,
+    insert_row,
+    now_iso,
+    row_dict,
+)
 from vetora.errors import ValidationError
 from vetora.store import Store
 from vetora.validation import optional_text, require_actor, require_text
@@ -45,7 +52,7 @@ def create_medicine(
             (clean_sku, clean_name, clean_unit, 1 if controlled else 0, reorder_level, now_iso()),
             conflict=f"medicine sku {clean_sku} already exists",
         )
-        store.audit(actor, "create", "medicine", medicine_id, clean_sku, now_iso())
+        audit_now(store, actor, "create", "medicine", medicine_id, clean_sku)
     return get_medicine(store, clean_sku)
 
 
@@ -134,9 +141,9 @@ def ensure_batch(
                 f" not {expires_on}"
             )
         return int(row["id"])
-    cursor = store.connection.execute(
+    return insert_row(
+        store,
         "INSERT INTO medicine_batches (medicine_id, branch_id, lot, expires_on, created_at)"
         " VALUES (?, ?, ?, ?, ?)",
         (medicine_id, branch_id, lot, expires_on, now_iso()),
     )
-    return int(cursor.lastrowid or 0)

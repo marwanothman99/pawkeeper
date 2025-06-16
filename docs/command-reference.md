@@ -713,6 +713,77 @@ with the named veterinarian carrying the clinical decision.
 Protocols and items import as reference data; enrolments, checks
 and treatments export for the record only.
 
+## ward-cage / admission / observation / fluid-order / discharge-summary
+
+```text
+vetora ward-cage add --name NAME --kind standard|isolation|oxygen|ic
+                     --capacity N [--max-weight-grams N]
+                     [--branch CODE|ID] [--inactive]
+vetora ward-cage list [--branch CODE|ID] [--kind KIND] [--active-only]
+vetora ward-cage census [--branch CODE|ID]
+vetora admission admit --animal-id ID --cage-id ID
+                       --attending-vet-id ID --reason TEXT
+                       [--diagnosis TEXT] [--contagious]
+                       [--admitted-at ISO8601]
+                       [--estimated-discharge-on YYYY-MM-DD]
+vetora admission list [--animal-id ID] [--status STATUS]
+                      [--branch CODE|ID] [--limit N]
+vetora admission show ID
+vetora admission status ID --status stable|critical
+vetora admission discharge ID --summary TEXT --discharged-by ID
+                           [--medications TEXT]
+                           [--follow-up-on YYYY-MM-DD] [--at ISO8601]
+vetora admission transfer|deceased ID --reason TEXT [--at ISO8601]
+vetora admission overdue [--as-of YYYY-MM-DD] [--branch CODE|ID]
+                         [--limit N]
+vetora observation record --admission-id ID --recorded-by ID
+                          [--recorded-at ISO8601]
+                          [--temperature-c DEGREES] [--heart-rate N]
+                          [--respiratory-rate N] [--pain-score 0-10]
+                          [--appetite normal|reduced|absent]
+                          [--mentation bright|quiet|dull|stuporous|comatose]
+                          [--notes TEXT]
+vetora observation list --admission-id ID [--limit N]
+vetora observation trend --admission-id ID
+vetora fluid-order start --admission-id ID --fluid-type TYPE
+                         --rate-ml-per-hour N --ordered-by ID
+                         [--starts-at ISO8601] [--ends-at ISO8601]
+vetora fluid-order stop ID --stopped-by ID [--at ISO8601] [--completed]
+vetora fluid-order list --admission-id ID [--status STATUS] [--limit N]
+vetora discharge-summary show ADMISSION_ID
+```
+
+A cage's name is unique per branch; capacity is 1-20 and an
+isolation cage holds exactly one. Admission refuses an inactive
+cage or branch, an attending veterinarian who is inactive, not a
+veterinarian, or based at another branch, a contagious animal
+outside isolation (and a non-contagious one inside it), an animal
+over the cage's weight limit or with no recorded weight against a
+limit, a second open or overlapping admission for the animal, and a
+cage already at capacity - concurrency judged half-open by
+discharge, so admission at another's discharge instant fits.
+Statuses move `admitted -> stable <-> critical`; discharge requires
+the summary, an active veterinarian, and no active fluid orders;
+transfer and death require a reason; all three exits are final and
+stamp the end of the stay, whose whole-hour length every admission
+reports. Observations record only while open, inside the stay and
+not in the future, by active staff, with at least one clinical
+field; vitals share the surgery bounds and pain is 0-10. Fluid
+types are `lactated_ringers`, `normal_saline`, `dextrose_saline`,
+`dextrose_5`, `plasma`, `whole_blood` and `other`, at 1-2000 ml per
+hour ordered by an active veterinarian; the same type cannot
+overlap itself half-open, and `total_ml` derives from rate and
+duration (planned end, stop instant, or elapsed so far). Census
+counts cages, capacity, occupied, available and critical per branch
+and kind; overdue lists open admissions whose estimated discharge
+date has passed. A branch with open admissions cannot deactivate.
+In strict mode cage creation is a manager act; admission,
+observation and fluid mutations are open to any registered actor,
+with the named veterinarian or staff member carrying the clinical
+decision. Ward cages import as reference data; admissions,
+observation charts, fluid orders and discharge summaries export for
+the record only.
+
 ## tele-consult
 
 ```text

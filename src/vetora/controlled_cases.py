@@ -17,7 +17,14 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dicts, fetch_row, now_iso, row_dict
+from vetora.common import (
+    audit_now,
+    fetch_dicts,
+    fetch_row,
+    insert_row,
+    now_iso,
+    row_dict,
+)
 from vetora.controlled_audit import require_controlled_medicine
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
@@ -53,7 +60,8 @@ def insert_investigation(
     stock_count_id: int | None = None,
     signoff_id: int | None = None,
 ) -> int:
-    cursor = store.connection.execute(
+    return insert_row(
+        store,
         "INSERT INTO controlled_investigations (branch_id, medicine_id, source,"
         " stock_count_id, signoff_id, variance_units, status, opened_by,"
         " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
@@ -69,11 +77,10 @@ def insert_investigation(
             now_iso(),
         ),
     )
-    return int(cursor.lastrowid or 0)
 
 
 def _audit_case(store: Store, actor: str, action: str, case_id: int, detail: str) -> None:
-    store.audit(actor, action, "controlled_investigation", case_id, detail, now_iso())
+    audit_now(store, actor, action, "controlled_investigation", case_id, detail)
 
 
 def add_note_row(store: Store, investigation_id: int, author: str, note: str) -> None:

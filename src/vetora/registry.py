@@ -12,7 +12,11 @@ transaction, audit the mutation, and return typed result dicts (see
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_result, fetch_results
+from vetora.common import (
+    audit_now,
+    fetch_results,
+    result_getter,
+)
 from vetora.common import insert_or_conflict as _insert
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
@@ -82,15 +86,13 @@ def create_owner(
     return get_owner(store, owner_id)
 
 
-def get_owner(store: Store, owner_id: int) -> Owner:
-    require_positive_id(owner_id, field="owner id")
-    return fetch_result(
-        store,
-        "SELECT id, full_name, email, phone, address, created_at FROM owners WHERE id = ?",
-        (owner_id,),
-        missing=f"owner {owner_id} does not exist",
-        convert=owner_from_row,
-    )
+get_owner = result_getter(
+    "SELECT id, full_name, email, phone, address, created_at FROM owners",
+    where=" WHERE id = ?",
+    id_field="owner id",
+    label="owner",
+    convert=owner_from_row,
+)
 
 
 def list_owners(store: Store, *, search: str | None = None, limit: int = 100) -> list[Owner]:
@@ -162,17 +164,15 @@ def _validate_birth_date(value: str | None) -> str | None:
     return parsed.isoformat()
 
 
-def get_animal(store: Store, animal_id: int) -> Animal:
-    require_positive_id(animal_id, field="animal id")
-    return fetch_result(
-        store,
-        "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
-        " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
-        " FROM animals a JOIN owners o ON o.id = a.owner_id WHERE a.id = ?",
-        (animal_id,),
-        missing=f"animal {animal_id} does not exist",
-        convert=animal_from_row,
-    )
+get_animal = result_getter(
+    "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species,"
+    " a.breed, a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams,"
+    " a.created_at FROM animals a JOIN owners o ON o.id = a.owner_id",
+    where=" WHERE a.id = ?",
+    id_field="animal id",
+    label="animal",
+    convert=animal_from_row,
+)
 
 
 def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100) -> list[Animal]:
@@ -217,15 +217,21 @@ def create_staff(
     return get_staff(store, staff_id)
 
 
-def get_staff(store: Store, staff_id: int) -> StaffMember:
-    require_positive_id(staff_id, field="staff id")
-    return fetch_result(
-        store,
-        _STAFF_SELECT + " WHERE s.id = ?",
-        (staff_id,),
-        missing=f"staff member {staff_id} does not exist",
-        convert=staff_from_row,
-    )
+get_staff = result_getter(
+    _STAFF_SELECT,
+    where=" WHERE s.id = ?",
+    id_field="staff id",
+    label="staff member",
+    convert=staff_from_row,
+)
+
+
+def require_active_staff(store: Store, staff_id: int) -> StaffMember:
+    """A staff member who can still act; shared by every recorder."""
+    member = get_staff(store, staff_id)
+    if not member["active"]:
+        raise InvalidStateError(f"staff member {staff_id} is inactive")
+    return member
 
 
 def require_active_veterinarian(store: Store, staff_id: int) -> StaffMember:
@@ -272,15 +278,13 @@ def create_room(
     return get_room(store, room_id)
 
 
-def get_room(store: Store, room_id: int) -> Room:
-    require_positive_id(room_id, field="room id")
-    return fetch_result(
-        store,
-        _ROOM_SELECT + " WHERE r.id = ?",
-        (room_id,),
-        missing=f"room {room_id} does not exist",
-        convert=room_from_row,
-    )
+get_room = result_getter(
+    _ROOM_SELECT,
+    where=" WHERE r.id = ?",
+    id_field="room id",
+    label="room",
+    convert=room_from_row,
+)
 
 
 def list_rooms(store: Store, *, branch: str | int | None = None) -> list[Room]:

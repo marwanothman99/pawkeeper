@@ -82,6 +82,32 @@ def add_status_verbs(
         step.set_defaults(target_status=target)
 
 
+def add_id_verbs(
+    group: argparse._SubParsersAction[Any],
+    verbs: tuple[str, ...],
+    *,
+    id_dest: str,
+    noun: str,
+    help_template: str = "{verb} {noun}",
+    reason: str | None = None,
+) -> dict[str, argparse.ArgumentParser]:
+    """Verb subcommands that each take one positional id.
+
+    The loop every command module hand-rolled for its status and
+    lifecycle verbs; ``reason`` adds a shared ``--reason`` argument
+    (``"required"`` or ``"optional"``), and the parsers come back by
+    verb for any verb-specific argument on top.
+    """
+    parsers = {}
+    for verb in verbs:
+        step = group.add_parser(verb, help=help_template.format(verb=verb, noun=noun))
+        step.add_argument(id_dest, type=int)
+        if reason is not None:
+            step.add_argument("--reason", required=reason == "required")
+        parsers[verb] = step
+    return parsers
+
+
 def status_specs(
     command: str,
     verbs: dict[str, str],

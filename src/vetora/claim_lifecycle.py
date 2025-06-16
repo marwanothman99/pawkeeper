@@ -15,16 +15,19 @@ from typing import Any
 
 from vetora.claim_eligibility import recompute_eligibility
 from vetora.claims import DOCUMENT_KINDS, claim_detail, get_claim
-from vetora.common import insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.insurance import get_policy
 from vetora.money import format_cents, parse_cents, split_cents
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
     parse_date,
-    parse_instant,
     require_actor,
     require_choice,
     require_text,
@@ -55,9 +58,7 @@ def add_document(
             (claim_id, kind, clean_reference, received.isoformat(), actor, now_iso()),
             conflict=f"claim {claim_id} already has {kind} document {clean_reference}",
         )
-        store.audit(
-            actor, "add_document", "claim", claim_id, f"{kind}: {clean_reference}", now_iso()
-        )
+        audit_now(store, actor, "add_document", "claim", claim_id, f"{kind}: {clean_reference}")
     return {
         "id": document_id,
         "claim_id": claim_id,
@@ -72,11 +73,7 @@ def submit_claim(
     store: Store, *, actor: str, claim_id: int, submitted_at: str | None = None
 ) -> dict[str, Any]:
     actor = require_actor(actor)
-    stamp = (
-        format_instant(parse_instant(submitted_at, field="submitted at"))
-        if submitted_at
-        else now_iso()
-    )
+    stamp = instant_or_now(submitted_at, field="submitted at")
     with store.transaction():
         detail = claim_detail(store, claim_id)
         claim = detail["claim"]
@@ -121,8 +118,8 @@ def submit_claim(
             "UPDATE claim_lines SET eligible_cents = ? WHERE id = ?",
             [(share, line["id"]) for share, line in zip(shares, detail["lines"], strict=True)],
         )
-        store.audit(
-            actor, "submit", "claim", claim_id, format_cents(figures["eligible_cents"]), now_iso()
+        audit_now(
+            store, actor, "submit", "claim", claim_id, format_cents(figures["eligible_cents"])
         )
     return get_claim(store, claim_id)
 
@@ -139,7 +136,7 @@ def review_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
             "UPDATE claims SET status = 'under_review', reviewed_by = ? WHERE id = ?",
             (actor, claim_id),
         )
-        store.audit(actor, "review", "claim", claim_id, "", now_iso())
+        audit_now(store, actor, "review", "claim", claim_id, "")
     return get_claim(store, claim_id)
 
 
@@ -158,9 +155,7 @@ def decide_claim(
     if approved_cents < 0:
         raise ValidationError("approved amount must not be negative")
     clean_reason = optional_text(denial_reason, field="denial reason", max_length=500)
-    stamp = (
-        format_instant(parse_instant(decided_at, field="decided at")) if decided_at else now_iso()
-    )
+    stamp = instant_or_now(decided_at, field="decided at")
     with store.transaction():
         claim = get_claim(store, claim_id)
         if claim["status"] != "under_review":
@@ -192,13 +187,8 @@ def decide_claim(
             " decided_by = ?, decided_at = ? WHERE id = ?",
             (status, approved_cents, clean_reason, actor, stamp, claim_id),
         )
-        store.audit(
-            actor,
-            "decide",
-            "claim",
-            claim_id,
-            f"{status}: {format_cents(approved_cents)}",
-            now_iso(),
+        audit_now(
+            store, actor, "decide", "claim", claim_id, f"{status}: {format_cents(approved_cents)}"
         )
     return get_claim(store, claim_id)
 
@@ -215,5 +205,5 @@ def close_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
             "UPDATE claims SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
             (actor, now_iso(), claim_id),
         )
-        store.audit(actor, "close", "claim", claim_id, "", now_iso())
+        audit_now(store, actor, "close", "claim", claim_id, "")
     return get_claim(store, claim_id)

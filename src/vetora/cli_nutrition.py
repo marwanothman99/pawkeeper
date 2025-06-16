@@ -11,6 +11,7 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_verbs,
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
@@ -59,10 +60,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     show = plan.add_parser("show", help="show one nutrition plan")
     show.add_argument("plan_id", type=int)
     add_status_verbs(plan, _STATUS_VERBS, id_dest="plan_id", noun="a nutrition plan")
-    for verb in ("cancel", "achieve"):
-        closing = plan.add_parser(verb, help=f"{verb} a nutrition plan")
-        closing.add_argument("plan_id", type=int)
-        closing.add_argument("--reason")
+    add_id_verbs(
+        plan, ("cancel", "achieve"), id_dest="plan_id", noun="a nutrition plan", reason="optional"
+    )
     review = plan.add_parser("review", help="review a plan and decide its next step")
     review.add_argument("plan_id", type=int)
     review.add_argument("--reviewer-id", type=int, required=True)

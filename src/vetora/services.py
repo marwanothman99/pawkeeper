@@ -12,8 +12,14 @@ unique per branch); packages are network-wide.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_result, fetch_results, insert_or_conflict, now_iso
-from vetora.errors import ValidationError
+from vetora.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_or_conflict,
+    now_iso,
+    result_getter,
+)
 from vetora.prices import require_active_price_item
 from vetora.results_services import (
     ServiceArea,
@@ -25,8 +31,8 @@ from vetora.store import Store
 from vetora.validation import (
     require_actor,
     require_bounded_int,
+    require_capacity_weight,
     require_choice,
-    require_positive_id,
     require_text,
 )
 
@@ -60,9 +66,7 @@ def create_service_area(
     actor = require_actor(actor)
     clean_name = require_text(name, field="service area name", max_length=80)
     require_choice(kind, SERVICE_KINDS, field="kind")
-    require_bounded_int(capacity, field="capacity", minimum=1, maximum=MAX_CAPACITY)
-    if max_weight_grams is not None and max_weight_grams <= 0:
-        raise ValidationError("max weight must be a positive number of grams")
+    require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAPACITY)
     with store.transaction():
         site = resolve_branch(store, branch, require_active=True)
         area_id = insert_or_conflict(
@@ -80,19 +84,17 @@ def create_service_area(
             ),
             conflict=f"branch {site['code']} already has a service area named {clean_name}",
         )
-        store.audit(actor, "create", "service_area", area_id, f"{kind} {clean_name}", now_iso())
+        audit_now(store, actor, "create", "service_area", area_id, f"{kind} {clean_name}")
     return get_service_area(store, area_id)
 
 
-def get_service_area(store: Store, area_id: int) -> ServiceArea:
-    require_positive_id(area_id, field="service area id")
-    return fetch_result(
-        store,
-        _AREA_SELECT + " WHERE a.id = ?",
-        (area_id,),
-        missing=f"service area {area_id} does not exist",
-        convert=service_area_from_row,
-    )
+get_service_area = result_getter(
+    _AREA_SELECT,
+    where=" WHERE a.id = ?",
+    id_field="service area id",
+    label="service area",
+    convert=service_area_from_row,
+)
 
 
 def list_service_areas(
@@ -153,7 +155,7 @@ def create_service_package(
             ),
             conflict=f"package code {clean_code} already exists",
         )
-        store.audit(actor, "create", "service_package", package_id, clean_code, now_iso())
+        audit_now(store, actor, "create", "service_package", package_id, clean_code)
     return get_service_package(store, clean_code)
 
 

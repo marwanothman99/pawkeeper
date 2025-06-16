@@ -18,6 +18,7 @@ from vetora.common import (
     audit_now,
     audit_status,
     insert_or_conflict,
+    insert_row,
     now_iso,
     require_transition,
     status_step,
@@ -92,7 +93,8 @@ def create_purchase_order(
     with store.transaction():
         chosen = require_active_supplier(store, supplier)
         site = resolve_branch(store, branch, require_active=True)
-        cursor = store.connection.execute(
+        order_id = insert_row(
+            store,
             "INSERT INTO purchase_orders (supplier_id, branch_id, status, created_by,"
             " expected_on, notes, created_at) VALUES (?, ?, 'draft', ?, ?, ?, ?)",
             (
@@ -104,7 +106,6 @@ def create_purchase_order(
                 now_iso(),
             ),
         )
-        order_id = int(cursor.lastrowid or 0)
         audit_now(
             store, actor, "create", "purchase_order", order_id, f"{chosen['code']} {site['code']}"
         )

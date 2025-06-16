@@ -23,7 +23,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_dict,
+    fetch_dicts,
+    insert_row,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
 from vetora.telemedicine import (
@@ -33,9 +39,8 @@ from vetora.telemedicine import (
     refresh_consent_state,
 )
 from vetora.validation import (
-    format_instant,
+    instant_or_now,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
     require_text,
@@ -88,7 +93,7 @@ def record_consent(
     require_choice(status, CONSENT_STATUSES, field="consent status")
     require_choice(method, CONSENT_METHODS, field="consent method")
     clean_notes = optional_text(notes, field="notes", max_length=500)
-    stamp = format_instant(parse_instant(at, field="at")) if at is not None else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         consult = get_tele_consult(store, consult_id)
         if consult["status"] in TERMINAL_STATUSES:
@@ -103,7 +108,8 @@ def record_consent(
             )
         current = latest_consent_statuses(store, consult_id).get(consent_type)
         _check_consent_move(consult_id, consent_type, current, status)
-        cursor = store.connection.execute(
+        consent_id = insert_row(
+            store,
             "INSERT INTO tele_consents (consult_id, owner_id, consent_type, status,"
             " recorded_by, recorded_at, method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -117,15 +123,14 @@ def record_consent(
                 clean_notes,
             ),
         )
-        consent_id = int(cursor.lastrowid or 0)
         refresh_consent_state(store, consult)
-        store.audit(
+        audit_now(
+            store,
             actor,
             "consent",
             "tele_consult",
             consult_id,
             f"{consent_type} {status} ({method})",
-            now_iso(),
         )
     result = fetch_dict(
         store,
@@ -172,13 +177,13 @@ def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str)
                 f"consent for tele consult {consult_id} stands withdrawn;"
                 " wrap up with a plain note, then complete or fail it"
             )
-        cursor = store.connection.execute(
+        note_id = insert_row(
+            store,
             "INSERT INTO tele_notes (consult_id, author, kind, body, created_at)"
             " VALUES (?, ?, ?, ?, ?)",
             (consult_id, actor, kind, clean_body, now_iso()),
         )
-        note_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "note", "tele_consult", consult_id, kind, now_iso())
+        audit_now(store, actor, "note", "tele_consult", consult_id, kind)
     return fetch_dict(
         store,
         _NOTE_SELECT + " WHERE id = ?",

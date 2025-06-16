@@ -20,7 +20,13 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_dict, fetch_dicts, now_iso
+from vetora.common import (
+    fetch_dicts,
+    insert_row,
+    now_iso,
+    result_getter,
+    row_dict,
+)
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results import StaffMember
@@ -32,7 +38,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_today,
 )
@@ -109,7 +114,8 @@ def create_referral(
         destination_id = _destination_branch(store, origin, to_branch)
         _check_receiving_vet(store, receiving_vet_id, destination_id)
         stamp = now_iso()
-        cursor = store.connection.execute(
+        referral_id = insert_row(
+            store,
             "INSERT INTO referrals (animal_id, from_branch_id, to_branch_id,"
             " external_specialist, referring_vet_id, receiving_vet_id, specialty,"
             " urgency, reason, clinical_summary, status, created_by, created_at,"
@@ -132,7 +138,6 @@ def create_referral(
                 expiry,
             ),
         )
-        referral_id = int(cursor.lastrowid or 0)
         store.audit(actor, "create", "referral", referral_id, clean_specialty, stamp)
     return get_referral(store, referral_id)
 
@@ -191,14 +196,13 @@ def _check_receiving_vet(
         )
 
 
-def get_referral(store: Store, referral_id: int) -> dict[str, Any]:
-    require_positive_id(referral_id, field="referral id")
-    return fetch_dict(
-        store,
-        _SELECT + " WHERE r.id = ?",
-        (referral_id,),
-        missing=f"referral {referral_id} does not exist",
-    )
+get_referral = result_getter(
+    _SELECT,
+    where=" WHERE r.id = ?",
+    id_field="referral id",
+    label="referral",
+    convert=row_dict,
+)
 
 
 def list_referrals(

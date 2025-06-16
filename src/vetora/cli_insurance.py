@@ -10,6 +10,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_date_argument,
+    add_id_verbs,
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
@@ -56,10 +57,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(listing)
     show = policy.add_parser("show", help="show a policy with exclusions and usage")
     show.add_argument("policy_id", type=int)
-    for verb in ("lapse", "cancel"):
-        step = policy.add_parser(verb, help=f"mark a policy {verb}d")
-        step.add_argument("policy_id", type=int)
-        step.add_argument("--reason", required=True)
+    add_id_verbs(
+        policy,
+        ("lapse", "cancel"),
+        id_dest="policy_id",
+        noun="a policy",
+        help_template="mark {noun} {verb}d",
+        reason="required",
+    )
     activate = policy.add_parser("activate", help="reinstate a lapsed policy")
     activate.add_argument("policy_id", type=int)
     activate.set_defaults(reason=None)

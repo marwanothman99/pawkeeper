@@ -17,13 +17,15 @@ from datetime import timedelta
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
+    audit_now,
     audit_status,
-    fetch_result,
     fetch_results,
     insert_or_conflict,
+    insert_row,
     now_iso,
     refuse_overweight,
     require_transition,
+    result_getter,
 )
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal
@@ -31,12 +33,13 @@ from vetora.results_services import BoardingStay, Kennel, boarding_stay_from_row
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
+    instant_or_now,
     optional_text,
     parse_instant,
     require_actor,
+    require_capacity_weight,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_midnight,
 )
@@ -80,12 +83,9 @@ def create_kennel(
 ) -> Kennel:
     actor = require_actor(actor)
     clean_name = require_text(name, field="kennel name", max_length=80)
-    if capacity <= 0:
-        raise ValidationError("capacity must be positive")
+    require_capacity_weight(capacity, max_weight_grams)
     if isolation and capacity != 1:
         raise ValidationError("an isolation kennel must have capacity 1")
-    if max_weight_grams is not None and max_weight_grams <= 0:
-        raise ValidationError("max weight must be a positive number of grams")
     with store.transaction():
         site = resolve_branch(store, branch, require_active=True)
         kennel_id = insert_or_conflict(
@@ -95,19 +95,17 @@ def create_kennel(
             (site["id"], clean_name, capacity, max_weight_grams, 1 if isolation else 0, now_iso()),
             conflict=f"branch {site['code']} already has a kennel named {clean_name}",
         )
-        store.audit(actor, "create", "kennel", kennel_id, clean_name, now_iso())
+        audit_now(store, actor, "create", "kennel", kennel_id, clean_name)
     return get_kennel(store, kennel_id)
 
 
-def get_kennel(store: Store, kennel_id: int) -> Kennel:
-    require_positive_id(kennel_id, field="kennel id")
-    return fetch_result(
-        store,
-        _KENNEL_SELECT + " WHERE k.id = ?",
-        (kennel_id,),
-        missing=f"kennel {kennel_id} does not exist",
-        convert=kennel_from_row,
-    )
+get_kennel = result_getter(
+    _KENNEL_SELECT,
+    where=" WHERE k.id = ?",
+    id_field="kennel id",
+    label="kennel",
+    convert=kennel_from_row,
+)
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[Kennel]:
@@ -182,7 +180,8 @@ def reserve_stay(
             raise ConflictError(
                 f"kennel {kennel['name']} is full (capacity {kennel['capacity']})" " in that window"
             )
-        cursor = store.connection.execute(
+        stay_id = insert_row(
+            store,
             "INSERT INTO boarding_stays (animal_id, kennel_id, starts_at, ends_at,"
             " feeding_notes, medication_notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
@@ -195,20 +194,17 @@ def reserve_stay(
                 now_iso(),
             ),
         )
-        stay_id = int(cursor.lastrowid or 0)
-        store.audit(actor, "reserve", "boarding_stay", stay_id, kennel["name"], now_iso())
+        audit_now(store, actor, "reserve", "boarding_stay", stay_id, kennel["name"])
     return get_stay(store, stay_id)
 
 
-def get_stay(store: Store, stay_id: int) -> BoardingStay:
-    require_positive_id(stay_id, field="stay id")
-    return fetch_result(
-        store,
-        _STAY_SELECT + " WHERE b.id = ?",
-        (stay_id,),
-        missing=f"boarding stay {stay_id} does not exist",
-        convert=boarding_stay_from_row,
-    )
+get_stay = result_getter(
+    _STAY_SELECT,
+    where=" WHERE b.id = ?",
+    id_field="stay id",
+    label="boarding stay",
+    convert=boarding_stay_from_row,
+)
 
 
 def list_stays(
@@ -256,7 +252,7 @@ def change_stay_status(
 ) -> BoardingStay:
     actor = require_actor(actor)
     require_choice(new_status, STAY_STATUSES, field="status")
-    stamp = format_instant(parse_instant(at, field="at")) if at else now_iso()
+    stamp = instant_or_now(at, field="at")
     with store.transaction():
         stay = get_stay(store, stay_id)
         require_transition(

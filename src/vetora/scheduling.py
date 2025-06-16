@@ -22,7 +22,14 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_now, audit_status, fetch_result, fetch_results, require_transition
+from vetora.common import (
+    audit_now,
+    audit_status,
+    fetch_results,
+    insert_row,
+    require_transition,
+    result_getter,
+)
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, require_active_veterinarian
@@ -36,7 +43,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_limit,
-    require_positive_id,
     require_text,
     utc_midnight,
 )
@@ -112,7 +118,8 @@ def book_appointment(
             start=start,
             end=end,
         )
-        cursor = store.connection.execute(
+        appointment_id = insert_row(
+            store,
             "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
             " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
             (
@@ -125,20 +132,17 @@ def book_appointment(
                 _now(),
             ),
         )
-        appointment_id = int(cursor.lastrowid or 0)
         audit_now(store, actor, "book", "appointment", appointment_id, clean_reason)
     return get_appointment(store, appointment_id)
 
 
-def get_appointment(store: Store, appointment_id: int) -> Appointment:
-    require_positive_id(appointment_id, field="appointment id")
-    return fetch_result(
-        store,
-        _SELECT + " WHERE ap.id = ?",
-        (appointment_id,),
-        missing=f"appointment {appointment_id} does not exist",
-        convert=appointment_from_row,
-    )
+get_appointment = result_getter(
+    _SELECT,
+    where=" WHERE ap.id = ?",
+    id_field="appointment id",
+    label="appointment",
+    convert=appointment_from_row,
+)
 
 
 def list_appointments(

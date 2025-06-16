@@ -16,12 +16,12 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.common import (
+    audit_now,
     bool_fields,
     fetch_bool_dicts,
-    fetch_dict,
-    fetch_row,
     insert_or_conflict,
     now_iso,
+    result_getter,
     row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -36,7 +36,6 @@ from vetora.validation import (
     require_choice,
     require_email,
     require_limit,
-    require_positive_id,
     require_text,
 )
 
@@ -72,21 +71,17 @@ def create_insurer(
             (clean_name, clean_email, clean_phone, now_iso()),
             conflict=f"insurer {clean_name} already exists",
         )
-        store.audit(actor, "create", "insurer", insurer_id, clean_name, now_iso())
+        audit_now(store, actor, "create", "insurer", insurer_id, clean_name)
     return get_insurer(store, insurer_id)
 
 
-def get_insurer(store: Store, insurer_id: int) -> dict[str, Any]:
-    require_positive_id(insurer_id, field="insurer id")
-    return bool_fields(
-        fetch_dict(
-            store,
-            "SELECT id, name, email, phone, active, created_at FROM insurers WHERE id = ?",
-            (insurer_id,),
-            missing=f"insurer {insurer_id} does not exist",
-        ),
-        "active",
-    )
+get_insurer = result_getter(
+    "SELECT id, name, email, phone, active, created_at FROM insurers",
+    where=" WHERE id = ?",
+    id_field="insurer id",
+    label="insurer",
+    convert=lambda row: bool_fields(row, "active"),
+)
 
 
 def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[str, Any]]:
@@ -114,7 +109,7 @@ def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str
         if int(open_claims):
             raise InvalidStateError(f"insurer {insurer_id} still has {open_claims} open claim(s)")
         store.connection.execute("UPDATE insurers SET active = 0 WHERE id = ?", (insurer_id,))
-        store.audit(actor, "deactivate", "insurer", insurer_id, "", now_iso())
+        audit_now(store, actor, "deactivate", "insurer", insurer_id, "")
     return get_insurer(store, insurer_id)
 
 
@@ -189,7 +184,7 @@ def create_policy(
         )
         for pattern, kind in cleaned:
             _insert_exclusion(store, policy_id, kind, pattern)
-        store.audit(actor, "create", "policy", policy_id, clean_number, now_iso())
+        audit_now(store, actor, "create", "policy", policy_id, clean_number)
     return policy_detail(store, policy_id)
 
 
@@ -221,19 +216,17 @@ def add_exclusion(
         if policy["status"] == "cancelled":
             raise InvalidStateError(f"policy {policy_id} is cancelled and cannot change")
         exclusion_id = _insert_exclusion(store, policy_id, kind, cleaned)
-        store.audit(actor, "add_exclusion", "policy", policy_id, cleaned, now_iso())
+        audit_now(store, actor, "add_exclusion", "policy", policy_id, cleaned)
     return {"id": exclusion_id, "policy_id": policy_id, "kind": kind, "pattern": cleaned}
 
 
-def get_policy(store: Store, policy_id: int) -> dict[str, Any]:
-    require_positive_id(policy_id, field="policy id")
-    row = fetch_row(
-        store,
-        _POLICY_SELECT + " WHERE p.id = ?",
-        (policy_id,),
-        missing=f"policy {policy_id} does not exist",
-    )
-    return _policy_money(row_dict(row))
+get_policy = result_getter(
+    _POLICY_SELECT,
+    where=" WHERE p.id = ?",
+    id_field="policy id",
+    label="policy",
+    convert=lambda row: _policy_money(row_dict(row)),
+)
 
 
 def list_policies(
@@ -301,5 +294,5 @@ def set_policy_status(
             "UPDATE policies SET status = ?, status_reason = ? WHERE id = ?",
             (status, clean_reason, policy_id),
         )
-        store.audit(actor, f"policy_{status}", "policy", policy_id, clean_reason or "", now_iso())
+        audit_now(store, actor, f"policy_{status}", "policy", policy_id, clean_reason or "")
     return get_policy(store, policy_id)

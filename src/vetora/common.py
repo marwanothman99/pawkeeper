@@ -5,11 +5,18 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any, TypeVar, cast
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.store import Store
-from vetora.validation import format_instant, overdue_days, require_actor, require_positive_id
+from vetora.validation import (
+    format_decimal,
+    format_instant,
+    overdue_days,
+    require_actor,
+    require_positive_id,
+)
 
 
 def now_iso() -> str:
@@ -20,15 +27,22 @@ def row_dict(row: sqlite3.Row) -> dict[str, Any]:
     return dict(row)
 
 
+def insert_row(store: Store, sql: str, params: tuple[Any, ...]) -> int:
+    """Insert one row and return its id; the plain-insert shape.
+
+    Every creator that cannot clash on a uniqueness rule ends with
+    this instead of hand-rolling the cursor/lastrowid pair.
+    """
+    cursor = store.connection.execute(sql, params)
+    return int(cursor.lastrowid or 0)
+
+
 def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, conflict: str) -> int:
     """Insert one row, translating a uniqueness clash into a typed conflict."""
     try:
-        cursor = store.connection.execute(sql, params)
+        return insert_row(store, sql, params)
     except sqlite3.IntegrityError as exc:
         raise ConflictError(conflict) from exc
-    if cursor.lastrowid is None:  # pragma: no cover - sqlite sets it after INSERT
-        raise ConflictError(conflict)
-    return int(cursor.lastrowid)
 
 
 def require_transition(
@@ -249,7 +263,11 @@ def result_getter(
     SELECT uses, ``label`` names the record in both messages.
     """
 
-    def get(store: Store, record_id: int) -> _Result:
+    def get(store: Store, record_id: int | None = None, **named: int) -> _Result:
+        # CLI dispatch passes the id by its argument name
+        # (``admission_id=``); domain callers pass it positionally.
+        if record_id is None:
+            record_id = next(iter(named.values()))
         require_positive_id(record_id, field=id_field)
         return fetch_result(
             store,
@@ -260,3 +278,56 @@ def result_getter(
         )
 
     return get
+
+
+def metric_trend(
+    store: Store,
+    *,
+    table: str,
+    owner_column: str,
+    owner_id: int,
+    metrics: tuple[tuple[str, str, int], ...],
+) -> dict[str, Any]:
+    """Min/max/count/latest per metric over one record's timeline.
+
+    Aggregated in SQL, never by loading the timeline into Python; the
+    shape surgery vitals and ward observation charts share. Each
+    metric is ``(column, output name, scale)`` - a scale above 1
+    presents the stored integer divided by it as exact decimal text
+    (temperature tenths). Table and column names are closed literals
+    from the caller, never input.
+    """
+    aggregates = ", ".join(
+        f"MIN({column}) AS {column}_min, MAX({column}) AS {column}_max,"  # noqa: S608
+        f" COUNT({column}) AS {column}_count,"
+        f" (SELECT {column} FROM {table} WHERE {owner_column} = ?"
+        f"  AND {column} IS NOT NULL ORDER BY recorded_at DESC, id DESC LIMIT 1)"
+        f" AS {column}_latest"
+        for column, _name, _scale in metrics
+    )
+    row = store.connection.execute(
+        f"SELECT COUNT(*) AS observations, {aggregates}"  # noqa: S608
+        f" FROM {table} WHERE {owner_column} = ?",
+        (*[owner_id] * len(metrics), owner_id),
+    ).fetchone()
+    latest = store.connection.execute(
+        f"SELECT recorded_at FROM {table} WHERE {owner_column} = ?"  # noqa: S608
+        " ORDER BY recorded_at DESC, id DESC LIMIT 1",
+        (owner_id,),
+    ).fetchone()
+    summary: dict[str, Any] = {"observations": int(row["observations"])}
+    for column, name, scale in metrics:
+        summary[name] = {
+            key: _scaled(row[f"{column}_{key}"], scale)
+            if key != "count"
+            else int(row[f"{column}_count"])
+            for key in ("min", "max", "count", "latest")
+        }
+    summary["latest_recorded_at"] = latest["recorded_at"] if latest is not None else None
+    return summary
+
+
+def _scaled(value: Any, scale: int) -> str | int | None:
+    if value is None:
+        return None
+    return format_decimal(Decimal(int(value)) / scale) if scale != 1 else int(value)

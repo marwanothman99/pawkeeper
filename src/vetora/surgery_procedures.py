@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import bool_fields, fetch_bool_dicts, fetch_dict, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    bool_fields,
+    fetch_bool_dicts,
+    fetch_dict,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import require_active_price_item
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
@@ -50,7 +57,7 @@ def create_procedure(
             ),
             conflict=f"procedure code {clean_code} already exists",
         )
-        store.audit(actor, "create", "surgery_procedure", procedure_id, clean_code, now_iso())
+        audit_now(store, actor, "create", "surgery_procedure", procedure_id, clean_code)
     return get_procedure(store, clean_code)
 
 
@@ -87,5 +94,5 @@ def deactivate_procedure(store: Store, *, actor: str, code: str) -> dict[str, An
         store.connection.execute(
             "UPDATE surgery_procedures SET active = 0 WHERE id = ?", (procedure["id"],)
         )
-        store.audit(actor, "deactivate", "surgery_procedure", int(procedure["id"]), code, now_iso())
+        audit_now(store, actor, "deactivate", "surgery_procedure", int(procedure["id"]), code)
     return get_procedure(store, code)

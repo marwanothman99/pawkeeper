@@ -5,6 +5,36 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-22
+
+### Added
+
+- Inpatient hospitalisation (schema 30): ward cages are a branch's
+  inpatient places (`standard`, `isolation` for exactly one
+  contagious animal, `oxygen`, intensive-care `ic`) with capacity
+  and optional weight limits. Admissions put one animal in one cage
+  under an attending veterinarian based at the ward's branch, judged
+  half-open by discharge with one open admission per animal, moving
+  `admitted -> stable <-> critical`; discharge requires the written
+  summary and no active fluid orders, transfer and death require a
+  reason, and every admission reports its length of stay.
+  Observation charts record temperature (exact tenths), heart and
+  respiratory rate, pain score, appetite and mentation inside the
+  stay, with a min/max/latest trend; fluid orders run one type at
+  1-2000 ml per hour without same-type overlap, volume deriving
+  from rate and duration. Ward census and overdue-discharge lists
+  report per branch and kind. Ward cages import as reference data;
+  admissions, charts, fluid orders and summaries export only, and a
+  branch with open admissions cannot deactivate.
+
+### Changed
+
+- Shared helpers replace hand-rolled copies across domains: plain
+  inserts, audit-now entries, instant-or-now stamps, vital-sign
+  bounds and temperature parsing, the SQL metric trend, active-staff
+  and capacity/weight guards, CLI id-verb parsers, and domain
+  getters built from the shared result getter.
+
 ## [0.35.0] - 2026-12-22
 
 ### Added

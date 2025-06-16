@@ -14,7 +14,9 @@ from typing import TypedDict
 from vetora.billing import add_invoice_line, create_invoice, invoice_detail
 from vetora.boarding import get_stay
 from vetora.clinical import get_visit
-from vetora.common import now_iso
+from vetora.common import (
+    audit_now,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_finance import InvoiceDetail
 from vetora.store import Store
@@ -58,7 +60,7 @@ def _draft_invoice(
     invoice_id = invoice["id"]
     for line in lines:
         add_invoice_line(store, actor=actor, invoice_id=invoice_id, **line)
-    store.audit(actor, audit_action, "invoice", invoice_id, audit_detail, now_iso())
+    audit_now(store, actor, audit_action, "invoice", invoice_id, audit_detail)
     return invoice_id
 
 
