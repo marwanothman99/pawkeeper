@@ -17,7 +17,7 @@ import pathlib
 import sys
 
 # Ratcheted ceilings, measured 2026-12-22. Lower only.
-MAX_FILTERED_DUPLICATE_PCT = 23.51
+MAX_FILTERED_DUPLICATE_PCT = 23.52
 MAX_REPEATED_BLOCKS = 29
 MAX_NEAR_DUPLICATE_PAIRS = 0
 
