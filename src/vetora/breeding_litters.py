@@ -199,6 +199,8 @@ def add_neonate(
     clean_notes = optional_text(notes, field="notes", max_length=1000)
     with store.transaction():
         litter = get_litter(store, litter_id)
+        if animal_id is not None:
+            _require_neonate_animal(store, litter, animal_id, sex)
         counts = store.connection.execute(
             "SELECT COUNT(*) AS recorded,"
             " SUM(status = 'stillborn') AS stillborn_recorded"
@@ -222,8 +224,6 @@ def add_neonate(
                 f"litter {litter_id} had {litter['born_alive']} born alive and"
                 " that many living neonates are already recorded"
             )
-        if animal_id is not None:
-            _require_neonate_animal(store, litter, animal_id, sex)
         neonate_id = insert_or_conflict(
             store,
             "INSERT INTO neonates (litter_id, animal_id, sex,"
