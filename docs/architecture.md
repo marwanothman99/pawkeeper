@@ -31,8 +31,11 @@ standard library.
    `hospital.py` / `hospital_lifecycle.py` /
    `hospital_observations.py` / `hospital_fluids.py` /
    `hospital_reporting.py` (ward cages, admissions, observation
-   charts, fluid orders, discharge, census) and
-   `inventory.py` (medicine catalog and branch-scoped totals),
+   charts, fluid orders, discharge, census), `breeding.py` /
+   `breeding_pregnancy.py` / `breeding_litters.py` /
+   `breeding_reporting.py` (heat cycles, matings, pregnancy
+   checks, litters, neonates, summary) and `inventory.py`
+   (medicine catalog and branch-scoped totals),
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
    register, inter-branch transfers; stock changes only through
@@ -71,7 +74,7 @@ standard library.
    transaction, audit the mutation and return plain dicts - typed
    result dicts in the registry, scheduling, clinical, billing,
    boarding, grooming/daycare, nutrition, dental, chronic-care and
-   preventive-wellness and inpatient-hospitalisation domains
+   preventive-wellness, inpatient-hospitalisation and reproduction domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -80,7 +83,7 @@ standard library.
    `migrations_services.py` 20-23, `migrations_communications.py` 24,
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
-   `migrations_hospital.py` 30); shared
+   `migrations_hospital.py` 30, `migrations_breeding.py` 31); shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
@@ -114,9 +117,12 @@ composites), `results_chronic.py` the chronic-care shapes
 composites) and `results_wellness.py` the preventive-wellness
 shapes (`ScreeningProtocol`, `ProtocolItem`, `WellnessEnrolment`,
 `WellnessCheck`, `ParasiteTreatment`, `ComplianceRow` and their
-composites) and `results_hospital.py` the inpatient shapes
+composites) `results_hospital.py` the inpatient shapes
 (`WardCage`, `Admission`, `ObservationChart`, `FluidOrder`,
-`DischargeSummary`, `CensusRow` and their composites),
+`DischargeSummary`, `CensusRow` and their composites) and
+`results_breeding.py` the reproduction shapes (`HeatCycle`,
+`Mating`, `PregnancyCheck`, `Litter`, `Neonate`,
+`BreedingSummary` and their composites),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the
 formatted money twins, `sessions_remaining`, `days_overdue`,
