@@ -117,13 +117,7 @@ def open_visit(
     return get_visit(store, visit_id)
 
 
-get_visit = result_getter(
-    _VISIT_SELECT,
-    where=" WHERE v.id = ?",
-    id_field="visit id",
-    label="visit",
-    convert=visit_from_row,
-)
+get_visit = result_getter(_VISIT_SELECT, "v", "visit", visit_from_row)
 
 
 def list_visits(

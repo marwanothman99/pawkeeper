@@ -167,13 +167,7 @@ def create_protocol(
     return get_protocol(store, protocol_id)
 
 
-get_protocol = result_getter(
-    PROTOCOL_SELECT,
-    where=" WHERE id = ?",
-    id_field="screening protocol id",
-    label="screening protocol",
-    convert=protocol_from_row,
-)
+get_protocol = result_getter(PROTOCOL_SELECT, "", "screening protocol", protocol_from_row)
 
 
 def list_protocols(
@@ -255,13 +249,7 @@ def add_protocol_item(
     return get_protocol_item(store, item_id)
 
 
-get_protocol_item = result_getter(
-    ITEM_SELECT,
-    where=" WHERE id = ?",
-    id_field="protocol item id",
-    label="protocol item",
-    convert=item_from_row,
-)
+get_protocol_item = result_getter(ITEM_SELECT, "", "protocol item", item_from_row)
 
 
 def list_protocol_items(store: Store, *, protocol_id: int) -> list[ProtocolItem]:

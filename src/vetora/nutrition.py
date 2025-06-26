@@ -172,13 +172,7 @@ def create_nutrition_plan(
     return get_nutrition_plan(store, plan_id)
 
 
-get_nutrition_plan = result_getter(
-    PLAN_SELECT,
-    where=" WHERE p.id = ?",
-    id_field="nutrition plan id",
-    label="nutrition plan",
-    convert=nutrition_plan_from_row,
-)
+get_nutrition_plan = result_getter(PLAN_SELECT, "p", "nutrition plan", nutrition_plan_from_row)
 
 
 def list_nutrition_plans(

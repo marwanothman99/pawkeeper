@@ -119,13 +119,7 @@ def record_weight(
     return get_weight_entry(store, entry_id)
 
 
-get_weight_entry = result_getter(
-    ENTRY_SELECT,
-    where=" WHERE w.id = ?",
-    id_field="weight entry id",
-    label="weight entry",
-    convert=weight_entry_from_row,
-)
+get_weight_entry = result_getter(ENTRY_SELECT, "w", "weight entry", weight_entry_from_row)
 
 
 def list_weight_entries(

@@ -164,13 +164,7 @@ def record_inbound_communication(store: Store, **fields: Any) -> dict[str, Any]:
     return _create(store, direction="inbound", status="received", gated=False, **fields)
 
 
-get_communication = result_getter(
-    SELECT,
-    where=" WHERE m.id = ?",
-    id_field="communication id",
-    label="communication",
-    convert=row_dict,
-)
+get_communication = result_getter(SELECT, "m", "communication", row_dict)
 
 
 def list_communications(

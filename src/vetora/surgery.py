@@ -82,13 +82,7 @@ def _case_row(row: Any) -> dict[str, Any]:
     return case
 
 
-get_case = result_getter(
-    _CASE_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="surgery case id",
-    label="surgery case",
-    convert=_case_row,
-)
+get_case = result_getter(_CASE_SELECT, "c", "surgery case", _case_row)
 
 
 def list_cases(

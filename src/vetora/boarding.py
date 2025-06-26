@@ -99,13 +99,7 @@ def create_kennel(
     return get_kennel(store, kennel_id)
 
 
-get_kennel = result_getter(
-    _KENNEL_SELECT,
-    where=" WHERE k.id = ?",
-    id_field="kennel id",
-    label="kennel",
-    convert=kennel_from_row,
-)
+get_kennel = result_getter(_KENNEL_SELECT, "k", "kennel", kennel_from_row)
 
 
 def list_kennels(store: Store, *, branch: str | int | None = None) -> list[Kennel]:
@@ -199,11 +193,7 @@ def reserve_stay(
 
 
 get_stay = result_getter(
-    _STAY_SELECT,
-    where=" WHERE b.id = ?",
-    id_field="stay id",
-    label="boarding stay",
-    convert=boarding_stay_from_row,
+    _STAY_SELECT, "b", "boarding stay", boarding_stay_from_row, id_field="stay id"
 )
 
 

@@ -136,13 +136,7 @@ def book_appointment(
     return get_appointment(store, appointment_id)
 
 
-get_appointment = result_getter(
-    _SELECT,
-    where=" WHERE ap.id = ?",
-    id_field="appointment id",
-    label="appointment",
-    convert=appointment_from_row,
-)
+get_appointment = result_getter(_SELECT, "ap", "appointment", appointment_from_row)
 
 
 def list_appointments(

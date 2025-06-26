@@ -104,13 +104,7 @@ def start_fluid_order(
     return get_fluid_order(store, order_id)
 
 
-get_fluid_order = result_getter(
-    FLUID_SELECT,
-    where=" WHERE f.id = ?",
-    id_field="fluid order id",
-    label="fluid order",
-    convert=fluid_order_from_row,
-)
+get_fluid_order = result_getter(FLUID_SELECT, "f", "fluid order", fluid_order_from_row)
 
 
 def stop_fluid_order(

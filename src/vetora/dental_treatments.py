@@ -110,11 +110,7 @@ def plan_dental_treatment(
 
 
 get_dental_treatment = result_getter(
-    TREATMENT_SELECT,
-    where=" WHERE t.id = ?",
-    id_field="dental treatment id",
-    label="dental treatment",
-    convert=dental_treatment_from_row,
+    TREATMENT_SELECT, "t", "dental treatment", dental_treatment_from_row
 )
 
 

@@ -154,13 +154,7 @@ def record_litter(
     return get_litter(store, litter_id)
 
 
-get_litter = result_getter(
-    LITTER_SELECT,
-    where=" WHERE l.id = ?",
-    id_field="litter id",
-    label="litter",
-    convert=litter_from_row,
-)
+get_litter = result_getter(LITTER_SELECT, "l", "litter", litter_from_row)
 
 
 def list_litters(store: Store, *, mother_id: int | None = None, limit: int = 200) -> list[Litter]:
@@ -270,13 +264,7 @@ def _require_neonate_animal(store: Store, litter: Litter, animal_id: int, sex: s
         )
 
 
-get_neonate = result_getter(
-    NEONATE_SELECT,
-    where=" WHERE n.id = ?",
-    id_field="neonate id",
-    label="neonate",
-    convert=neonate_from_row,
-)
+get_neonate = result_getter(NEONATE_SELECT, "n", "neonate", neonate_from_row)
 
 
 def list_neonates(

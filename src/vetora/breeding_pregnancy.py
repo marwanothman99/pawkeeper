@@ -143,11 +143,7 @@ def record_pregnancy_check(
 
 
 get_pregnancy_check = result_getter(
-    PREGNANCY_CHECK_SELECT,
-    where=" WHERE p.id = ?",
-    id_field="pregnancy check id",
-    label="pregnancy check",
-    convert=pregnancy_check_from_row,
+    PREGNANCY_CHECK_SELECT, "p", "pregnancy check", pregnancy_check_from_row
 )
 
 

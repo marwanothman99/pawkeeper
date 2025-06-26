@@ -152,13 +152,7 @@ def create_schedule(
     return get_schedule(store, schedule_id)
 
 
-get_schedule = result_getter(
-    SCHEDULE_SELECT,
-    where=" WHERE m.id = ?",
-    id_field="medication schedule id",
-    label="medication schedule",
-    convert=schedule_from_row,
-)
+get_schedule = result_getter(SCHEDULE_SELECT, "m", "medication schedule", schedule_from_row)
 
 
 def list_schedules(

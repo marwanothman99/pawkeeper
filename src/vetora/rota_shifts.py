@@ -111,13 +111,7 @@ def create_shift(
     return get_shift(store, shift_id)
 
 
-get_shift = result_getter(
-    SHIFT_SELECT,
-    where=" WHERE sh.id = ?",
-    id_field="shift id",
-    label="shift",
-    convert=row_dict,
-)
+get_shift = result_getter(SHIFT_SELECT, "sh", "shift", row_dict)
 
 
 def list_shifts(

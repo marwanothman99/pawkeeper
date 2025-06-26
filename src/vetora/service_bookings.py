@@ -158,11 +158,7 @@ def book_service(
 
 
 get_service_booking = result_getter(
-    _BOOKING_SELECT,
-    where=" WHERE s.id = ?",
-    id_field="service booking id",
-    label="service booking",
-    convert=service_booking_from_row,
+    _BOOKING_SELECT, "s", "service booking", service_booking_from_row
 )
 
 

@@ -154,10 +154,9 @@ def book_tele_consult(
 
 get_tele_consult = result_getter(
     _SELECT,
-    where=" WHERE t.id = ?",
-    id_field="tele consult id",
-    label="tele consult",
-    convert=lambda row: _present(row_dict(row)),
+    "t",
+    "tele consult",
+    lambda row: _present(row_dict(row)),
 )
 
 

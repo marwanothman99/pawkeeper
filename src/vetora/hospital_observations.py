@@ -101,11 +101,7 @@ def record_observation(
 
 
 get_observation = result_getter(
-    OBSERVATION_SELECT,
-    where=" WHERE o.id = ?",
-    id_field="observation id",
-    label="observation chart",
-    convert=observation_from_row,
+    OBSERVATION_SELECT, "o", "observation chart", observation_from_row, id_field="observation id"
 )
 
 

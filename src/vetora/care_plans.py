@@ -113,13 +113,7 @@ def create_care_plan(
     return get_care_plan(store, plan_id)
 
 
-get_care_plan = result_getter(
-    _SELECT,
-    where=" WHERE p.id = ?",
-    id_field="care plan id",
-    label="care plan",
-    convert=care_plan_from_row,
-)
+get_care_plan = result_getter(_SELECT, "p", "care plan", care_plan_from_row)
 
 
 def list_care_plans(

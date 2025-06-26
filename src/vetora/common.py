@@ -250,18 +250,22 @@ def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: st
 
 def result_getter(
     select: str,
-    *,
-    where: str,
-    id_field: str,
+    alias: str,
     label: str,
     convert: Callable[[sqlite3.Row], _Result],
+    *,
+    id_field: str | None = None,
 ) -> Callable[[Store, int], _Result]:
-    """One typed getter by id, built from its SELECT and label.
+    """One typed getter by id, built from its SELECT, alias and label.
 
     The validate-id, fetch-one, name-the-missing-record shape every
-    domain getter repeated; ``where`` carries the table alias the
-    SELECT uses, ``label`` names the record in both messages.
+    domain getter repeated. The WHERE clause is always the id of the
+    SELECT's table alias (``""`` when it has none) and the id field
+    is ``"<label> id"`` unless ``id_field`` names it otherwise, so
+    neither is restated at every getter.
     """
+    where = f" WHERE {alias}.id = ?" if alias else " WHERE id = ?"
+    id_field = id_field or f"{label} id"
 
     def get(store: Store, record_id: int | None = None, **named: int) -> _Result:
         # CLI dispatch passes the id by its argument name

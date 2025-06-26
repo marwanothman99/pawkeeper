@@ -214,13 +214,7 @@ def start_flare(
     return get_flare(store, flare_id)
 
 
-get_flare = result_getter(
-    FLARE_SELECT,
-    where=" WHERE id = ?",
-    id_field="flare id",
-    label="flare episode",
-    convert=flare_from_row,
-)
+get_flare = result_getter(FLARE_SELECT, "", "flare episode", flare_from_row, id_field="flare id")
 
 
 def end_flare(

@@ -169,13 +169,7 @@ def create_condition(
     return get_condition(store, condition_id)
 
 
-get_condition = result_getter(
-    CONDITION_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="chronic condition id",
-    label="chronic condition",
-    convert=condition_from_row,
-)
+get_condition = result_getter(CONDITION_SELECT, "c", "chronic condition", condition_from_row)
 
 
 def require_open_condition(store: Store, condition_id: int) -> ChronicCondition:

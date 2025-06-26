@@ -171,13 +171,7 @@ def record_heat_cycle(
     return get_heat_cycle(store, cycle_id)
 
 
-get_heat_cycle = result_getter(
-    HEAT_CYCLE_SELECT,
-    where=" WHERE h.id = ?",
-    id_field="heat cycle id",
-    label="heat cycle",
-    convert=heat_cycle_from_row,
-)
+get_heat_cycle = result_getter(HEAT_CYCLE_SELECT, "h", "heat cycle", heat_cycle_from_row)
 
 
 def list_heat_cycles(
@@ -267,13 +261,7 @@ def record_mating(
     return get_mating(store, mating_id)
 
 
-get_mating = result_getter(
-    MATING_SELECT,
-    where=" WHERE m.id = ?",
-    id_field="mating id",
-    label="mating",
-    convert=mating_from_row,
-)
+get_mating = result_getter(MATING_SELECT, "m", "mating", mating_from_row)
 
 
 def list_matings(
