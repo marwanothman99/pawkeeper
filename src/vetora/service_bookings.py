@@ -211,10 +211,7 @@ def change_booking_status(
     with store.transaction():
         booking = get_service_booking(store, booking_id)
         require_transition(
-            TRANSITIONS,
-            label=f"service booking {booking_id}",
-            current=booking["status"],
-            new_status=new_status,
+            TRANSITIONS, f"service booking {booking_id}", booking["status"], new_status
         )
         if new_status == "completed":
             if booking["checked_in_at"] and stamp < booking["checked_in_at"]:
@@ -232,12 +229,5 @@ def change_booking_status(
                 "UPDATE service_bookings SET status = ? WHERE id = ?",
                 (new_status, booking_id),
             )
-        audit_status(
-            store,
-            actor=actor,
-            entity="service_booking",
-            entity_id=booking_id,
-            current=booking["status"],
-            new_status=new_status,
-        )
+        audit_status(store, actor, "service_booking", booking_id, booking["status"], new_status)
     return get_service_booking(store, booking_id)

@@ -185,22 +185,12 @@ def change_status(store: Store, *, actor: str, appointment_id: int, new_status: 
     with store.transaction():
         current = get_appointment(store, appointment_id)
         require_transition(
-            TRANSITIONS,
-            label=f"appointment {appointment_id}",
-            current=current["status"],
-            new_status=new_status,
+            TRANSITIONS, f"appointment {appointment_id}", current["status"], new_status
         )
         store.connection.execute(
             "UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id)
         )
-        audit_status(
-            store,
-            actor=actor,
-            entity="appointment",
-            entity_id=appointment_id,
-            current=current["status"],
-            new_status=new_status,
-        )
+        audit_status(store, actor, "appointment", appointment_id, current["status"], new_status)
     return get_appointment(store, appointment_id)
 
 

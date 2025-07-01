@@ -46,7 +46,7 @@ def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, confl
 
 
 def require_transition(
-    transitions: dict[str, tuple[str, ...]], *, label: str, current: str, new_status: str
+    transitions: dict[str, tuple[str, ...]], label: str, current: str, new_status: str
 ) -> None:
     """Refuse a status move the state machine does not allow.
 
@@ -62,7 +62,7 @@ def require_transition(
 
 
 def audit_status(
-    store: Store, *, actor: str, entity: str, entity_id: int, current: str, new_status: str
+    store: Store, actor: str, entity: str, entity_id: int, current: str, new_status: str
 ) -> None:
     """The audit entry every status transition writes, in one place."""
     store.audit(actor, "status", entity, entity_id, f"{current} -> {new_status}", now_iso())
@@ -88,16 +88,9 @@ def apply_transition(
     movers with stamps or side effects keep their own sequence.
     ``update_sql`` is a closed literal from the caller, never input.
     """
-    require_transition(transitions, label=label, current=current, new_status=new_status)
+    require_transition(transitions, label, current, new_status)
     store.connection.execute(update_sql, update_params)
-    audit_status(
-        store,
-        actor=actor,
-        entity=entity,
-        entity_id=record_id,
-        current=current,
-        new_status=new_status,
-    )
+    audit_status(store, actor, entity, record_id, current, new_status)
 
 
 def fetch_row(store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: str) -> sqlite3.Row:

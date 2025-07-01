@@ -245,9 +245,7 @@ def change_stay_status(
     stamp = instant_or_now(at, field="at")
     with store.transaction():
         stay = get_stay(store, stay_id)
-        require_transition(
-            TRANSITIONS, label=f"stay {stay_id}", current=stay["status"], new_status=new_status
-        )
+        require_transition(TRANSITIONS, f"stay {stay_id}", stay["status"], new_status)
         if new_status == "checked_out" and stay["checked_in_at"] and stamp < stay["checked_in_at"]:
             raise ValidationError("check-out must not be before check-in")
         column = _STAMP_COLUMNS.get(new_status)
@@ -261,12 +259,5 @@ def change_stay_status(
             store.connection.execute(
                 "UPDATE boarding_stays SET status = ? WHERE id = ?", (new_status, stay_id)
             )
-        audit_status(
-            store,
-            actor=actor,
-            entity="boarding_stay",
-            entity_id=stay_id,
-            current=stay["status"],
-            new_status=new_status,
-        )
+        audit_status(store, actor, "boarding_stay", stay_id, stay["status"], new_status)
     return get_stay(store, stay_id)

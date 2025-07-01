@@ -251,12 +251,5 @@ def review_nutrition_plan(
         )
         audit_now(store, actor, "review", "nutrition_plan", plan_id, decision)
         if new_status != "active":
-            audit_status(
-                store,
-                actor=actor,
-                entity="nutrition_plan",
-                entity_id=plan_id,
-                current="active",
-                new_status=new_status,
-            )
+            audit_status(store, actor, "nutrition_plan", plan_id, "active", new_status)
     return {"plan": get_nutrition_plan(store, plan_id), "review": _get_review(store, review_id)}

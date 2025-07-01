@@ -134,14 +134,7 @@ def stop_fluid_order(
             "UPDATE fluid_orders SET status = ?, stopped_by = ?, stopped_at = ? WHERE id = ?",
             (new_status, stopped_by, stamp, fluid_order_id),
         )
-        audit_status(
-            store,
-            actor=actor,
-            entity="fluid_order",
-            entity_id=fluid_order_id,
-            current="active",
-            new_status=new_status,
-        )
+        audit_status(store, actor, "fluid_order", fluid_order_id, "active", new_status)
     return get_fluid_order(store, fluid_order_id)
 
 

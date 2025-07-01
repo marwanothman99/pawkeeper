@@ -212,11 +212,11 @@ def set_protocol_active(
         )
         audit_status(
             store,
-            actor=actor,
-            entity="screening_protocol",
-            entity_id=protocol_id,
-            current="active" if protocol["active"] else "inactive",
-            new_status="active" if active else "inactive",
+            actor,
+            "screening_protocol",
+            protocol_id,
+            "active" if protocol["active"] else "inactive",
+            "active" if active else "inactive",
         )
     return get_protocol(store, protocol_id)
 

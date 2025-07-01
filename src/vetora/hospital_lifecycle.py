@@ -71,14 +71,7 @@ def _close_admission(
 ) -> None:
     """Write a terminal exit and its status audit entry, in one place."""
     store.connection.execute(update_sql, update_params)
-    audit_status(
-        store,
-        actor=actor,
-        entity="admission",
-        entity_id=int(admission["id"]),
-        current=admission["status"],
-        new_status=new_status,
-    )
+    audit_status(store, actor, "admission", int(admission["id"]), admission["status"], new_status)
 
 
 def change_admission_status(
