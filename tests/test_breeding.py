@@ -26,8 +26,13 @@ from vetora.breeding import (
     record_heat_cycle,
     record_mating,
 )
-from vetora.breeding_litters import add_neonate, get_litter, list_litters, list_neonates
-from vetora.breeding_litters import record_litter
+from vetora.breeding_litters import (
+    add_neonate,
+    get_litter,
+    list_litters,
+    list_neonates,
+    record_litter,
+)
 from vetora.breeding_pregnancy import (
     due_pregnancies,
     list_pregnancy_checks,
@@ -502,38 +507,23 @@ def test_result_key_pins_export_and_health(
 def test_breeding_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
     db = tmp_path / "clinic.db"
     seed_cli_clinic(db)
-    ok_cli_as(
-        db,
-        ACTOR,
-        "animal",
-        "add",
-        "--owner-id",
-        "1",
-        "--name",
-        "Bella",
-        "--species",
-        "dog",
-        "--sex",
-        "female",
-        "--birth-date",
-        "2023-01-01",
-    )
-    ok_cli_as(
-        db,
-        ACTOR,
-        "animal",
-        "add",
-        "--owner-id",
-        "1",
-        "--name",
-        "Rex",
-        "--species",
-        "dog",
-        "--sex",
-        "male",
-        "--birth-date",
-        "2022-01-01",
-    )
+    for name, sex, born in (("Bella", "female", "2023-01-01"), ("Rex", "male", "2022-01-01")):
+        ok_cli_as(
+            db,
+            ACTOR,
+            "animal",
+            "add",
+            "--owner-id",
+            "1",
+            "--name",
+            name,
+            "--species",
+            "dog",
+            "--sex",
+            sex,
+            "--birth-date",
+            born,
+        )
     cycle = ok_json_as(
         db,
         ACTOR,
@@ -550,10 +540,7 @@ def test_breeding_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
         "1",
     )
     assert isinstance(cycle, dict) and cycle["animal_name"] == "Bella"
-    record = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    mating_argv = (
         "mating",
         "record",
         "--female-id",
@@ -567,6 +554,7 @@ def test_breeding_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
         "--performed-by",
         "1",
     )
+    record = ok_json_as(db, ACTOR, capsys, *mating_argv)
     assert isinstance(record, dict)
     assert record["heat_window"] == "in_heat" and record["estimated_due_on"] == "2026-03-16"
     found = ok_json_as(
@@ -634,23 +622,8 @@ def test_breeding_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
     summary = ok_json_as(db, ACTOR, capsys, "breeding", "summary", "--animal-id", "2")
     assert isinstance(summary, dict) and summary["pregnancy_rate_percent"] == 100.0
     assert json.loads(json.dumps(summary)) == summary
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "mating",
-        "record",
-        "--female-id",
-        "3",
-        "--male-id",
-        "3",
-        "--method",
-        "natural",
-        "--mated-on",
-        "2026-01-12",
-        "--performed-by",
-        "1",
-    )
+    self_argv = (*mating_argv[:3], "3", *mating_argv[4:])
+    code, err = err_cli_as(db, ACTOR, capsys, *self_argv)
     assert code == 2 and "herself" in err
     code, err = err_cli_as(db, ACTOR, capsys, "litter", "show", "99")
     assert code == 1 and "does not exist" in err
