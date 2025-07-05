@@ -5,6 +5,47 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-22
+
+### Added
+
+- Reproduction and breeding (schema 31): heat cycles for intact
+  females, never overlapping and blocked by an open cycle; matings
+  naming exactly one sire - a registered intact male of her species
+  or an external sire for `ai`, `frozen` or `thawed` insemination by
+  a veterinarian, natural service recorded by any active staff -
+  with parent age bounds and a `heat_window` warning
+  (`in_heat`/`near_heat`/`outside_heat`/`no_heat_recorded`) instead
+  of a refusal outside a recorded season. Pregnancy checks by a
+  veterinarian (ultrasound, palpation, x-ray, hormone) derive the
+  estimated due date from the mating and species gestation (dog 63
+  days, cat 65, other species 60); only a pregnant result carries a
+  due date or foetus count, and `pregnancy-check due` lists
+  pregnancies due within a window, overdue included, until a litter
+  or later check removes them. Litters must add up (alive plus
+  stillborn equals total, 1-30), sit within gestation plus or minus
+  three weeks of a named mating, one litter per mating; neonates
+  never outnumber the litter or contradict its stillborn and
+  born-alive counts, with birth weights and an optional link to the
+  animal record created for the offspring. `breeding summary`
+  reports cycles, matings, pregnancy rate over checked matings,
+  litters, average litter size and survival for either parent.
+  Typed `results_breeding` shapes, health counts, and heat cycles,
+  matings, pregnancy checks, litters and neonates export for the
+  record only.
+- Owner identity is now Marwan Othman
+  <othmanmarwan472@gmail.com> (github.com/marwanothman99) in package
+  metadata, licence and README; past history is unchanged.
+
+### Changed
+
+- Consolidation in the touched code, deleting the copies:
+  `common.result_getter` derives its WHERE clause and id field from
+  the SELECT alias and label instead of restating them at all 48
+  domain getters, and the transition guard and status audit take
+  positional arguments, collapsing their multi-line keyword calls
+  across the status movers.
+
 ## [0.36.0] - 2026-12-22
 
 ### Added

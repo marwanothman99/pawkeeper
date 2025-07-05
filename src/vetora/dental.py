@@ -137,13 +137,7 @@ def create_dental_chart(
     return get_dental_chart(store, chart_id)
 
 
-get_dental_chart = result_getter(
-    CHART_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="dental chart id",
-    label="dental chart",
-    convert=dental_chart_from_row,
-)
+get_dental_chart = result_getter(CHART_SELECT, "c", "dental chart", dental_chart_from_row)
 
 
 def list_dental_charts(

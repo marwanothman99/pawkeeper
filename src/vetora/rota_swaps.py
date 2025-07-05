@@ -124,13 +124,7 @@ def request_swap(
     return get_swap(store, swap_id)
 
 
-get_swap = result_getter(
-    _SELECT,
-    where=" WHERE sw.id = ?",
-    id_field="swap id",
-    label="shift swap",
-    convert=row_dict,
-)
+get_swap = result_getter(_SELECT, "sw", "shift swap", row_dict, id_field="swap id")
 
 
 def list_swaps(

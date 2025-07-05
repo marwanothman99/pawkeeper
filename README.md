@@ -11,6 +11,9 @@ created with `0600` permissions.
 
 Vetora has no runtime dependencies. It needs Python 3.10 or newer.
 
+Author and maintainer: Marwan Othman <othmanmarwan472@gmail.com>,
+[github.com/marwanothman99](https://github.com/marwanothman99).
+
 ## Quick start
 
 ```bash
@@ -416,6 +419,56 @@ vetora --db clinic.db --actor reception admission discharge 1 \
   --summary "Recovered, eating well" --discharged-by 1 \
   --at 2026-02-28T09:00:00Z --follow-up-on 2026-03-07
 vetora --db clinic.db discharge-summary show 1
+```
+
+## Reproduction and breeding
+
+Heat cycles, matings, pregnancy checks, litters and neonates are
+the breeding record. Only an intact female comes into season, is
+mated or is checked for pregnancy, and only an intact male of her
+own species sires a litter - there is no override, because a
+neutered or cross-species mating is a data error. A mating names
+exactly one sire, a registered male or an external sire for
+insemination (`ai`, `frozen`, `thawed`, a veterinarian's work;
+`natural` service needs the male present and any active staff
+member may record it). A mating outside a recorded heat cycle is
+recorded with its `heat_window` warning (`in_heat`, `near_heat`,
+`outside_heat`, `no_heat_recorded`) rather than refused, and an
+open cycle blocks the next season until its end is recorded.
+Gestation is 63 days for dogs, 65 for cats and 60 for other
+species, so a mating and a pregnant check against it derive the
+estimated due date; `pregnancy-check due` lists pregnancies due
+within a window, overdue included, until a litter or a later
+check takes them off it. A litter's alive plus stillborn must
+equal its total born, recorded neonates never outnumber the
+litter or contradict its counts, and `breeding summary` reports
+cycles, matings, pregnancy rate over checked matings, litters and
+survival for either parent.
+
+```bash
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Bella --species dog --sex female \
+  --birth-date 2023-01-01
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Rex --species dog --sex male \
+  --birth-date 2022-01-01
+vetora --db clinic.db --actor reception heat-cycle record \
+  --animal-id 2 --started-on 2026-01-01 --ended-on 2026-01-20 \
+  --recorded-by 1
+vetora --db clinic.db --actor reception mating record \
+  --female-id 2 --male-id 3 --method natural \
+  --mated-on 2026-01-12 --performed-by 1
+vetora --db clinic.db --actor reception pregnancy-check record \
+  --animal-id 2 --mating-id 1 --checked-on 2026-02-10 \
+  --method ultrasound --result pregnant --foetus-count 4 \
+  --checked-by 1
+vetora --db clinic.db pregnancy-check due --as-of 2026-03-10
+vetora --db clinic.db --actor reception litter record \
+  --mother-id 2 --mating-id 1 --born-on 2026-03-16 \
+  --total-born 4 --born-alive 3 --stillborn 1 --attended-by 1
+vetora --db clinic.db --actor reception neonate add \
+  --litter-id 1 --sex female --birth-weight-grams 320
+vetora --db clinic.db breeding summary --animal-id 2
 ```
 
 ## Telemedicine

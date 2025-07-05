@@ -83,11 +83,7 @@ def buy_package(
 
 
 get_package_purchase = result_getter(
-    _PURCHASE_SELECT,
-    where=" WHERE p.id = ?",
-    id_field="package purchase id",
-    label="package purchase",
-    convert=package_purchase_from_row,
+    _PURCHASE_SELECT, "p", "package purchase", package_purchase_from_row
 )
 
 

@@ -35,10 +35,7 @@ def _move_period(store: Store, *, actor: str, period_id: int, new_status: str) -
     with store.transaction():
         period = fetch_period(store, period_id)
         require_transition(
-            PERIOD_TRANSITIONS,
-            label=f"timesheet period {period_id}",
-            current=str(period["status"]),
-            new_status=new_status,
+            PERIOD_TRANSITIONS, f"timesheet period {period_id}", str(period["status"]), new_status
         )
         if new_status == "submitted" and int(period["entry_count"]) == 0:
             raise InvalidStateError(
@@ -62,14 +59,7 @@ def _move_period(store: Store, *, actor: str, period_id: int, new_status: str) -
                 "UPDATE timesheet_periods SET status = ? WHERE id = ?",
                 (new_status, period_id),
             )
-        audit_status(
-            store,
-            actor=actor,
-            entity="timesheet_period",
-            entity_id=period_id,
-            current=str(period["status"]),
-            new_status=new_status,
-        )
+        audit_status(store, actor, "timesheet_period", period_id, str(period["status"]), new_status)
     return fetch_period(store, period_id)
 
 

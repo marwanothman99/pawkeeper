@@ -110,11 +110,7 @@ def plan_dental_treatment(
 
 
 get_dental_treatment = result_getter(
-    TREATMENT_SELECT,
-    where=" WHERE t.id = ?",
-    id_field="dental treatment id",
-    label="dental treatment",
-    convert=dental_treatment_from_row,
+    TREATMENT_SELECT, "t", "dental treatment", dental_treatment_from_row
 )
 
 
@@ -176,10 +172,7 @@ def change_dental_treatment_status(
     with store.transaction():
         treatment = get_dental_treatment(store, treatment_id)
         require_transition(
-            TRANSITIONS,
-            label=f"dental treatment {treatment_id}",
-            current=treatment["status"],
-            new_status=new_status,
+            TRANSITIONS, f"dental treatment {treatment_id}", treatment["status"], new_status
         )
         if new_status == "scheduled":
             _schedule(store, treatment, planned_on)
@@ -191,12 +184,7 @@ def change_dental_treatment_status(
                 (treatment_id,),
             )
         audit_status(
-            store,
-            actor=actor,
-            entity="dental_treatment",
-            entity_id=treatment_id,
-            current=treatment["status"],
-            new_status=new_status,
+            store, actor, "dental_treatment", treatment_id, treatment["status"], new_status
         )
     return get_dental_treatment(store, treatment_id)
 

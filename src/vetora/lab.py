@@ -130,12 +130,7 @@ def list_lab_orders(
 
 def _transition(store: Store, order_id: int, new_status: str) -> dict[str, Any]:
     order = get_lab_order(store, order_id)
-    require_transition(
-        TRANSITIONS,
-        label=f"lab order {order_id}",
-        current=str(order["status"]),
-        new_status=new_status,
-    )
+    require_transition(TRANSITIONS, f"lab order {order_id}", str(order["status"]), new_status)
     return order
 
 

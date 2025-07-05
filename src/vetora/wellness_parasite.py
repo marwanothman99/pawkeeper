@@ -108,13 +108,7 @@ def record_treatment(
     return get_treatment(store, treatment_id)
 
 
-get_treatment = result_getter(
-    TREATMENT_SELECT,
-    where=" WHERE t.id = ?",
-    id_field="parasite treatment id",
-    label="parasite treatment",
-    convert=treatment_from_row,
-)
+get_treatment = result_getter(TREATMENT_SELECT, "t", "parasite treatment", treatment_from_row)
 
 
 def list_treatments(

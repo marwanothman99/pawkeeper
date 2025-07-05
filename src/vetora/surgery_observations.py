@@ -104,10 +104,10 @@ _get_vitals = result_getter(
     "SELECT id, case_id, recorded_at, heart_rate_bpm, respiratory_rate,"
     " spo2_percent, temperature_c_tenths, systolic_bp, diastolic_bp, recorded_by"
     " FROM surgery_vitals",
-    where=" WHERE id = ?",
+    "",
+    "surgery vitals",
+    _vitals_row,
     id_field="vitals id",
-    label="surgery vitals",
-    convert=_vitals_row,
 )
 
 
@@ -161,10 +161,9 @@ def add_complication(
 _get_complication = result_getter(
     "SELECT id, case_id, recorded_at, severity, description, recorded_by,"
     " resolved_at, created_at FROM surgery_complications",
-    where=" WHERE id = ?",
-    id_field="complication id",
-    label="complication",
-    convert=row_dict,
+    "",
+    "complication",
+    row_dict,
 )
 
 

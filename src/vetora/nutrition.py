@@ -172,13 +172,7 @@ def create_nutrition_plan(
     return get_nutrition_plan(store, plan_id)
 
 
-get_nutrition_plan = result_getter(
-    PLAN_SELECT,
-    where=" WHERE p.id = ?",
-    id_field="nutrition plan id",
-    label="nutrition plan",
-    convert=nutrition_plan_from_row,
-)
+get_nutrition_plan = result_getter(PLAN_SELECT, "p", "nutrition plan", nutrition_plan_from_row)
 
 
 def list_nutrition_plans(
@@ -244,12 +238,7 @@ def change_nutrition_plan_status(
     clean_reason = optional_text(reason, field="reason", max_length=500)
     with store.transaction():
         plan = get_nutrition_plan(store, plan_id)
-        require_transition(
-            TRANSITIONS,
-            label=f"nutrition plan {plan_id}",
-            current=plan["status"],
-            new_status=new_status,
-        )
+        require_transition(TRANSITIONS, f"nutrition plan {plan_id}", plan["status"], new_status)
         if new_status == "achieved":
             _require_achievable(store, plan)
         closing = new_status in ("achieved", "cancelled")
@@ -270,12 +259,5 @@ def change_nutrition_plan_status(
             raise ConflictError(
                 f"animal {plan['animal_id']} already has an active nutrition plan"
             ) from exc
-        audit_status(
-            store,
-            actor=actor,
-            entity="nutrition_plan",
-            entity_id=plan_id,
-            current=plan["status"],
-            new_status=new_status,
-        )
+        audit_status(store, actor, "nutrition_plan", plan_id, plan["status"], new_status)
     return get_nutrition_plan(store, plan_id)

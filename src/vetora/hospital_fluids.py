@@ -104,13 +104,7 @@ def start_fluid_order(
     return get_fluid_order(store, order_id)
 
 
-get_fluid_order = result_getter(
-    FLUID_SELECT,
-    where=" WHERE f.id = ?",
-    id_field="fluid order id",
-    label="fluid order",
-    convert=fluid_order_from_row,
-)
+get_fluid_order = result_getter(FLUID_SELECT, "f", "fluid order", fluid_order_from_row)
 
 
 def stop_fluid_order(
@@ -140,14 +134,7 @@ def stop_fluid_order(
             "UPDATE fluid_orders SET status = ?, stopped_by = ?, stopped_at = ? WHERE id = ?",
             (new_status, stopped_by, stamp, fluid_order_id),
         )
-        audit_status(
-            store,
-            actor=actor,
-            entity="fluid_order",
-            entity_id=fluid_order_id,
-            current="active",
-            new_status=new_status,
-        )
+        audit_status(store, actor, "fluid_order", fluid_order_id, "active", new_status)
     return get_fluid_order(store, fluid_order_id)
 
 

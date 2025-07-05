@@ -99,14 +99,7 @@ def advance_case(
                 "UPDATE surgery_cases SET status = ?, status_reason = ? WHERE id = ?",
                 (new_status, clean_reason, case_id),
             )
-        audit_status(
-            store,
-            actor=actor,
-            entity="surgery_case",
-            entity_id=case_id,
-            current=str(case["status"]),
-            new_status=new_status,
-        )
+        audit_status(store, actor, "surgery_case", case_id, str(case["status"]), new_status)
     return get_case(store, case_id)
 
 

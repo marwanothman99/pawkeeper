@@ -152,13 +152,7 @@ def create_schedule(
     return get_schedule(store, schedule_id)
 
 
-get_schedule = result_getter(
-    SCHEDULE_SELECT,
-    where=" WHERE m.id = ?",
-    id_field="medication schedule id",
-    label="medication schedule",
-    convert=schedule_from_row,
-)
+get_schedule = result_getter(SCHEDULE_SELECT, "m", "medication schedule", schedule_from_row)
 
 
 def list_schedules(
@@ -196,10 +190,7 @@ def change_schedule_status(
     with store.transaction():
         schedule = get_schedule(store, schedule_id)
         require_transition(
-            TRANSITIONS,
-            label=f"medication schedule {schedule_id}",
-            current=schedule["status"],
-            new_status=new_status,
+            TRANSITIONS, f"medication schedule {schedule_id}", schedule["status"], new_status
         )
         ends_on = schedule["ends_on"]
         if new_status == "stopped":
@@ -212,11 +203,6 @@ def change_schedule_status(
             (new_status, ends_on, schedule_id),
         )
         audit_status(
-            store,
-            actor=actor,
-            entity="medication_schedule",
-            entity_id=schedule_id,
-            current=schedule["status"],
-            new_status=new_status,
+            store, actor, "medication_schedule", schedule_id, schedule["status"], new_status
         )
     return get_schedule(store, schedule_id)

@@ -131,8 +131,7 @@ def vaccinations_due(
 get_vaccination = result_getter(
     "SELECT id, animal_id, visit_id, vaccine, batch, administered_on, due_on,"
     " administered_by, created_at FROM vaccinations",
-    where=" WHERE id = ?",
-    id_field="vaccination id",
-    label="vaccination",
-    convert=vaccination_from_row,
+    "",
+    "vaccination",
+    vaccination_from_row,
 )

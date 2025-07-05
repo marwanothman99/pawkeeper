@@ -177,10 +177,7 @@ def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str)
     actor = require_actor(actor)
     period = fetch_period(store, period_id)
     require_transition(
-        PERIOD_TRANSITIONS,
-        label=f"timesheet period {period_id}",
-        current=str(period["status"]),
-        new_status="exported",
+        PERIOD_TRANSITIONS, f"timesheet period {period_id}", str(period["status"]), "exported"
     )
     report = timesheet_report(store, period_id)
     if report["missing_rates"]:
@@ -209,10 +206,7 @@ def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str)
     with store.transaction():
         current = fetch_period(store, period_id)
         require_transition(
-            PERIOD_TRANSITIONS,
-            label=f"timesheet period {period_id}",
-            current=str(current["status"]),
-            new_status="exported",
+            PERIOD_TRANSITIONS, f"timesheet period {period_id}", str(current["status"]), "exported"
         )
         store.connection.execute(
             "UPDATE timesheet_periods SET status = 'exported', exported_at = ?" " WHERE id = ?",

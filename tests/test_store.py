@@ -73,6 +73,7 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
 
 def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations import MIGRATIONS
+    from vetora.migrations_breeding import BREEDING_MIGRATIONS
     from vetora.migrations_chronic import CHRONIC_MIGRATIONS
     from vetora.migrations_communications import COMMUNICATIONS_MIGRATIONS
     from vetora.migrations_controlled import CONTROLLED_MIGRATIONS
@@ -105,13 +106,14 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
         CHRONIC_MIGRATIONS,
         WELLNESS_MIGRATIONS,
         HOSPITAL_MIGRATIONS,
+        BREEDING_MIGRATIONS,
     )
     expected = 1
     for era in eras:
         versions = [version for version, _ in era]
         assert versions == list(range(expected, expected + len(era)))
         expected += len(era)
-    assert expected - 1 == MIGRATIONS[-1][0] == 30
+    assert expected - 1 == MIGRATIONS[-1][0] == 31
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
 

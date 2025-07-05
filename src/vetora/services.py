@@ -88,13 +88,7 @@ def create_service_area(
     return get_service_area(store, area_id)
 
 
-get_service_area = result_getter(
-    _AREA_SELECT,
-    where=" WHERE a.id = ?",
-    id_field="service area id",
-    label="service area",
-    convert=service_area_from_row,
-)
+get_service_area = result_getter(_AREA_SELECT, "a", "service area", service_area_from_row)
 
 
 def list_service_areas(

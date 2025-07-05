@@ -164,13 +164,7 @@ def record_inbound_communication(store: Store, **fields: Any) -> dict[str, Any]:
     return _create(store, direction="inbound", status="received", gated=False, **fields)
 
 
-get_communication = result_getter(
-    SELECT,
-    where=" WHERE m.id = ?",
-    id_field="communication id",
-    label="communication",
-    convert=row_dict,
-)
+get_communication = result_getter(SELECT, "m", "communication", row_dict)
 
 
 def list_communications(
@@ -229,10 +223,7 @@ def _move(
     with store.transaction():
         message = get_communication(store, communication_id)
         require_transition(
-            _TRANSITIONS,
-            label=f"communication {communication_id}",
-            current=str(message["status"]),
-            new_status=new_status,
+            _TRANSITIONS, f"communication {communication_id}", str(message["status"]), new_status
         )
         if stamp < str(message["created_at"]):
             raise ValidationError("status time must not be before the communication was created")
@@ -265,12 +256,7 @@ def _move(
             ),
         )
         audit_status(
-            store,
-            actor=actor,
-            entity="communication",
-            entity_id=communication_id,
-            current=str(message["status"]),
-            new_status=new_status,
+            store, actor, "communication", communication_id, str(message["status"]), new_status
         )
     return get_communication(store, communication_id)
 

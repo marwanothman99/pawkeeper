@@ -98,10 +98,7 @@ def transition_tele_consult(
     with store.transaction():
         consult = get_tele_consult(store, consult_id)
         require_transition(
-            TRANSITIONS,
-            label=f"tele consult {consult_id}",
-            current=str(consult["status"]),
-            new_status=new_status,
+            TRANSITIONS, f"tele consult {consult_id}", str(consult["status"]), new_status
         )
         if new_status == "in_progress":
             latest = latest_consent_statuses(store, consult_id)
@@ -148,12 +145,5 @@ def transition_tele_consult(
                 consult_id,
             ),
         )
-        audit_status(
-            store,
-            actor=actor,
-            entity="tele_consult",
-            entity_id=consult_id,
-            current=str(consult["status"]),
-            new_status=new_status,
-        )
+        audit_status(store, actor, "tele_consult", consult_id, str(consult["status"]), new_status)
     return get_tele_consult(store, consult_id)

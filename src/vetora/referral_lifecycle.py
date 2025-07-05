@@ -109,10 +109,7 @@ def transition_referral(
     with store.transaction():
         referral = get_referral(store, referral_id)
         require_transition(
-            TRANSITIONS,
-            label=f"referral {referral_id}",
-            current=str(referral["status"]),
-            new_status=new_status,
+            TRANSITIONS, f"referral {referral_id}", str(referral["status"]), new_status
         )
         _guard_transition(
             store, referral, new_status, actor=actor, stamp=stamp, appointment_id=appointment_id
@@ -228,14 +225,7 @@ def _check_schedule_link(store: Store, referral: dict[str, Any], appointment_id:
 def _record_status(
     store: Store, actor: str, referral_id: int, current: str, new_status: str
 ) -> None:
-    audit_status(
-        store,
-        actor=actor,
-        entity="referral",
-        entity_id=referral_id,
-        current=current,
-        new_status=new_status,
-    )
+    audit_status(store, actor, "referral", referral_id, current, new_status)
 
 
 def expire_referrals(store: Store, *, actor: str, on: str | None = None) -> dict[str, Any]:

@@ -77,10 +77,9 @@ def create_insurer(
 
 get_insurer = result_getter(
     "SELECT id, name, email, phone, active, created_at FROM insurers",
-    where=" WHERE id = ?",
-    id_field="insurer id",
-    label="insurer",
-    convert=lambda row: bool_fields(row, "active"),
+    "",
+    "insurer",
+    lambda row: bool_fields(row, "active"),
 )
 
 
@@ -222,10 +221,9 @@ def add_exclusion(
 
 get_policy = result_getter(
     _POLICY_SELECT,
-    where=" WHERE p.id = ?",
-    id_field="policy id",
-    label="policy",
-    convert=lambda row: _policy_money(row_dict(row)),
+    "p",
+    "policy",
+    lambda row: _policy_money(row_dict(row)),
 )
 
 

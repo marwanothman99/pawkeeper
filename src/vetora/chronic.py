@@ -169,13 +169,7 @@ def create_condition(
     return get_condition(store, condition_id)
 
 
-get_condition = result_getter(
-    CONDITION_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="chronic condition id",
-    label="chronic condition",
-    convert=condition_from_row,
-)
+get_condition = result_getter(CONDITION_SELECT, "c", "chronic condition", condition_from_row)
 
 
 def require_open_condition(store: Store, condition_id: int) -> ChronicCondition:
@@ -229,10 +223,7 @@ def change_condition_status(
     with store.transaction():
         condition = get_condition(store, condition_id)
         require_transition(
-            TRANSITIONS,
-            label=f"chronic condition {condition_id}",
-            current=condition["status"],
-            new_status=new_status,
+            TRANSITIONS, f"chronic condition {condition_id}", condition["status"], new_status
         )
         if day < parse_date(condition["diagnosed_on"], field="diagnosed on"):
             raise ValidationError("status date must not be before the diagnosis")
@@ -242,12 +233,7 @@ def change_condition_status(
             (new_status, clean_reason, day.isoformat(), condition_id),
         )
         audit_status(
-            store,
-            actor=actor,
-            entity="chronic_condition",
-            entity_id=condition_id,
-            current=condition["status"],
-            new_status=new_status,
+            store, actor, "chronic_condition", condition_id, condition["status"], new_status
         )
     return get_condition(store, condition_id)
 

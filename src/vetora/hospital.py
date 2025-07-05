@@ -113,13 +113,7 @@ def create_ward_cage(
     return get_ward_cage(store, cage_id)
 
 
-get_ward_cage = result_getter(
-    CAGE_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="ward cage id",
-    label="ward cage",
-    convert=cage_from_row,
-)
+get_ward_cage = result_getter(CAGE_SELECT, "c", "ward cage", cage_from_row)
 
 
 def list_ward_cages(
@@ -240,13 +234,7 @@ def admit_animal(
     return get_admission(store, admission_id)
 
 
-get_admission = result_getter(
-    ADMISSION_SELECT,
-    where=" WHERE a.id = ?",
-    id_field="admission id",
-    label="admission",
-    convert=admission_from_row,
-)
+get_admission = result_getter(ADMISSION_SELECT, "a", "admission", admission_from_row)
 
 
 def require_open_admission(store: Store, admission_id: int) -> Admission:

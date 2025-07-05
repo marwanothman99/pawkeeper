@@ -603,7 +603,7 @@ def test_migration_29_upgrades_a_schema_28_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 28)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 30
+        assert upgraded.schema_version == 31
         wellness_tables = set(
             "screening_protocols protocol_items wellness_enrolments"
             " wellness_checks wellness_check_items parasite_treatments".split()

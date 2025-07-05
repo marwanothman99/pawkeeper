@@ -88,10 +88,9 @@ def create_owner(
 
 get_owner = result_getter(
     "SELECT id, full_name, email, phone, address, created_at FROM owners",
-    where=" WHERE id = ?",
-    id_field="owner id",
-    label="owner",
-    convert=owner_from_row,
+    "",
+    "owner",
+    owner_from_row,
 )
 
 
@@ -168,10 +167,9 @@ get_animal = result_getter(
     "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species,"
     " a.breed, a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams,"
     " a.created_at FROM animals a JOIN owners o ON o.id = a.owner_id",
-    where=" WHERE a.id = ?",
-    id_field="animal id",
-    label="animal",
-    convert=animal_from_row,
+    "a",
+    "animal",
+    animal_from_row,
 )
 
 
@@ -217,13 +215,7 @@ def create_staff(
     return get_staff(store, staff_id)
 
 
-get_staff = result_getter(
-    _STAFF_SELECT,
-    where=" WHERE s.id = ?",
-    id_field="staff id",
-    label="staff member",
-    convert=staff_from_row,
-)
+get_staff = result_getter(_STAFF_SELECT, "s", "staff member", staff_from_row, id_field="staff id")
 
 
 def require_active_staff(store: Store, staff_id: int) -> StaffMember:
@@ -278,13 +270,7 @@ def create_room(
     return get_room(store, room_id)
 
 
-get_room = result_getter(
-    _ROOM_SELECT,
-    where=" WHERE r.id = ?",
-    id_field="room id",
-    label="room",
-    convert=room_from_row,
-)
+get_room = result_getter(_ROOM_SELECT, "r", "room", room_from_row)
 
 
 def list_rooms(store: Store, *, branch: str | int | None = None) -> list[Room]:

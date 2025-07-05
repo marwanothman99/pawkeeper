@@ -196,13 +196,7 @@ def _check_receiving_vet(
         )
 
 
-get_referral = result_getter(
-    _SELECT,
-    where=" WHERE r.id = ?",
-    id_field="referral id",
-    label="referral",
-    convert=row_dict,
-)
+get_referral = result_getter(_SELECT, "r", "referral", row_dict)
 
 
 def list_referrals(

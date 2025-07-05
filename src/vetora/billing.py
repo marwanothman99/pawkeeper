@@ -132,13 +132,7 @@ def create_invoice(
     return get_invoice(store, invoice_id)
 
 
-get_invoice = result_getter(
-    _INVOICE_SELECT,
-    where=" WHERE i.id = ?",
-    id_field="invoice id",
-    label="invoice",
-    convert=invoice_from_row,
-)
+get_invoice = result_getter(_INVOICE_SELECT, "i", "invoice", invoice_from_row)
 
 
 def list_invoices(

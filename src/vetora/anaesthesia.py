@@ -61,13 +61,7 @@ def drug_row(row: Any) -> dict[str, Any]:
     return bool_fields(row, "controlled")
 
 
-get_drug = result_getter(
-    DRUG_SELECT,
-    where=" WHERE d.id = ?",
-    id_field="anaesthesia drug id",
-    label="anaesthesia drug",
-    convert=drug_row,
-)
+get_drug = result_getter(DRUG_SELECT, "d", "anaesthesia drug", drug_row)
 
 
 def plan_drug(

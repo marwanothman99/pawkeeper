@@ -210,10 +210,9 @@ def create_claim(
 
 get_claim = result_getter(
     _CLAIM_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="claim id",
-    label="claim",
-    convert=lambda row: _claim_money(row_dict(row)),
+    "c",
+    "claim",
+    lambda row: _claim_money(row_dict(row)),
 )
 
 

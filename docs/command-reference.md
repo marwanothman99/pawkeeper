@@ -784,6 +784,77 @@ decision. Ward cages import as reference data; admissions,
 observation charts, fluid orders and discharge summaries export for
 the record only.
 
+## heat-cycle / mating / pregnancy-check / litter / neonate / breeding
+
+```text
+vetora heat-cycle record --animal-id ID --started-on YYYY-MM-DD
+                         [--ended-on YYYY-MM-DD] [--signs TEXT]
+                         --recorded-by ID
+vetora heat-cycle list [--animal-id ID] [--limit N]
+vetora mating record --female-id ID [--male-id ID]
+                     [--external-sire NAME]
+                     --method natural|ai|frozen|thawed
+                     --mated-on YYYY-MM-DD --performed-by ID
+                     [--notes TEXT]
+vetora mating list [--female-id ID] [--male-id ID]
+                   [--method METHOD] [--limit N]
+vetora pregnancy-check record --animal-id ID [--mating-id ID]
+                              --checked-on YYYY-MM-DD
+                              --method ultrasound|palpation|xray|hormone
+                              --result pregnant|not_pregnant|uncertain
+                              [--estimated-due-on YYYY-MM-DD]
+                              [--foetus-count N] --checked-by ID
+vetora pregnancy-check list [--animal-id ID] [--result RESULT]
+                            [--limit N]
+vetora pregnancy-check due [--as-of YYYY-MM-DD]
+                           [--within-days N] [--limit N]
+vetora litter record --mother-id ID [--mating-id ID]
+                     --born-on YYYY-MM-DD --total-born N
+                     --born-alive N --stillborn N
+                     [--complications TEXT] --attended-by ID
+vetora litter list [--mother-id ID] [--limit N]
+vetora litter show ID
+vetora neonate add --litter-id ID [--animal-id ID]
+                   [--sex female|male|unknown]
+                   [--status alive|stillborn|deceased|sold|retained]
+                   [--birth-weight-grams N] [--notes TEXT]
+vetora neonate list --litter-id ID [--status STATUS] [--limit N]
+vetora breeding summary --animal-id ID
+```
+
+Only an intact female has heat cycles, matings or pregnancy
+checks, and only an intact male of her species sires; parents of
+known birth date are 180 days to twelve years (female) or fifteen
+years (male) at mating, and no override waives any of it. Heat
+cycles never overlap and an open cycle blocks the next. A mating
+names exactly one sire; natural service needs the registered male
+and any active staff recorder, insemination (`ai`, `frozen`,
+`thawed`) may name an external sire and is a veterinarian's work.
+Every mating reports `heat_window` (`in_heat`, `near_heat` within
+seven days, `outside_heat`, `no_heat_recorded`) as a warning, not
+a refusal, and an estimated due date one gestation after mating:
+63 days dogs, 65 cats, 60 other species. A pregnancy check is a
+veterinarian's; against a mating it cannot predate it, only a
+pregnant result carries a due date or foetus count (1-30), and a
+supplied due date must agree with the mating derivation. `due`
+lists the latest-check-pregnant animals due within the window
+(default 14 days, overdue included with negative
+`days_until_due`) with no litter born since the check. A litter
+is 1-30 born with alive plus stillborn equal to total, against a
+mating only inside gestation plus or minus three weeks, one
+litter per mating; the mother need not still be intact. Neonates
+never outnumber the litter, its stillborn or its born-alive by
+status, birth weight is 1-10000 grams, and a linked animal must
+fit the litter's species, sex and birth date and link once.
+`breeding summary` counts cycles, matings, checked and pregnant
+matings with the rate over checked matings, litters (the sire's
+through their matings), totals, average litter size and survival
+percent, null rates until the records exist. In strict mode all
+breeding mutations are open to any registered actor, with the
+named staff member or veterinarian carrying the clinical act.
+Heat cycles, matings, pregnancy checks, litters and neonates
+export for the record only.
+
 ## tele-consult
 
 ```text

@@ -46,7 +46,7 @@ def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, confl
 
 
 def require_transition(
-    transitions: dict[str, tuple[str, ...]], *, label: str, current: str, new_status: str
+    transitions: dict[str, tuple[str, ...]], label: str, current: str, new_status: str
 ) -> None:
     """Refuse a status move the state machine does not allow.
 
@@ -62,7 +62,7 @@ def require_transition(
 
 
 def audit_status(
-    store: Store, *, actor: str, entity: str, entity_id: int, current: str, new_status: str
+    store: Store, actor: str, entity: str, entity_id: int, current: str, new_status: str
 ) -> None:
     """The audit entry every status transition writes, in one place."""
     store.audit(actor, "status", entity, entity_id, f"{current} -> {new_status}", now_iso())
@@ -88,16 +88,9 @@ def apply_transition(
     movers with stamps or side effects keep their own sequence.
     ``update_sql`` is a closed literal from the caller, never input.
     """
-    require_transition(transitions, label=label, current=current, new_status=new_status)
+    require_transition(transitions, label, current, new_status)
     store.connection.execute(update_sql, update_params)
-    audit_status(
-        store,
-        actor=actor,
-        entity=entity,
-        entity_id=record_id,
-        current=current,
-        new_status=new_status,
-    )
+    audit_status(store, actor, entity, record_id, current, new_status)
 
 
 def fetch_row(store: Store, sql: str, params: tuple[Any, ...] = (), *, missing: str) -> sqlite3.Row:
@@ -250,18 +243,22 @@ def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: st
 
 def result_getter(
     select: str,
-    *,
-    where: str,
-    id_field: str,
+    alias: str,
     label: str,
     convert: Callable[[sqlite3.Row], _Result],
+    *,
+    id_field: str | None = None,
 ) -> Callable[[Store, int], _Result]:
-    """One typed getter by id, built from its SELECT and label.
+    """One typed getter by id, built from its SELECT, alias and label.
 
     The validate-id, fetch-one, name-the-missing-record shape every
-    domain getter repeated; ``where`` carries the table alias the
-    SELECT uses, ``label`` names the record in both messages.
+    domain getter repeated. The WHERE clause is always the id of the
+    SELECT's table alias (``""`` when it has none) and the id field
+    is ``"<label> id"`` unless ``id_field`` names it otherwise, so
+    neither is restated at every getter.
     """
+    where = f" WHERE {alias}.id = ?" if alias else " WHERE id = ?"
+    id_field = id_field or f"{label} id"
 
     def get(store: Store, record_id: int | None = None, **named: int) -> _Result:
         # CLI dispatch passes the id by its argument name

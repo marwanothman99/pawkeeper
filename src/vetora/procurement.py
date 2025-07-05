@@ -172,10 +172,7 @@ def _move_order(
     with store.transaction():
         order = fetch_order(store, order_id)
         require_transition(
-            _TRANSITIONS,
-            label=f"purchase order {order_id}",
-            current=str(order["status"]),
-            new_status=new_status,
+            _TRANSITIONS, f"purchase order {order_id}", str(order["status"]), new_status
         )
         if new_status == "submitted" and not order_lines(store, order_id):
             raise InvalidStateError(
@@ -210,14 +207,7 @@ def _move_order(
 
 def audit_order_status(store: Store, *, actor: str, order: dict[str, Any], new_status: str) -> None:
     """The status-transition audit entry, shared with goods receipt."""
-    audit_status(
-        store,
-        actor=actor,
-        entity="purchase_order",
-        entity_id=int(order["id"]),
-        current=str(order["status"]),
-        new_status=new_status,
-    )
+    audit_status(store, actor, "purchase_order", int(order["id"]), str(order["status"]), new_status)
 
 
 submit_purchase_order = status_step(_move_order, new_status="submitted", stamp_column="submitted")

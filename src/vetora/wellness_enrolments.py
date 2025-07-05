@@ -106,13 +106,7 @@ def enrol_animal(
     return get_enrolment(store, enrolment_id)
 
 
-get_enrolment = result_getter(
-    ENROLMENT_SELECT,
-    where=" WHERE e.id = ?",
-    id_field="wellness enrolment id",
-    label="wellness enrolment",
-    convert=enrolment_from_row,
-)
+get_enrolment = result_getter(ENROLMENT_SELECT, "e", "wellness enrolment", enrolment_from_row)
 
 
 def list_enrolments(

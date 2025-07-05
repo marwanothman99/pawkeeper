@@ -105,13 +105,7 @@ def add_waitlist_entry(
     return get_waitlist_entry(store, entry_id)
 
 
-get_waitlist_entry = result_getter(
-    _SELECT,
-    where=" WHERE w.id = ?",
-    id_field="waitlist entry id",
-    label="waitlist entry",
-    convert=waitlist_entry_from_row,
-)
+get_waitlist_entry = result_getter(_SELECT, "w", "waitlist entry", waitlist_entry_from_row)
 
 
 def list_waitlist(

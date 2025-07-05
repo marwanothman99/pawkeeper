@@ -163,13 +163,7 @@ def record_check(
     return check_detail(store, check_id=check_id)
 
 
-get_check = result_getter(
-    CHECK_SELECT,
-    where=" WHERE c.id = ?",
-    id_field="wellness check id",
-    label="wellness check",
-    convert=check_from_row,
-)
+get_check = result_getter(CHECK_SELECT, "c", "wellness check", check_from_row)
 
 
 def list_checks(store: Store, *, enrolment_id: int, limit: int = 200) -> list[WellnessCheck]:
