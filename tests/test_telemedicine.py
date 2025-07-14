@@ -357,7 +357,7 @@ def test_migration_22_upgrades_a_schema_21_database(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     database_at_schema(path, 21).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 31
+        assert upgraded.schema_version == 32
         assert {"tele_consults", "tele_consents", "tele_notes"} <= table_names(upgraded)
         assert health_report(upgraded)["counts"]["tele_consults"] == 0
 
