@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
@@ -134,6 +135,7 @@ def reserve_stay(
     clean_medication = optional_text(medication_notes, field="medication notes", max_length=1000)
     with store.transaction():
         animal = get_animal(store, animal_id)
+        refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
         kennel = get_kennel(store, kennel_id)
         resolve_branch(store, kennel["branch_id"], require_active=True)
         refuse_overweight(

@@ -10,7 +10,8 @@ reserves one session - pending bookings plus sessions already used
 may not exceed the package total - and the session is consumed
 exactly once, on completion, never on check-in. The purchase kind
 must match the area kind, and the booking must start inside the
-purchase validity window.
+purchase validity window. An animal with an open severity 4-5
+behaviour incident cannot book at all (see ``behaviour_incidents``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
@@ -93,6 +95,7 @@ def book_service(
         raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
     with store.transaction():
         animal = get_animal(store, animal_id)
+        refuse_open_severe_incident(store, animal_id=animal_id, booking="service")
         area = get_service_area(store, area_id)
         if not area["active"]:
             raise InvalidStateError(f"service area {area['name']} is inactive")
