@@ -5,7 +5,9 @@ species in the same overlapping window, never takes an animal heavier
 than its limit, and an isolation kennel holds exactly one animal
 regardless of its nominal capacity. An animal cannot be in two places:
 overlapping stays for the same animal conflict across all kennels.
-Cancelled and checked-out stays free their space. Kennels belong to a
+Cancelled and checked-out stays free their space. An animal with an
+open severity 4-5 behaviour incident cannot reserve at all (see
+``behaviour_incidents``). Kennels belong to a
 branch (names unique per branch); a stay's branch is its kennel's, and
 animals are network-wide, so an animal can board at any site.
 """
