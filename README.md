@@ -495,33 +495,31 @@ open it blocks boarding reservations and service bookings for that
 animal.
 
 ```bash
-vetora --db clinic.db --actor reception staff add \
-  --name Alan --role nurse --email alan@example.com
 vetora --db clinic.db --actor reception behaviour-assessment record \
-  --animal-id 2 --assessed-by 2 --assessed-on 2026-04-01 \
+  --animal-id 2 --assessed-by 1 --assessed-on 2026-04-01 \
   --context clinic --fear 4 --aggression 2 --anxiety 3 \
   --sociability 2 --handling 3
 vetora --db clinic.db --actor reception behaviour-assessment record \
-  --animal-id 2 --assessed-by 2 --assessed-on 2026-04-20 \
+  --animal-id 2 --assessed-by 1 --assessed-on 2026-04-20 \
   --context clinic --fear 2 --aggression 1 --anxiety 2 \
   --sociability 3 --handling 4
 vetora --db clinic.db behaviour-assessment trend --animal-id 2 \
   --context clinic
 vetora --db clinic.db --actor reception training-plan add \
-  --animal-id 2 --trainer-id 2 --goal "calm handling" \
+  --animal-id 2 --trainer-id 1 --goal "calm handling" \
   --method desensitisation --starts-on 2026-04-02 \
   --review-on 2026-05-01
 vetora --db clinic.db --actor reception training-session log \
   --plan-id 1 --session-on 2026-04-03 --duration-minutes 30 \
-  --exercises "paw handling" --score 4 --trainer-id 2
+  --exercises "paw handling" --score 4 --trainer-id 1
 vetora --db clinic.db --actor reception training-session log \
   --plan-id 1 --session-on 2026-04-10 --duration-minutes 30 \
-  --exercises "paw handling" --score 7 --trainer-id 2
+  --exercises "paw handling" --score 7 --trainer-id 1
 vetora --db clinic.db training-plan progress 1
 vetora --db clinic.db training-plan overdue --as-of 2026-05-02
 vetora --db clinic.db --actor reception behaviour-incident report \
   --animal-id 2 --occurred-at 2026-04-11T10:00:00Z --kind lunge \
-  --severity 4 --reported-by 2 --follow-up
+  --severity 3 --reported-by 1 --follow-up
 vetora --db clinic.db behaviour-incident list --animal-id 2 --open-only
 vetora --db clinic.db --actor reception behaviour-incident resolve 1 \
   --resolved-by 1 --at 2026-04-12T10:00:00Z \
