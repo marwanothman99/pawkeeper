@@ -34,7 +34,12 @@ standard library.
    charts, fluid orders, discharge, census), `breeding.py` /
    `breeding_pregnancy.py` / `breeding_litters.py` /
    `breeding_reporting.py` (heat cycles, matings, pregnancy
-   checks, litters, neonates, summary) and `inventory.py`
+   checks, litters, neonates, summary), `behaviour.py` /
+   `behaviour_training.py` / `behaviour_progress.py` /
+   `behaviour_incidents.py` (dimension assessments and trend,
+   training plans and sessions, progress slope, incidents and the
+   open-severe-incident booking guard boarding and service
+   bookings share) and `inventory.py`
    (medicine catalog and branch-scoped totals),
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
@@ -74,7 +79,7 @@ standard library.
    transaction, audit the mutation and return plain dicts - typed
    result dicts in the registry, scheduling, clinical, billing,
    boarding, grooming/daycare, nutrition, dental, chronic-care and
-   preventive-wellness, inpatient-hospitalisation and reproduction domains
+   preventive-wellness, inpatient-hospitalisation, reproduction and behaviour domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -83,7 +88,8 @@ standard library.
    `migrations_services.py` 20-23, `migrations_communications.py` 24,
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
-   `migrations_hospital.py` 30, `migrations_breeding.py` 31); shared
+   `migrations_hospital.py` 30, `migrations_breeding.py` 31,
+   `migrations_behaviour.py` 32); shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
@@ -122,7 +128,11 @@ composites) `results_hospital.py` the inpatient shapes
 `DischargeSummary`, `CensusRow` and their composites) and
 `results_breeding.py` the reproduction shapes (`HeatCycle`,
 `Mating`, `PregnancyCheck`, `Litter`, `Neonate`,
-`BreedingSummary` and their composites),
+`BreedingSummary` and their composites) and
+`results_behaviour.py` the behaviour shapes
+(`BehaviourAssessment`, `BehaviourTrend`, `TrainingPlan`,
+`TrainingSession`, `TrainingProgress`, `BehaviourIncident` and
+their composites),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the
 formatted money twins, `sessions_remaining`, `days_overdue`,
