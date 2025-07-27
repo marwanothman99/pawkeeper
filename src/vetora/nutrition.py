@@ -24,6 +24,7 @@ import sqlite3
 from vetora.common import (
     audit_now,
     audit_status,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     now_iso,
@@ -45,7 +46,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -182,15 +182,15 @@ def list_nutrition_plans(
 ) -> list[NutritionPlan]:
     require_choice(status, PLAN_STATUSES, field="status")
     require_choice(goal, GOALS, field="goal")
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         PLAN_SELECT + " WHERE (:animal IS NULL OR p.animal_id = :animal)"
         " AND (:status IS NULL OR p.status = :status)"
         " AND (:goal IS NULL OR p.goal = :goal)"
-        " ORDER BY p.review_on, p.id LIMIT :limit",
-        {"animal": animal_id, "status": status, "goal": goal, "limit": limit},
-        convert=nutrition_plan_from_row,
+        " ORDER BY p.review_on, p.id",
+        {"animal": animal_id, "status": status, "goal": goal},
+        nutrition_plan_from_row,
+        limit,
     )
 
 

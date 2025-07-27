@@ -26,6 +26,7 @@ import re
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_result,
     fetch_results,
     insert_or_conflict,
@@ -49,7 +50,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 FINDINGS = (
@@ -147,14 +147,14 @@ def list_dental_charts(
     examined_by: int | None = None,
     limit: int = 200,
 ) -> list[DentalChart]:
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         CHART_SELECT + " WHERE (:animal IS NULL OR c.animal_id = :animal)"
         " AND (:examiner IS NULL OR c.examined_by = :examiner)"
-        " ORDER BY c.examined_on DESC, c.id DESC LIMIT :limit",
-        {"animal": animal_id, "examiner": examined_by, "limit": limit},
-        convert=dental_chart_from_row,
+        " ORDER BY c.examined_on DESC, c.id DESC",
+        {"animal": animal_id, "examiner": examined_by},
+        dental_chart_from_row,
+        limit,
     )
 
 

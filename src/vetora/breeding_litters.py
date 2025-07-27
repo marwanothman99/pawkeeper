@@ -30,7 +30,7 @@ from vetora.breeding import (
     get_mating,
     require_parent_age,
 )
-from vetora.common import audit_now, fetch_results, insert_or_conflict, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_or_conflict, now_iso, result_getter
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_breeding import Litter, Neonate, litter_from_row, neonate_from_row
@@ -42,7 +42,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 NEONATE_SEXES = ("female", "male", "unknown")
@@ -158,14 +157,14 @@ get_litter = result_getter(LITTER_SELECT, "l", "litter", litter_from_row)
 
 
 def list_litters(store: Store, *, mother_id: int | None = None, limit: int = 200) -> list[Litter]:
-    require_limit(limit)
     if mother_id is not None:
         get_animal(store, mother_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        LITTER_SELECT + " WHERE (? IS NULL OR l.mother_id = ?)" " ORDER BY l.born_on, l.id LIMIT ?",
-        (mother_id, mother_id, limit),
-        convert=litter_from_row,
+        LITTER_SELECT + " WHERE (? IS NULL OR l.mother_id = ?)" " ORDER BY l.born_on, l.id",
+        (mother_id, mother_id),
+        litter_from_row,
+        limit,
     )
 
 
@@ -275,12 +274,11 @@ def list_neonates(
     limit: int = 200,
 ) -> list[Neonate]:
     require_choice(status, NEONATE_STATUSES, field="neonate status", include_value=False)
-    require_limit(limit)
     get_litter(store, litter_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        NEONATE_SELECT + " WHERE n.litter_id = ?"
-        " AND (? IS NULL OR n.status = ?) ORDER BY n.id LIMIT ?",
-        (litter_id, status, status, limit),
-        convert=neonate_from_row,
+        NEONATE_SELECT + " WHERE n.litter_id = ?" " AND (? IS NULL OR n.status = ?) ORDER BY n.id",
+        (litter_id, status, status),
+        neonate_from_row,
+        limit,
     )

@@ -14,7 +14,7 @@ from __future__ import annotations
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_row,
     now_iso,
     result_getter,
@@ -31,7 +31,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 FLUID_TYPES = (
@@ -142,12 +141,12 @@ def list_fluid_orders(
     store: Store, *, admission_id: int, status: str | None = None, limit: int = 200
 ) -> list[FluidOrder]:
     require_choice(status, FLUID_STATUSES, field="status", include_value=False)
-    require_limit(limit)
     get_admission(store, admission_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         FLUID_SELECT + " WHERE f.admission_id = ? AND (? IS NULL OR f.status = ?)"
-        " ORDER BY f.starts_at, f.id LIMIT ?",
-        (admission_id, status, status, limit),
-        convert=fluid_order_from_row,
+        " ORDER BY f.starts_at, f.id",
+        (admission_id, status, status),
+        fluid_order_from_row,
+        limit,
     )

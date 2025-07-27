@@ -29,6 +29,7 @@ from datetime import date
 from vetora.common import (
     audit_now,
     audit_status,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     now_iso,
@@ -48,7 +49,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -179,20 +179,20 @@ def list_protocols(
     limit: int = 200,
 ) -> list[ScreeningProtocol]:
     require_choice(life_stage, LIFE_STAGES, field="life stage", include_value=False)
-    require_limit(limit)
     clean_species = species.strip().lower() if species else None
-    return fetch_results(
+    return fetch_limited(
         store,
         PROTOCOL_SELECT + " WHERE (:species IS NULL OR species = :species)"
         " AND (:stage IS NULL OR life_stage = :stage)"
-        " AND (:active = 0 OR active = 1) ORDER BY code, id LIMIT :limit",
+        " AND (:active = 0 OR active = 1) ORDER BY code, id",
         {
             "species": clean_species,
             "stage": life_stage,
             "active": int(active_only),
             "limit": limit,
         },
-        convert=protocol_from_row,
+        protocol_from_row,
+        limit,
     )
 
 

@@ -15,7 +15,7 @@ dimension in SQL, optionally within one context.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_results, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import (
     BehaviourAssessment,
@@ -30,7 +30,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 ASSESSMENT_CONTEXTS = ("clinic", "home", "boarding")
@@ -120,16 +119,16 @@ def list_assessments(
     limit: int = 200,
 ) -> list[BehaviourAssessment]:
     require_choice(context, ASSESSMENT_CONTEXTS, field="context", include_value=False)
-    require_limit(limit)
     if animal_id is not None:
         get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         ASSESSMENT_SELECT + " WHERE (? IS NULL OR b.animal_id = ?)"
         " AND (? IS NULL OR b.context = ?)"
-        " ORDER BY b.assessed_on, b.id LIMIT ?",
-        (animal_id, animal_id, context, context, limit),
-        convert=assessment_from_row,
+        " ORDER BY b.assessed_on, b.id",
+        (animal_id, animal_id, context, context),
+        assessment_from_row,
+        limit,
     )
 
 

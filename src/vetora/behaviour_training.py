@@ -22,6 +22,7 @@ from vetora.common import (
     PAUSABLE_TRANSITIONS,
     audit_now,
     audit_status,
+    fetch_limited,
     fetch_results,
     insert_row,
     now_iso,
@@ -48,7 +49,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -161,17 +161,17 @@ def list_training_plans(
     limit: int = 200,
 ) -> list[TrainingPlan]:
     require_choice(status, PLAN_STATUSES, field="status", include_value=False)
-    require_limit(limit)
     if animal_id is not None:
         get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         PLAN_SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
         " AND (? IS NULL OR p.status = ?)"
         " AND (? IS NULL OR p.trainer_id = ?)"
-        " ORDER BY p.starts_on, p.id LIMIT ?",
-        (animal_id, animal_id, status, status, trainer_id, trainer_id, limit),
-        convert=plan_from_row,
+        " ORDER BY p.starts_on, p.id",
+        (animal_id, animal_id, status, status, trainer_id, trainer_id),
+        plan_from_row,
+        limit,
     )
 
 
@@ -276,11 +276,11 @@ get_training_session = result_getter(
 def list_training_sessions(
     store: Store, *, plan_id: int, limit: int = 200
 ) -> list[TrainingSession]:
-    require_limit(limit)
     get_training_plan(store, plan_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        SESSION_SELECT + " WHERE t.plan_id = ? ORDER BY t.session_on, t.id LIMIT ?",
-        (plan_id, limit),
-        convert=session_from_row,
+        SESSION_SELECT + " WHERE t.plan_id = ? ORDER BY t.session_on, t.id",
+        (plan_id,),
+        session_from_row,
+        limit,
     )

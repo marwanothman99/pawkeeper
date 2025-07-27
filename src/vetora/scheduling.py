@@ -25,7 +25,7 @@ from vetora.branches import branch_filter_id, require_same_branch, resolve_branc
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_row,
     require_transition,
     result_getter,
@@ -42,7 +42,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
     utc_midnight,
 )
@@ -149,20 +148,19 @@ def list_appointments(
     limit: int = 200,
 ) -> list[Appointment]:
     require_choice(status, STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if on_date is not None:
         start = utc_midnight(on_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
         " AND (? IS NULL OR ap.veterinarian_id = ?)"
         " AND (? IS NULL OR r.branch_id = ?)"
         " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
-        " ORDER BY ap.starts_at, ap.id LIMIT ?",
+        " ORDER BY ap.starts_at, ap.id",
         (
             status,
             status,
@@ -173,9 +171,9 @@ def list_appointments(
             day_start,
             day_start,
             day_end,
-            limit,
         ),
-        convert=appointment_from_row,
+        appointment_from_row,
+        limit,
     )
 
 

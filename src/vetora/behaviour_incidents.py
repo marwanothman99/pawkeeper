@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from vetora.common import audit_now, fetch_results, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import BehaviourIncident, incident_from_row
@@ -30,7 +30,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 INCIDENT_KINDS = ("bite", "scratch", "lunge", "escape", "resource_guarding", "other")
@@ -115,17 +114,17 @@ def list_incidents(
     limit: int = 200,
 ) -> list[BehaviourIncident]:
     require_choice(kind, INCIDENT_KINDS, field="kind", include_value=False)
-    require_limit(limit)
     if animal_id is not None:
         get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         INCIDENT_SELECT + " WHERE (? IS NULL OR i.animal_id = ?)"
         " AND (? IS NULL OR i.kind = ?)"
         " AND (? = 0 OR i.resolved_at IS NULL)"
-        " ORDER BY i.occurred_at, i.id LIMIT ?",
-        (animal_id, animal_id, kind, kind, 1 if open_only else 0, limit),
-        convert=incident_from_row,
+        " ORDER BY i.occurred_at, i.id",
+        (animal_id, animal_id, kind, kind, 1 if open_only else 0),
+        incident_from_row,
+        limit,
     )
 
 

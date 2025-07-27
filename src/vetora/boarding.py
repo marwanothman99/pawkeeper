@@ -22,6 +22,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     insert_row,
@@ -42,7 +43,6 @@ from vetora.validation import (
     require_actor,
     require_capacity_weight,
     require_choice,
-    require_limit,
     require_text,
     utc_midnight,
 )
@@ -211,20 +211,19 @@ def list_stays(
     limit: int = 200,
 ) -> list[BoardingStay]:
     require_choice(status, STAY_STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         start = utc_midnight(overlapping_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"
         " AND (? IS NULL OR k.branch_id = ?)"
         " AND (? IS NULL OR (b.starts_at < ? AND b.ends_at > ?))"
-        " ORDER BY b.starts_at, b.id LIMIT ?",
+        " ORDER BY b.starts_at, b.id",
         (
             kennel_id,
             kennel_id,
@@ -235,9 +234,9 @@ def list_stays(
             day_start,
             day_end,
             day_start,
-            limit,
         ),
-        convert=boarding_stay_from_row,
+        boarding_stay_from_row,
+        limit,
     )
 
 

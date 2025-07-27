@@ -19,7 +19,7 @@ from vetora.chronic import get_condition, require_open_condition
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_or_conflict,
     now_iso,
     require_transition,
@@ -38,7 +38,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_positive_id,
     require_text,
 )
@@ -164,14 +163,14 @@ def list_schedules(
 ) -> list[MedicationSchedule]:
     get_condition(store, condition_id)
     require_choice(status, SCHEDULE_STATUSES, field="status", include_value=False)
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         SCHEDULE_SELECT + " WHERE m.condition_id = :condition"
         " AND (:status IS NULL OR m.status = :status)"
-        " ORDER BY m.starts_on, m.id LIMIT :limit",
-        {"condition": condition_id, "status": status, "limit": limit},
-        convert=schedule_from_row,
+        " ORDER BY m.starts_on, m.id",
+        {"condition": condition_id, "status": status},
+        schedule_from_row,
+        limit,
     )
 
 

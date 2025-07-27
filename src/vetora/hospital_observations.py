@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import audit_now, fetch_results, insert_row, metric_trend, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, metric_trend, now_iso, result_getter
 from vetora.errors import ValidationError
 from vetora.hospital import get_admission, require_open_admission
 from vetora.registry import require_active_staff
@@ -26,7 +26,6 @@ from vetora.validation import (
     parse_temperature_tenths,
     require_actor,
     require_choice,
-    require_limit,
     require_vitals,
 )
 
@@ -108,13 +107,13 @@ get_observation = result_getter(
 def list_observations(
     store: Store, *, admission_id: int, limit: int = 200
 ) -> list[ObservationChart]:
-    require_limit(limit)
     get_admission(store, admission_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        OBSERVATION_SELECT + " WHERE o.admission_id = ? ORDER BY o.recorded_at, o.id LIMIT ?",
-        (admission_id, limit),
-        convert=observation_from_row,
+        OBSERVATION_SELECT + " WHERE o.admission_id = ? ORDER BY o.recorded_at, o.id",
+        (admission_id,),
+        observation_from_row,
+        limit,
     )
 
 

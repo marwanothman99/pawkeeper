@@ -16,7 +16,7 @@ from __future__ import annotations
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_or_conflict,
     now_iso,
     require_same_animal,
@@ -39,7 +39,6 @@ from vetora.validation import (
     parse_past_or_today,
     require_actor,
     require_choice,
-    require_limit,
 )
 
 PROCEDURES = ("scale", "polish", "extraction", "root_canal", "crown", "filling", "other")
@@ -124,15 +123,15 @@ def list_dental_treatments(
 ) -> list[DentalTreatment]:
     require_choice(status, TREATMENT_STATUSES, field="status")
     require_choice(procedure, PROCEDURES, field="procedure")
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         TREATMENT_SELECT + " WHERE (:animal IS NULL OR t.animal_id = :animal)"
         " AND (:status IS NULL OR t.status = :status)"
         " AND (:procedure IS NULL OR t.procedure = :procedure)"
-        " ORDER BY t.planned_on, t.id LIMIT :limit",
-        {"animal": animal_id, "status": status, "procedure": procedure, "limit": limit},
-        convert=dental_treatment_from_row,
+        " ORDER BY t.planned_on, t.id",
+        {"animal": animal_id, "status": status, "procedure": procedure},
+        dental_treatment_from_row,
+        limit,
     )
 
 

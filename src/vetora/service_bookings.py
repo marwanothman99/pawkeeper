@@ -24,7 +24,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_row,
     now_iso,
     refuse_overweight,
@@ -44,7 +44,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     utc_midnight,
 )
 
@@ -176,14 +175,13 @@ def list_service_bookings(
     limit: int = 200,
 ) -> list[ServiceBooking]:
     require_choice(status, BOOKING_STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         midnight = utc_midnight(overlapping_date)
         day_start = format_instant(midnight)
         day_end = format_instant(midnight + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         _BOOKING_SELECT + " WHERE (:animal IS NULL OR s.animal_id = :animal)"
         " AND (:area IS NULL OR s.area_id = :area)"
@@ -191,7 +189,7 @@ def list_service_bookings(
         " AND (:branch IS NULL OR ar.branch_id = :branch)"
         " AND (:from_instant IS NULL OR (s.starts_at < :to_instant"
         " AND s.ends_at > :from_instant))"
-        " ORDER BY s.starts_at, s.id LIMIT :limit",
+        " ORDER BY s.starts_at, s.id",
         {
             "animal": animal_id,
             "area": area_id,
@@ -201,7 +199,8 @@ def list_service_bookings(
             "to_instant": day_end,
             "limit": limit,
         },
-        convert=service_booking_from_row,
+        service_booking_from_row,
+        limit,
     )
 
 
