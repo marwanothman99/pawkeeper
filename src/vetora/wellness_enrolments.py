@@ -14,6 +14,7 @@ Checks: ``wellness_checks``; compliance: ``wellness_reporting``.
 from __future__ import annotations
 
 from vetora.common import (
+    PAUSABLE_TRANSITIONS,
     apply_transition,
     audit_now,
     fetch_results,
@@ -41,12 +42,7 @@ from vetora.validation import (
 from vetora.wellness import get_protocol, require_protocol_match
 
 ENROLMENT_STATUSES = ("active", "paused", "completed", "cancelled")
-TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("paused", "completed", "cancelled"),
-    "paused": ("active", "completed", "cancelled"),
-    "completed": (),
-    "cancelled": (),
-}
+TRANSITIONS = PAUSABLE_TRANSITIONS
 
 ENROLMENT_SELECT = (
     "SELECT e.id, e.animal_id, a.name AS animal_name, a.species,"
@@ -155,8 +151,7 @@ def overdue_enrolments(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueEnrolment]:
     """Active enrolments whose next check has arrived, most overdue first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         ENROLMENT_SELECT + " WHERE e.status = 'active' AND e.next_due_on <= ?"

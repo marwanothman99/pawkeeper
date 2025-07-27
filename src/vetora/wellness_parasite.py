@@ -135,8 +135,7 @@ def treatments_due(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[ParasiteDue]:
     """Latest cover per animal and kind whose next dose has arrived."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         "WITH latest AS ("  # noqa: S608 - closed literal SELECT

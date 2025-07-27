@@ -261,8 +261,7 @@ def conditions_review_due(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[ReviewDueCondition]:
     """Open conditions whose review date has arrived, most overdue first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         CONDITION_SELECT + " WHERE c.status != 'resolved'"

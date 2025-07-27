@@ -56,7 +56,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 REVIEW_DECISIONS = ("continue", "adjust", "achieve", "pause")
@@ -135,8 +134,7 @@ def overdue_reviews(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueReview]:
     """Active plans whose review date has passed, most overdue first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     plans = fetch_results(
         store,
         PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < ?"

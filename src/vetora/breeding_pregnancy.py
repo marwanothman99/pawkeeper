@@ -182,8 +182,7 @@ def due_pregnancies(
     negative ``days_until_due`` until one of those happens.
     """
     require_bounded_int(within_days, field="within days", minimum=0, maximum=MAX_DUE_WINDOW_DAYS)
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     horizon = today + timedelta(days=within_days)
     rows = fetch_results(
         store,

@@ -41,7 +41,7 @@ from vetora.results_nutrition import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_date,
+    parse_start_review,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -139,10 +139,7 @@ def create_nutrition_plan(
     require_bounded_int(daily_kcal, field="daily kcal", minimum=1, maximum=MAX_DAILY_KCAL)
     require_bounded_int(grams_per_day, field="grams per day", minimum=1, maximum=MAX_GRAMS_PER_DAY)
     clean_food = require_text(food_name, field="food name", max_length=200)
-    starts = parse_date(starts_on, field="starts on")
-    review = parse_date(review_on, field="review on")
-    if review < starts:
-        raise ValidationError("review on must not be before starts on")
+    starts, review = parse_start_review(starts_on, review_on)
     with store.transaction():
         get_animal(store, animal_id)
         require_active_veterinarian(store, veterinarian_id)

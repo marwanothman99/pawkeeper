@@ -45,6 +45,17 @@ def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, confl
         raise ConflictError(conflict) from exc
 
 
+# The active/paused/completed/cancelled machine wellness enrolments
+# and training plans share: either open state completes or cancels,
+# and both closed states are final.
+PAUSABLE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("paused", "completed", "cancelled"),
+    "paused": ("active", "completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
+
+
 def require_transition(
     transitions: dict[str, tuple[str, ...]], label: str, current: str, new_status: str
 ) -> None:

@@ -19,6 +19,7 @@ the averages say so with nulls rather than invented zeroes.
 from __future__ import annotations
 
 from vetora.common import (
+    PAUSABLE_TRANSITIONS,
     audit_now,
     audit_status,
     fetch_results,
@@ -43,6 +44,7 @@ from vetora.validation import (
     parse_as_of,
     parse_date,
     parse_past_date,
+    parse_start_review,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -58,12 +60,7 @@ TRAINING_METHODS = (
 )
 PLAN_STATUSES = ("active", "paused", "completed", "cancelled")
 OPEN_STATUSES = ("active", "paused")
-TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("paused", "completed", "cancelled"),
-    "paused": ("active", "completed", "cancelled"),
-    "completed": (),
-    "cancelled": (),
-}
+TRANSITIONS = PAUSABLE_TRANSITIONS
 MIN_SESSION_MINUTES = 5
 MAX_SESSION_MINUTES = 240
 SESSION_SCORE_MINIMUM = 0
@@ -125,10 +122,7 @@ def create_training_plan(
     actor = require_actor(actor)
     require_choice(method, TRAINING_METHODS, field="method")
     clean_goal = require_text(goal, field="goal", max_length=200)
-    starts = parse_date(starts_on, field="starts on")
-    review = parse_date(review_on, field="review on")
-    if review < starts:
-        raise ValidationError("review on must not be before starts on")
+    starts, review = parse_start_review(starts_on, review_on)
     with store.transaction():
         get_animal(store, animal_id)
         require_active_staff(store, trainer_id)
@@ -204,8 +198,7 @@ def overdue_training_plans(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueTrainingPlan]:
     """Open plans whose review date has arrived, most overdue first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         PLAN_SELECT + " WHERE p.status IN ('active', 'paused')"

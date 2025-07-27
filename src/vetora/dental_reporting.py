@@ -19,15 +19,14 @@ from vetora.results_dental import (
     dental_treatment_from_row,
 )
 from vetora.store import Store
-from vetora.validation import parse_as_of, require_limit
+from vetora.validation import parse_as_of
 
 
 def overdue_dental_treatments(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueDentalTreatment]:
     """Pending treatments whose planned date has passed, oldest first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         TREATMENT_SELECT + " WHERE t.status IN ('planned', 'scheduled')"
