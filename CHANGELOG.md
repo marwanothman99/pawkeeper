@@ -5,6 +5,46 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-22
+
+### Added
+
+- Behaviour and training (schema 32): behaviour assessments score
+  an animal 0-5 on fear, aggression, anxiety, sociability and
+  handling in one context (`clinic`, `home`, `boarding`), recorded
+  by any active staff member - there is no behaviourist or trainer
+  role, so the assessor, trainer and incident reporter are named
+  staff of any role - with `behaviour-assessment trend` aggregating
+  first, latest, minimum, maximum, average and change per dimension
+  in SQL, optionally within one context. Training plans pursue one
+  goal by `positive_reinforcement`, `desensitisation`,
+  `counter_conditioning` or `other`, one open (active or paused)
+  plan per animal and goal, moving `active <-> paused` to
+  `completed` or `cancelled`; sessions log only while a plan is
+  active, never in the future or before it started, 5-240 minutes
+  scored 0-10, and `training-plan progress` compares the first
+  three sessions with the last three plus a least-squares slope per
+  session, while `training-plan overdue` lists open plans past
+  their review date. Behaviour incidents (bite, scratch, lunge,
+  escape, resource guarding, other) are graded 1-5; severity 4-5
+  requires explicit follow-up, resolves only by a staff member
+  other than the reporter, and while open blocks boarding
+  reservations and service bookings for that animal through one
+  shared guard. Typed `results_behaviour` shapes, health counts,
+  and assessments, plans, sessions and incidents export for the
+  record only.
+
+### Changed
+
+- Consolidation in the touched code, deleting the copies:
+  `common.fetch_limited` owns list limit validation and the LIMIT
+  clause for 34 typed list functions, `common.PAUSABLE_TRANSITIONS`
+  is the one active/paused/completed/cancelled machine wellness
+  enrolments and training plans share, `validation.parse_start_review`
+  validates the start/review date pair nutrition and training plans
+  carry, and `validation.parse_as_of` takes the due/overdue lists'
+  limit so the pair is checked in one place.
+
 ## [0.37.0] - 2026-12-22
 
 ### Added
