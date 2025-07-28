@@ -579,7 +579,7 @@ def test_behaviour_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
     ok_cli_as(db, ACTOR, "training-plan", "complete", "1")
     code, err = err_cli_as(db, ACTOR, capsys, "training-plan", "show", "99")
     assert code == 1 and "does not exist" in err
-    bad_argv = (*assess_argv[:13], "9", *assess_argv[14:])
+    bad_argv = (*assess_argv[:11], "9", *assess_argv[12:])
     code, err = err_cli_as(db, ACTOR, capsys, *bad_argv)
     assert code == 2 and "fear score" in err
 
