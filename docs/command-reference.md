@@ -855,6 +855,68 @@ named staff member or veterinarian carrying the clinical act.
 Heat cycles, matings, pregnancy checks, litters and neonates
 export for the record only.
 
+## behaviour-assessment / training-plan / training-session / behaviour-incident
+
+```text
+vetora behaviour-assessment record --animal-id ID --assessed-by ID
+                         --assessed-on YYYY-MM-DD
+                         --context clinic|home|boarding
+                         --fear N --aggression N --anxiety N
+                         --sociability N --handling N [--notes TEXT]
+vetora behaviour-assessment list [--animal-id ID] [--context CONTEXT]
+                         [--limit N]
+vetora behaviour-assessment trend --animal-id ID [--context CONTEXT]
+vetora training-plan add --animal-id ID --trainer-id ID --goal TEXT
+                         --method positive_reinforcement|desensitisation|
+                                  counter_conditioning|other
+                         --starts-on YYYY-MM-DD --review-on YYYY-MM-DD
+vetora training-plan list [--animal-id ID] [--status STATUS]
+                         [--trainer-id ID] [--limit N]
+vetora training-plan show ID
+vetora training-plan pause|resume|complete|cancel ID
+vetora training-plan overdue [--as-of YYYY-MM-DD] [--limit N]
+vetora training-plan progress ID
+vetora training-session log --plan-id ID --session-on YYYY-MM-DD
+                         --duration-minutes N [--location TEXT]
+                         --exercises TEXT --score N --trainer-id ID
+                         [--notes TEXT]
+vetora training-session list --plan-id ID [--limit N]
+vetora behaviour-incident report --animal-id ID --occurred-at ISO8601
+                         --kind bite|scratch|lunge|escape|
+                                resource_guarding|other
+                         --severity N [--context TEXT]
+                         --reported-by ID [--follow-up]
+vetora behaviour-incident list [--animal-id ID] [--kind KIND]
+                         [--open-only] [--limit N]
+vetora behaviour-incident show ID
+vetora behaviour-incident resolve ID --resolved-by ID [--at ISO8601]
+                         [--resolution TEXT]
+```
+
+Dimension scores are 0-5, assessed on a past date by any active
+staff member - there is no behaviourist or trainer role, so the
+assessor, trainer and reporter are named staff of any role.
+`trend` aggregates first, latest, minimum, maximum, average and
+change per dimension in SQL, within one context when `--context`
+is given, with nulls until an assessment exists. A training plan
+moves `active <-> paused` and either state to `completed` or
+`cancelled`, which are final; one open (active or paused) plan per
+animal and goal (case-insensitive), and the review date never
+predates the start. Sessions log only against an active plan, on
+a past date no earlier than the plan start, 5-240 minutes, scored
+0-10, by any active staff member. `progress` averages the first
+three and last three sessions (overlapping below six), reports
+the improvement and a least-squares slope per session, null below
+two sessions. `overdue` lists open plans whose review date has
+arrived with `days_overdue`. Incidents are graded 1-5 and never
+future-dated; severity 4-5 refuses without `--follow-up`, resolves
+only by a staff member other than the reporter, and while open
+blocks `boarding reserve` and `service-booking book` for that
+animal. In strict mode all behaviour mutations are open to any
+registered actor, with the named staff member carrying the act.
+Assessments, plans, sessions and incidents export for the record
+only.
+
 ## tele-consult
 
 ```text

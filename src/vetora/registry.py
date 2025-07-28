@@ -14,6 +14,7 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_results,
     result_getter,
 )
@@ -39,7 +40,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_email,
-    require_limit,
     require_positive_id,
     require_text,
     require_weight_grams,
@@ -95,15 +95,15 @@ get_owner = result_getter(
 
 
 def list_owners(store: Store, *, search: str | None = None, limit: int = 100) -> list[Owner]:
-    require_limit(limit)
     pattern = f"%{escape_like(search.strip())}%" if search and search.strip() else None
-    return fetch_results(
+    return fetch_limited(
         store,
         "SELECT id, full_name, email, phone, address, created_at FROM owners"
         " WHERE (? IS NULL OR full_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')"
-        " ORDER BY full_name, id LIMIT ?",
-        (pattern, pattern, pattern, limit),
-        convert=owner_from_row,
+        " ORDER BY full_name, id",
+        (pattern, pattern, pattern),
+        owner_from_row,
+        limit,
     )
 
 
@@ -174,17 +174,17 @@ get_animal = result_getter(
 
 
 def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100) -> list[Animal]:
-    require_limit(limit)
     if owner_id is not None:
         require_positive_id(owner_id, field="owner id")
-    return fetch_results(
+    return fetch_limited(
         store,
         "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
         " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
         " FROM animals a JOIN owners o ON o.id = a.owner_id"
-        " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id LIMIT ?",
-        (owner_id, owner_id, limit),
-        convert=animal_from_row,
+        " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id",
+        (owner_id, owner_id),
+        animal_from_row,
+        limit,
     )
 
 

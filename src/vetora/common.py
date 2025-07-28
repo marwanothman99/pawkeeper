@@ -15,6 +15,7 @@ from vetora.validation import (
     format_instant,
     overdue_days,
     require_actor,
+    require_limit,
     require_positive_id,
 )
 
@@ -43,6 +44,17 @@ def insert_or_conflict(store: Store, sql: str, params: tuple[Any, ...], *, confl
         return insert_row(store, sql, params)
     except sqlite3.IntegrityError as exc:
         raise ConflictError(conflict) from exc
+
+
+# The active/paused/completed/cancelled machine wellness enrolments
+# and training plans share: either open state completes or cancels,
+# and both closed states are final.
+PAUSABLE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("paused", "completed", "cancelled"),
+    "paused": ("active", "completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
 
 
 def require_transition(
@@ -211,6 +223,28 @@ def fetch_results(
 ) -> list[_Result]:
     """All rows of a query as typed results, for the list functions."""
     return [convert(row) for row in store.connection.execute(sql, params).fetchall()]
+
+
+def fetch_limited(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...] | dict[str, Any],
+    convert: Callable[[sqlite3.Row], _Result],
+    limit: int,
+) -> list[_Result]:
+    """A list query with its limit validated and bound in one place.
+
+    The shape every ``list_*`` shares: the caller writes the SELECT
+    and its filters and ordering, and the LIMIT clause - with the
+    positive-limit guard no list may forget - is appended here,
+    positional or named to match the caller's parameters.
+    """
+    require_limit(limit)
+    if isinstance(params, dict):
+        return fetch_results(
+            store, sql + " LIMIT :limit", {**params, "limit": limit}, convert=convert
+        )
+    return fetch_results(store, sql + " LIMIT ?", (*params, limit), convert=convert)
 
 
 def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sqlite3.Row], _Result]:

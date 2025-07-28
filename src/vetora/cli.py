@@ -18,6 +18,7 @@ from typing import Any
 
 from vetora import (
     __version__,
+    cli_behaviour,
     cli_billing,
     cli_boarding,
     cli_branches,
@@ -84,6 +85,12 @@ _HANDLER_MODULES = {
     ),
     cli_hospital: ("ward-cage", "admission", "observation", "fluid-order", "discharge-summary"),
     cli_breeding: ("heat-cycle", "mating", "pregnancy-check", "litter", "neonate", "breeding"),
+    cli_behaviour: (
+        "behaviour-assessment",
+        "training-plan",
+        "training-session",
+        "behaviour-incident",
+    ),
     cli_telemedicine: ("tele-consult",),
     cli_referrals: ("referral",),
     cli_communications: ("preference", "consent", "communication"),

@@ -14,7 +14,7 @@ from datetime import timedelta
 from vetora.branches import require_same_branch, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_results,
+    fetch_limited,
     insert_row,
     now_iso,
     result_getter,
@@ -34,7 +34,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -113,12 +112,12 @@ def list_waitlist(
 ) -> list[WaitlistEntry]:
     """Waiting entries first-come first-served unless a status is given."""
     require_choice(status, WAITLIST_STATUSES, field="status", include_value=False)
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
-        _SELECT + " WHERE (? IS NULL OR w.status = ?) ORDER BY w.created_at, w.id LIMIT ?",
-        (status, status, limit),
-        convert=waitlist_entry_from_row,
+        _SELECT + " WHERE (? IS NULL OR w.status = ?) ORDER BY w.created_at, w.id",
+        (status, status),
+        waitlist_entry_from_row,
+        limit,
     )
 
 

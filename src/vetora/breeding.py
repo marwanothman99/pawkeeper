@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from vetora.common import audit_now, fetch_results, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_active_staff, require_active_veterinarian
 from vetora.results_breeding import HeatCycle, Mating, heat_cycle_from_row, mating_from_row
@@ -34,7 +34,6 @@ from vetora.validation import (
     parse_past_date,
     require_actor,
     require_choice,
-    require_limit,
 )
 
 MATING_METHODS = ("natural", "ai", "frozen", "thawed")
@@ -177,15 +176,14 @@ get_heat_cycle = result_getter(HEAT_CYCLE_SELECT, "h", "heat cycle", heat_cycle_
 def list_heat_cycles(
     store: Store, *, animal_id: int | None = None, limit: int = 200
 ) -> list[HeatCycle]:
-    require_limit(limit)
     if animal_id is not None:
         get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        HEAT_CYCLE_SELECT + " WHERE (? IS NULL OR h.animal_id = ?)"
-        " ORDER BY h.started_on, h.id LIMIT ?",
-        (animal_id, animal_id, limit),
-        convert=heat_cycle_from_row,
+        HEAT_CYCLE_SELECT + " WHERE (? IS NULL OR h.animal_id = ?)" " ORDER BY h.started_on, h.id",
+        (animal_id, animal_id),
+        heat_cycle_from_row,
+        limit,
     )
 
 
@@ -273,15 +271,15 @@ def list_matings(
     limit: int = 200,
 ) -> list[Mating]:
     require_choice(method, MATING_METHODS, field="mating method", include_value=False)
-    require_limit(limit)
     for animal_id in (female_id, male_id):
         if animal_id is not None:
             get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         MATING_SELECT + " WHERE (? IS NULL OR m.female_id = ?)"
         " AND (? IS NULL OR m.male_id = ?) AND (? IS NULL OR m.method = ?)"
-        " ORDER BY m.mated_on, m.id LIMIT ?",
-        (female_id, female_id, male_id, male_id, method, method, limit),
-        convert=mating_from_row,
+        " ORDER BY m.mated_on, m.id",
+        (female_id, female_id, male_id, male_id, method, method),
+        mating_from_row,
+        limit,
     )

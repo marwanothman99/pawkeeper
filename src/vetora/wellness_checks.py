@@ -19,6 +19,7 @@ from typing import Any
 
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     now_iso,
@@ -41,7 +42,6 @@ from vetora.validation import (
     parse_past_or_today,
     require_actor,
     require_choice,
-    require_limit,
 )
 from vetora.wellness import get_protocol, list_protocol_items
 from vetora.wellness_enrolments import get_enrolment
@@ -167,13 +167,13 @@ get_check = result_getter(CHECK_SELECT, "c", "wellness check", check_from_row)
 
 
 def list_checks(store: Store, *, enrolment_id: int, limit: int = 200) -> list[WellnessCheck]:
-    require_limit(limit)
     get_enrolment(store, enrolment_id)
-    return fetch_results(
+    return fetch_limited(
         store,
-        CHECK_SELECT + " WHERE c.enrolment_id = ?" " ORDER BY c.checked_on DESC, c.id DESC LIMIT ?",
-        (enrolment_id, limit),
-        convert=check_from_row,
+        CHECK_SELECT + " WHERE c.enrolment_id = ?" " ORDER BY c.checked_on DESC, c.id DESC",
+        (enrolment_id,),
+        check_from_row,
+        limit,
     )
 
 

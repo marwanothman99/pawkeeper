@@ -229,9 +229,29 @@ def parse_date(value: str, *, field: str) -> date:
     return parsed
 
 
-def parse_as_of(value: str | None) -> date:
-    """An optional report date; today (UTC) when not given."""
+def parse_as_of(value: str | None, *, limit: int | None = None) -> date:
+    """An optional report date; today (UTC) when not given.
+
+    Due/overdue lists pass their ``limit`` so the pair every such
+    list validated - a positive limit and a real as-of date - is
+    checked in one place with one message each.
+    """
+    if limit is not None:
+        require_limit(limit)
     return parse_date(value, field="as of") if value else utc_today()
+
+
+def parse_start_review(starts_on: str, review_on: str) -> tuple[date, date]:
+    """A plan's start and review dates; review never predates start.
+
+    The pair nutrition and training plans both carry, validated
+    once so the two plan kinds cannot drift on the rule or wording.
+    """
+    starts = parse_date(starts_on, field="starts on")
+    review = parse_date(review_on, field="review on")
+    if review < starts:
+        raise ValidationError("review on must not be before starts on")
+    return starts, review
 
 
 def require_not_future(day: date, *, field: str) -> date:

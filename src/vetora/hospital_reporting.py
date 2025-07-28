@@ -18,7 +18,7 @@ from vetora.results_hospital import (
     census_from_row,
 )
 from vetora.store import Store
-from vetora.validation import parse_as_of, require_limit
+from vetora.validation import parse_as_of
 
 
 def ward_census(store: Store, *, branch: str | int | None = None) -> list[CensusRow]:
@@ -52,8 +52,7 @@ def overdue_admissions(
     store: Store, *, as_of: str | None = None, branch: str | int | None = None, limit: int = 200
 ) -> list[OverdueAdmission]:
     """Open admissions past their estimated discharge date, worst first."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     branch_id = branch_filter_id(store, branch)
     rows = fetch_results(
         store,

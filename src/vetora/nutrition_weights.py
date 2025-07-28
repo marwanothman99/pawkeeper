@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from vetora.common import (
     audit_now,
-    fetch_results,
+    fetch_limited,
     fetch_row,
     insert_row,
     now_iso,
@@ -29,7 +29,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 
@@ -129,12 +128,12 @@ def list_weight_entries(
     plan_id: int | None = None,
     limit: int = 200,
 ) -> list[WeightEntry]:
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         ENTRY_SELECT + " WHERE (:animal IS NULL OR w.animal_id = :animal)"
         " AND (:plan IS NULL OR w.plan_id = :plan)"
-        " ORDER BY w.recorded_on, w.id LIMIT :limit",
-        {"animal": animal_id, "plan": plan_id, "limit": limit},
-        convert=weight_entry_from_row,
+        " ORDER BY w.recorded_on, w.id",
+        {"animal": animal_id, "plan": plan_id},
+        weight_entry_from_row,
+        limit,
     )

@@ -17,6 +17,7 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     insert_row,
@@ -41,7 +42,6 @@ from vetora.validation import (
     require_actor,
     require_capacity_weight,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -256,13 +256,13 @@ def list_admissions(
     limit: int = 200,
 ) -> list[Admission]:
     require_choice(status, ADMISSION_STATUSES, field="status", include_value=False)
-    require_limit(limit)
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         ADMISSION_SELECT + " WHERE (? IS NULL OR a.animal_id = ?)"
         " AND (? IS NULL OR a.status = ?) AND (? IS NULL OR c.branch_id = ?)"
-        " ORDER BY a.admitted_at, a.id LIMIT ?",
-        (animal_id, animal_id, status, status, branch_id, branch_id, limit),
-        convert=admission_from_row,
+        " ORDER BY a.admitted_at, a.id",
+        (animal_id, animal_id, status, status, branch_id, branch_id),
+        admission_from_row,
+        limit,
     )

@@ -10,7 +10,8 @@ reserves one session - pending bookings plus sessions already used
 may not exceed the package total - and the session is consumed
 exactly once, on completion, never on check-in. The purchase kind
 must match the area kind, and the booking must start inside the
-purchase validity window.
+purchase validity window. An animal with an open severity 4-5
+behaviour incident cannot book at all (see ``behaviour_incidents``).
 """
 
 from __future__ import annotations
@@ -18,11 +19,12 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_results,
+    fetch_limited,
     insert_row,
     now_iso,
     refuse_overweight,
@@ -42,7 +44,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     utc_midnight,
 )
 
@@ -93,6 +94,7 @@ def book_service(
         raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
     with store.transaction():
         animal = get_animal(store, animal_id)
+        refuse_open_severe_incident(store, animal_id=animal_id, booking="service")
         area = get_service_area(store, area_id)
         if not area["active"]:
             raise InvalidStateError(f"service area {area['name']} is inactive")
@@ -173,14 +175,13 @@ def list_service_bookings(
     limit: int = 200,
 ) -> list[ServiceBooking]:
     require_choice(status, BOOKING_STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         midnight = utc_midnight(overlapping_date)
         day_start = format_instant(midnight)
         day_end = format_instant(midnight + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         _BOOKING_SELECT + " WHERE (:animal IS NULL OR s.animal_id = :animal)"
         " AND (:area IS NULL OR s.area_id = :area)"
@@ -188,7 +189,7 @@ def list_service_bookings(
         " AND (:branch IS NULL OR ar.branch_id = :branch)"
         " AND (:from_instant IS NULL OR (s.starts_at < :to_instant"
         " AND s.ends_at > :from_instant))"
-        " ORDER BY s.starts_at, s.id LIMIT :limit",
+        " ORDER BY s.starts_at, s.id",
         {
             "animal": animal_id,
             "area": area_id,
@@ -198,7 +199,8 @@ def list_service_bookings(
             "to_instant": day_end,
             "limit": limit,
         },
-        convert=service_booking_from_row,
+        service_booking_from_row,
+        limit,
     )
 
 

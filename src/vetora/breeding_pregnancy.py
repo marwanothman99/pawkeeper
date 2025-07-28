@@ -28,7 +28,14 @@ from datetime import timedelta
 from typing import cast
 
 from vetora.breeding import estimated_due, get_mating, require_intact_female
-from vetora.common import audit_now, fetch_results, insert_row, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_limited,
+    fetch_results,
+    insert_row,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_breeding import (
@@ -44,7 +51,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
 )
 
 CHECK_METHODS = ("ultrasound", "palpation", "xray", "hormone")
@@ -155,15 +161,15 @@ def list_pregnancy_checks(
     limit: int = 200,
 ) -> list[PregnancyCheck]:
     require_choice(result, CHECK_RESULTS, field="pregnancy check result", include_value=False)
-    require_limit(limit)
     if animal_id is not None:
         get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         PREGNANCY_CHECK_SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
-        " AND (? IS NULL OR p.result = ?) ORDER BY p.checked_on, p.id LIMIT ?",
-        (animal_id, animal_id, result, result, limit),
-        convert=pregnancy_check_from_row,
+        " AND (? IS NULL OR p.result = ?) ORDER BY p.checked_on, p.id",
+        (animal_id, animal_id, result, result),
+        pregnancy_check_from_row,
+        limit,
     )
 
 
@@ -182,8 +188,7 @@ def due_pregnancies(
     negative ``days_until_due`` until one of those happens.
     """
     require_bounded_int(within_days, field="within days", minimum=0, maximum=MAX_DUE_WINDOW_DAYS)
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     horizon = today + timedelta(days=within_days)
     rows = fetch_results(
         store,

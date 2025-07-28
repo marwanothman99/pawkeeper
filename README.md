@@ -471,6 +471,62 @@ vetora --db clinic.db --actor reception neonate add \
 vetora --db clinic.db breeding summary --animal-id 2
 ```
 
+## Behaviour and training
+
+A behaviour assessment scores an animal 0-5 on fear, aggression,
+anxiety, sociability and handling in one context (`clinic`, `home`
+or `boarding`), because context changes the animal in front of you;
+`behaviour-assessment trend` reports first, latest, minimum,
+maximum, average and change per dimension, optionally within one
+context. Any active staff member may assess, train or report an
+incident - there is no behaviourist or trainer role, and the person
+who handled the animal is named on the record. A training plan is
+one goal pursued by one method (`positive_reinforcement`,
+`desensitisation`, `counter_conditioning`, `other`); one open
+(active or paused) plan per animal and goal, sessions log only
+while the plan is active, 5-240 minutes scored 0-10, and
+`training-plan progress` compares the first three sessions with the
+last three plus a least-squares slope per session. Open plans past
+their review date list under `training-plan overdue`. A behaviour
+incident (bite, scratch, lunge, escape, resource guarding, other)
+is graded 1-5; severity 4-5 requires explicit follow-up, must be
+resolved by a different staff member than the reporter, and while
+open it blocks boarding reservations and service bookings for that
+animal.
+
+```bash
+vetora --db clinic.db --actor reception behaviour-assessment record \
+  --animal-id 2 --assessed-by 1 --assessed-on 2026-04-01 \
+  --context clinic --fear 4 --aggression 2 --anxiety 3 \
+  --sociability 2 --handling 3
+vetora --db clinic.db --actor reception behaviour-assessment record \
+  --animal-id 2 --assessed-by 1 --assessed-on 2026-04-20 \
+  --context clinic --fear 2 --aggression 1 --anxiety 2 \
+  --sociability 3 --handling 4
+vetora --db clinic.db behaviour-assessment trend --animal-id 2 \
+  --context clinic
+vetora --db clinic.db --actor reception training-plan add \
+  --animal-id 2 --trainer-id 1 --goal "calm handling" \
+  --method desensitisation --starts-on 2026-04-02 \
+  --review-on 2026-05-01
+vetora --db clinic.db --actor reception training-session log \
+  --plan-id 1 --session-on 2026-04-03 --duration-minutes 30 \
+  --exercises "paw handling" --score 4 --trainer-id 1
+vetora --db clinic.db --actor reception training-session log \
+  --plan-id 1 --session-on 2026-04-10 --duration-minutes 30 \
+  --exercises "paw handling" --score 7 --trainer-id 1
+vetora --db clinic.db training-plan progress 1
+vetora --db clinic.db training-plan overdue --as-of 2026-05-02
+vetora --db clinic.db --actor reception behaviour-incident report \
+  --animal-id 2 --occurred-at 2026-04-11T10:00:00Z --kind lunge \
+  --severity 3 --reported-by 1 --follow-up
+vetora --db clinic.db behaviour-incident list --animal-id 2 --open-only
+vetora --db clinic.db --actor reception behaviour-incident resolve 1 \
+  --resolved-by 1 --at 2026-04-12T10:00:00Z \
+  --resolution "handling plan revised"
+vetora --db clinic.db --actor reception training-plan complete 1
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

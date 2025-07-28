@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 
 from vetora.common import (
     audit_now,
-    fetch_results,
+    fetch_limited,
     insert_row,
     now_iso,
     result_getter,
@@ -35,7 +35,6 @@ from vetora.validation import (
     parse_date,
     require_actor,
     require_choice,
-    require_limit,
 )
 
 PURCHASE_STATUSES = ("active", "exhausted", "expired", "cancelled")
@@ -95,13 +94,13 @@ def list_package_purchases(
     limit: int = 200,
 ) -> list[PackagePurchase]:
     require_choice(status, PURCHASE_STATUSES, field="status")
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         _PURCHASE_SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
-        " AND (? IS NULL OR p.status = ?) ORDER BY p.expires_on, p.id LIMIT ?",
-        (animal_id, animal_id, status, status, limit),
-        convert=package_purchase_from_row,
+        " AND (? IS NULL OR p.status = ?) ORDER BY p.expires_on, p.id",
+        (animal_id, animal_id, status, status),
+        package_purchase_from_row,
+        limit,
     )
 
 

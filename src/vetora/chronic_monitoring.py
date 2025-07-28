@@ -21,6 +21,7 @@ from vetora.chronic import get_condition, require_open_condition
 from vetora.chronic_metrics import METRICS, require_metric_unit, require_value_milli
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_result,
     fetch_results,
     insert_or_conflict,
@@ -45,7 +46,6 @@ from vetora.validation import (
     parse_past_date,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -139,14 +139,14 @@ def list_readings(
 ) -> list[MonitoringReading]:
     get_condition(store, condition_id)
     require_choice(metric, METRICS, field="metric", include_value=False)
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         READING_SELECT + " WHERE r.condition_id = :condition"
         " AND (:metric IS NULL OR r.metric = :metric)"
-        " ORDER BY r.recorded_at DESC, r.id DESC LIMIT :limit",
-        {"condition": condition_id, "metric": metric, "limit": limit},
-        convert=reading_from_row,
+        " ORDER BY r.recorded_at DESC, r.id DESC",
+        {"condition": condition_id, "metric": metric},
+        reading_from_row,
+        limit,
     )
 
 
@@ -245,10 +245,10 @@ def end_flare(
 
 def list_flares(store: Store, *, condition_id: int, limit: int = 200) -> list[FlareEpisode]:
     get_condition(store, condition_id)
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
-        FLARE_SELECT + " WHERE condition_id = ?" " ORDER BY started_on DESC, id DESC LIMIT ?",
-        (condition_id, limit),
-        convert=flare_from_row,
+        FLARE_SELECT + " WHERE condition_id = ?" " ORDER BY started_on DESC, id DESC",
+        (condition_id,),
+        flare_from_row,
+        limit,
     )

@@ -248,8 +248,7 @@ def awaiting_referrals(
     window has passed and the expire sweep has not run yet.
     """
     require_choice(urgency, URGENCIES, field="urgency")
-    require_limit(limit)
-    day = parse_as_of(as_of)
+    day = parse_as_of(as_of, limit=limit)
     filters = {
         "urgency": urgency,
         "destination": branch_filter_id(store, to_branch),

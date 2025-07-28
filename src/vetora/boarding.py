@@ -5,7 +5,9 @@ species in the same overlapping window, never takes an animal heavier
 than its limit, and an isolation kennel holds exactly one animal
 regardless of its nominal capacity. An animal cannot be in two places:
 overlapping stays for the same animal conflict across all kennels.
-Cancelled and checked-out stays free their space. Kennels belong to a
+Cancelled and checked-out stays free their space. An animal with an
+open severity 4-5 behaviour incident cannot reserve at all (see
+``behaviour_incidents``). Kennels belong to a
 branch (names unique per branch); a stay's branch is its kennel's, and
 animals are network-wide, so an animal can board at any site.
 """
@@ -15,10 +17,12 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
+from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     insert_row,
@@ -39,7 +43,6 @@ from vetora.validation import (
     require_actor,
     require_capacity_weight,
     require_choice,
-    require_limit,
     require_text,
     utc_midnight,
 )
@@ -134,6 +137,7 @@ def reserve_stay(
     clean_medication = optional_text(medication_notes, field="medication notes", max_length=1000)
     with store.transaction():
         animal = get_animal(store, animal_id)
+        refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
         kennel = get_kennel(store, kennel_id)
         resolve_branch(store, kennel["branch_id"], require_active=True)
         refuse_overweight(
@@ -207,20 +211,19 @@ def list_stays(
     limit: int = 200,
 ) -> list[BoardingStay]:
     require_choice(status, STAY_STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if overlapping_date is not None:
         start = utc_midnight(overlapping_date)
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_results(
+    return fetch_limited(
         store,
         _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
         " AND (? IS NULL OR b.status = ?)"
         " AND (? IS NULL OR k.branch_id = ?)"
         " AND (? IS NULL OR (b.starts_at < ? AND b.ends_at > ?))"
-        " ORDER BY b.starts_at, b.id LIMIT ?",
+        " ORDER BY b.starts_at, b.id",
         (
             kennel_id,
             kennel_id,
@@ -231,9 +234,9 @@ def list_stays(
             day_start,
             day_end,
             day_start,
-            limit,
         ),
-        convert=boarding_stay_from_row,
+        boarding_stay_from_row,
+        limit,
     )
 
 

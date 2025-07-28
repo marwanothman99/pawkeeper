@@ -17,6 +17,7 @@ from datetime import timedelta
 
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_results,
     insert_or_conflict,
     now_iso,
@@ -37,7 +38,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -119,15 +119,15 @@ def list_treatments(
     limit: int = 200,
 ) -> list[ParasiteTreatment]:
     require_choice(kind, PARASITE_KINDS, field="parasite kind", include_value=False)
-    require_limit(limit)
     get_animal(store, animal_id)
-    return fetch_results(
+    return fetch_limited(
         store,
         TREATMENT_SELECT + " WHERE t.animal_id = :animal"
         " AND (:kind IS NULL OR t.kind = :kind)"
-        " ORDER BY t.administered_on DESC, t.id DESC LIMIT :limit",
-        {"animal": animal_id, "kind": kind, "limit": limit},
-        convert=treatment_from_row,
+        " ORDER BY t.administered_on DESC, t.id DESC",
+        {"animal": animal_id, "kind": kind},
+        treatment_from_row,
+        limit,
     )
 
 
@@ -135,8 +135,7 @@ def treatments_due(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[ParasiteDue]:
     """Latest cover per animal and kind whose next dose has arrived."""
-    require_limit(limit)
-    today = parse_as_of(as_of)
+    today = parse_as_of(as_of, limit=limit)
     rows = fetch_results(
         store,
         "WITH latest AS ("  # noqa: S608 - closed literal SELECT

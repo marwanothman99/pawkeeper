@@ -16,6 +16,7 @@ from typing import Literal, overload
 
 from vetora.common import (
     audit_now,
+    fetch_limited,
     fetch_result,
     fetch_results,
     insert_or_conflict,
@@ -44,7 +45,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     require_positive_id,
     require_text,
     require_weight_grams,
@@ -125,13 +125,13 @@ def list_visits(
 ) -> list[Visit]:
     if status is not None:
         require_choice(status, ("open", "closed"), field="status")
-    require_limit(limit)
-    return fetch_results(
+    return fetch_limited(
         store,
         _VISIT_SELECT + " WHERE (? IS NULL OR v.animal_id = ?)"
-        " AND (? IS NULL OR v.status = ?) ORDER BY v.started_at DESC, v.id DESC LIMIT ?",
-        (animal_id, animal_id, status, status, limit),
-        convert=visit_from_row,
+        " AND (? IS NULL OR v.status = ?) ORDER BY v.started_at DESC, v.id DESC",
+        (animal_id, animal_id, status, status),
+        visit_from_row,
+        limit,
     )
 
 

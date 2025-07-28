@@ -16,6 +16,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     apply_transition,
     audit_now,
+    fetch_limited,
     fetch_result,
     fetch_results,
     insert_row,
@@ -40,7 +41,6 @@ from vetora.validation import (
     parse_date,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -125,20 +125,20 @@ def list_care_plans(
     limit: int = 200,
 ) -> list[CarePlan]:
     require_choice(status, PLAN_STATUSES, field="status", include_value=False)
-    require_limit(limit)
     cutoff = (
         parse_date(due_on_or_before, field="due on or before").isoformat()
         if due_on_or_before
         else None
     )
-    return fetch_results(
+    return fetch_limited(
         store,
         _SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
         " AND (? IS NULL OR p.status = ?)"
         " AND (? IS NULL OR p.next_due_on <= ?)"
-        " ORDER BY p.next_due_on, p.id LIMIT ?",
-        (animal_id, animal_id, status, status, cutoff, cutoff, limit),
-        convert=care_plan_from_row,
+        " ORDER BY p.next_due_on, p.id",
+        (animal_id, animal_id, status, status, cutoff, cutoff),
+        care_plan_from_row,
+        limit,
     )
 
 

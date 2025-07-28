@@ -51,7 +51,10 @@ forge an inpatient stay, its charted vitals and the discharge
 decision behind both. Heat cycles, matings, pregnancy checks,
 litters and neonates likewise export for the record only;
 recreating them would forge parentage, a pregnancy diagnosis and
-the birth counts behind a survival figure.
+the birth counts behind a survival figure. Behaviour assessments,
+training plans and sessions and behaviour incidents export for the
+record only too; recreating them would forge dimension scores, a
+progress history and the segregation behind a resolved incident.
 Import lives in ``vetora.transfer_import``.
 """
 
@@ -292,6 +295,18 @@ ENTITY_QUERIES: dict[str, str] = {
     "neonates": "SELECT id, litter_id, animal_id, sex,"
     " birth_weight_grams, status, notes, created_by, created_at"
     " FROM neonates ORDER BY id",
+    "behaviour_assessments": "SELECT id, animal_id, assessed_by, assessed_on,"
+    " context, fear_score, aggression_score, anxiety_score, sociability_score,"
+    " handling_score, notes, created_by, created_at"
+    " FROM behaviour_assessments ORDER BY id",
+    "training_plans": "SELECT id, animal_id, trainer_id, goal, method, status,"
+    " starts_on, review_on, created_by, created_at FROM training_plans ORDER BY id",
+    "training_sessions": "SELECT id, plan_id, session_on, duration_minutes,"
+    " location, exercises, score, trainer_id, notes, created_by, created_at"
+    " FROM training_sessions ORDER BY id",
+    "behaviour_incidents": "SELECT id, animal_id, occurred_at, kind, severity,"
+    " context, reported_by, follow_up_required, resolved_at, resolved_by,"
+    " resolution, created_by, created_at FROM behaviour_incidents ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
