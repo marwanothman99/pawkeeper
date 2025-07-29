@@ -28,10 +28,10 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     fetch_limited,
+    fetch_overdue,
     insert_row,
     now_iso,
     result_getter,
-    with_days_overdue,
 )
 from vetora.errors import ValidationError
 from vetora.money import parse_cents, require_non_negative
@@ -42,7 +42,6 @@ from vetora.store import Store
 from vetora.validation import (
     format_instant,
     optional_text,
-    parse_as_of,
     parse_instant,
     require_actor,
     require_bounded_int,
@@ -281,16 +280,17 @@ def overdue_follow_ups(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueFollowUp]:
     """Completed visits whose follow-up date has arrived, oldest first."""
-    today = parse_as_of(as_of, limit=limit)
-    rows = fetch_limited(
-        store,
-        HOME_VISIT_SELECT + " WHERE oc.follow_up_required = 1"
-        " AND oc.follow_up_by <= ? ORDER BY oc.follow_up_by, v.id",
-        (today.isoformat(),),
-        home_visit_from_row,
-        limit,
-    )
     return cast(
         list[OverdueFollowUp],
-        with_days_overdue(rows, today, due_field="follow_up_by", field="follow up by"),
+        fetch_overdue(
+            store,
+            HOME_VISIT_SELECT + " WHERE oc.follow_up_required = 1"
+            " AND oc.follow_up_by <= :today ORDER BY oc.follow_up_by, v.id",
+            {},
+            home_visit_from_row,
+            as_of=as_of,
+            limit=limit,
+            due_field="follow_up_by",
+            field="follow up by",
+        ),
     )

@@ -22,12 +22,11 @@ from vetora.common import (
     audit_now,
     audit_status,
     fetch_limited,
-    fetch_results,
+    fetch_overdue,
     insert_or_conflict,
     now_iso,
     require_transition,
     result_getter,
-    with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
@@ -39,7 +38,6 @@ from vetora.results_chronic import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_as_of,
     parse_date,
     parse_past_date,
     parse_past_or_today,
@@ -261,12 +259,14 @@ def conditions_review_due(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[ReviewDueCondition]:
     """Open conditions whose review date has arrived, most overdue first."""
-    today = parse_as_of(as_of, limit=limit)
-    rows = fetch_results(
+    return fetch_overdue(
         store,
         CONDITION_SELECT + " WHERE c.status != 'resolved'"
-        " AND c.next_review_on <= ? ORDER BY c.next_review_on, c.id LIMIT ?",
-        (today.isoformat(), limit),
-        convert=condition_from_row,
+        " AND c.next_review_on <= :today ORDER BY c.next_review_on, c.id",
+        {},
+        condition_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="next_review_on",
+        field="next review on",
     )
-    return with_days_overdue(rows, today, due_field="next_review_on", field="next review on")

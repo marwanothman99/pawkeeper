@@ -18,11 +18,10 @@ from datetime import timedelta
 from vetora.common import (
     audit_now,
     fetch_limited,
-    fetch_results,
+    fetch_overdue,
     insert_or_conflict,
     now_iso,
     result_getter,
-    with_days_overdue,
 )
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_wellness import (
@@ -33,7 +32,6 @@ from vetora.results_wellness import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_as_of,
     parse_past_or_today,
     require_actor,
     require_bounded_int,
@@ -135,8 +133,7 @@ def treatments_due(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[ParasiteDue]:
     """Latest cover per animal and kind whose next dose has arrived."""
-    today = parse_as_of(as_of, limit=limit)
-    rows = fetch_results(
+    return fetch_overdue(
         store,
         "WITH latest AS ("  # noqa: S608 - closed literal SELECT
         " SELECT animal_id, kind, MAX(administered_on) AS last_given"
@@ -144,8 +141,11 @@ def treatments_due(
         + TREATMENT_SELECT
         + " JOIN latest ON latest.animal_id = t.animal_id"
         " AND latest.kind = t.kind AND latest.last_given = t.administered_on"
-        " WHERE t.next_due_on <= ? ORDER BY t.next_due_on, t.id LIMIT ?",
-        (today.isoformat(), limit),
-        convert=treatment_from_row,
+        " WHERE t.next_due_on <= :today ORDER BY t.next_due_on, t.id",
+        {},
+        treatment_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="next_due_on",
+        field="next due on",
     )
-    return with_days_overdue(rows, today, due_field="next_due_on", field="next due on")

@@ -22,11 +22,11 @@ from datetime import date, timedelta
 from vetora.common import (
     audit_now,
     audit_status,
+    fetch_overdue,
     fetch_result,
     fetch_results,
     insert_row,
     now_iso,
-    with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
@@ -134,15 +134,17 @@ def overdue_reviews(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueReview]:
     """Active plans whose review date has passed, most overdue first."""
-    today = parse_as_of(as_of, limit=limit)
-    plans = fetch_results(
+    return fetch_overdue(
         store,
-        PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < ?"
-        " ORDER BY p.review_on, p.id LIMIT ?",
-        (today.isoformat(), limit),
-        convert=nutrition_plan_from_row,
+        PLAN_SELECT + " WHERE p.status = 'active' AND p.review_on < :today"
+        " ORDER BY p.review_on, p.id",
+        {},
+        nutrition_plan_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="review_on",
+        field="review on",
     )
-    return with_days_overdue(plans, today, due_field="review_on", field="review on")
 
 
 def list_plan_reviews(store: Store, *, plan_id: int) -> list[PlanReview]:

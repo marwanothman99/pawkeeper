@@ -23,12 +23,11 @@ from vetora.common import (
     audit_now,
     audit_status,
     fetch_limited,
-    fetch_results,
+    fetch_overdue,
     insert_row,
     now_iso,
     require_transition,
     result_getter,
-    with_days_overdue,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
@@ -42,7 +41,6 @@ from vetora.results_behaviour import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_as_of,
     parse_date,
     parse_past_date,
     parse_start_review,
@@ -198,15 +196,17 @@ def overdue_training_plans(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueTrainingPlan]:
     """Open plans whose review date has arrived, most overdue first."""
-    today = parse_as_of(as_of, limit=limit)
-    rows = fetch_results(
+    return fetch_overdue(
         store,
         PLAN_SELECT + " WHERE p.status IN ('active', 'paused')"
-        " AND p.review_on <= ? ORDER BY p.review_on, p.id LIMIT ?",
-        (today.isoformat(), limit),
-        convert=plan_from_row,
+        " AND p.review_on <= :today ORDER BY p.review_on, p.id",
+        {},
+        plan_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="review_on",
+        field="review on",
     )
-    return with_days_overdue(rows, today, due_field="review_on", field="review on")
 
 
 def log_training_session(
