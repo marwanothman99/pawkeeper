@@ -155,6 +155,7 @@ _ANY_ACTOR = _pairs(
         "training-plan": ("add", "pause", "resume", "complete", "cancel"),
         "training-session": ("log",),
         "behaviour-incident": ("report", "resolve"),
+        "home-visit": ("add", "depart", "arrive", "complete", "cancel", "no-show"),
         "referral": (
             "create",
             "send",
@@ -271,6 +272,14 @@ _READS = _pairs(
         "training-plan": ("list", "show", "overdue", "progress"),
         "training-session": ("list",),
         "behaviour-incident": ("list", "show"),
+        "home-visit": (
+            "list",
+            "show",
+            "upcoming",
+            "follow-up-overdue",
+            "staff-workload",
+            "branch-workload",
+        ),
         "tele-consult": ("list", "show", "consents", "notes"),
         "referral": ("list", "show", "documents", "notes", "awaiting"),
         "preference": ("show",),

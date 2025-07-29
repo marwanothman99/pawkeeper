@@ -17,8 +17,8 @@ keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
 future appointments, active boarding stays, open admissions,
-open referrals (in either direction) or open purchase orders
-still depend on the site,
+open referrals (in either direction), open purchase orders or
+future home visits still depend on the site,
 and the main branch cannot be deactivated at all, because it is the
 default every branch-less command resolves to. Reactivation is always
 allowed. The timezone is recorded for display and planning; instants
@@ -234,13 +234,18 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         "   WHERE branch_id = ? AND status != 'locked') AS open_timesheets,"
         " (SELECT COUNT(*) FROM admissions a JOIN ward_cages c ON c.id = a.cage_id"
         "   WHERE c.branch_id = ?"
-        "   AND a.status IN ('admitted', 'stable', 'critical')) AS open_admissions",
+        "   AND a.status IN ('admitted', 'stable', 'critical')) AS open_admissions,"
+        " (SELECT COUNT(*) FROM home_visits"
+        "   WHERE branch_id = ?"
+        "   AND status IN ('scheduled', 'en_route', 'in_progress')"
+        "   AND scheduled_end > ?) AS home_visits",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
         + (branch_id, branch_id)
         + (branch_id, branch_id)
-        + (branch_id,),
+        + (branch_id,)
+        + (branch_id, now),
     ).fetchone()
     labels = (
         ("appointments", "future appointment(s)"),
@@ -253,6 +258,7 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         ("open_purchase_orders", "open purchase order(s)"),
         ("open_timesheets", "open timesheet period(s)"),
         ("open_admissions", "open admission(s)"),
+        ("home_visits", "future home visit(s)"),
     )
     blockers = [f"{counts[key]} {label}" for key, label in labels if int(counts[key])]
     return blockers
