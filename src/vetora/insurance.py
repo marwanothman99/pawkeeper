@@ -13,20 +13,29 @@ case-insensitive substring of a claim line's description.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.common import (
     audit_now,
-    bool_fields,
-    fetch_bool_dicts,
+    fetch_limited,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
+    require_transition,
     result_getter,
-    row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.money import add_formatted_cents, parse_cents, require_non_negative
+from vetora.money import parse_cents, require_non_negative
 from vetora.registry import get_animal
+from vetora.results_insurance import (
+    ExclusionAdded,
+    Insurer,
+    Policy,
+    PolicyDetail,
+    exclusion_from_row,
+    insurer_from_row,
+    policy_from_row,
+    usage_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     optional_phone,
@@ -35,7 +44,6 @@ from vetora.validation import (
     require_actor,
     require_choice,
     require_email,
-    require_limit,
     require_text,
 )
 
@@ -59,7 +67,7 @@ def create_insurer(
     name: str,
     email: str | None = None,
     phone: str | None = None,
-) -> dict[str, Any]:
+) -> Insurer:
     actor = require_actor(actor)
     clean_name = require_text(name, field="insurer name", max_length=120)
     clean_email = require_email(email, field="insurer email") if email else None
@@ -75,25 +83,21 @@ def create_insurer(
     return get_insurer(store, insurer_id)
 
 
-get_insurer = result_getter(
-    "SELECT id, name, email, phone, active, created_at FROM insurers",
-    "",
-    "insurer",
-    lambda row: bool_fields(row, "active"),
-)
+_INSURER_SELECT = "SELECT id, name, email, phone, active, created_at FROM insurers"
+
+get_insurer = result_getter(_INSURER_SELECT, "", "insurer", insurer_from_row)
 
 
-def list_insurers(store: Store, *, include_inactive: bool = False) -> list[dict[str, Any]]:
-    return fetch_bool_dicts(
+def list_insurers(store: Store, *, include_inactive: bool = False) -> list[Insurer]:
+    return fetch_results(
         store,
-        "SELECT id, name, email, phone, active, created_at FROM insurers"
-        " WHERE (? = 1 OR active = 1) ORDER BY name, id",
+        _INSURER_SELECT + " WHERE (? = 1 OR active = 1) ORDER BY name, id",
         (1 if include_inactive else 0,),
-        "active",
+        convert=insurer_from_row,
     )
 
 
-def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str, Any]:
+def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> Insurer:
     actor = require_actor(actor)
     with store.transaction():
         insurer = get_insurer(store, insurer_id)
@@ -112,10 +116,6 @@ def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> dict[str
     return get_insurer(store, insurer_id)
 
 
-def _policy_money(row: dict[str, Any]) -> dict[str, Any]:
-    return add_formatted_cents(row, "annual_limit_cents", "deductible_cents", "excess_cents")
-
-
 def create_policy(
     store: Store,
     *,
@@ -132,7 +132,7 @@ def create_policy(
     ends_on: str,
     exclusion_codes: tuple[str, ...] = (),
     exclusion_texts: tuple[str, ...] = (),
-) -> dict[str, Any]:
+) -> PolicyDetail:
     actor = require_actor(actor)
     clean_number = require_text(policy_number, field="policy number", max_length=64)
     if not 1 <= coverage_percent <= 100:
@@ -207,7 +207,7 @@ def _insert_exclusion(store: Store, policy_id: int, kind: str, pattern: str) -> 
 
 def add_exclusion(
     store: Store, *, actor: str, policy_id: int, kind: str, pattern: str
-) -> dict[str, Any]:
+) -> ExclusionAdded:
     actor = require_actor(actor)
     cleaned = _clean_exclusion(kind, pattern)
     with store.transaction():
@@ -219,12 +219,7 @@ def add_exclusion(
     return {"id": exclusion_id, "policy_id": policy_id, "kind": kind, "pattern": cleaned}
 
 
-get_policy = result_getter(
-    _POLICY_SELECT,
-    "p",
-    "policy",
-    lambda row: _policy_money(row_dict(row)),
-)
+get_policy = result_getter(_POLICY_SELECT, "p", "policy", policy_from_row)
 
 
 def list_policies(
@@ -234,25 +229,29 @@ def list_policies(
     insurer_id: int | None = None,
     status: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[Policy]:
     require_choice(status, POLICY_STATUSES, field="status")
-    require_limit(limit)
-    rows = store.connection.execute(
+    return fetch_limited(
+        store,
         _POLICY_SELECT + " WHERE (? IS NULL OR p.animal_id = ?) AND (? IS NULL OR p.insurer_id = ?)"
-        " AND (? IS NULL OR p.status = ?) ORDER BY p.ends_on, p.id LIMIT ?",
-        (animal_id, animal_id, insurer_id, insurer_id, status, status, limit),
-    ).fetchall()
-    return [_policy_money(row_dict(row)) for row in rows]
+        " AND (? IS NULL OR p.status = ?) ORDER BY p.ends_on, p.id",
+        (animal_id, animal_id, insurer_id, insurer_id, status, status),
+        policy_from_row,
+        limit,
+    )
 
 
-def policy_detail(store: Store, policy_id: int) -> dict[str, Any]:
+def policy_detail(store: Store, policy_id: int) -> PolicyDetail:
     policy = get_policy(store, policy_id)
-    exclusions = store.connection.execute(
+    exclusions = fetch_results(
+        store,
         "SELECT id, policy_id, kind, pattern, created_at FROM policy_exclusions"
         " WHERE policy_id = ? ORDER BY kind, pattern, id",
         (policy_id,),
-    ).fetchall()
-    usage = store.connection.execute(
+        convert=exclusion_from_row,
+    )
+    usage = fetch_result(
+        store,
         "SELECT COUNT(*) AS claims,"
         " COALESCE(SUM(CASE WHEN status IN ('submitted', 'under_review')"
         "   THEN eligible_cents WHEN approved_cents IS NOT NULL"
@@ -261,17 +260,15 @@ def policy_detail(store: Store, policy_id: int) -> dict[str, Any]:
         " FROM claims WHERE policy_id = ? AND status NOT IN ('draft', 'denied')"
         " AND NOT (status = 'closed' AND approved_cents IS NULL)",
         (policy_id,),
-    ).fetchone()
-    return {
-        "policy": policy,
-        "exclusions": [row_dict(row) for row in exclusions],
-        "usage": row_dict(usage),
-    }
+        missing=f"policy {policy_id} does not exist",
+        convert=usage_from_row,
+    )
+    return {"policy": policy, "exclusions": exclusions, "usage": usage}
 
 
 def set_policy_status(
     store: Store, *, actor: str, policy_id: int, status: str, reason: str | None = None
-) -> dict[str, Any]:
+) -> Policy:
     """Move a policy active <-> lapsed, or to cancelled (final)."""
     actor = require_actor(actor)
     require_choice(status, POLICY_STATUSES, field="status")
@@ -280,14 +277,16 @@ def set_policy_status(
         raise ValidationError(f"a {status} policy needs a reason")
     with store.transaction():
         policy = get_policy(store, policy_id)
-        current = str(policy["status"])
-        allowed = {
-            "active": ("lapsed", "cancelled"),
-            "lapsed": ("active", "cancelled"),
-            "cancelled": (),
-        }
-        if status not in allowed[current]:
-            raise InvalidStateError(f"policy {policy_id} is {current}; cannot become {status}")
+        require_transition(
+            {
+                "active": ("lapsed", "cancelled"),
+                "lapsed": ("active", "cancelled"),
+                "cancelled": (),
+            },
+            f"policy {policy_id}",
+            policy["status"],
+            status,
+        )
         store.connection.execute(
             "UPDATE policies SET status = ?, status_reason = ? WHERE id = ?",
             (status, clean_reason, policy_id),

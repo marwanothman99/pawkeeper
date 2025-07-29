@@ -13,15 +13,15 @@ from __future__ import annotations
 
 import calendar
 from datetime import date
-from typing import Any
 
+from vetora.results_insurance import Policy
 from vetora.store import Store
 from vetora.validation import parse_date
 
 
-def _policy_year(policy: dict[str, Any], incident: date) -> tuple[str, str]:
+def _policy_year(policy: Policy, incident: date) -> tuple[str, str]:
     """The policy-year window [start, end) containing the incident."""
-    start = parse_date(str(policy["starts_on"]), field="starts on")
+    start = parse_date(policy["starts_on"], field="starts on")
 
     def anniversary(years: int) -> date:
         year = start.year + years
@@ -36,7 +36,7 @@ def _policy_year(policy: dict[str, Any], incident: date) -> tuple[str, str]:
 
 def recompute_eligibility(
     store: Store,
-    policy: dict[str, Any],
+    policy: Policy,
     *,
     claim_id: int | None,
     incident_on: str,

@@ -1,0 +1,90 @@
+"""Typed insurance result shapes; see ``vetora.results``.
+
+Keys mirror the insurer and policy SELECT lists plus the derived
+shapes presented beside them: a policy's formatted money twins of
+its stored cents, its exclusions and claim usage in the detail
+composite, and the exclusion acknowledgement ``add_exclusion``
+returns. The policy converter derives the money twins; the rest are
+plain ``row_converter`` shapes, the insurer's presenting its 0/1
+active flag as a boolean.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import TypedDict, cast
+
+from vetora.common import row_converter
+from vetora.money import add_formatted_cents
+
+
+class Insurer(TypedDict):
+    id: int
+    name: str
+    email: str | None
+    phone: str | None
+    active: bool
+    created_at: str
+
+
+class Policy(TypedDict):
+    id: int
+    insurer_id: int
+    insurer_name: str
+    animal_id: int
+    animal_name: str
+    owner_id: int
+    policy_number: str
+    coverage_percent: int
+    annual_limit_cents: int
+    annual_limit: str
+    deductible_cents: int
+    deductible: str
+    excess_cents: int
+    excess: str
+    copay_percent: int
+    starts_on: str
+    ends_on: str
+    status: str
+    status_reason: str | None
+    created_by: str
+    created_at: str
+
+
+class PolicyExclusion(TypedDict):
+    id: int
+    policy_id: int
+    kind: str
+    pattern: str
+    created_at: str
+
+
+class ExclusionAdded(TypedDict):
+    id: int
+    policy_id: int
+    kind: str
+    pattern: str
+
+
+class PolicyUsage(TypedDict):
+    claims: int
+    committed_cents: int
+    deductible_applied_cents: int
+
+
+class PolicyDetail(TypedDict):
+    policy: Policy
+    exclusions: list[PolicyExclusion]
+    usage: PolicyUsage
+
+
+def policy_from_row(row: sqlite3.Row) -> Policy:
+    return cast(
+        Policy,
+        add_formatted_cents(dict(row), "annual_limit_cents", "deductible_cents", "excess_cents"),
+    )
+
+
+insurer_from_row = row_converter(Insurer, "active")
+exclusion_from_row = row_converter(PolicyExclusion)
+usage_from_row = row_converter(PolicyUsage)
