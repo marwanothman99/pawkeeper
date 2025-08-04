@@ -13,8 +13,10 @@ from vetora.cli_dispatch import (
     add_group,
     add_instant_argument,
     add_limit_argument,
+    add_period_arguments,
     add_status_argument,
     table_handler,
+    transition_specs,
 )
 from vetora.home_visit_lifecycle import transition_home_visit
 from vetora.home_visit_reporting import branch_workload, staff_workload
@@ -89,8 +91,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(overdue)
     for verb, noun in (("staff-workload", "staff member"), ("branch-workload", "branch")):
         workload = visit.add_parser(verb, help=f"home visit workload per {noun}")
-        add_date_argument(workload, "--from", dest="from_date")
-        add_date_argument(workload, "--to", dest="to_date")
+        add_period_arguments(workload)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {
@@ -119,15 +120,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
         False,
     ),
     ("home-visit", "show"): (get_home_visit, ("visit_id",), False),
-    **{
-        ("home-visit", verb): (
-            transition_home_visit,
-            ("visit_id", *extra),
-            True,
-            {"new_status": status},
-        )
-        for verb, (status, extra) in _TRANSITION_VERBS.items()
-    },
+    **transition_specs("home-visit", _TRANSITION_VERBS, transition_home_visit, "visit_id"),
     ("home-visit", "upcoming"): (upcoming_home_visits, ("as_of", "days", "limit"), False),
     ("home-visit", "follow-up-overdue"): (overdue_follow_ups, ("as_of", "limit"), False),
     ("home-visit", "staff-workload"): (staff_workload, ("from_date", "to_date"), False),

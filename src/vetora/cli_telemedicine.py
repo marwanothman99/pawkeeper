@@ -13,6 +13,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     table_handler,
+    transition_specs,
 )
 from vetora.telemedicine import (
     CHANNELS,
@@ -126,15 +127,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
         True,
     ),
     ("tele-consult", "consents"): (list_consents, ("consult_id",), False),
-    **{
-        ("tele-consult", verb): (
-            transition_tele_consult,
-            ("consult_id", *extra),
-            True,
-            {"new_status": status},
-        )
-        for verb, (status, extra) in _TRANSITION_VERBS.items()
-    },
+    **transition_specs("tele-consult", _TRANSITION_VERBS, transition_tele_consult, "consult_id"),
     ("tele-consult", "note"): (add_note, ("consult_id", "kind", "body"), True),
     ("tele-consult", "notes"): (list_notes, ("consult_id",), False),
 }

@@ -127,6 +127,24 @@ def status_specs(
     }
 
 
+def transition_specs(
+    command: str,
+    verbs: dict[str, tuple[str, tuple[str, ...]]],
+    function: Callable[..., Any],
+    id_field: str,
+) -> dict[tuple[str, str], Spec]:
+    """Dispatch specs for lifecycle verbs with verb-specific inputs.
+
+    Each verb implies its target status and names the extra dests it
+    carries beyond the record id - the table tele consults, referrals
+    and home visits each expanded by hand before.
+    """
+    return {
+        (command, verb): (function, (id_field, *extra), True, {"new_status": status})
+        for verb, (status, extra) in verbs.items()
+    }
+
+
 def add_group(
     commands: argparse._SubParsersAction[Any], name: str, help_text: str
 ) -> argparse._SubParsersAction[Any]:
@@ -159,6 +177,12 @@ def add_date_argument(
 ) -> None:
     """One ``YYYY-MM-DD`` date argument, help text in one place."""
     parser.add_argument(name, dest=dest, required=required, help="YYYY-MM-DD")
+
+
+def add_period_arguments(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
+    """The shared ``--from``/``--to`` reporting period pair."""
+    add_date_argument(parser, "--from", required=required, dest="from_date")
+    add_date_argument(parser, "--to", required=required, dest="to_date")
 
 
 def add_instant_argument(

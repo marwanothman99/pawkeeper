@@ -14,7 +14,7 @@ from vetora.branches import (
     get_branch_by_code,
     list_branches,
 )
-from vetora.cli_dispatch import Spec, add_date_argument, add_status_argument, table_handler
+from vetora.cli_dispatch import Spec, add_period_arguments, add_status_argument, table_handler
 
 
 def add_branch_option(parser: argparse.ArgumentParser, *, only: bool = False) -> None:
@@ -35,8 +35,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--address")
     add.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/London")
     summary = branch.add_parser("summary", help="counts, appointments and revenue per branch")
-    add_date_argument(summary, "--from", dest="from_date")
-    add_date_argument(summary, "--to", dest="to_date")
+    add_period_arguments(summary)
     listing = branch.add_parser("list", help="list branches, main first")
     add_status_argument(listing, BRANCH_STATUSES)
     for verb, help_text in (

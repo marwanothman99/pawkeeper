@@ -8,9 +8,9 @@ from typing import Any
 from vetora.cli_branches import add_branch_option
 from vetora.cli_dispatch import (
     Spec,
-    add_date_argument,
     add_instant_argument,
     add_limit_argument,
+    add_period_arguments,
     add_status_argument,
     table_handler,
 )
@@ -57,8 +57,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_branch_option(listing, only=True)
     listing.add_argument("--staff-id", type=int)
     add_status_argument(listing, SHIFT_STATUSES)
-    add_date_argument(listing, "--from", dest="from_date")
-    add_date_argument(listing, "--to", dest="to_date")
+    add_period_arguments(listing)
     add_limit_argument(listing, default=500)
     show = rota.add_parser("show", help="show one shift")
     show.add_argument("shift_id", type=int)
@@ -83,8 +82,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     enforcement.add_argument("code", help="branch code, e.g. NORTH")
     enforcement.add_argument("state", choices=("on", "off"))
     coverage = rota.add_parser("coverage", help="vet cover and gaps per branch and day")
-    add_date_argument(coverage, "--from", required=True, dest="from_date")
-    add_date_argument(coverage, "--to", required=True, dest="to_date")
+    add_period_arguments(coverage, required=True)
     add_branch_option(coverage, only=True)
     hours = rota.add_parser("hours", help="rostered hours and overtime for one week")
     hours.add_argument("--week", required=True, help="any date in the week, YYYY-MM-DD")
