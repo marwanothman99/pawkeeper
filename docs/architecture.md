@@ -39,7 +39,10 @@ standard library.
    `behaviour_incidents.py` (dimension assessments and trend,
    training plans and sessions, progress slope, incidents and the
    open-severe-incident booking guard boarding and service
-   bookings share) and `inventory.py`
+   bookings share), `home_visits.py` / `home_visit_lifecycle.py` /
+   `home_visit_reporting.py` (home visits to clients' animals, the
+   depart/arrive/complete lifecycle with its outcome record, and
+   per-staff/per-branch workload) and `inventory.py`
    (medicine catalog and branch-scoped totals),
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
@@ -56,7 +59,7 @@ standard library.
    discharge), `anaesthesia.py` (protocol drugs, exact Decimal doses,
    controlled dispensing), `surgery_observations.py` (vitals,
    complications), `resource_conflicts.py` (the shared appointment/
-   surgery/tele-consult occupancy rule), `telemedicine.py` /
+   surgery/tele-consult/home-visit occupancy rule), `telemedicine.py` /
    `telemedicine_lifecycle.py` / `telemedicine_records.py` (tele
    consults, the append-only consent gate and the note timeline), `insurance.py` (insurers, policies,
    exclusions),
@@ -78,8 +81,9 @@ standard library.
    validated periods). Domain functions validate, write inside one
    transaction, audit the mutation and return plain dicts - typed
    result dicts in the registry, scheduling, clinical, billing,
-   boarding, grooming/daycare, nutrition, dental, chronic-care and
-   preventive-wellness, inpatient-hospitalisation, reproduction and behaviour domains
+   boarding, grooming/daycare, nutrition, dental, chronic-care,
+   preventive-wellness, inpatient-hospitalisation, reproduction,
+   behaviour, home-visit and insurance domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -89,7 +93,8 @@ standard library.
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
-   `migrations_behaviour.py` 32); shared
+   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33);
+   shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
@@ -132,7 +137,10 @@ composites) `results_hospital.py` the inpatient shapes
 `results_behaviour.py` the behaviour shapes
 (`BehaviourAssessment`, `BehaviourTrend`, `TrainingPlan`,
 `TrainingSession`, `TrainingProgress`, `BehaviourIncident` and
-their composites),
+their composites), `results_home_visits.py` the home visit shapes
+(`HomeVisit`, `OverdueFollowUp`, `StaffWorkload`, `BranchWorkload`)
+and `results_insurance.py` the insurance shapes (`Insurer`,
+`Policy`, `PolicyExclusion`, `PolicyDetail` and their composites),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the
 formatted money twins, `sessions_remaining`, `days_overdue`,
@@ -209,6 +217,12 @@ for local accountability, not authentication (see `SECURITY.md`).
   is fail-closed: every (command, action) pair is explicitly a read,
   any-registered-actor, or role-restricted, and an unclassified pair
   is refused. CLI dispatch is an explicit command-to-module map.
+- Home visits: a visit occupies its assigned staff member and animal
+  under the same shared conflict rule; the client and address are
+  snapshotted at scheduling, completion writes the outcome row in
+  the same transaction, and a follow-up date exists exactly when
+  follow-up is required. Future home visits block branch
+  deactivation like other open work.
 - Telemedicine: a tele consult occupies its veterinarian and animal
   under the same shared conflict rule as appointments and surgery.
   Consent is append-only, latest row per type current, and only the
