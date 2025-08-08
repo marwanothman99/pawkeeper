@@ -73,7 +73,7 @@ def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) 
     path = tmp_path / "clinic.db"
     _pre_branch_database(path)
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 32
+        assert store.schema_version == MIGRATIONS[-1][0] == 33
         connection = store.connection
         main = connection.execute("SELECT id, code, name, status, is_main FROM branches").fetchall()
         assert [tuple(row) for row in main] == [(1, "MAIN", "Main branch", "active", 1)]
