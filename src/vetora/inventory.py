@@ -24,6 +24,7 @@ from vetora.common import (
     row_dict,
 )
 from vetora.errors import ValidationError
+from vetora.results_branches import Branch
 from vetora.store import Store
 from vetora.validation import optional_text, require_actor, require_text
 
@@ -69,7 +70,7 @@ _MEDICINE_SELECT = (
 )
 
 
-def _medicine_row(row: Any, site: dict[str, Any] | None = None) -> dict[str, Any]:
+def _medicine_row(row: Any, site: Branch | None = None) -> dict[str, Any]:
     item = row_dict(row)
     item["controlled"] = bool(item["controlled"])
     item["below_reorder_level"] = int(item["usable_quantity"]) <= int(item["reorder_level"])

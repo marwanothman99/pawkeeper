@@ -30,6 +30,7 @@ from vetora.common import (
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results import StaffMember
+from vetora.results_branches import Branch
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -151,9 +152,7 @@ def _expiry_date(urgency: str, expires_on: str | None) -> str:
     return chosen.isoformat()
 
 
-def _origin_branch(
-    store: Store, referring: StaffMember, from_branch: str | int | None
-) -> dict[str, Any]:
+def _origin_branch(store: Store, referring: StaffMember, from_branch: str | int | None) -> Branch:
     # No origin named means the referring veterinarian's home branch;
     # naming anywhere else would misstate where the case is leaving.
     origin = resolve_branch(
@@ -170,9 +169,7 @@ def _origin_branch(
     return origin
 
 
-def _destination_branch(
-    store: Store, origin: dict[str, Any], to_branch: str | int | None
-) -> int | None:
+def _destination_branch(store: Store, origin: Branch, to_branch: str | int | None) -> int | None:
     if to_branch is None:
         return None
     destination = resolve_branch(store, to_branch, require_active=True)
@@ -180,7 +177,7 @@ def _destination_branch(
         raise ValidationError(
             f"destination {destination['code']} is the origin branch; refer elsewhere"
         )
-    return int(destination["id"])
+    return destination["id"]
 
 
 def _check_receiving_vet(

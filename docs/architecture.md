@@ -83,7 +83,7 @@ standard library.
    result dicts in the registry, scheduling, clinical, billing,
    boarding, grooming/daycare, nutrition, dental, chronic-care,
    preventive-wellness, inpatient-hospitalisation, reproduction,
-   behaviour, home-visit and insurance domains
+   behaviour, home-visit, insurance and branch domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -139,8 +139,10 @@ composites) `results_hospital.py` the inpatient shapes
 `TrainingSession`, `TrainingProgress`, `BehaviourIncident` and
 their composites), `results_home_visits.py` the home visit shapes
 (`HomeVisit`, `OverdueFollowUp`, `StaffWorkload`, `BranchWorkload`)
-and `results_insurance.py` the insurance shapes (`Insurer`,
-`Policy`, `PolicyExclusion`, `PolicyDetail` and their composites),
+`results_insurance.py` the insurance shapes (`Insurer`,
+`Policy`, `PolicyExclusion`, `PolicyDetail` and their composites)
+and `results_branches.py` the branch shapes (`Branch`,
+`BranchSummaryRow`, `BranchSummary`),
 all as `TypedDict`s whose keys mirror the SELECT column lists one
 for one plus the derived keys the domain presents beside them (the
 formatted money twins, `sessions_remaining`, `days_overdue`,

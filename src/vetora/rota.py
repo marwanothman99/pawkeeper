@@ -48,6 +48,7 @@ from vetora.common import (
     row_dict,
 )
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError
+from vetora.results_branches import Branch
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -233,12 +234,12 @@ def list_weeks(
 
 def set_rota_enforcement(
     store: Store, *, actor: str, branch: str | int | None, enabled: bool
-) -> dict[str, Any]:
+) -> Branch:
     """Switch appointment-vs-rota enforcement for one branch on or off."""
     actor = require_actor(actor)
     with store.transaction():
         site = resolve_branch(store, branch, require_active=enabled)
-        if bool(site["rota_enforced"]) == enabled:
+        if site["rota_enforced"] == enabled:
             state = "on" if enabled else "off"
             raise InvalidStateError(f"rota enforcement at branch {site['code']} is already {state}")
         store.connection.execute(
@@ -246,9 +247,9 @@ def set_rota_enforcement(
             (1 if enabled else 0, site["id"]),
         )
         audit_now(
-            store, actor, "rota_enforcement", "branch", int(site["id"]), "on" if enabled else "off"
+            store, actor, "rota_enforcement", "branch", site["id"], "on" if enabled else "off"
         )
-    return resolve_branch(store, int(site["id"]))
+    return resolve_branch(store, site["id"])
 
 
 def require_rota_coverage(

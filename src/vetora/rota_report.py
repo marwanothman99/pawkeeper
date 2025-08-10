@@ -26,6 +26,7 @@ from typing import Any
 from vetora.branches import branch_filter_id, list_branches
 from vetora.common import fetch_dicts
 from vetora.registry import STAFF_ROLES
+from vetora.results_branches import Branch
 from vetora.rota import OVERTIME_WEEKLY_MINUTES, week_start_for
 from vetora.store import Store
 from vetora.validation import format_instant, parse_date, parse_instant, period_bounds
@@ -115,9 +116,7 @@ def coverage_report(
     }
 
 
-def _coverage_day(
-    site: dict[str, Any], shifts: list[dict[str, Any]], day: datetime
-) -> dict[str, Any]:
+def _coverage_day(site: Branch, shifts: list[dict[str, Any]], day: datetime) -> dict[str, Any]:
     day_end = day + timedelta(days=1)
     minutes = dict.fromkeys(STAFF_ROLES, 0)
     people: dict[str, set[int]] = {role: set() for role in STAFF_ROLES}
