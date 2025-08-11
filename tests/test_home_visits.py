@@ -389,67 +389,49 @@ def test_branch_deactivation_blocked_by_future_visit(store: Store, clinic: dict[
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
 
 
+def cli_add_argv(start: str, end: str, reason: str, *extra: str) -> tuple[str, ...]:
+    """The home-visit add argv the CLI flow test schedules with."""
+    return (
+        "home-visit",
+        "add",
+        "--animal-id",
+        "1",
+        "--staff-id",
+        "1",
+        "--scheduled-start",
+        start,
+        "--scheduled-end",
+        end,
+        "--reason",
+        reason,
+        "--address",
+        "1 Rose Lane",
+        *extra,
+    )
+
+
 def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
     seed_cli_clinic(db)
     ok_cli_as(
         db,
         ACTOR,
-        "home-visit",
-        "add",
-        "--animal-id",
-        "1",
-        "--staff-id",
-        "1",
-        "--scheduled-start",
-        "2026-05-01T10:00:00Z",
-        "--scheduled-end",
-        "2026-05-01T11:00:00Z",
-        "--reason",
-        "wound check",
-        "--address",
-        "1 Rose Lane",
-        "--visit-fee",
-        "45.00",
+        *cli_add_argv(
+            "2026-05-01T10:00:00Z", "2026-05-01T11:00:00Z", "wound check", "--visit-fee", "45.00"
+        ),
     )
     code, err = err_cli_as(
         db,
         ACTOR,
         capsys,
-        "home-visit",
-        "add",
-        "--animal-id",
-        "1",
-        "--staff-id",
-        "1",
-        "--scheduled-start",
-        "2026-05-01T10:30:00Z",
-        "--scheduled-end",
-        "2026-05-01T11:30:00Z",
-        "--reason",
-        "clash",
-        "--address",
-        "1 Rose Lane",
+        *cli_add_argv("2026-05-01T10:30:00Z", "2026-05-01T11:30:00Z", "clash"),
     )
     assert code == 1 and "conflict" in err
     code, _err = err_cli_as(
         db,
         ACTOR,
         capsys,
-        "home-visit",
-        "add",
-        "--animal-id",
-        "1",
-        "--staff-id",
-        "1",
-        "--scheduled-start",
-        "2026-05-02T10:00:00Z",
-        "--scheduled-end",
-        "2026-05-02T10:05:00Z",
-        "--reason",
-        "short",
-        "--address",
-        "1 Rose Lane",
+        *cli_add_argv("2026-05-02T10:00:00Z", "2026-05-02T10:05:00Z", "short"),
     )
     assert code == 2
     code, _err = err_cli_as(db, ACTOR, capsys, "home-visit", "show", "99")

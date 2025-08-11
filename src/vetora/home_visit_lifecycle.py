@@ -154,26 +154,24 @@ def transition_home_visit(
         require_transition(TRANSITIONS, f"home visit {visit_id}", visit["status"], new_status)
         _check_timing(visit, new_status, stamp)
         store.connection.execute(
-            "UPDATE home_visits SET status = ?,"
-            " departed_at = CASE WHEN ? = 'en_route' THEN ? ELSE departed_at END,"
-            " arrived_at = CASE WHEN ? = 'in_progress' THEN ? ELSE arrived_at END,"
-            " completed_at = CASE WHEN ? = 'completed' THEN ? ELSE completed_at END,"
-            " status_reason = COALESCE(?, status_reason),"
-            " travel_distance_metres = COALESCE(?, travel_distance_metres),"
-            " travel_minutes = COALESCE(?, travel_minutes) WHERE id = ?",
-            (
-                new_status,
-                new_status,
-                stamp,
-                new_status,
-                stamp,
-                new_status,
-                stamp,
-                clean_reason,
-                distance,
-                minutes,
-                visit_id,
-            ),
+            "UPDATE home_visits SET status = :status,"
+            " departed_at = CASE WHEN :status = 'en_route' THEN :stamp"
+            " ELSE departed_at END,"
+            " arrived_at = CASE WHEN :status = 'in_progress' THEN :stamp"
+            " ELSE arrived_at END,"
+            " completed_at = CASE WHEN :status = 'completed' THEN :stamp"
+            " ELSE completed_at END,"
+            " status_reason = COALESCE(:reason, status_reason),"
+            " travel_distance_metres = COALESCE(:distance, travel_distance_metres),"
+            " travel_minutes = COALESCE(:minutes, travel_minutes) WHERE id = :id",
+            {
+                "status": new_status,
+                "stamp": stamp,
+                "reason": clean_reason,
+                "distance": distance,
+                "minutes": minutes,
+                "id": visit_id,
+            },
         )
         if new_status == "completed":
             # The outcome and the completion are one act: a completed
