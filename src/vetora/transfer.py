@@ -55,7 +55,9 @@ the birth counts behind a survival figure. Behaviour assessments,
 training plans and sessions and behaviour incidents export for the
 record only too; recreating them would forge dimension scores, a
 progress history and the segregation behind a resolved incident.
-Import lives in ``vetora.transfer_import``.
+Home visits and their outcomes export for the record only as well;
+recreating them would forge attendance at a client's address and the
+findings recorded there. Import lives in ``vetora.transfer_import``.
 """
 
 from __future__ import annotations
@@ -307,6 +309,14 @@ ENTITY_QUERIES: dict[str, str] = {
     "behaviour_incidents": "SELECT id, animal_id, occurred_at, kind, severity,"
     " context, reported_by, follow_up_required, resolved_at, resolved_by,"
     " resolution, created_by, created_at FROM behaviour_incidents ORDER BY id",
+    "home_visits": "SELECT id, animal_id, owner_id, branch_id, staff_id,"
+    " reason, visit_address, address_notes, scheduled_start, scheduled_end,"
+    " status, travel_distance_metres, travel_minutes, visit_fee_cents,"
+    " notes, departed_at, arrived_at, completed_at, status_reason,"
+    " created_by, created_at FROM home_visits ORDER BY id",
+    "home_visit_outcomes": "SELECT id, home_visit_id, findings,"
+    " follow_up_required, follow_up_by, recorded_by, recorded_at,"
+    " created_by, created_at FROM home_visit_outcomes ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

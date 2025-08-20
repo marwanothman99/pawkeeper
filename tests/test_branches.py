@@ -73,7 +73,7 @@ def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) 
     path = tmp_path / "clinic.db"
     _pre_branch_database(path)
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 32
+        assert store.schema_version == MIGRATIONS[-1][0] == 33
         connection = store.connection
         main = connection.execute("SELECT id, code, name, status, is_main FROM branches").fetchall()
         assert [tuple(row) for row in main] == [(1, "MAIN", "Main branch", "active", 1)]
@@ -117,6 +117,7 @@ def test_branch_lifecycle_and_code_rules(store: Store) -> None:
         resolve_branch,
     )
     from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+    from vetora.results_branches import Branch
 
     north = create_branch(
         store,
@@ -126,6 +127,7 @@ def test_branch_lifecycle_and_code_rules(store: Store) -> None:
         address="1 High Street",
         timezone="Europe/London",
     )
+    assert set(north) == set(Branch.__annotations__)
     assert north["code"] == "NORTH"  # codes normalise to upper case
     assert north["status"] == "active" and north["is_main"] is False
     assert [b["code"] for b in list_branches(store)] == ["MAIN", "NORTH"]
@@ -565,6 +567,7 @@ def test_branch_summary_counts_and_revenue_attribution(
     from vetora.branches import branch_summary
     from vetora.errors import ValidationError
     from vetora.payments import record_payment
+    from vetora.results_branches import BranchSummary, BranchSummaryRow
     from vetora.scheduling import book_appointment
 
     north = _north_clinic(store)
@@ -626,6 +629,8 @@ def test_branch_summary_counts_and_revenue_attribution(
     paid_invoice("45.00", appointment_id=int(appointment["id"]))
     paid_invoice("10.00")  # tied to nothing: unattributed, not MAIN's
     summary = branch_summary(store, from_date="2026-02-01", to_date="2026-02-28")
+    assert set(summary) == set(BranchSummary.__annotations__)
+    assert set(summary["branches"][0]) == set(BranchSummaryRow.__annotations__)
     by_code = {row["code"]: row for row in summary["branches"]}
     assert by_code["NORTH"]["appointments"] == 1
     assert by_code["NORTH"]["boarding_stays"] == 1

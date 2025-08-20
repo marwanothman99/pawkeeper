@@ -76,6 +76,8 @@ _COUNT_TABLES = (
     "training_plans",
     "training_sessions",
     "behaviour_incidents",
+    "home_visits",
+    "home_visit_outcomes",
     "tele_consults",
     "tele_consents",
     "tele_notes",

@@ -11,11 +11,20 @@ from vetora.insurance import (
     create_insurer,
     create_policy,
     deactivate_insurer,
+    get_insurer,
     get_policy,
     list_insurers,
     list_policies,
     policy_detail,
     set_policy_status,
+)
+from vetora.results_insurance import (
+    ExclusionAdded,
+    Insurer,
+    Policy,
+    PolicyDetail,
+    PolicyExclusion,
+    PolicyUsage,
 )
 from vetora.store import Store
 
@@ -73,6 +82,11 @@ def test_insurer_and_policy_terms_round_trip(store: Store, clinic: dict[str, int
         "committed_cents": 0,
         "deductible_applied_cents": 0,
     }
+    assert set(detail) == set(PolicyDetail.__annotations__)
+    assert set(policy) == set(Policy.__annotations__)
+    assert set(detail["exclusions"][0]) == set(PolicyExclusion.__annotations__)
+    assert set(detail["usage"]) == set(PolicyUsage.__annotations__)
+    assert set(get_insurer(store, policy["insurer_id"])) == set(Insurer.__annotations__)
     assert [row["name"] for row in list_insurers(store)] == ["PetCover"]
     assert list_policies(store, animal_id=clinic["animal_id"])[0]["policy_number"] == "PC-100"
     assert list_policies(store, status="lapsed") == []
@@ -126,6 +140,7 @@ def test_policy_status_lifecycle_and_exclusions(store: Store, clinic: dict[str, 
         store, actor=ACTOR, policy_id=policy_id, kind="diagnosis_code", pattern="m25.5"
     )
     assert added["pattern"] == "M25.5"
+    assert set(added) == set(ExclusionAdded.__annotations__)
     with pytest.raises(ConflictError, match="already excludes"):
         add_exclusion(
             store, actor=ACTOR, policy_id=policy_id, kind="diagnosis_code", pattern="M25.5"

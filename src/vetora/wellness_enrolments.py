@@ -18,11 +18,10 @@ from vetora.common import (
     apply_transition,
     audit_now,
     fetch_limited,
-    fetch_results,
+    fetch_overdue,
     insert_or_conflict,
     now_iso,
     result_getter,
-    with_days_overdue,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
@@ -33,7 +32,6 @@ from vetora.results_wellness import (
 )
 from vetora.store import Store
 from vetora.validation import (
-    parse_as_of,
     parse_date,
     parse_past_or_today,
     require_actor,
@@ -151,12 +149,14 @@ def overdue_enrolments(
     store: Store, *, as_of: str | None = None, limit: int = 200
 ) -> list[OverdueEnrolment]:
     """Active enrolments whose next check has arrived, most overdue first."""
-    today = parse_as_of(as_of, limit=limit)
-    rows = fetch_results(
+    return fetch_overdue(
         store,
-        ENROLMENT_SELECT + " WHERE e.status = 'active' AND e.next_due_on <= ?"
-        " ORDER BY e.next_due_on, e.id LIMIT ?",
-        (today.isoformat(), limit),
-        convert=enrolment_from_row,
+        ENROLMENT_SELECT + " WHERE e.status = 'active' AND e.next_due_on <= :today"
+        " ORDER BY e.next_due_on, e.id",
+        {},
+        enrolment_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="next_due_on",
+        field="next due on",
     )
-    return with_days_overdue(rows, today, due_field="next_due_on", field="next due on")

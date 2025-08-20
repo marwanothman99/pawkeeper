@@ -14,6 +14,7 @@ from vetora.validation import (
     format_decimal,
     format_instant,
     overdue_days,
+    parse_as_of,
     require_actor,
     require_limit,
     require_positive_id,
@@ -273,6 +274,29 @@ def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: st
     return [
         {**row, "days_overdue": overdue_days(today, row[due_field], field=field)} for row in rows
     ]
+
+
+def fetch_overdue(
+    store: Store,
+    sql: str,
+    params: dict[str, Any],
+    convert: Callable[[sqlite3.Row], _Result],
+    *,
+    as_of: str | None,
+    limit: int,
+    due_field: str,
+    field: str,
+) -> list[Any]:
+    """An overdue list in one place: as-of, limit, fetch, days overdue.
+
+    The shape every due/overdue list repeated - parse the as-of date
+    with its limit, bind it as ``:today`` for the caller's due-date
+    comparison (``<=`` or ``<`` stays the caller's rule), fetch
+    limited, and present ``days_overdue`` beside each row.
+    """
+    today = parse_as_of(as_of, limit=limit)
+    rows = fetch_limited(store, sql, {**params, "today": today.isoformat()}, convert, limit)
+    return with_days_overdue(rows, today, due_field=due_field, field=field)
 
 
 def result_getter(

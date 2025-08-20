@@ -9,7 +9,7 @@ date has passed, most overdue first. Both aggregate in SQL.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_results, with_days_overdue
+from vetora.common import fetch_overdue, fetch_results
 from vetora.hospital import ADMISSION_SELECT
 from vetora.results_hospital import (
     CensusRow,
@@ -18,7 +18,6 @@ from vetora.results_hospital import (
     census_from_row,
 )
 from vetora.store import Store
-from vetora.validation import parse_as_of
 
 
 def ward_census(store: Store, *, branch: str | int | None = None) -> list[CensusRow]:
@@ -52,17 +51,17 @@ def overdue_admissions(
     store: Store, *, as_of: str | None = None, branch: str | int | None = None, limit: int = 200
 ) -> list[OverdueAdmission]:
     """Open admissions past their estimated discharge date, worst first."""
-    today = parse_as_of(as_of, limit=limit)
-    branch_id = branch_filter_id(store, branch)
-    rows = fetch_results(
+    return fetch_overdue(
         store,
         ADMISSION_SELECT + " WHERE a.status IN ('admitted', 'stable', 'critical')"
-        " AND a.estimated_discharge_on IS NOT NULL AND a.estimated_discharge_on < ?"
-        " AND (? IS NULL OR c.branch_id = ?)"
-        " ORDER BY a.estimated_discharge_on, a.id LIMIT ?",
-        (today.isoformat(), branch_id, branch_id, limit),
-        convert=admission_from_row,
-    )
-    return with_days_overdue(
-        rows, today, due_field="estimated_discharge_on", field="estimated discharge on"
+        " AND a.estimated_discharge_on IS NOT NULL"
+        " AND a.estimated_discharge_on < :today"
+        " AND (:branch IS NULL OR c.branch_id = :branch)"
+        " ORDER BY a.estimated_discharge_on, a.id",
+        {"branch": branch_filter_id(store, branch)},
+        admission_from_row,
+        as_of=as_of,
+        limit=limit,
+        due_field="estimated_discharge_on",
+        field="estimated discharge on",
     )

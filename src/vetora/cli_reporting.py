@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_id_verbs,
     add_instant_argument,
     add_limit_argument,
+    add_period_arguments,
     add_status_argument,
     table_handler,
 )
@@ -37,13 +38,11 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         ("clinical", "visits, diagnoses and treatments over a period"),
     ):
         command = report.add_parser(name, help=help_text)
-        add_date_argument(command, "--from", required=True, dest="from_date")
-        add_date_argument(command, "--to", required=True, dest="to_date")
+        add_period_arguments(command, required=True)
     surgery = report.add_parser(
         "surgery", help="theatre utilisation and case outcomes over a period"
     )
-    add_date_argument(surgery, "--from", required=True, dest="from_date")
-    add_date_argument(surgery, "--to", required=True, dest="to_date")
+    add_period_arguments(surgery, required=True)
     surgery.add_argument("--branch", help="branch code")
     balances = report.add_parser("balances", help="owners with outstanding balances")
     add_limit_argument(balances, default=100)

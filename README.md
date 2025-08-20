@@ -527,6 +527,64 @@ vetora --db clinic.db --actor reception behaviour-incident resolve 1 \
 vetora --db clinic.db --actor reception training-plan complete 1
 ```
 
+## Home visits
+
+A home visit sends one active staff member to one animal at the
+client's address, dispatched from the staff member's home branch
+unless `--branch` names another active branch. The client is the
+animal's owner - naming a different `--owner-id` refuses - and the
+address snapshots the owner's address on file, or the `--address`
+given, so a later house move never rewrites where a past visit
+happened. The scheduled window (15 minutes to 12 hours) occupies the
+staff member and the animal under the same shared conflict rule as
+appointments, surgery and tele consults, half-open as everywhere
+else. Travel distance, travel time and the quoted visit fee are
+optional planning figures; completion may replace the travel figures
+with actuals. The visit moves `scheduled -> en_route -> in_progress
+-> completed`, can be cancelled from any non-terminal state, and is a
+no-show only before arrival, both with a reason; terminal states are
+final. Departing or cancelling a visit that has not started closes
+at the scheduled end, a no-show cannot be marked before the scheduled
+start, and completion cannot predate the scheduled start.
+`home-visit upcoming` lists visits still to happen in a horizon,
+completion requires findings and records the outcome in the same
+transaction - a `--follow-up-by` date is what makes follow-up
+required, and `home-visit follow-up-overdue` lists those whose date
+has arrived - and `staff-workload` / `branch-workload` summarise
+visits by status with travel and fee totals, zeroes included.
+
+```bash
+vetora --db clinic.db --actor reception home-visit add \
+  --animal-id 2 --staff-id 1 \
+  --scheduled-start 2026-04-21T10:00:00Z \
+  --scheduled-end 2026-04-21T11:00:00Z --reason "wound check" \
+  --address "1 Rose Lane" --address-notes "side gate" \
+  --travel-distance-metres 3200 --travel-minutes 12 \
+  --visit-fee 45.00
+vetora --db clinic.db home-visit upcoming \
+  --as-of 2026-04-21T09:00:00Z --days 7
+vetora --db clinic.db --actor reception home-visit depart 1 \
+  --at 2026-04-21T09:40:00Z
+vetora --db clinic.db --actor reception home-visit arrive 1 \
+  --at 2026-04-21T10:05:00Z
+vetora --db clinic.db --actor reception home-visit complete 1 \
+  --findings "wound healing well" --follow-up-by 2026-04-28 \
+  --travel-distance-metres 3400 --travel-minutes 14 \
+  --at 2026-04-21T10:40:00Z
+vetora --db clinic.db home-visit show 1
+vetora --db clinic.db home-visit follow-up-overdue --as-of 2026-04-29
+vetora --db clinic.db --actor reception home-visit add \
+  --animal-id 1 --staff-id 1 \
+  --scheduled-start 2026-04-22T10:00:00Z \
+  --scheduled-end 2026-04-22T11:00:00Z --reason "nail trim" \
+  --address "1 Rose Lane"
+vetora --db clinic.db --actor reception home-visit cancel 2 \
+  --reason "client rescheduled" --at 2026-04-21T12:00:00Z
+vetora --db clinic.db home-visit staff-workload \
+  --from 2026-04-01 --to 2026-04-30
+vetora --db clinic.db home-visit branch-workload
+```
+
 ## Telemedicine
 
 A tele consult books one veterinarian for one animal over video, phone

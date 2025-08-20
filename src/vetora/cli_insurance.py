@@ -13,6 +13,7 @@ from vetora.cli_dispatch import (
     add_id_verbs,
     add_instant_argument,
     add_limit_argument,
+    add_period_arguments,
     add_status_argument,
     table_handler,
 )
@@ -117,8 +118,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     ageing = claim.add_parser("ageing", help="open claims by days since submission")
     add_date_argument(ageing, "--on", required=True, dest="on_date")
     summary = claim.add_parser("insurer-summary", help="per-insurer claim outcomes")
-    add_date_argument(summary, "--from", dest="from_date")
-    add_date_argument(summary, "--to", dest="to_date")
+    add_period_arguments(summary)
 
 
 def _create_policy(store: Store, **kwargs: Any) -> Any:

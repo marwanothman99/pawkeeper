@@ -16,6 +16,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_date_argument,
     add_limit_argument,
+    add_period_arguments,
     add_status_argument,
     table_handler,
 )
@@ -26,8 +27,7 @@ from vetora.store import Store
 
 
 def _period(parser: argparse.ArgumentParser) -> None:
-    add_date_argument(parser, "--from", required=True, dest="from_date")
-    add_date_argument(parser, "--to", required=True, dest="to_date")
+    add_period_arguments(parser, required=True)
     parser.add_argument("--sku", help="one controlled medicine")
     add_branch_option(parser, only=True)
 

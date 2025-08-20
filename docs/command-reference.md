@@ -917,6 +917,69 @@ registered actor, with the named staff member carrying the act.
 Assessments, plans, sessions and incidents export for the record
 only.
 
+## home-visit
+
+```text
+vetora home-visit add --animal-id ID --staff-id ID
+                         --scheduled-start ISO8601
+                         --scheduled-end ISO8601 --reason TEXT
+                         [--owner-id ID] [--branch CODE]
+                         [--address TEXT] [--address-notes TEXT]
+                         [--travel-distance-metres N]
+                         [--travel-minutes N] [--visit-fee AMOUNT]
+                         [--notes TEXT]
+vetora home-visit list [--animal-id ID] [--staff-id ID]
+                         [--branch CODE] [--status STATUS]
+                         [--limit N]
+vetora home-visit show ID
+vetora home-visit depart ID [--at ISO8601]
+vetora home-visit arrive ID [--at ISO8601]
+vetora home-visit complete ID --findings TEXT
+                         [--follow-up-by YYYY-MM-DD]
+                         [--travel-distance-metres N]
+                         [--travel-minutes N] [--at ISO8601]
+vetora home-visit cancel ID --reason TEXT [--at ISO8601]
+vetora home-visit no-show ID --reason TEXT [--at ISO8601]
+vetora home-visit upcoming [--as-of ISO8601] [--days N] [--limit N]
+vetora home-visit follow-up-overdue [--as-of YYYY-MM-DD] [--limit N]
+vetora home-visit staff-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora home-visit branch-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+```
+
+The assigned staff member is any active staff member, dispatched
+from their home branch unless `--branch` names another active
+branch. The client is derived from the animal: `--owner-id` must be
+the animal's owner when given. The address snapshots `--address`, or
+the owner's address on file when no address is given; with neither,
+scheduling refuses. The window is 15 minutes to 12 hours and
+occupies the staff member and the animal under the shared conflict
+rule, so it cannot overlap an appointment, surgery case, tele
+consult or another home visit for either, half-open; cancelled and
+no-show visits free the window, completed ones keep it. Travel
+distance (0-500000 metres), travel time (0-720 minutes) and the
+visit fee are optional; completion may replace the travel figures
+with actuals. The visit moves `scheduled -> en_route ->
+in_progress -> completed`; cancellation is possible from any
+non-terminal state and a no-show only before arrival, both requiring
+`--reason`, and terminal states are final. Departing or cancelling
+a visit that has not started closes at the scheduled end, a no-show
+cannot be marked before the scheduled start, arrival cannot predate
+departure, and completion cannot predate the scheduled start or the
+arrival. `upcoming` lists scheduled and en-route visits whose window
+has not ended and starts within `--days` (default 14) of `--as-of`
+(default now). Completion requires `--findings` and writes the
+outcome in the same transaction, recorded by the assigned staff
+member; `--follow-up-by` makes follow-up required and cannot predate
+the completion date, and `follow-up-overdue` lists completed visits
+whose follow-up date has arrived with `days_overdue`. The workload
+summaries count visits by status with travel and quoted-fee totals
+per staff member (under their home branch) and per dispatching
+branch, optionally over a `--from`/`--to` period judged by scheduled
+start, with zero rows for staff and branches with no visits. In
+strict mode home visit mutations are open to any registered actor,
+with the assigned staff member carrying the visit. Home visits and
+their outcomes export for the record only.
+
 ## tele-consult
 
 ```text

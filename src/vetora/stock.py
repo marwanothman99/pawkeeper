@@ -26,6 +26,7 @@ from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.registry import get_animal
+from vetora.results_branches import Branch
 from vetora.store import Store
 from vetora.validation import parse_date, require_actor, require_choice, require_text
 
@@ -126,7 +127,7 @@ def fefo_allocations(batches: list[Any], quantity: int) -> list[tuple[Any, int]]
 
 def _site_medicine_witness(
     store: Store, branch: str | int | None, sku: str, actor: str, witness: str | None
-) -> tuple[dict[str, Any], dict[str, Any], str | None]:
+) -> tuple[Branch, dict[str, Any], str | None]:
     """Active branch, medicine and validated witness for a stock write."""
     site = resolve_branch(store, branch, require_active=True)
     medicine = get_medicine(store, sku)
@@ -314,7 +315,7 @@ def adjust_stock(
 def _stock_result(
     store: Store,
     sku: str,
-    site: dict[str, Any],
+    site: Branch,
     *,
     movement: dict[str, Any] | None = None,
     movements: list[dict[str, Any]] | None = None,
@@ -323,7 +324,7 @@ def _stock_result(
     and the movement(s) that changed them."""
     result: dict[str, Any] = {
         "branch_code": site["code"],
-        "medicine": get_medicine(store, sku, branch=int(site["id"])),
+        "medicine": get_medicine(store, sku, branch=site["id"]),
     }
     if movement is not None:
         result["movement"] = movement

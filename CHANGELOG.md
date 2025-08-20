@@ -5,6 +5,51 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-22
+
+### Added
+
+- Home visits (schema 33): `home-visit add/list/show` schedule one
+  active staff member to one animal at the client's address,
+  dispatched from the staff member's home branch unless `--branch`
+  names another active branch. The client is derived from the animal
+  (naming a different owner refuses) and the address snapshots the
+  owner's address on file or the `--address` given, so a later house
+  move never rewrites where a past visit happened. The scheduled
+  window (15 minutes to 12 hours) occupies the staff member and the
+  animal under the shared conflict rule, so it cannot double-book an
+  appointment, surgery case, tele consult or another home visit;
+  travel distance, travel time and the quoted visit fee are optional
+  planning figures. The lifecycle `depart -> arrive -> complete`
+  moves `scheduled -> en_route -> in_progress -> completed`, with
+  cancellation from any non-terminal state and no-show only before
+  arrival, both with a reason, and terminal states final; departing
+  or cancelling a visit that has not started closes at the scheduled
+  end, a no-show cannot predate the scheduled start, and completion
+  cannot predate the scheduled start or arrival. Completion requires
+  findings and writes the outcome row in the same transaction,
+  optionally replacing travel estimates with actuals; a
+  `--follow-up-by` date makes follow-up required, and
+  `home-visit follow-up-overdue` lists those whose date has arrived.
+  `home-visit upcoming` lists visits still to happen in a horizon,
+  and `staff-workload` / `branch-workload` summarise visits by
+  status with travel and fee totals, zeroes included. Future home
+  visits block branch deactivation. Typed `results_home_visits`
+  shapes, health counts, and home visits and outcomes export for the
+  record only.
+
+### Changed
+
+- Consolidation in the touched code, deleting the copies:
+  `common.fetch_overdue` owns the as-of/limit/fetch/days-overdue
+  shape the eight due and overdue lists repeated; insurance and
+  branches adopt typed result shapes (`results_insurance`,
+  `results_branches`) over the shared fetch helpers, with the policy
+  status guard and list limit moving onto `require_transition` and
+  `fetch_limited`; and `cli_dispatch.transition_specs` /
+  `add_period_arguments` own the lifecycle-verb dispatch tables and
+  `--from`/`--to` period pairs the CLI modules expanded by hand.
+
 ## [0.38.0] - 2026-12-22
 
 ### Added

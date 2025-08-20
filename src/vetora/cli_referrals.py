@@ -13,6 +13,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     table_handler,
+    transition_specs,
 )
 from vetora.referral_lifecycle import expire_referrals, transition_referral
 from vetora.referral_records import (
@@ -132,15 +133,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
         False,
     ),
     ("referral", "show"): (get_referral, ("referral_id",), False),
-    **{
-        ("referral", verb): (
-            transition_referral,
-            ("referral_id", *extra),
-            True,
-            {"new_status": status},
-        )
-        for verb, (status, extra) in _TRANSITION_VERBS.items()
-    },
+    **transition_specs("referral", _TRANSITION_VERBS, transition_referral, "referral_id"),
     ("referral", "expire"): (expire_referrals, ("on",), True),
     ("referral", "document"): (add_referral_document, ("referral_id", "kind", "reference"), True),
     ("referral", "documents"): (list_referral_documents, ("referral_id",), False),
