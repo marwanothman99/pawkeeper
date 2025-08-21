@@ -32,7 +32,12 @@ from vetora.common import (
 )
 from vetora.common import now_iso as _now
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.registry import get_animal, get_room, require_active_veterinarian
+from vetora.registry import (
+    get_animal,
+    get_room,
+    require_active_veterinarian,
+    require_living_animal,
+)
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.results import Appointment, appointment_from_row
 from vetora.rota import require_rota_coverage
@@ -95,6 +100,7 @@ def book_appointment(
     end = start + timedelta(minutes=duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="appointment")
         veterinarian = require_active_veterinarian(store, veterinarian_id)
         room = get_room(store, room_id)
         resolve_branch(store, room["branch_id"], require_active=True)

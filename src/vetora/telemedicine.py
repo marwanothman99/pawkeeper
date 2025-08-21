@@ -37,7 +37,7 @@ from vetora.common import (
     result_getter,
     row_dict,
 )
-from vetora.registry import get_animal, require_active_veterinarian
+from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.store import Store
 from vetora.validation import (
@@ -112,6 +112,7 @@ def book_tele_consult(
     end = start + timedelta(minutes=minutes)
     with store.transaction():
         get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="tele consult")
         require_active_veterinarian(store, veterinarian_id)
         branch_id = (
             int(resolve_branch(store, branch, require_active=True)["id"])

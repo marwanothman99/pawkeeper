@@ -32,7 +32,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import ConflictError, ValidationError
-from vetora.registry import get_animal
+from vetora.registry import get_animal, require_living_animal
 from vetora.results_services import BoardingStay, Kennel, boarding_stay_from_row, kennel_from_row
 from vetora.store import Store
 from vetora.validation import (
@@ -137,6 +137,7 @@ def reserve_stay(
     clean_medication = optional_text(medication_notes, field="medication notes", max_length=1000)
     with store.transaction():
         animal = get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="boarding stay")
         refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
         kennel = get_kennel(store, kennel_id)
         resolve_branch(store, kennel["branch_id"], require_active=True)

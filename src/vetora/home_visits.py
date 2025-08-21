@@ -35,7 +35,13 @@ from vetora.common import (
 )
 from vetora.errors import ValidationError
 from vetora.money import parse_cents, require_non_negative
-from vetora.registry import get_animal, get_owner, get_staff, require_active_staff
+from vetora.registry import (
+    get_animal,
+    get_owner,
+    get_staff,
+    require_active_staff,
+    require_living_animal,
+)
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.results_home_visits import HomeVisit, OverdueFollowUp, home_visit_from_row
 from vetora.store import Store
@@ -144,6 +150,7 @@ def schedule_home_visit(
         )
     with store.transaction():
         animal = get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="home visit")
         if owner_id is not None and owner_id != animal["owner_id"]:
             raise ValidationError(
                 f"owner {owner_id} is not the owner of animal {animal_id};"

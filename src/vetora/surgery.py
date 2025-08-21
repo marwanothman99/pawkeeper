@@ -15,7 +15,13 @@ from datetime import datetime, timedelta
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
 from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
+from vetora.registry import (
+    get_animal,
+    get_room,
+    get_staff,
+    require_active_veterinarian,
+    require_living_animal,
+)
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
 from vetora.results import Room
 from vetora.results_surgery import SurgeryCase, case_from_row
@@ -169,6 +175,7 @@ def schedule_case(
     start = parse_instant(starts_at, field="starts at")
     with store.transaction():
         get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="surgery case")
         procedure = get_procedure(store, procedure_code)
         if not procedure["active"]:
             raise InvalidStateError(f"procedure {procedure['code']} is inactive")

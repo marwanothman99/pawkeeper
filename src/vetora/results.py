@@ -46,6 +46,10 @@ class Animal(TypedDict):
     birth_date: str | None
     microchip: str | None
     weight_grams: int | None
+    # Derived from the euthanasia record, the death record: animals
+    # carry no stored status, so these can never disagree with it.
+    deceased: bool
+    deceased_at: str | None
     created_at: str
 
 
@@ -216,7 +220,7 @@ class CarePlanCompletion(TypedDict):
 
 
 owner_from_row = row_converter(Owner)
-animal_from_row = row_converter(Animal, "neutered")
+animal_from_row = row_converter(Animal, "neutered", "deceased")
 staff_from_row = row_converter(StaffMember, "active")
 room_from_row = row_converter(Room)
 appointment_from_row = row_converter(Appointment)

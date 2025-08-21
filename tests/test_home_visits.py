@@ -479,11 +479,11 @@ def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert branches[0]["branch_code"] == "MAIN"  # type: ignore[index]
 
 
-def test_export_health_and_migration_33(
+def test_export_health_and_migration(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     complete(store, clinic)
-    assert store.schema_version == 33
+    assert store.schema_version == 34
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["home_visits"] == 1
@@ -492,7 +492,7 @@ def test_export_health_and_migration_33(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 32))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 33
+        assert upgraded.schema_version == 34
         assert {"home_visits", "home_visit_outcomes"} <= table_names(upgraded)
         assert (
             upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()[0]
