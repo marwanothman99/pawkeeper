@@ -311,6 +311,22 @@ def period_bounds(from_date: str, to_date: str) -> tuple[str, str, int]:
     )
 
 
+def optional_period_bounds(
+    from_date: str | None, to_date: str | None
+) -> tuple[str | None, str | None]:
+    """An optional reporting period: both dates or neither.
+
+    ``(None, None)`` means unscoped, for the ``(:start IS NULL OR
+    ...)`` filter shape period summaries share.
+    """
+    if (from_date is None) != (to_date is None):
+        raise ValidationError("give both --from and --to, or neither")
+    if from_date is None or to_date is None:
+        return None, None
+    start, end, _days = period_bounds(from_date, to_date)
+    return start, end
+
+
 _DECIMAL = re.compile(r"^\d+(\.\d+)?$")
 
 
