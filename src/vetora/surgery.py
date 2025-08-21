@@ -10,21 +10,15 @@ its rota, when a published shift authorises each in their own role.
 
 from __future__ import annotations
 
-from datetime import timedelta
-from typing import Any
+from datetime import datetime, timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import (
-    audit_now,
-    insert_row,
-    now_iso,
-    result_getter,
-    row_dict,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_room, get_staff, require_active_veterinarian
 from vetora.resource_conflicts import SURGERY_BLOCKING_STATUSES, refuse_resource_conflicts
 from vetora.results import Room
+from vetora.results_surgery import SurgeryCase, case_from_row
 from vetora.rota import require_rota_coverage
 from vetora.scheduling import require_duration
 from vetora.store import Store
@@ -34,7 +28,6 @@ from vetora.validation import (
     parse_instant,
     require_actor,
     require_choice,
-    require_limit,
     require_weight_grams,
     utc_midnight,
 )
@@ -62,27 +55,7 @@ _CASE_SELECT = (
 )
 
 
-def _case_row(row: Any) -> dict[str, Any]:
-    case = row_dict(row)
-    for key in ("fasting_confirmed", "consent_signed", "bloodwork_done"):
-        case[key] = bool(case[key])
-    case["effective_weight_grams"] = case["weight_grams"] or case["animal_weight_grams"]
-    missing = [
-        label
-        for label, done in (
-            ("fasting", case["fasting_confirmed"]),
-            ("consent", case["consent_signed"]),
-            ("bloodwork", case["bloodwork_done"]),
-            ("weight", case["effective_weight_grams"] is not None),
-        )
-        if not done
-    ]
-    case["checklist_missing"] = missing
-    case["checklist_complete"] = not missing
-    return case
-
-
-get_case = result_getter(_CASE_SELECT, "c", "surgery case", _case_row)
+get_case = result_getter(_CASE_SELECT, "c", "surgery case", case_from_row)
 
 
 def list_cases(
@@ -94,35 +67,33 @@ def list_cases(
     on_date: str | None = None,
     branch: str | int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[SurgeryCase]:
     require_choice(status, CASE_STATUSES, field="status")
-    require_limit(limit)
     day_start = day_end = None
     if on_date is not None:
         start = utc_midnight(on_date)
         day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return [
-        _case_row(row)
-        for row in store.connection.execute(
-            _CASE_SELECT + " WHERE (:status IS NULL OR c.status = :status)"
-            " AND (:animal IS NULL OR c.animal_id = :animal)"
-            " AND (:surgeon IS NULL OR c.surgeon_id = :surgeon)"
-            " AND (:branch IS NULL OR r.branch_id = :branch)"
-            " AND (:day_start IS NULL OR (c.starts_at >= :day_start"
-            " AND c.starts_at < :day_end))"
-            " ORDER BY c.starts_at, c.id LIMIT :limit",
-            {
-                "status": status,
-                "animal": animal_id,
-                "surgeon": surgeon_id,
-                "branch": branch_id,
-                "day_start": day_start,
-                "day_end": day_end,
-                "limit": limit,
-            },
-        ).fetchall()
-    ]
+    return fetch_limited(
+        store,
+        _CASE_SELECT + " WHERE (:status IS NULL OR c.status = :status)"
+        " AND (:animal IS NULL OR c.animal_id = :animal)"
+        " AND (:surgeon IS NULL OR c.surgeon_id = :surgeon)"
+        " AND (:branch IS NULL OR r.branch_id = :branch)"
+        " AND (:day_start IS NULL OR (c.starts_at >= :day_start"
+        " AND c.starts_at < :day_end))"
+        " ORDER BY c.starts_at, c.id",
+        {
+            "status": status,
+            "animal": animal_id,
+            "surgeon": surgeon_id,
+            "branch": branch_id,
+            "day_start": day_start,
+            "day_end": day_end,
+        },
+        case_from_row,
+        limit,
+    )
 
 
 def require_surgery_team(
@@ -131,8 +102,8 @@ def require_surgery_team(
     surgeon_id: int,
     anaesthetist_id: int,
     theatre: Room,
-    start: Any,
-    end: Any,
+    start: datetime,
+    end: datetime,
 ) -> None:
     """Surgeon/anaesthetist eligibility plus branch or rota authority."""
     if surgeon_id == anaesthetist_id:
@@ -160,17 +131,22 @@ def require_surgery_team(
 
 
 def refuse_case_conflicts(
-    store: Store, case: dict[str, Any], start: Any, end: Any, *, exclude: int | None
+    store: Store,
+    *,
+    animal_id: int,
+    theatre_room_id: int,
+    surgeon_id: int,
+    anaesthetist_id: int,
+    start: datetime,
+    end: datetime,
+    exclude: int | None,
 ) -> None:
     refuse_resource_conflicts(
         store,
-        animal_id=int(case["animal_id"]),
-        room_id=int(case["theatre_room_id"]),
+        animal_id=animal_id,
+        room_id=theatre_room_id,
         room_label="theatre",
-        staff=(
-            (int(case["surgeon_id"]), "surgeon"),
-            (int(case["anaesthetist_id"]), "anaesthetist"),
-        ),
+        staff=((surgeon_id, "surgeon"), (anaesthetist_id, "anaesthetist")),
         start=start,
         end=end,
         exclude_surgery_case_id=exclude,
@@ -188,7 +164,7 @@ def schedule_case(
     theatre_room_id: int,
     starts_at: str,
     duration_minutes: int | None = None,
-) -> dict[str, Any]:
+) -> SurgeryCase:
     actor = require_actor(actor)
     start = parse_instant(starts_at, field="starts at")
     with store.transaction():
@@ -196,7 +172,7 @@ def schedule_case(
         procedure = get_procedure(store, procedure_code)
         if not procedure["active"]:
             raise InvalidStateError(f"procedure {procedure['code']} is inactive")
-        minutes = duration_minutes or int(procedure["typical_duration_minutes"])
+        minutes = duration_minutes or procedure["typical_duration_minutes"]
         require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         theatre = get_room(store, theatre_room_id)
@@ -216,14 +192,12 @@ def schedule_case(
         )
         refuse_case_conflicts(
             store,
-            {
-                "animal_id": animal_id,
-                "theatre_room_id": theatre_room_id,
-                "surgeon_id": surgeon_id,
-                "anaesthetist_id": anaesthetist_id,
-            },
-            start,
-            end,
+            animal_id=animal_id,
+            theatre_room_id=theatre_room_id,
+            surgeon_id=surgeon_id,
+            anaesthetist_id=anaesthetist_id,
+            start=start,
+            end=end,
             exclude=None,
         )
         case_id = insert_row(
@@ -243,7 +217,7 @@ def schedule_case(
                 now_iso(),
             ),
         )
-        audit_now(store, actor, "schedule", "surgery_case", case_id, str(procedure["code"]))
+        audit_now(store, actor, "schedule", "surgery_case", case_id, procedure["code"])
     return get_case(store, case_id)
 
 
@@ -256,7 +230,7 @@ def update_checklist(
     consent_signed: bool | None = None,
     bloodwork_done: bool | None = None,
     weight_grams: int | None = None,
-) -> dict[str, Any]:
+) -> SurgeryCase:
     actor = require_actor(actor)
     require_weight_grams(weight_grams)
     if all(
