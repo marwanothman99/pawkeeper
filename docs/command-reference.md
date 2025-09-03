@@ -980,6 +980,99 @@ strict mode home visit mutations are open to any registered actor,
 with the assigned staff member carrying the visit. Home visits and
 their outcomes export for the record only.
 
+## euthanasia / body-care / condolence
+
+```text
+vetora euthanasia record --animal-id ID --attending-staff-id ID
+                         --consent-reference TEXT
+                         --consent-recorded-by ID
+                         --consent-at ISO8601 --performed-at ISO8601
+                         --reason-category CATEGORY [--branch CODE]
+                         [--reason-notes TEXT] [--method-notes TEXT]
+                         [--witness-staff-id ID] [--owner-present]
+vetora euthanasia list [--animal-id ID] [--owner-id ID]
+                         [--branch CODE] [--reason-category CATEGORY]
+                         [--limit N]
+vetora euthanasia show ID
+vetora euthanasia branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora body-care arrange --record-id ID --type TYPE
+                         [--provider-name TEXT] [--arranged-at ISO8601]
+                         [--paw-print] [--keepsake]
+                         [--keepsake-description TEXT] [--fee AMOUNT]
+                         [--notes TEXT]
+vetora body-care list [--record-id ID] [--branch CODE] [--type TYPE]
+                         [--status STATUS] [--provider-name TEXT]
+                         [--limit N]
+vetora body-care show ID
+vetora body-care collect ID [--at ISO8601]
+vetora body-care cremate ID [--at ISO8601]
+vetora body-care return-ashes ID
+                         [--ashes-return-method METHOD]
+                         [--ashes-returned-to TEXT] [--at ISO8601]
+vetora body-care complete ID [--at ISO8601]
+vetora body-care collection-overdue [--as-of YYYY-MM-DD] [--days N]
+                         [--limit N]
+vetora body-care ashes-overdue [--as-of YYYY-MM-DD] [--days N]
+                         [--limit N]
+vetora body-care provider-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora condolence record --record-id ID --channel CHANNEL
+                         --sent-by ID [--sent-at ISO8601]
+                         [--template-ref TEXT] [--notes TEXT]
+vetora condolence list [--record-id ID] [--owner-id ID]
+                         [--channel CHANNEL] [--limit N]
+vetora condolence due [--as-of YYYY-MM-DD] [--within-days N]
+                         [--limit N]
+```
+
+The euthanasia record is the death record: one per animal, with the
+client's consent (reference, who recorded it and when) at or before
+the act, an active attending veterinarian, an optional active staff
+witness other than the attending vet, and a reason category
+(`terminal_illness`, `chronic_pain`, `behavioural`, `age_related`,
+`trauma`, `quality_of_life`, `other`). The owner is snapshotted from
+the animal and the branch defaults to the attending vet's home
+branch. Animals carry no stored status: `deceased` and `deceased_at`
+on animal results derive from this record, and a deceased animal
+refuses new appointments, boarding stays, service bookings, tele
+consults, home visits, surgery cases, admissions and waitlist
+entries. Consent, performed, arranged, lifecycle and condolence
+stamps are actuals and cannot lie in the future.
+
+One body-care arrangement per death, made at or after it. The type
+(`individual_cremation`, `communal_cremation`, `burial`,
+`client_collection`, `donation`) decides the forward-only lifecycle:
+individual cremation runs `arranged -> collected_by_provider ->
+cremated -> ashes_returned` (ashes return, with method
+`collected_by_client`, `posted` or `hand_delivered` and who received
+them, exists only there), communal cremation completes after
+cremation, burial and donation are collected then completed (burial
+may also complete straight from arranged), and client collection
+completes straight from arranged. No step predates the stamp before
+it. `--paw-print` and `--keepsake` (with an optional description)
+record keepsake requests, `--fee` the quoted fee and
+`--provider-name` the crematorium or other provider when there is
+one. `collection-overdue` lists arrangements still `arranged` more
+than `--days` (default 3) after arrangement and `ashes-overdue`
+individual ashes still unreturned more than `--days` (default 14)
+after cremation, each with `days_overdue`. `branch-summary` counts
+deaths by arrangement type with open arrangements, ashes awaiting
+return, condolences sent and deaths without one per branch (zeroes
+included), optionally over a period judged by the death;
+`provider-summary` groups arrangements by provider name, the unnamed
+group included, by status and cremation type with fee totals,
+optionally over a period judged by arrangement.
+
+Condolences are append-only rows against the death - a card and a
+call both stay - sent by a named active staff member on a
+communications channel (`email`, `sms`, `phone`, `post`) at or after
+the death. `condolence due` lists deaths with no condolence at all
+whose deadline (`--within-days` after the death, default 7) has
+arrived, with `condolence_due_on` and `days_overdue`. In strict mode
+recording a euthanasia is veterinarian-only (admin aside); body-care
+and condolence mutations are open to any registered actor, with the
+named staff member carrying the act. Euthanasia records, body-care
+arrangements and condolences export for the record only.
+
 ## tele-consult
 
 ```text
