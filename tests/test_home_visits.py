@@ -479,9 +479,7 @@ def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert branches[0]["branch_code"] == "MAIN"  # type: ignore[index]
 
 
-def test_export_health_and_migration(
-    store: Store, clinic: dict[str, int], tmp_path: Path
-) -> None:
+def test_export_health_and_migration(store: Store, clinic: dict[str, int], tmp_path: Path) -> None:
     complete(store, clinic)
     assert store.schema_version == 34
     health = health_report(store)

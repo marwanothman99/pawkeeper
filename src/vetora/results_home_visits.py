@@ -15,19 +15,11 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields
-from vetora.money import format_cents
+from vetora.money import add_formatted_cents, format_cents
+from vetora.results import AnimalOwnerBranchResult, AuditedResult
 
 
-class HomeVisit(TypedDict):
-    id: int
-    animal_id: int
-    animal_name: str
-    species: str
-    owner_id: int
-    owner_name: str
-    owner_email: str
-    branch_id: int
-    branch_code: str
+class HomeVisit(AnimalOwnerBranchResult, AuditedResult):
     staff_id: int
     staff_name: str
     staff_role: str
@@ -52,8 +44,6 @@ class HomeVisit(TypedDict):
     outcome_recorded_by: int | None
     outcome_recorded_by_name: str | None
     outcome_recorded_at: str | None
-    created_by: str
-    created_at: str
 
 
 class OverdueFollowUp(HomeVisit):
@@ -97,15 +87,9 @@ def home_visit_from_row(row: sqlite3.Row) -> HomeVisit:
     return cast(HomeVisit, result)
 
 
-def _workload_from_row(row: sqlite3.Row) -> dict[str, object]:
-    result = dict(row)
-    result["visit_fees"] = format_cents(int(result["visit_fees_cents"]))
-    return result
-
-
 def staff_workload_from_row(row: sqlite3.Row) -> StaffWorkload:
-    return cast(StaffWorkload, _workload_from_row(row))
+    return cast(StaffWorkload, add_formatted_cents(dict(row), "visit_fees_cents"))
 
 
 def branch_workload_from_row(row: sqlite3.Row) -> BranchWorkload:
-    return cast(BranchWorkload, _workload_from_row(row))
+    return cast(BranchWorkload, add_formatted_cents(dict(row), "visit_fees_cents"))

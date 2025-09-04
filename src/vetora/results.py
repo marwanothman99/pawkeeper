@@ -89,6 +89,32 @@ class _AnimalOwnerResult(_AnimalResult):
     owner_email: str
 
 
+class AuditedResult(TypedDict):
+    """The actor and instant every audited record creation carries."""
+
+    created_by: str
+    created_at: str
+
+
+class AnimalOwnerBranchResult(TypedDict):
+    """The animal, its owner and the branch a record belongs to.
+
+    Home visits and euthanasia records present exactly this head:
+    the animal with its species, the owner contact columns and the
+    branch the work was dispatched from or performed at.
+    """
+
+    id: int
+    animal_id: int
+    animal_name: str
+    species: str
+    owner_id: int
+    owner_name: str
+    owner_email: str
+    branch_id: int
+    branch_code: str
+
+
 class Appointment(_AnimalResult):
     veterinarian_id: int
     veterinarian_name: str

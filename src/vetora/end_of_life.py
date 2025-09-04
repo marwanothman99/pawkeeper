@@ -166,21 +166,17 @@ def list_euthanasia_records(
     branch_id = branch_filter_id(store, branch)
     return fetch_limited(
         store,
-        EUTHANASIA_SELECT + " WHERE (? IS NULL OR e.animal_id = ?)"
-        " AND (? IS NULL OR e.owner_id = ?)"
-        " AND (? IS NULL OR e.branch_id = ?)"
-        " AND (? IS NULL OR e.reason_category = ?)"
+        EUTHANASIA_SELECT + " WHERE (:animal IS NULL OR e.animal_id = :animal)"
+        " AND (:owner IS NULL OR e.owner_id = :owner)"
+        " AND (:branch IS NULL OR e.branch_id = :branch)"
+        " AND (:category IS NULL OR e.reason_category = :category)"
         " ORDER BY e.performed_at, e.id",
-        (
-            animal_id,
-            animal_id,
-            owner_id,
-            owner_id,
-            branch_id,
-            branch_id,
-            reason_category,
-            reason_category,
-        ),
+        {
+            "animal": animal_id,
+            "owner": owner_id,
+            "branch": branch_id,
+            "category": reason_category,
+        },
         euthanasia_from_row,
         limit,
     )

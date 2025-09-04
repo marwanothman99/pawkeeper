@@ -11,10 +11,16 @@ exactly which clients are still owed one.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
 from typing import cast
 
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_limited,
+    fetch_overdue,
+    insert_row,
+    now_iso,
+    result_getter,
+)
 from vetora.communications import CHANNELS
 from vetora.end_of_life import EUTHANASIA_SELECT, actual_stamp, get_euthanasia_record
 from vetora.errors import ValidationError
@@ -28,7 +34,6 @@ from vetora.results_end_of_life import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
-    parse_as_of,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -109,18 +114,11 @@ def list_condolences(
         get_euthanasia_record(store, euthanasia_record_id)
     return fetch_limited(
         store,
-        CONDOLENCE_SELECT + " WHERE (? IS NULL OR c.euthanasia_record_id = ?)"
-        " AND (? IS NULL OR c.owner_id = ?)"
-        " AND (? IS NULL OR c.channel = ?)"
+        CONDOLENCE_SELECT + " WHERE (:record IS NULL OR c.euthanasia_record_id = :record)"
+        " AND (:owner IS NULL OR c.owner_id = :owner)"
+        " AND (:channel IS NULL OR c.channel = :channel)"
         " ORDER BY c.sent_at, c.id",
-        (
-            euthanasia_record_id,
-            euthanasia_record_id,
-            owner_id,
-            owner_id,
-            channel,
-            channel,
-        ),
+        {"record": euthanasia_record_id, "owner": owner_id, "channel": channel},
         condolence_from_row,
         limit,
     )
@@ -135,31 +133,23 @@ def condolence_due(
 ) -> list[CondolenceDue]:
     """Deaths with no condolence whose deadline has arrived, oldest first."""
     require_bounded_int(within_days, field="within days", minimum=0, maximum=MAX_WITHIN_DAYS)
-    today = parse_as_of(as_of, limit=limit)
-    # The deadline is a date: a death on day D is due once D +
-    # within_days has arrived, so performed dates up to that bound.
-    performed_by = (today - timedelta(days=within_days)).isoformat()
-    rows = fetch_limited(
-        store,
-        EUTHANASIA_SELECT + " WHERE NOT EXISTS (SELECT 1 FROM"
-        " condolence_communications c WHERE c.euthanasia_record_id = e.id)"
-        " AND substr(e.performed_at, 1, 10) <= ?"
-        " ORDER BY e.performed_at, e.id",
-        (performed_by,),
-        euthanasia_from_row,
-        limit,
+    # The deadline is a date: a death on day D is due once
+    # D + within_days has arrived.
+    return cast(
+        list[CondolenceDue],
+        fetch_overdue(
+            store,
+            "SELECT e.*, date(substr(e.performed_at, 1, 10),"  # noqa: S608 - closed literals
+            " '+' || :within || ' days') AS condolence_due_on FROM ("
+            + EUTHANASIA_SELECT
+            + ") e WHERE NOT EXISTS (SELECT 1 FROM"
+            " condolence_communications c WHERE c.euthanasia_record_id = e.id)"
+            " AND condolence_due_on <= :today ORDER BY e.performed_at, e.id",
+            {"within": within_days},
+            euthanasia_from_row,
+            as_of=as_of,
+            limit=limit,
+            due_field="condolence_due_on",
+            field="condolence due on",
+        ),
     )
-    due: list[CondolenceDue] = []
-    for row in rows:
-        deadline = date.fromisoformat(row["performed_at"][:10]) + timedelta(days=within_days)
-        due.append(
-            cast(
-                CondolenceDue,
-                {
-                    **row,
-                    "condolence_due_on": deadline.isoformat(),
-                    "days_overdue": (today - deadline).days,
-                },
-            )
-        )
-    return due

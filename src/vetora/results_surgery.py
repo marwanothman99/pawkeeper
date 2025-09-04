@@ -15,6 +15,7 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
+from vetora.results import AuditedResult
 
 
 class SurgeryProcedure(TypedDict):
@@ -27,7 +28,7 @@ class SurgeryProcedure(TypedDict):
     created_at: str
 
 
-class SurgeryCase(TypedDict):
+class SurgeryCase(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -58,8 +59,6 @@ class SurgeryCase(TypedDict):
     post_op_instructions: str | None
     outcome: str | None
     follow_up_appointment_id: int | None
-    created_by: str
-    created_at: str
     admitted_at: str | None
     anaesthetised_at: str | None
     in_progress_at: str | None

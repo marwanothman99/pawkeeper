@@ -21,8 +21,7 @@ from vetora.store import Store
 from vetora.surgery import (
     CASE_STATUSES,
     get_case,
-    refuse_case_conflicts,
-    require_surgery_team,
+    require_case_slot,
 )
 from vetora.validation import (
     format_instant,
@@ -121,20 +120,12 @@ def reschedule_case(
             raise ValidationError("the new slot is the current slot; nothing to move")
         theatre = get_room(store, case["theatre_room_id"])
         resolve_branch(store, theatre["branch_id"], require_active=True)
-        require_surgery_team(
+        require_case_slot(
             store,
+            animal_id=case["animal_id"],
             surgeon_id=case["surgeon_id"],
             anaesthetist_id=case["anaesthetist_id"],
             theatre=theatre,
-            start=start,
-            end=end,
-        )
-        refuse_case_conflicts(
-            store,
-            animal_id=case["animal_id"],
-            theatre_room_id=case["theatre_room_id"],
-            surgeon_id=case["surgeon_id"],
-            anaesthetist_id=case["anaesthetist_id"],
             start=start,
             end=end,
             exclude=case_id,

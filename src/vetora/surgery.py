@@ -159,6 +159,43 @@ def refuse_case_conflicts(
     )
 
 
+def require_case_slot(
+    store: Store,
+    *,
+    animal_id: int,
+    surgeon_id: int,
+    anaesthetist_id: int,
+    theatre: Room,
+    start: datetime,
+    end: datetime,
+    exclude: int | None,
+) -> None:
+    """Team eligibility and clash freedom for a case slot, in one place.
+
+    Scheduling and rescheduling re-check exactly the same pair: the
+    team may work at the theatre's branch (or under its rota), and
+    surgeon, anaesthetist, theatre and animal are all free.
+    """
+    require_surgery_team(
+        store,
+        surgeon_id=surgeon_id,
+        anaesthetist_id=anaesthetist_id,
+        theatre=theatre,
+        start=start,
+        end=end,
+    )
+    refuse_case_conflicts(
+        store,
+        animal_id=animal_id,
+        theatre_room_id=theatre["id"],
+        surgeon_id=surgeon_id,
+        anaesthetist_id=anaesthetist_id,
+        start=start,
+        end=end,
+        exclude=exclude,
+    )
+
+
 def schedule_case(
     store: Store,
     *,
@@ -188,21 +225,13 @@ def schedule_case(
                 f"room {theatre['name']} is a {theatre['kind']} room;"
                 " surgery needs a surgery theatre"
             )
-        resolve_branch(store, int(theatre["branch_id"]), require_active=True)
-        require_surgery_team(
+        resolve_branch(store, theatre["branch_id"], require_active=True)
+        require_case_slot(
             store,
+            animal_id=animal_id,
             surgeon_id=surgeon_id,
             anaesthetist_id=anaesthetist_id,
             theatre=theatre,
-            start=start,
-            end=end,
-        )
-        refuse_case_conflicts(
-            store,
-            animal_id=animal_id,
-            theatre_room_id=theatre_room_id,
-            surgeon_id=surgeon_id,
-            anaesthetist_id=anaesthetist_id,
             start=start,
             end=end,
             exclude=None,

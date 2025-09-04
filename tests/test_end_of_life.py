@@ -98,6 +98,20 @@ def move(store: Store, arrangement_id: int, status: str, **kw: Any) -> dict[str,
     )
 
 
+def send_condolence(
+    store: Store, clinic: dict[str, int], record_id: int, **kw: Any
+) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "actor": ACTOR,
+        "euthanasia_record_id": record_id,
+        "channel": "email",
+        "sent_by": clinic["nurse_id"],
+        "sent_at": "2026-05-04T09:00:00Z",
+        **kw,
+    }
+    return dict(record_condolence(store, **values))
+
+
 def test_record_derives_owner_branch_and_marks_animal_deceased(
     store: Store, clinic: dict[str, int]
 ) -> None:
@@ -461,14 +475,7 @@ def test_branch_and_provider_summaries(store: Store, clinic: dict[str, int]) -> 
         provider_name=None,
         arranged_at="2026-06-01T11:00:00Z",
     )
-    record_condolence(
-        store,
-        actor=ACTOR,
-        euthanasia_record_id=record["id"],
-        channel="email",
-        sent_by=clinic["nurse_id"],
-        sent_at="2026-05-04T09:00:00Z",
-    )
+    send_condolence(store, clinic, record["id"])
     branches = branch_summary(store)
     assert set(branches[0]) == set(BranchEndOfLifeSummary.__annotations__)
     main, north = branches
@@ -496,10 +503,11 @@ def test_branch_and_provider_summaries(store: Store, clinic: dict[str, int]) -> 
 def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
     seed_cli_clinic(db)
-    record = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+
+    def run(*argv: str) -> Any:
+        return ok_json_as(db, ACTOR, capsys, *argv)
+
+    record_argv = (
         "euthanasia",
         "record",
         "--animal-id",
@@ -518,33 +526,11 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "quality_of_life",
         "--owner-present",
     )
+    record = run(*record_argv)
     assert record["id"] == 1 and record["owner_present"] is True  # type: ignore[index]
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "euthanasia",
-        "record",
-        "--animal-id",
-        "1",
-        "--attending-staff-id",
-        "1",
-        "--consent-reference",
-        "CONSENT-2",
-        "--consent-recorded-by",
-        "1",
-        "--consent-at",
-        "2026-05-01T09:00:00Z",
-        "--performed-at",
-        "2026-05-01T10:00:00Z",
-        "--reason-category",
-        "quality_of_life",
-    )
+    code, err = err_cli_as(db, ACTOR, capsys, *record_argv)
     assert code == 1 and "already has a euthanasia record" in err
-    care = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    care = run(
         "body-care",
         "arrange",
         "--record-id",
@@ -560,14 +546,11 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "180.00",
     )
     assert care["fee"] == "180.00" and care["paw_print_requested"] is True  # type: ignore[index]
-    ok_json_as(db, ACTOR, capsys, "body-care", "collect", "1", "--at", "2026-05-02T09:00:00Z")
-    ok_json_as(db, ACTOR, capsys, "body-care", "cremate", "1", "--at", "2026-05-03T09:00:00Z")
-    overdue = ok_json_as(db, ACTOR, capsys, "body-care", "ashes-overdue", "--as-of", "2026-05-25")
+    run("body-care", "collect", "1", "--at", "2026-05-02T09:00:00Z")
+    run("body-care", "cremate", "1", "--at", "2026-05-03T09:00:00Z")
+    overdue = run("body-care", "ashes-overdue", "--as-of", "2026-05-25")
     assert overdue[0]["days_overdue"] == 8  # type: ignore[index]
-    ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    run(
         "body-care",
         "return-ashes",
         "1",
@@ -576,12 +559,9 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "--at",
         "2026-05-26T09:00:00Z",
     )
-    due = ok_json_as(db, ACTOR, capsys, "condolence", "due", "--as-of", "2026-05-09")
+    due = run("condolence", "due", "--as-of", "2026-05-09")
     assert due[0]["days_overdue"] == 1  # type: ignore[index]
-    ok_json_as(
-        db,
-        ACTOR,
-        capsys,
+    run(
         "condolence",
         "record",
         "--record-id",
@@ -593,19 +573,17 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "--sent-at",
         "2026-05-04T09:00:00Z",
     )
-    listed = ok_json_as(db, ACTOR, capsys, "condolence", "list", "--record-id", "1")
+    listed = run("condolence", "list", "--record-id", "1")
     assert len(listed) == 1  # type: ignore[arg-type]
-    shown = ok_json_as(db, ACTOR, capsys, "euthanasia", "show", "1")
+    shown = run("euthanasia", "show", "1")
     assert shown["animal_name"] == "Biscuit"  # type: ignore[index]
-    care_shown = ok_json_as(db, ACTOR, capsys, "body-care", "show", "1")
+    care_shown = run("body-care", "show", "1")
     assert care_shown["status"] == "ashes_returned"  # type: ignore[index]
-    branches = ok_json_as(db, ACTOR, capsys, "euthanasia", "branch-summary")
+    branches = run("euthanasia", "branch-summary")
     assert branches[0]["deaths"] == 1  # type: ignore[index]
-    providers = ok_json_as(db, ACTOR, capsys, "body-care", "provider-summary")
+    providers = run("body-care", "provider-summary")
     assert providers[0]["provider_name"] == "Peaceful Paws"  # type: ignore[index]
-    collection = ok_json_as(
-        db, ACTOR, capsys, "body-care", "collection-overdue", "--as-of", "2026-06-01"
-    )
+    collection = run("body-care", "collection-overdue", "--as-of", "2026-06-01")
     assert collection == []
 
 
@@ -614,14 +592,7 @@ def test_export_health_and_migration_34(
 ) -> None:
     record = death(store, clinic)
     arrange(store, record["id"])
-    record_condolence(
-        store,
-        actor=ACTOR,
-        euthanasia_record_id=record["id"],
-        channel="email",
-        sent_by=clinic["nurse_id"],
-        sent_at="2026-05-04T09:00:00Z",
-    )
+    send_condolence(store, clinic, record["id"])
     assert store.schema_version == 34
     health = health_report(store)
     assert health["status"] == "ok"

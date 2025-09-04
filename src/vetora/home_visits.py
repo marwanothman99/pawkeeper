@@ -34,7 +34,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import ValidationError
-from vetora.money import parse_cents, require_non_negative
+from vetora.money import parse_optional_fee_cents
 from vetora.registry import (
     get_animal,
     get_owner,
@@ -62,7 +62,6 @@ MIN_WINDOW_MINUTES = 15
 MAX_WINDOW_MINUTES = 12 * 60
 MAX_TRAVEL_METRES = 500_000
 MAX_TRAVEL_MINUTES = 720
-MAX_FEE_CENTS = 10_000_000
 MAX_UPCOMING_DAYS = 366
 
 HOME_VISIT_SELECT = (
@@ -105,15 +104,6 @@ def validate_travel(
     )
 
 
-def _fee_cents(visit_fee: str | None) -> int | None:
-    if visit_fee is None:
-        return None
-    cents = require_non_negative(parse_cents(visit_fee, field="visit fee"), field="visit fee")
-    if cents > MAX_FEE_CENTS:
-        raise ValidationError("visit fee must be at most 100000.00")
-    return cents
-
-
 def schedule_home_visit(
     store: Store,
     *,
@@ -138,7 +128,7 @@ def schedule_home_visit(
     clean_address_notes = optional_text(address_notes, field="address notes", max_length=500)
     clean_notes = optional_text(notes, field="notes", max_length=1000)
     distance, minutes = validate_travel(travel_distance_metres, travel_minutes)
-    fee_cents = _fee_cents(visit_fee)
+    fee_cents = parse_optional_fee_cents(visit_fee, field="visit fee")
     start = parse_instant(scheduled_start, field="scheduled start")
     end = parse_instant(scheduled_end, field="scheduled end")
     if end <= start:

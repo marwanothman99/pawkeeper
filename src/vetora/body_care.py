@@ -29,7 +29,7 @@ from vetora.common import (
 )
 from vetora.end_of_life import actual_stamp, get_euthanasia_record
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.money import parse_cents, require_non_negative
+from vetora.money import parse_optional_fee_cents
 from vetora.results_end_of_life import BodyCareArrangement, body_care_from_row
 from vetora.store import Store
 from vetora.validation import (
@@ -53,7 +53,6 @@ STATUSES = (
     "completed",
 )
 ASHES_RETURN_METHODS = ("collected_by_client", "posted", "hand_delivered")
-MAX_FEE_CENTS = 10_000_000
 
 # Each type's forward path; burial may also complete straight from
 # arranged (buried without a provider collection).
@@ -103,15 +102,6 @@ BODY_CARE_SELECT = (
 )
 
 
-def _fee_cents(fee: str | None) -> int | None:
-    if fee is None:
-        return None
-    cents = require_non_negative(parse_cents(fee, field="fee"), field="fee")
-    if cents > MAX_FEE_CENTS:
-        raise ValidationError("fee must be at most 100000.00")
-    return cents
-
-
 def arrange_body_care(
     store: Store,
     *,
@@ -135,7 +125,7 @@ def arrange_body_care(
     if clean_keepsake is not None and not keepsake_requested:
         raise ValidationError("a keepsake description needs a keepsake request")
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    fee_cents = _fee_cents(fee)
+    fee_cents = parse_optional_fee_cents(fee, field="fee")
     stamp = actual_stamp(arranged_at, field="arranged at") if arranged_at else now_iso()
     with store.transaction():
         death = get_euthanasia_record(store, euthanasia_record_id)
@@ -191,24 +181,19 @@ def list_body_care(
     clean_provider = optional_text(provider_name, field="provider name", max_length=200)
     return fetch_limited(
         store,
-        BODY_CARE_SELECT + " WHERE (? IS NULL OR c.euthanasia_record_id = ?)"
-        " AND (? IS NULL OR e.branch_id = ?)"
-        " AND (? IS NULL OR c.arrangement_type = ?)"
-        " AND (? IS NULL OR c.status = ?)"
-        " AND (? IS NULL OR c.provider_name = ?)"
+        BODY_CARE_SELECT + " WHERE (:record IS NULL OR c.euthanasia_record_id = :record)"
+        " AND (:branch IS NULL OR e.branch_id = :branch)"
+        " AND (:kind IS NULL OR c.arrangement_type = :kind)"
+        " AND (:status IS NULL OR c.status = :status)"
+        " AND (:provider IS NULL OR c.provider_name = :provider)"
         " ORDER BY c.arranged_at, c.id",
-        (
-            euthanasia_record_id,
-            euthanasia_record_id,
-            branch_id,
-            branch_id,
-            arrangement_type,
-            arrangement_type,
-            status,
-            status,
-            clean_provider,
-            clean_provider,
-        ),
+        {
+            "record": euthanasia_record_id,
+            "branch": branch_id,
+            "kind": arrangement_type,
+            "status": status,
+            "provider": clean_provider,
+        },
         body_care_from_row,
         limit,
     )

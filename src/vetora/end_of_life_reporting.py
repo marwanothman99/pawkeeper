@@ -19,11 +19,10 @@ arrangement fees; the figure is work arranged, not revenue collected.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
 from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
-from vetora.common import fetch_limited, fetch_results
+from vetora.common import fetch_overdue, fetch_results
 from vetora.results_end_of_life import (
     BranchEndOfLifeSummary,
     OverdueBodyCare,
@@ -33,15 +32,17 @@ from vetora.results_end_of_life import (
     provider_summary_from_row,
 )
 from vetora.store import Store
-from vetora.validation import (
-    format_instant,
-    optional_period_bounds,
-    parse_as_of,
-    parse_instant,
-    require_bounded_int,
-)
+from vetora.validation import optional_period_bounds, require_bounded_int
 
 MAX_OVERDUE_DAYS = 365
+
+# The cremation-type counts both summaries present, over alias ``c``.
+_CREMATION_COUNTS = (
+    " COALESCE(SUM(c.arrangement_type = 'individual_cremation'), 0)"
+    " AS individual_cremations,"
+    " COALESCE(SUM(c.arrangement_type = 'communal_cremation'), 0)"
+    " AS communal_cremations,"
+)
 
 
 def _overdue(
@@ -55,25 +56,27 @@ def _overdue(
     limit: int,
 ) -> list[OverdueBodyCare]:
     require_bounded_int(days, field="days", minimum=0, maximum=MAX_OVERDUE_DAYS)
-    today = parse_as_of(as_of, limit=limit)
-    bound = format_instant(
-        parse_instant(f"{today.isoformat()}T00:00:00Z", field="as of") - timedelta(days=days)
-    )
-    rows = fetch_limited(
+    rows = fetch_overdue(
         store,
-        BODY_CARE_SELECT + f" WHERE c.status = ? AND c.{stamp_column} < ?"
-        " AND (? IS NULL OR c.arrangement_type = ?)"
+        # Stamp column is a closed literal from the two callers.
+        f"SELECT c.*, date(substr(c.{stamp_column}, 1, 10),"  # noqa: S608
+        " '+' || :days || ' days') AS due_on FROM (" + BODY_CARE_SELECT + ") c"
+        " WHERE c.status = :status AND due_on < :today"
+        " AND (:kind IS NULL OR c.arrangement_type = :kind)"
         f" ORDER BY c.{stamp_column}, c.id",
-        (status, bound, arrangement_type, arrangement_type),
+        {"status": status, "days": days, "kind": arrangement_type},
         body_care_from_row,
-        limit,
+        as_of=as_of,
+        limit=limit,
+        due_field="due_on",
+        field="due on",
     )
-    overdue: list[OverdueBodyCare] = []
-    for row in rows:
-        started = str(row[stamp_column])[:10]  # type: ignore[literal-required]
-        waited = (today - date.fromisoformat(started)).days
-        overdue.append(cast(OverdueBodyCare, {**row, "days_overdue": waited - days}))
-    return overdue
+    # ``due_on`` was the overdue arithmetic's working column, not
+    # part of the arrangement shape presented to callers.
+    return [
+        cast(OverdueBodyCare, {key: value for key, value in row.items() if key != "due_on"})
+        for row in rows
+    ]
 
 
 def collection_overdue(
@@ -107,13 +110,10 @@ def branch_summary(
     start, end = optional_period_bounds(from_date, to_date)
     return fetch_results(
         store,
-        "SELECT b.id AS branch_id, b.code AS branch_code,"
+        "SELECT b.id AS branch_id, b.code AS branch_code,"  # noqa: S608 - closed literals
         " b.name AS branch_name, COUNT(e.id) AS deaths,"
-        " COALESCE(SUM(c.arrangement_type = 'individual_cremation'), 0)"
-        " AS individual_cremations,"
-        " COALESCE(SUM(c.arrangement_type = 'communal_cremation'), 0)"
-        " AS communal_cremations,"
-        " COALESCE(SUM(c.arrangement_type = 'burial'), 0) AS burials,"
+        + _CREMATION_COUNTS
+        + " COALESCE(SUM(c.arrangement_type = 'burial'), 0) AS burials,"
         " COALESCE(SUM(c.arrangement_type = 'client_collection'), 0)"
         " AS client_collections,"
         " COALESCE(SUM(c.arrangement_type = 'donation'), 0) AS donations,"
@@ -148,18 +148,15 @@ def provider_summary(
     start, end = optional_period_bounds(from_date, to_date)
     return fetch_results(
         store,
-        "SELECT c.provider_name, COUNT(*) AS arrangements,"
+        "SELECT c.provider_name, COUNT(*) AS arrangements,"  # noqa: S608 - closed literals
         " COALESCE(SUM(c.status = 'arranged'), 0) AS arranged,"
         " COALESCE(SUM(c.status = 'collected_by_provider'), 0)"
         " AS collected_by_provider,"
         " COALESCE(SUM(c.status = 'cremated'), 0) AS cremated,"
         " COALESCE(SUM(c.status = 'ashes_returned'), 0) AS ashes_returned,"
         " COALESCE(SUM(c.status = 'completed'), 0) AS completed,"
-        " COALESCE(SUM(c.arrangement_type = 'individual_cremation'), 0)"
-        " AS individual_cremations,"
-        " COALESCE(SUM(c.arrangement_type = 'communal_cremation'), 0)"
-        " AS communal_cremations,"
-        " COALESCE(SUM(c.fee_cents), 0) AS fees_cents"
+        + _CREMATION_COUNTS
+        + " COALESCE(SUM(c.fee_cents), 0) AS fees_cents"
         " FROM body_care_arrangements c"
         " WHERE (:start IS NULL OR (c.arranged_at >= :start"
         " AND c.arranged_at < :end))"
