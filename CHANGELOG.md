@@ -5,6 +5,55 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-22
+
+### Added
+
+- End-of-life care (schema 34): `euthanasia record/list/show` writes
+  the death record - one per animal, with the client's consent
+  (reference, who recorded it and when) at or before the act, an
+  active attending veterinarian, an optional staff witness, owner
+  presence, a reason category and method notes; the owner is
+  snapshotted from the animal and the branch defaults to the
+  attending vet's home branch. Animals carry no stored status, so
+  `deceased`/`deceased_at` on animal results derive from this record
+  and a deceased animal refuses new appointments, boarding stays,
+  service bookings, tele consults, home visits, surgery cases,
+  admissions and waitlist entries through the one shared
+  living-animal guard. `body-care arrange/list/show` hangs one
+  arrangement off each death; its type (`individual_cremation`,
+  `communal_cremation`, `burial`, `client_collection`, `donation`)
+  decides the forward-only lifecycle - individual cremation runs
+  `arranged -> collected_by_provider -> cremated -> ashes_returned`
+  (ashes return method and recipient exist only there), communal
+  cremation completes after cremation, burial and donation are
+  collected then completed, client collection completes straight
+  from arranged - with a stamp per step, no step predating the last,
+  paw-print/keepsake flags, provider name and quoted fee.
+  `body-care collection-overdue` and `body-care ashes-overdue` list
+  bodies still awaiting collection and individual ashes still
+  unreturned past their windows. `condolence record/list` keeps
+  append-only condolence communications against the death and
+  `condolence due` lists deaths still owed one past the deadline.
+  `euthanasia branch-summary` and `body-care provider-summary` count
+  deaths, arrangements, condolences and fees per branch and per
+  provider. Recording a euthanasia is veterinarian-only in strict
+  mode. Typed `results_end_of_life` shapes, health counts, and
+  euthanasia records, body-care arrangements and condolences export
+  for the record only.
+
+### Changed
+
+- Surgery cases and procedures return typed `results_surgery`
+  shapes instead of `dict[str, Any]`; the hand-rolled case converter,
+  manual list query, duplicated procedure SELECT and the lifecycle's
+  copy of the transition guard are deleted in favour of the shared
+  helpers, and scheduling/rescheduling share one team-plus-clash
+  slot check. Shared `AnimalOwnerBranchResult`/`AuditedResult`
+  result bases, a shared optional-fee parser in `money.py`, and the
+  condolence-due and body-care overdue lists now run on
+  `common.fetch_overdue`.
+
 ## [0.39.0] - 2026-12-22
 
 ### Added
