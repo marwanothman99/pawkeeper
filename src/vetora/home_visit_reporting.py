@@ -13,7 +13,6 @@ figure is work booked, not revenue collected.
 from __future__ import annotations
 
 from vetora.common import fetch_results
-from vetora.errors import ValidationError
 from vetora.results_home_visits import (
     BranchWorkload,
     StaffWorkload,
@@ -21,7 +20,7 @@ from vetora.results_home_visits import (
     staff_workload_from_row,
 )
 from vetora.store import Store
-from vetora.validation import period_bounds
+from vetora.validation import optional_period_bounds
 
 _AGGREGATES = (
     " COUNT(v.id) AS visits,"
@@ -39,11 +38,7 @@ _PERIOD = " AND (:start IS NULL OR (v.scheduled_start >= :start" " AND v.schedul
 
 
 def _period(from_date: str | None, to_date: str | None) -> dict[str, str | None]:
-    if (from_date is None) != (to_date is None):
-        raise ValidationError("give both --from and --to, or neither")
-    if from_date is None or to_date is None:
-        return {"start": None, "end": None}
-    start, end, _days = period_bounds(from_date, to_date)
+    start, end = optional_period_bounds(from_date, to_date)
     return {"start": start, "end": end}
 
 

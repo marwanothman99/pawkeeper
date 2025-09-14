@@ -174,7 +174,8 @@ def invoice_from_surgery(
                 f"surgery case {case_id} is {case['status']};"
                 " only a discharged case can be invoiced"
             )
-        if not case["price_code"]:
+        price_code = case["price_code"]
+        if not price_code:
             raise InvalidStateError(
                 f"procedure {case['procedure_code']} has no price code;"
                 " link one before invoicing"
@@ -192,7 +193,7 @@ def invoice_from_surgery(
             )
         lines: list[_Line] = [
             {
-                "price_code": str(case["price_code"]),
+                "price_code": price_code,
                 "description": f"{case['procedure_name']} for {case['animal_name']}",
             }
         ]

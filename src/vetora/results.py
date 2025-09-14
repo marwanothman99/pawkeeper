@@ -46,6 +46,10 @@ class Animal(TypedDict):
     birth_date: str | None
     microchip: str | None
     weight_grams: int | None
+    # Derived from the euthanasia record, the death record: animals
+    # carry no stored status, so these can never disagree with it.
+    deceased: bool
+    deceased_at: str | None
     created_at: str
 
 
@@ -83,6 +87,32 @@ class _AnimalOwnerResult(_AnimalResult):
     owner_id: int
     owner_name: str
     owner_email: str
+
+
+class AuditedResult(TypedDict):
+    """The actor and instant every audited record creation carries."""
+
+    created_by: str
+    created_at: str
+
+
+class AnimalOwnerBranchResult(TypedDict):
+    """The animal, its owner and the branch a record belongs to.
+
+    Home visits and euthanasia records present exactly this head:
+    the animal with its species, the owner contact columns and the
+    branch the work was dispatched from or performed at.
+    """
+
+    id: int
+    animal_id: int
+    animal_name: str
+    species: str
+    owner_id: int
+    owner_name: str
+    owner_email: str
+    branch_id: int
+    branch_code: str
 
 
 class Appointment(_AnimalResult):
@@ -216,7 +246,7 @@ class CarePlanCompletion(TypedDict):
 
 
 owner_from_row = row_converter(Owner)
-animal_from_row = row_converter(Animal, "neutered")
+animal_from_row = row_converter(Animal, "neutered", "deceased")
 staff_from_row = row_converter(StaffMember, "active")
 room_from_row = row_converter(Room)
 appointment_from_row = row_converter(Appointment)

@@ -159,12 +159,12 @@ def administer_drug(
             actor=actor,
             sku=str(drug["sku"]),
             quantity=units,
-            animal_id=int(case["animal_id"]),
+            animal_id=case["animal_id"],
             reason=f"anaesthesia for surgery case {case['id']}",
             witness=witness,
             on_date=stamp[:10],
-            branch=int(case["branch_id"]),
-            surgery_case_id=int(case["id"]),
+            branch=case["branch_id"],
+            surgery_case_id=case["id"],
         )
         store.connection.execute(
             "UPDATE anaesthesia_drugs SET status = 'administered',"
@@ -172,9 +172,7 @@ def administer_drug(
             " administered_at = ?, witness = ? WHERE id = ?",
             (administered, units, actor, stamp, witness, drug_id),
         )
-        audit_now(
-            store, actor, "administer_drug", "surgery_case", int(case["id"]), str(drug["sku"])
-        )
+        audit_now(store, actor, "administer_drug", "surgery_case", case["id"], str(drug["sku"]))
     return get_drug(store, drug_id)
 
 

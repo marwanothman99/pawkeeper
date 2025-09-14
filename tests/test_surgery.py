@@ -12,6 +12,7 @@ from tests.conftest import (
 from vetora.branches import create_branch
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff
+from vetora.results_surgery import SurgeryCase, SurgeryProcedure
 from vetora.rota import publish_week, set_rota_enforcement
 from vetora.rota_shifts import cancel_shift, create_shift
 from vetora.scheduling import book_appointment
@@ -25,6 +26,8 @@ ACTOR = "reception"
 
 def test_schedule_uses_typical_duration_and_names(store: Store, theatre: dict[str, int]) -> None:
     case = schedule_surgery_case(store, theatre)
+    assert set(case) == set(SurgeryCase.__annotations__)
+    assert set(list_procedures(store)[0]) == set(SurgeryProcedure.__annotations__)
     assert case["status"] == "scheduled"
     assert case["ends_at"] == "2026-02-01T10:00:00Z"
     assert case["procedure_name"] == "Spay"

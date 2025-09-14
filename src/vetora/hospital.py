@@ -26,7 +26,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.registry import get_animal, require_active_veterinarian
+from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.results_hospital import (
     Admission,
     WardCage,
@@ -163,6 +163,7 @@ def admit_animal(
             raise ValidationError("estimated discharge on must not be before admission")
     with store.transaction():
         animal = get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="admission")
         cage = get_ward_cage(store, cage_id)
         resolve_branch(store, cage["branch_id"], require_active=True)
         if not cage["active"]:

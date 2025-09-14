@@ -42,7 +42,14 @@ standard library.
    bookings share), `home_visits.py` / `home_visit_lifecycle.py` /
    `home_visit_reporting.py` (home visits to clients' animals, the
    depart/arrive/complete lifecycle with its outcome record, and
-   per-staff/per-branch workload) and `inventory.py`
+   per-staff/per-branch workload), `end_of_life.py` /
+   `body_care.py` / `condolences.py` /
+   `end_of_life_reporting.py` (the euthanasia record as the death
+   record - consent before the act, one per animal, deceased derived
+   on the animal shape with the shared living-animal booking guard in
+   `registry.py` - type-decided body-care lifecycles, append-only
+   condolences with a due list, overdue waits and branch/provider
+   summaries) and `inventory.py`
    (medicine catalog and branch-scoped totals),
    `stock.py` / `stock_ledger.py` / `stock_transfer.py` (FEFO
    dispensing and movements, ledger queries and the controlled
@@ -83,7 +90,7 @@ standard library.
    result dicts in the registry, scheduling, clinical, billing,
    boarding, grooming/daycare, nutrition, dental, chronic-care,
    preventive-wellness, inpatient-hospitalisation, reproduction,
-   behaviour, home-visit, insurance and branch domains
+   behaviour, home-visit, end-of-life, surgery, insurance and branch domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -93,7 +100,7 @@ standard library.
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
-   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33);
+   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34);
    shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
@@ -138,7 +145,12 @@ composites) `results_hospital.py` the inpatient shapes
 (`BehaviourAssessment`, `BehaviourTrend`, `TrainingPlan`,
 `TrainingSession`, `TrainingProgress`, `BehaviourIncident` and
 their composites), `results_home_visits.py` the home visit shapes
-(`HomeVisit`, `OverdueFollowUp`, `StaffWorkload`, `BranchWorkload`)
+(`HomeVisit`, `OverdueFollowUp`, `StaffWorkload`, `BranchWorkload`),
+`results_end_of_life.py` the end-of-life shapes (`EuthanasiaRecord`,
+`BodyCareArrangement`, `Condolence`, `CondolenceDue`,
+`OverdueBodyCare` and the branch/provider summaries) and
+`results_surgery.py` the surgery shapes (`SurgeryProcedure`,
+`SurgeryCase` with its derived checklist shape)
 `results_insurance.py` the insurance shapes (`Insurer`,
 `Policy`, `PolicyExclusion`, `PolicyDetail` and their composites)
 and `results_branches.py` the branch shapes (`Branch`,

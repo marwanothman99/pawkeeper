@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vetora"
-version = "0.39.0"
+version = "0.40.0"
 description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
 license = { text = "MIT" }
@@ -68,5 +68,5 @@ source = ["vetora"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 97.04
+fail_under = 97.12
 show_missing = true

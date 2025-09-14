@@ -20,7 +20,12 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.registry import get_animal, get_room, require_active_veterinarian
+from vetora.registry import (
+    get_animal,
+    get_room,
+    require_active_veterinarian,
+    require_living_animal,
+)
 from vetora.results import (
     WaitlistEntry,
     WaitlistExpiry,
@@ -68,6 +73,7 @@ def add_waitlist_entry(
     require_duration(duration_minutes)
     with store.transaction():
         get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="waitlist entry")
         veterinarian = (
             require_active_veterinarian(store, veterinarian_id)
             if veterinarian_id is not None

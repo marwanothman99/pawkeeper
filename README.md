@@ -1205,6 +1205,65 @@ reads. `health` and the daily operations summary carry quality
 error/warning/info counts, but stale data does not degrade health:
 health judges the database, quality judges the data in it.
 
+## End-of-life care
+
+The euthanasia record is the death record. Recording one requires
+the client's consent already on record - a reference, who recorded
+it and when, at or before the act - an active attending
+veterinarian, an optional staff witness and a reason category; the
+owner is snapshotted from the animal and the branch defaults to the
+attending vet's home branch. One record per animal: from that
+moment the animal shows as `deceased` (derived from the record,
+never a stored status) and new appointments, boarding stays,
+service bookings, tele consults, home visits, surgery cases,
+admissions and waitlist entries for it refuse. One body-care
+arrangement hangs off each death, and its type decides the
+forward-only lifecycle: an individual cremation runs `arranged ->
+collected_by_provider -> cremated -> ashes_returned`, a communal
+cremation completes after cremation, burial and donation are
+collected then completed, and a client collection completes when
+the client takes the body. Paw-print and keepsake requests, the
+provider and the quoted fee ride on the arrangement;
+`body-care collection-overdue` and `body-care ashes-overdue` list
+the two waits a client feels, past 3 and 14 days by default.
+Condolences are append-only rows against the death - a card and a
+call both stay - and `condolence due` lists deaths still owed one
+past the deadline (7 days by default). `euthanasia branch-summary`
+and `body-care provider-summary` count deaths, arrangements,
+condolences and fees per branch and per provider.
+
+```bash
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Mabel --species cat --sex female
+vetora --db clinic.db --actor reception euthanasia record \
+  --animal-id 4 --attending-staff-id 1 \
+  --consent-reference CONSENT-2026-041 --consent-recorded-by 3 \
+  --consent-at 2026-05-01T09:00:00Z \
+  --performed-at 2026-05-01T10:00:00Z \
+  --reason-category terminal_illness --witness-staff-id 3 \
+  --owner-present --method-notes "IV pentobarbital"
+vetora --db clinic.db euthanasia show 1
+vetora --db clinic.db --actor reception body-care arrange \
+  --record-id 1 --type individual_cremation \
+  --provider-name "Peaceful Paws" \
+  --arranged-at 2026-05-01T11:00:00Z --paw-print --fee 180.00
+vetora --db clinic.db --actor reception body-care collect 1 \
+  --at 2026-05-02T09:00:00Z
+vetora --db clinic.db --actor reception body-care cremate 1 \
+  --at 2026-05-03T09:00:00Z
+vetora --db clinic.db body-care ashes-overdue --as-of 2026-05-25
+vetora --db clinic.db --actor reception body-care return-ashes 1 \
+  --ashes-return-method collected_by_client \
+  --ashes-returned-to "Ada Lovelace" --at 2026-05-26T09:00:00Z
+vetora --db clinic.db condolence due --as-of 2026-05-09
+vetora --db clinic.db --actor reception condolence record \
+  --record-id 1 --channel post --sent-by 3 \
+  --sent-at 2026-05-04T09:00:00Z --template-ref card-v1
+vetora --db clinic.db condolence list --record-id 1
+vetora --db clinic.db euthanasia branch-summary
+vetora --db clinic.db body-care provider-summary
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

@@ -9,23 +9,19 @@ an optional follow-up appointment plus reminder booked atomically.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import (
-    audit_now,
-    audit_status,
-)
+from vetora.common import audit_now, audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.reminders import create_reminder
+from vetora.results_surgery import SurgeryCase
 from vetora.scheduling import book_appointment, require_duration
 from vetora.store import Store
 from vetora.surgery import (
     CASE_STATUSES,
     get_case,
-    refuse_case_conflicts,
-    require_surgery_team,
+    require_case_slot,
 )
 from vetora.validation import (
     format_instant,
@@ -64,7 +60,7 @@ def advance_case(
     new_status: str,
     at: str | None = None,
     reason: str | None = None,
-) -> dict[str, Any]:
+) -> SurgeryCase:
     """Move a case along its lifecycle, except discharge (its own rules)."""
     actor = require_actor(actor)
     require_choice(new_status, CASE_STATUSES, field="status")
@@ -76,13 +72,7 @@ def advance_case(
         raise ValidationError(f"a {new_status} case needs a reason")
     with store.transaction():
         case = get_case(store, case_id)
-        allowed = TRANSITIONS[str(case["status"])]
-        if new_status not in allowed:
-            raise InvalidStateError(
-                f"surgery case {case_id} is {case['status']} and cannot"
-                f" become {new_status}"
-                + (f"; allowed: {', '.join(allowed)}" if allowed else "; it is final")
-            )
+        require_transition(TRANSITIONS, f"surgery case {case_id}", case["status"], new_status)
         if new_status == "anaesthetised" and not case["checklist_complete"]:
             raise InvalidStateError(
                 "pre-op checklist incomplete: missing " + ", ".join(case["checklist_missing"])
@@ -99,7 +89,7 @@ def advance_case(
                 "UPDATE surgery_cases SET status = ?, status_reason = ? WHERE id = ?",
                 (new_status, clean_reason, case_id),
             )
-        audit_status(store, actor, "surgery_case", case_id, str(case["status"]), new_status)
+        audit_status(store, actor, "surgery_case", case_id, case["status"], new_status)
     return get_case(store, case_id)
 
 
@@ -110,7 +100,7 @@ def reschedule_case(
     case_id: int,
     starts_at: str,
     duration_minutes: int | None = None,
-) -> dict[str, Any]:
+) -> SurgeryCase:
     """Move a scheduled/postponed case, re-checking team, branch, clashes."""
     actor = require_actor(actor)
     start = parse_instant(starts_at, field="starts at")
@@ -121,24 +111,25 @@ def reschedule_case(
                 f"surgery case {case_id} is {case['status']};"
                 " only scheduled or postponed cases can move"
             )
-        old_start = parse_instant(str(case["starts_at"]), field="starts at")
-        old_end = parse_instant(str(case["ends_at"]), field="ends at")
+        old_start = parse_instant(case["starts_at"], field="starts at")
+        old_end = parse_instant(case["ends_at"], field="ends at")
         minutes = duration_minutes or int((old_end - old_start).total_seconds() // 60)
         require_duration(minutes)
         end = start + timedelta(minutes=minutes)
         if case["status"] == "scheduled" and start == old_start and end == old_end:
             raise ValidationError("the new slot is the current slot; nothing to move")
-        theatre = get_room(store, int(case["theatre_room_id"]))
-        resolve_branch(store, int(theatre["branch_id"]), require_active=True)
-        require_surgery_team(
+        theatre = get_room(store, case["theatre_room_id"])
+        resolve_branch(store, theatre["branch_id"], require_active=True)
+        require_case_slot(
             store,
-            surgeon_id=int(case["surgeon_id"]),
-            anaesthetist_id=int(case["anaesthetist_id"]),
+            animal_id=case["animal_id"],
+            surgeon_id=case["surgeon_id"],
+            anaesthetist_id=case["anaesthetist_id"],
             theatre=theatre,
             start=start,
             end=end,
+            exclude=case_id,
         )
-        refuse_case_conflicts(store, case, start, end, exclude=case_id)
         store.connection.execute(
             "UPDATE surgery_cases SET starts_at = ?, ends_at = ?,"
             " status = 'scheduled', status_reason = NULL WHERE id = ?",
@@ -159,7 +150,7 @@ def discharge_case(
     follow_up_at: str | None = None,
     follow_up_room_id: int | None = None,
     follow_up_duration_minutes: int = 30,
-) -> dict[str, Any]:
+) -> SurgeryCase:
     """Discharge from recovery with instructions, outcome and follow-up.
 
     A requested follow-up books a real appointment with the surgeon
@@ -194,21 +185,21 @@ def discharge_case(
             appointment = book_appointment(
                 store,
                 actor=actor,
-                animal_id=int(case["animal_id"]),
-                veterinarian_id=int(case["surgeon_id"]),
+                animal_id=case["animal_id"],
+                veterinarian_id=case["surgeon_id"],
                 room_id=follow_up_room_id,
                 starts_at=follow_up_at,
                 duration_minutes=follow_up_duration_minutes,
                 reason=f"post-op follow-up for surgery case {case_id}",
             )
-            follow_up_id = int(appointment["id"])
+            follow_up_id = appointment["id"]
             create_reminder(
                 store,
                 kind="surgery_followup",
                 entity="surgery_case",
                 entity_id=case_id,
-                owner_id=int(case["owner_id"]),
-                due_at=str(appointment["starts_at"]),
+                owner_id=case["owner_id"],
+                due_at=appointment["starts_at"],
                 message=(
                     f"Post-op follow-up for {case['animal_name']}" f" at {appointment['starts_at']}"
                 ),

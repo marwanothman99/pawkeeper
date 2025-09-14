@@ -87,6 +87,8 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("ward-cage", "add"): ("manager",),
     ("procedure", "deactivate"): ("manager",),
     ("surgery", "administer-drug"): ("veterinarian", "nurse"),
+    # Recording a death is the attending veterinarian's act.
+    ("euthanasia", "record"): ("veterinarian",),
     ("insurer", "add"): ("manager",),
     ("insurer", "deactivate"): ("manager",),
     ("policy", "add"): ("manager",),
@@ -156,6 +158,8 @@ _ANY_ACTOR = _pairs(
         "training-session": ("log",),
         "behaviour-incident": ("report", "resolve"),
         "home-visit": ("add", "depart", "arrive", "complete", "cancel", "no-show"),
+        "body-care": ("arrange", "collect", "cremate", "return-ashes", "complete"),
+        "condolence": ("record",),
         "referral": (
             "create",
             "send",
@@ -281,6 +285,9 @@ _READS = _pairs(
             "branch-workload",
         ),
         "tele-consult": ("list", "show", "consents", "notes"),
+        "euthanasia": ("list", "show", "branch-summary"),
+        "body-care": ("list", "show", "collection-overdue", "ashes-overdue", "provider-summary"),
+        "condolence": ("list", "due"),
         "referral": ("list", "show", "documents", "notes", "awaiting"),
         "preference": ("show",),
         "consent": ("list", "check"),

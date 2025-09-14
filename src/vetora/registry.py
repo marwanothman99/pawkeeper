@@ -163,14 +163,33 @@ def _validate_birth_date(value: str | None) -> str | None:
     return parsed.isoformat()
 
 
-get_animal = result_getter(
+_ANIMAL_SELECT = (
     "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species,"
     " a.breed, a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams,"
-    " a.created_at FROM animals a JOIN owners o ON o.id = a.owner_id",
-    "a",
-    "animal",
-    animal_from_row,
+    " (e.id IS NOT NULL) AS deceased, e.performed_at AS deceased_at,"
+    " a.created_at FROM animals a JOIN owners o ON o.id = a.owner_id"
+    " LEFT JOIN euthanasia_records e ON e.animal_id = a.id"
 )
+
+get_animal = result_getter(_ANIMAL_SELECT, "a", "animal", animal_from_row)
+
+
+def require_living_animal(store: Store, animal_id: int, *, what: str) -> None:
+    """Refuse new care for a deceased animal; the shared booking guard.
+
+    Animals have no status column: the euthanasia record is the death
+    record, so this one check - beside the getter every booking
+    creator already calls - is what ``deceased`` means everywhere.
+    """
+    row = store.connection.execute(
+        "SELECT performed_at FROM euthanasia_records WHERE animal_id = ?",
+        (animal_id,),
+    ).fetchone()
+    if row is not None:
+        raise InvalidStateError(
+            f"animal {animal_id} is deceased (euthanasia recorded {row[0]});"
+            f" no new {what} can be booked for a deceased animal"
+        )
 
 
 def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100) -> list[Animal]:
@@ -178,10 +197,7 @@ def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100)
         require_positive_id(owner_id, field="owner id")
     return fetch_limited(
         store,
-        "SELECT a.id, a.owner_id, o.full_name AS owner_name, a.name, a.species, a.breed,"
-        " a.sex, a.neutered, a.birth_date, a.microchip, a.weight_grams, a.created_at"
-        " FROM animals a JOIN owners o ON o.id = a.owner_id"
-        " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id",
+        _ANIMAL_SELECT + " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id",
         (owner_id, owner_id),
         animal_from_row,
         limit,

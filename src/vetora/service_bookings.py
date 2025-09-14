@@ -32,7 +32,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.registry import get_animal
+from vetora.registry import get_animal, require_living_animal
 from vetora.results_services import ServiceBooking, service_booking_from_row
 from vetora.service_purchases import consume_purchase_session, reserve_purchase_session
 from vetora.services import get_service_area
@@ -94,6 +94,7 @@ def book_service(
         raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
     with store.transaction():
         animal = get_animal(store, animal_id)
+        require_living_animal(store, animal_id, what="service booking")
         refuse_open_severe_incident(store, animal_id=animal_id, booking="service")
         area = get_service_area(store, area_id)
         if not area["active"]:

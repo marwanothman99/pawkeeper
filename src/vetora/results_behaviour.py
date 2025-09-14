@@ -16,9 +16,10 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import AuditedResult
 
 
-class BehaviourAssessment(TypedDict):
+class BehaviourAssessment(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -33,8 +34,6 @@ class BehaviourAssessment(TypedDict):
     sociability_score: int
     handling_score: int
     notes: str | None
-    created_by: str
-    created_at: str
 
 
 class DimensionTrend(TypedDict):
@@ -61,7 +60,7 @@ class BehaviourTrend(TypedDict):
     handling: DimensionTrend
 
 
-class TrainingPlan(TypedDict):
+class TrainingPlan(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -76,8 +75,6 @@ class TrainingPlan(TypedDict):
     sessions: int
     average_score: float | None
     last_session_on: str | None
-    created_by: str
-    created_at: str
 
 
 class OverdueTrainingPlan(TrainingPlan):
@@ -86,7 +83,7 @@ class OverdueTrainingPlan(TrainingPlan):
     days_overdue: int
 
 
-class TrainingSession(TypedDict):
+class TrainingSession(AuditedResult):
     id: int
     plan_id: int
     animal_id: int
@@ -100,8 +97,6 @@ class TrainingSession(TypedDict):
     trainer_id: int
     trainer_name: str
     notes: str | None
-    created_by: str
-    created_at: str
 
 
 class TrainingProgress(TypedDict):
@@ -122,7 +117,7 @@ class TrainingProgress(TypedDict):
     last_session_on: str | None
 
 
-class BehaviourIncident(TypedDict):
+class BehaviourIncident(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -139,8 +134,6 @@ class BehaviourIncident(TypedDict):
     resolved_by: int | None
     resolved_by_name: str | None
     resolution: str | None
-    created_by: str
-    created_at: str
 
 
 assessment_from_row = row_converter(BehaviourAssessment)

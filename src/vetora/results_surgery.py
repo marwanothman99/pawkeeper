@@ -1,0 +1,90 @@
+"""Typed surgery result shapes; see ``vetora.results``.
+
+Keys mirror the procedure and case SELECT lists plus the checklist
+shape presented beside a case: the effective weight (the checklist
+weight when recorded, else the animal's), which checklist items are
+still missing, and whether the checklist is complete. The case
+converter presents the three 0/1 checklist flags as booleans and
+derives that checklist shape; the procedure converter presents its
+0/1 ``active`` flag as a boolean.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import TypedDict, cast
+
+from vetora.common import bool_fields, row_converter
+from vetora.results import AuditedResult
+
+
+class SurgeryProcedure(TypedDict):
+    id: int
+    code: str
+    name: str
+    typical_duration_minutes: int
+    price_code: str | None
+    active: bool
+    created_at: str
+
+
+class SurgeryCase(AuditedResult):
+    id: int
+    animal_id: int
+    animal_name: str
+    owner_id: int
+    owner_name: str
+    animal_weight_grams: int | None
+    procedure_id: int
+    procedure_code: str
+    procedure_name: str
+    price_code: str | None
+    surgeon_id: int
+    surgeon_name: str
+    anaesthetist_id: int
+    anaesthetist_name: str
+    anaesthetist_role: str
+    theatre_room_id: int
+    theatre_name: str
+    branch_id: int
+    branch_code: str
+    starts_at: str
+    ends_at: str
+    status: str
+    fasting_confirmed: bool
+    consent_signed: bool
+    bloodwork_done: bool
+    weight_grams: int | None
+    status_reason: str | None
+    post_op_instructions: str | None
+    outcome: str | None
+    follow_up_appointment_id: int | None
+    admitted_at: str | None
+    anaesthetised_at: str | None
+    in_progress_at: str | None
+    recovery_at: str | None
+    discharged_at: str | None
+    effective_weight_grams: int | None
+    checklist_missing: list[str]
+    checklist_complete: bool
+
+
+procedure_from_row = row_converter(SurgeryProcedure, "active")
+
+
+def case_from_row(row: sqlite3.Row) -> SurgeryCase:
+    result = bool_fields(row, "fasting_confirmed", "consent_signed", "bloodwork_done")
+    result["effective_weight_grams"] = result["weight_grams"] or result["animal_weight_grams"]
+    missing = [
+        label
+        for label, done in (
+            ("fasting", result["fasting_confirmed"]),
+            ("consent", result["consent_signed"]),
+            ("bloodwork", result["bloodwork_done"]),
+            ("weight", result["effective_weight_grams"] is not None),
+        )
+        if not done
+    ]
+    result["checklist_missing"] = missing
+    result["checklist_complete"] = not missing
+    return cast(SurgeryCase, result)

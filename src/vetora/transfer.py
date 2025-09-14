@@ -57,7 +57,10 @@ record only too; recreating them would forge dimension scores, a
 progress history and the segregation behind a resolved incident.
 Home visits and their outcomes export for the record only as well;
 recreating them would forge attendance at a client's address and the
-findings recorded there. Import lives in ``vetora.transfer_import``.
+findings recorded there. Euthanasia records, body-care arrangements
+and condolences likewise export for the record only; recreating them
+would forge client consent to a death and the aftercare that
+followed. Import lives in ``vetora.transfer_import``.
 """
 
 from __future__ import annotations
@@ -317,6 +320,20 @@ ENTITY_QUERIES: dict[str, str] = {
     "home_visit_outcomes": "SELECT id, home_visit_id, findings,"
     " follow_up_required, follow_up_by, recorded_by, recorded_at,"
     " created_by, created_at FROM home_visit_outcomes ORDER BY id",
+    "euthanasia_records": "SELECT id, animal_id, owner_id, branch_id,"
+    " attending_staff_id, consent_reference, consent_recorded_by,"
+    " consent_at, performed_at, reason_category, reason_notes,"
+    " method_notes, witness_staff_id, owner_present, created_by,"
+    " created_at FROM euthanasia_records ORDER BY id",
+    "body_care_arrangements": "SELECT id, euthanasia_record_id,"
+    " arrangement_type, provider_name, status, arranged_at,"
+    " collected_at, cremated_at, ashes_returned_at, ashes_return_method,"
+    " ashes_returned_to, completed_at, paw_print_requested,"
+    " keepsake_requested, keepsake_description, fee_cents, notes,"
+    " created_by, created_at FROM body_care_arrangements ORDER BY id",
+    "condolence_communications": "SELECT id, euthanasia_record_id,"
+    " owner_id, channel, template_ref, sent_at, sent_by, notes,"
+    " created_by, created_at FROM condolence_communications ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

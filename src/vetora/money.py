@@ -58,6 +58,22 @@ def require_non_negative(cents: int, *, field: str) -> int:
     return cents
 
 
+def parse_optional_fee_cents(
+    value: str | None, *, field: str, maximum_cents: int = 10_000_000
+) -> int | None:
+    """An optional quoted fee: exact cents, non-negative, capped.
+
+    The shape home-visit and body-care fees share; ``None`` stays
+    ``None`` because no fee quoted is not a fee of zero.
+    """
+    if value is None:
+        return None
+    cents = require_non_negative(parse_cents(value, field=field), field=field)
+    if cents > maximum_cents:
+        raise ValidationError(f"{field} must be at most {format_cents(maximum_cents)}")
+    return cents
+
+
 def split_cents(total_cents: int, weights: list[int]) -> list[int]:
     """Split ``total_cents`` across ``weights`` by largest remainder.
 
