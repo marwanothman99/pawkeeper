@@ -3,6 +3,13 @@ from tests.conftest import ACTOR
 
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import create_medicine, get_medicine, list_medicines
+from vetora.results_inventory import (
+    DispensedMovement,
+    ExpiringBatch,
+    Medicine,
+    MedicineBatch,
+    MovementHistoryEntry,
+)
 from vetora.stock import adjust_stock, dispense, receive_stock
 from vetora.stock_ledger import (
     controlled_register,
@@ -37,6 +44,10 @@ def test_fefo_dispense_and_balances(store: Store, clinic: dict[str, int]) -> Non
         ("L2", 5),
     ]
     assert result["medicine"]["quantity_on_hand"] == 45
+    assert set(result["medicine"]) == set(Medicine.__annotations__)
+    assert set(result["movements"][0]) == set(DispensedMovement.__annotations__)
+    assert set(list_batches(store, sku="AMOX")[0]) == set(MedicineBatch.__annotations__)
+    assert set(movement_history(store, sku="AMOX")[0]) == set(MovementHistoryEntry.__annotations__)
     batches = {b["lot"]: b["quantity_on_hand"] for b in list_batches(store, sku="AMOX")}
     assert batches == {"L1": 0, "L2": 45}
     assert [m["kind"] for m in movement_history(store, sku="AMOX")][:2] == ["dispense", "dispense"]
@@ -57,6 +68,7 @@ def test_dispense_refuses_expired_and_short_stock(store: Store, clinic: dict[str
     assert get_medicine(store, "AMOX")["quantity_on_hand"] == 70
     expiring = expiring_batches(store, within_days=30, on_date="2027-11-15")
     assert [row["lot"] for row in expiring] == ["L1"]
+    assert set(expiring[0]) == set(ExpiringBatch.__annotations__)
     with pytest.raises(ValidationError, match="already expired"):
         receive_stock(store, actor=ACTOR, sku="AMOX", lot="L0", expires_on="2020-01-01", quantity=5)
 

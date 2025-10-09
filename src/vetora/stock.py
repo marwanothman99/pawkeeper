@@ -11,8 +11,8 @@ or the branch of the visit it is tied to, or the main branch.
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date, datetime, timezone
-from typing import Any
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
@@ -27,6 +27,12 @@ from vetora.errors import InvalidStateError, NotFoundError, StorageError, Valida
 from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.registry import get_animal
 from vetora.results_branches import Branch
+from vetora.results_inventory import (
+    DispensedMovement,
+    Medicine,
+    StockCommandResult,
+    StockMovement,
+)
 from vetora.store import Store
 from vetora.validation import parse_date, require_actor, require_choice, require_text
 
@@ -45,7 +51,7 @@ def apply_movement(
     animal_id: int | None = None,
     visit_id: int | None = None,
     surgery_case_id: int | None = None,
-) -> dict[str, Any]:
+) -> StockMovement:
     if not store.in_transaction:
         # The balance update below is read-then-write; outside BEGIN
         # IMMEDIATE another writer could interleave and lose an update.
@@ -102,7 +108,9 @@ def clean_stock_request(
     return actor, clean_reason, today
 
 
-def fefo_batches(store: Store, *, medicine_id: int, branch_id: int, today: date) -> list[Any]:
+def fefo_batches(
+    store: Store, *, medicine_id: int, branch_id: int, today: date
+) -> list[sqlite3.Row]:
     """Unexpired batches with stock at a branch, earliest expiry first."""
     return store.connection.execute(
         "SELECT id, lot, expires_on, quantity_on_hand FROM medicine_batches"
@@ -112,7 +120,7 @@ def fefo_batches(store: Store, *, medicine_id: int, branch_id: int, today: date)
     ).fetchall()
 
 
-def fefo_allocations(batches: list[Any], quantity: int) -> list[tuple[Any, int]]:
+def fefo_allocations(batches: list[sqlite3.Row], quantity: int) -> list[tuple[sqlite3.Row, int]]:
     """Split ``quantity`` across FEFO batches; caller checked it fits."""
     allocations = []
     remaining = quantity
@@ -127,7 +135,7 @@ def fefo_allocations(batches: list[Any], quantity: int) -> list[tuple[Any, int]]
 
 def _site_medicine_witness(
     store: Store, branch: str | int | None, sku: str, actor: str, witness: str | None
-) -> tuple[Branch, dict[str, Any], str | None]:
+) -> tuple[Branch, Medicine, str | None]:
     """Active branch, medicine and validated witness for a stock write."""
     site = resolve_branch(store, branch, require_active=True)
     medicine = get_medicine(store, sku)
@@ -145,7 +153,7 @@ def receive_stock(
     reason: str = "delivery",
     witness: str | None = None,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> StockCommandResult:
     actor = require_actor(actor)
     clean_lot = require_text(lot, field="lot", max_length=64)
     expiry = parse_date(expires_on, field="expires on")
@@ -185,7 +193,7 @@ def dispense(
     on_date: str | None = None,
     branch: str | int | None = None,
     surgery_case_id: int | None = None,
-) -> dict[str, Any]:
+) -> StockCommandResult:
     """Dispense FEFO across unexpired batches at one branch, all or nothing.
 
     The branch is the explicit ``branch`` if given, else the branch of
@@ -205,7 +213,7 @@ def dispense(
             visit_branch_id = _visit_branch_id(store, visit_id)
         if branch is not None:
             site = resolve_branch(store, branch, require_active=True)
-            if visit_branch_id is not None and int(site["id"]) != visit_branch_id:
+            if visit_branch_id is not None and site["id"] != visit_branch_id:
                 visit_site = resolve_branch(store, visit_branch_id)
                 raise ValidationError(
                     f"visit {visit_id} was at branch {visit_site['code']},"
@@ -215,16 +223,14 @@ def dispense(
             site = resolve_branch(store, visit_branch_id, require_active=True)
         else:
             site = resolve_branch(store, None, require_active=True)
-        batches = fefo_batches(
-            store, medicine_id=int(medicine["id"]), branch_id=int(site["id"]), today=today
-        )
+        batches = fefo_batches(store, medicine_id=medicine["id"], branch_id=site["id"], today=today)
         usable = sum(int(row["quantity_on_hand"]) for row in batches)
         if usable < quantity:
             raise InvalidStateError(
                 f"only {usable} usable {medicine['unit']} of {medicine['sku']}"
                 f" in stock at branch {site['code']}; cannot dispense {quantity}"
             )
-        movements = [
+        movements: list[DispensedMovement] = [
             {
                 **apply_movement(
                     store,
@@ -277,7 +283,7 @@ def adjust_stock(
     reason: str,
     witness: str | None = None,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> StockCommandResult:
     """Waste, return or correction against one named batch, with a reason."""
     actor = require_actor(actor)
     require_choice(kind, ("adjust", "waste", "return"), field="kind", include_value=False)
@@ -317,12 +323,12 @@ def _stock_result(
     sku: str,
     site: Branch,
     *,
-    movement: dict[str, Any] | None = None,
-    movements: list[dict[str, Any]] | None = None,
-) -> dict[str, Any]:
+    movement: StockMovement | None = None,
+    movements: list[DispensedMovement] | None = None,
+) -> StockCommandResult:
     """The shared stock-command answer: branch, branch-scoped totals,
     and the movement(s) that changed them."""
-    result: dict[str, Any] = {
+    result: StockCommandResult = {
         "branch_code": site["code"],
         "medicine": get_medicine(store, sku, branch=site["id"]),
     }

@@ -8,6 +8,7 @@ from tests.conftest import ACTOR
 from vetora.audit import list_audit_log
 from vetora.errors import InvalidStateError
 from vetora.inventory import create_medicine, get_medicine
+from vetora.results_inventory import StockCount, StockCountLine, StockMovement
 from vetora.stock import receive_stock
 from vetora.stock_counts import (
     cancel_stock_count,
@@ -30,6 +31,7 @@ def test_count_reconciles_variances_through_the_ledger(store: Store) -> None:
     stocked(store)
     count = start_stock_count(store, actor=ACTOR, counted_on="2026-01-31")
     assert count["lines"] == 2
+    assert set(count) == set(StockCount.__annotations__)
     with pytest.raises(InvalidStateError, match="still open"):
         start_stock_count(store, actor=ACTOR, counted_on="2026-02-01")
     record_counted_quantity(
@@ -42,9 +44,11 @@ def test_count_reconciles_variances_through_the_ledger(store: Store) -> None:
     )
     lines = stock_count_lines(store, count_id=int(count["id"]))
     assert [(line["lot"], line["variance"]) for line in lines] == [("L1", -3), ("L2", 0)]
+    assert set(lines[0]) == set(StockCountLine.__annotations__)
     result = complete_stock_count(store, actor=ACTOR, count_id=int(count["id"]))
     assert result["count"]["status"] == "completed"
     assert len(result["adjustments"]) == 1
+    assert set(result["adjustments"][0]) == set(StockMovement.__annotations__)
     assert get_medicine(store, "AMOX")["quantity_on_hand"] == 67
     history = movement_history(store, sku="AMOX")
     assert history[0]["kind"] == "adjust"
