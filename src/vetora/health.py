@@ -79,6 +79,7 @@ _COUNT_TABLES = (
     "home_visits",
     "home_visit_outcomes",
     "euthanasia_records",
+    "death_records",
     "body_care_arrangements",
     "condolence_communications",
     "tele_consults",

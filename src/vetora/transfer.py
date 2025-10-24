@@ -325,13 +325,16 @@ ENTITY_QUERIES: dict[str, str] = {
     " consent_at, performed_at, reason_category, reason_notes,"
     " method_notes, witness_staff_id, owner_present, created_by,"
     " created_at FROM euthanasia_records ORDER BY id",
-    "body_care_arrangements": "SELECT id, euthanasia_record_id,"
+    "death_records": "SELECT id, animal_id, owner_id, branch_id, manner,"
+    " died_at, recorded_by, cause, notes, euthanasia_record_id,"
+    " admission_id, created_by, created_at FROM death_records ORDER BY id",
+    "body_care_arrangements": "SELECT id, death_record_id,"
     " arrangement_type, provider_name, status, arranged_at,"
     " collected_at, cremated_at, ashes_returned_at, ashes_return_method,"
     " ashes_returned_to, completed_at, paw_print_requested,"
     " keepsake_requested, keepsake_description, fee_cents, notes,"
     " created_by, created_at FROM body_care_arrangements ORDER BY id",
-    "condolence_communications": "SELECT id, euthanasia_record_id,"
+    "condolence_communications": "SELECT id, death_record_id,"
     " owner_id, channel, template_ref, sent_at, sent_by, notes,"
     " created_by, created_at FROM condolence_communications ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"

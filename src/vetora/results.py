@@ -46,7 +46,7 @@ class Animal(TypedDict):
     birth_date: str | None
     microchip: str | None
     weight_grams: int | None
-    # Derived from the euthanasia record, the death record: animals
+    # Derived from the death record (any manner): animals
     # carry no stored status, so these can never disagree with it.
     deceased: bool
     deceased_at: str | None

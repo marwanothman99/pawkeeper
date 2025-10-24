@@ -27,7 +27,7 @@ from vetora.common import (
     require_transition,
     result_getter,
 )
-from vetora.end_of_life import actual_stamp, get_euthanasia_record
+from vetora.death import actual_stamp, get_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_optional_fee_cents
 from vetora.results_end_of_life import BodyCareArrangement, body_care_from_row
@@ -86,19 +86,19 @@ _STAMP_COLUMNS = {
 }
 
 BODY_CARE_SELECT = (
-    "SELECT c.id, c.euthanasia_record_id, e.animal_id,"
-    " a.name AS animal_name, e.owner_id, o.full_name AS owner_name,"
-    " e.branch_id, b.code AS branch_code, e.performed_at,"
+    "SELECT c.id, c.death_record_id, d.animal_id,"
+    " a.name AS animal_name, d.owner_id, o.full_name AS owner_name,"
+    " d.branch_id, b.code AS branch_code, d.manner, d.died_at,"
     " c.arrangement_type, c.provider_name, c.status, c.arranged_at,"
     " c.collected_at, c.cremated_at, c.ashes_returned_at,"
     " c.ashes_return_method, c.ashes_returned_to, c.completed_at,"
     " c.paw_print_requested, c.keepsake_requested,"
     " c.keepsake_description, c.fee_cents, c.notes, c.created_by,"
     " c.created_at FROM body_care_arrangements c"
-    " JOIN euthanasia_records e ON e.id = c.euthanasia_record_id"
-    " JOIN animals a ON a.id = e.animal_id"
-    " JOIN owners o ON o.id = e.owner_id"
-    " JOIN branches b ON b.id = e.branch_id"
+    " JOIN death_records d ON d.id = c.death_record_id"
+    " JOIN animals a ON a.id = d.animal_id"
+    " JOIN owners o ON o.id = d.owner_id"
+    " JOIN branches b ON b.id = d.branch_id"
 )
 
 
@@ -106,7 +106,7 @@ def arrange_body_care(
     store: Store,
     *,
     actor: str,
-    euthanasia_record_id: int,
+    death_record_id: int,
     arrangement_type: str,
     provider_name: str | None = None,
     arranged_at: str | None = None,
@@ -128,18 +128,18 @@ def arrange_body_care(
     fee_cents = parse_optional_fee_cents(fee, field="fee")
     stamp = actual_stamp(arranged_at, field="arranged at") if arranged_at else now_iso()
     with store.transaction():
-        death = get_euthanasia_record(store, euthanasia_record_id)
-        if stamp < death["performed_at"]:
+        death = get_death_record(store, death_record_id)
+        if stamp < death["died_at"]:
             raise ValidationError("body care cannot be arranged before the death it follows")
         arrangement_id = insert_or_conflict(
             store,
-            "INSERT INTO body_care_arrangements (euthanasia_record_id,"
+            "INSERT INTO body_care_arrangements (death_record_id,"
             " arrangement_type, provider_name, status, arranged_at,"
             " paw_print_requested, keepsake_requested, keepsake_description,"
             " fee_cents, notes, created_by, created_at)"
             " VALUES (?, ?, ?, 'arranged', ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                euthanasia_record_id,
+                death_record_id,
                 arrangement_type,
                 clean_provider,
                 stamp,
@@ -151,8 +151,7 @@ def arrange_body_care(
                 actor,
                 now_iso(),
             ),
-            conflict=f"euthanasia record {euthanasia_record_id} already has"
-            " a body care arrangement",
+            conflict=f"death record {death_record_id} already has" " a body care arrangement",
         )
         audit_now(store, actor, "arrange", "body_care", arrangement_id, arrangement_type)
     return get_body_care(store, arrangement_id)
@@ -166,7 +165,7 @@ get_body_care = result_getter(
 def list_body_care(
     store: Store,
     *,
-    euthanasia_record_id: int | None = None,
+    death_record_id: int | None = None,
     branch: str | int | None = None,
     arrangement_type: str | None = None,
     status: str | None = None,
@@ -175,20 +174,20 @@ def list_body_care(
 ) -> list[BodyCareArrangement]:
     require_choice(arrangement_type, ARRANGEMENT_TYPES, field="arrangement type")
     require_choice(status, STATUSES, field="status")
-    if euthanasia_record_id is not None:
-        get_euthanasia_record(store, euthanasia_record_id)
+    if death_record_id is not None:
+        get_death_record(store, death_record_id)
     branch_id = branch_filter_id(store, branch)
     clean_provider = optional_text(provider_name, field="provider name", max_length=200)
     return fetch_limited(
         store,
-        BODY_CARE_SELECT + " WHERE (:record IS NULL OR c.euthanasia_record_id = :record)"
-        " AND (:branch IS NULL OR e.branch_id = :branch)"
+        BODY_CARE_SELECT + " WHERE (:record IS NULL OR c.death_record_id = :record)"
+        " AND (:branch IS NULL OR d.branch_id = :branch)"
         " AND (:kind IS NULL OR c.arrangement_type = :kind)"
         " AND (:status IS NULL OR c.status = :status)"
         " AND (:provider IS NULL OR c.provider_name = :provider)"
         " ORDER BY c.arranged_at, c.id",
         {
-            "record": euthanasia_record_id,
+            "record": death_record_id,
             "branch": branch_id,
             "kind": arrangement_type,
             "status": status,

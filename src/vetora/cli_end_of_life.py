@@ -86,7 +86,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     body_care = add_group(commands, "body-care", "cremation, burial and collection arrangements")
     arrange = body_care.add_parser("arrange", help="arrange body care after a death")
-    arrange.add_argument("--record-id", type=int, required=True, help="euthanasia record id")
+    arrange.add_argument("--record-id", type=int, required=True, help="death record id")
     arrange.add_argument(
         "--type", choices=ARRANGEMENT_TYPES, required=True, dest="arrangement_type"
     )
@@ -98,7 +98,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     arrange.add_argument("--fee", help="quoted fee, e.g. 180.00")
     arrange.add_argument("--notes")
     care_list = body_care.add_parser("list", help="list body care arrangements, arranged first")
-    care_list.add_argument("--record-id", type=int, help="euthanasia record id")
+    care_list.add_argument("--record-id", type=int, help="death record id")
     care_list.add_argument("--branch", help="branch code")
     care_list.add_argument("--type", choices=ARRANGEMENT_TYPES, dest="arrangement_type")
     add_status_argument(care_list, STATUSES)
@@ -126,14 +126,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     condolence = add_group(commands, "condolence", "condolence communications after a death")
     send = condolence.add_parser("record", help="record a condolence sent to the client")
-    send.add_argument("--record-id", type=int, required=True, help="euthanasia record id")
+    send.add_argument("--record-id", type=int, required=True, help="death record id")
     send.add_argument("--channel", choices=CHANNELS, required=True)
     send.add_argument("--sent-by", type=int, required=True, help="staff id")
     add_instant_argument(send, "--sent-at")
     send.add_argument("--template-ref", help="condolence template reference")
     send.add_argument("--notes")
     sent_list = condolence.add_parser("list", help="list condolences sent, sent first")
-    sent_list.add_argument("--record-id", type=int, help="euthanasia record id")
+    sent_list.add_argument("--record-id", type=int, help="death record id")
     sent_list.add_argument("--owner-id", type=int)
     sent_list.add_argument("--channel", choices=CHANNELS)
     add_limit_argument(sent_list)
@@ -207,10 +207,10 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ("condolence", "due"): (condolence_due, ("as_of", "within_days", "limit"), False),
 }
 
-# The record flag names the euthanasia record every aftercare row
-# hangs off; the paw-print/keepsake flags are requests on the record.
+# The record flag names the death record every aftercare row hangs
+# off; the paw-print/keepsake flags are requests on the record.
 _RENAMES = {
-    "record_id": "euthanasia_record_id",
+    "record_id": "death_record_id",
     "paw_print": "paw_print_requested",
     "keepsake": "keepsake_requested",
 }

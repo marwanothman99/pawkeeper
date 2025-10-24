@@ -1,4 +1,12 @@
-"""End-of-life reporting: overdue waits and branch/provider summaries.
+"""End-of-life reporting: deaths, future bookings, overdue waits, summaries.
+
+``death_summary`` counts deaths per branch and manner (zero rows
+included) over an optional period judged by the death.
+``future_bookings`` lists the open bookings still ahead for deceased
+animals across appointments, boarding, service bookings, tele
+consults, home visits and surgery - listed for the operator to
+cancel explicitly, because recording a death never cancels anything
+by itself.
 
 The overdue lists judge the two waits a client feels: a body still
 ``arranged`` past the collection window (three days by default,
@@ -22,17 +30,23 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
-from vetora.common import fetch_overdue, fetch_results
+from vetora.common import fetch_limited, fetch_overdue, fetch_results
+from vetora.death import MANNERS
+from vetora.registry import get_animal
 from vetora.results_end_of_life import (
     BranchEndOfLifeSummary,
+    DeathSummaryRow,
+    FutureBooking,
     OverdueBodyCare,
     ProviderSummary,
     body_care_from_row,
     branch_summary_from_row,
+    death_summary_from_row,
+    future_booking_from_row,
     provider_summary_from_row,
 )
 from vetora.store import Store
-from vetora.validation import optional_period_bounds, require_bounded_int
+from vetora.validation import instant_or_now, optional_period_bounds, require_bounded_int
 
 MAX_OVERDUE_DAYS = 365
 
@@ -122,19 +136,19 @@ def branch_summary(
         " COALESCE(SUM(c.arrangement_type = 'individual_cremation'"
         " AND c.status = 'cremated'), 0) AS ashes_awaiting_return,"
         " (SELECT COUNT(*) FROM condolence_communications x"
-        " JOIN euthanasia_records d ON d.id = x.euthanasia_record_id"
+        " JOIN death_records d ON d.id = x.death_record_id"
         " WHERE d.branch_id = b.id"
-        " AND (:start IS NULL OR (d.performed_at >= :start"
-        " AND d.performed_at < :end))) AS condolences_sent,"
+        " AND (:start IS NULL OR (d.died_at >= :start"
+        " AND d.died_at < :end))) AS condolences_sent,"
         " COALESCE(SUM(e.id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM"
-        " condolence_communications x WHERE x.euthanasia_record_id = e.id)), 0)"
+        " condolence_communications x WHERE x.death_record_id = e.id)), 0)"
         " AS deaths_without_condolence,"
         " COALESCE(SUM(c.fee_cents), 0) AS body_care_fees_cents"
         " FROM branches b"
-        " LEFT JOIN euthanasia_records e ON e.branch_id = b.id"
-        " AND (:start IS NULL OR (e.performed_at >= :start"
-        " AND e.performed_at < :end))"
-        " LEFT JOIN body_care_arrangements c ON c.euthanasia_record_id = e.id"
+        " LEFT JOIN death_records e ON e.branch_id = b.id"
+        " AND (:start IS NULL OR (e.died_at >= :start"
+        " AND e.died_at < :end))"
+        " LEFT JOIN body_care_arrangements c ON c.death_record_id = e.id"
         " GROUP BY b.id ORDER BY b.is_main DESC, b.code, b.id",
         {"start": start, "end": end},
         convert=branch_summary_from_row,
@@ -164,4 +178,104 @@ def provider_summary(
         " ORDER BY c.provider_name IS NULL, arrangements DESC, c.provider_name",
         {"start": start, "end": end},
         convert=provider_summary_from_row,
+    )
+
+
+def death_summary(
+    store: Store, *, from_date: str | None = None, to_date: str | None = None
+) -> list[DeathSummaryRow]:
+    """Deaths per branch and manner, zero rows included, main first."""
+    start, end = optional_period_bounds(from_date, to_date)
+    manners = " UNION ALL ".join(
+        f"SELECT {index} AS ord, '{manner}' AS manner" for index, manner in enumerate(MANNERS)
+    )
+    return fetch_results(
+        store,
+        # Manner literals are the closed MANNERS tuple, never input.
+        "SELECT b.id AS branch_id, b.code AS branch_code, m.manner,"  # noqa: S608
+        " COUNT(d.id) AS deaths FROM branches b"
+        f" CROSS JOIN ({manners}) m"
+        " LEFT JOIN death_records d ON d.branch_id = b.id AND d.manner = m.manner"
+        " AND (:start IS NULL OR (d.died_at >= :start AND d.died_at < :end))"
+        " GROUP BY b.id, m.manner ORDER BY b.is_main DESC, b.code, b.id, m.ord",
+        {"start": start, "end": end},
+        convert=death_summary_from_row,
+    )
+
+
+# One UNION ALL over the six booking kinds a deceased animal can
+# still hold: open (non-terminal) rows starting after both the death
+# and the as-of instant. Branch codes come from each booking's room,
+# kennel, area or dispatching branch; tele consults may have none.
+_FUTURE_BOOKINGS = """
+SELECT * FROM (
+  SELECT 'appointment' AS booking_kind, x.id AS booking_id, x.animal_id,
+    a.name AS animal_name, d.id AS death_record_id, d.died_at, d.manner,
+    x.starts_at, x.status, br.code AS branch_code
+    FROM appointments x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id JOIN rooms r ON r.id = x.room_id
+    JOIN branches br ON br.id = r.branch_id
+    WHERE x.status IN ('booked', 'checked_in')
+  UNION ALL
+  SELECT 'boarding', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
+    x.starts_at, x.status, br.code
+    FROM boarding_stays x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id JOIN kennels k ON k.id = x.kennel_id
+    JOIN branches br ON br.id = k.branch_id
+    WHERE x.status IN ('reserved', 'checked_in')
+  UNION ALL
+  SELECT 'service_booking', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
+    x.starts_at, x.status, br.code
+    FROM service_bookings x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id
+    JOIN service_areas ar ON ar.id = x.area_id
+    JOIN branches br ON br.id = ar.branch_id
+    WHERE x.status IN ('booked', 'checked_in')
+  UNION ALL
+  SELECT 'tele_consult', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
+    x.starts_at, x.status, br.code
+    FROM tele_consults x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id
+    LEFT JOIN branches br ON br.id = x.branch_id
+    WHERE x.status IN ('scheduled', 'consent_pending', 'ready')
+  UNION ALL
+  SELECT 'home_visit', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
+    x.scheduled_start, x.status, br.code
+    FROM home_visits x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id JOIN branches br ON br.id = x.branch_id
+    WHERE x.status IN ('scheduled', 'en_route')
+  UNION ALL
+  SELECT 'surgery', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
+    x.starts_at, x.status, br.code
+    FROM surgery_cases x JOIN death_records d ON d.animal_id = x.animal_id
+    JOIN animals a ON a.id = x.animal_id JOIN rooms r ON r.id = x.theatre_room_id
+    JOIN branches br ON br.id = r.branch_id
+    WHERE x.status IN ('scheduled', 'postponed')
+) WHERE starts_at > died_at AND starts_at > :as_of
+  AND (:animal IS NULL OR animal_id = :animal)
+  ORDER BY starts_at, booking_kind, booking_id
+"""
+
+
+def future_bookings(
+    store: Store,
+    *,
+    animal_id: int | None = None,
+    as_of: str | None = None,
+    limit: int = 200,
+) -> list[FutureBooking]:
+    """Open bookings still ahead for deceased animals, soonest first.
+
+    Listed for the operator to cancel explicitly; recording a death
+    never cancels anything by itself.
+    """
+    if animal_id is not None:
+        get_animal(store, animal_id)
+    stamp = instant_or_now(as_of, field="as of")
+    return fetch_limited(
+        store,
+        _FUTURE_BOOKINGS,
+        {"animal": animal_id, "as_of": stamp},
+        future_booking_from_row,
+        limit,
     )
