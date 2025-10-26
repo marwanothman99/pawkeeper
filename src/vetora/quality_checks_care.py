@@ -1,18 +1,23 @@
 """Data-quality checks over lab, surgery and continuing care.
 
 Surgery and lab work that never reached an outcome, care plans past
-due, weights too old to dose from safely, and overdue boosters -
-the last reusing the vaccination report's latest-dose rule through
-a probe so the two lists can never disagree.
+due, weights too old to dose from safely, overdue boosters - reusing
+the vaccination report's latest-dose rule through a probe so the two
+lists can never disagree - and open bookings still ahead for
+deceased animals, reusing the death reporting list the same way:
+recording a death never auto-cancels, so these wait for an explicit
+operator cancellation.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 
+from vetora.end_of_life_reporting import future_bookings
 from vetora.quality_types import CheckSpec, ProbeFinding, QualityContext
 from vetora.store import Store
 from vetora.vaccinations import vaccinations_due
+from vetora.validation import format_instant
 
 
 def _vaccination_overdue(store: Store, context: QualityContext) -> list[ProbeFinding]:
@@ -31,6 +36,22 @@ def _vaccination_overdue(store: Store, context: QualityContext) -> list[ProbeFin
             None,
         )
         for row in vaccinations_due(store, on_or_before=yesterday, limit=None)
+    ]
+
+
+def _deceased_future_bookings(store: Store, context: QualityContext) -> list[ProbeFinding]:
+    """Reuse the future-bookings list instead of re-deriving it in SQL."""
+    return [
+        (
+            row["booking_kind"],
+            row["booking_id"],
+            f"{row['booking_kind']} for {row['animal_name']} starts {row['starts_at']}"
+            f" after the animal's {row['manner']} death {row['died_at']};"
+            " cancel it explicitly if it is no longer needed",
+            row["branch_id"],
+        )
+        for row in future_bookings(store, as_of=format_instant(context.as_of), limit=None)
+        if context.branch_id is None or row["branch_id"] == context.branch_id
     ]
 
 
@@ -160,6 +181,14 @@ CHECKS: tuple[CheckSpec, ...] = (
             "              a.created_at) < :weight_before"
             " AND :branch_id IS NULL ORDER BY a.id"
         ),
+    ),
+    CheckSpec(
+        code="deceased_future_booking",
+        severity="warning",
+        entity="booking",
+        description="Open future bookings for deceased animals awaiting explicit cancellation",
+        branch_scoped=True,
+        probe=_deceased_future_bookings,
     ),
     CheckSpec(
         code="vaccination_overdue",

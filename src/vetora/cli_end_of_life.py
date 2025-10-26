@@ -28,6 +28,7 @@ from vetora.cli_dispatch import (
 )
 from vetora.communications import CHANNELS
 from vetora.condolences import condolence_due, list_condolences, record_condolence
+from vetora.death import MANNERS, get_death_record, list_death_records, record_death
 from vetora.end_of_life import (
     REASON_CATEGORIES,
     get_euthanasia_record,
@@ -38,6 +39,8 @@ from vetora.end_of_life_reporting import (
     ashes_overdue,
     branch_summary,
     collection_overdue,
+    death_summary,
+    future_bookings,
     provider_summary,
 )
 
@@ -59,7 +62,7 @@ def _add_overdue_arguments(parser: argparse.ArgumentParser, *, default_days: int
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
-    euthanasia = add_group(commands, "euthanasia", "euthanasia and death records")
+    euthanasia = add_group(commands, "euthanasia", "euthanasia with client consent")
     record = euthanasia.add_parser("record", help="record a euthanasia with client consent")
     add_animal_argument(record, required=True)
     record.add_argument("--attending-staff-id", type=int, required=True, help="attending vet id")
@@ -83,6 +86,38 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     show.add_argument("record_id", type=int)
     summary = euthanasia.add_parser("branch-summary", help="deaths and aftercare per branch")
     add_period_arguments(summary)
+
+    death = add_group(commands, "death", "general death records, every manner")
+    death_record = death.add_parser("record", help="record a death (not euthanasia)")
+    add_animal_argument(death_record, required=True)
+    death_record.add_argument("--manner", choices=MANNERS, required=True)
+    add_instant_argument(death_record, "--died-at", required=True)
+    death_record.add_argument("--recorded-by", type=int, required=True, help="staff id")
+    death_record.add_argument("--branch", help="branch code (default: recorder's home branch)")
+    death_record.add_argument("--cause", help="cause of death, when known")
+    death_record.add_argument("--notes")
+    death_record.add_argument(
+        "--admission-id", type=int, help="admission the animal died during (inpatient)"
+    )
+    death_list = death.add_parser("list", help="list death records, died first")
+    add_animal_argument(death_list)
+    death_list.add_argument("--owner-id", type=int)
+    death_list.add_argument("--branch", help="branch code")
+    death_list.add_argument("--manner", choices=MANNERS)
+    add_period_arguments(death_list)
+    add_limit_argument(death_list)
+    death_show = death.add_parser("show", help="show one death record")
+    death_show.add_argument("record_id", type=int)
+    death_summary_parser = death.add_parser(
+        "summary", help="deaths per branch and manner, zeroes included"
+    )
+    add_period_arguments(death_summary_parser)
+    future = death.add_parser(
+        "future-bookings", help="open bookings still ahead for deceased animals"
+    )
+    add_animal_argument(future)
+    add_instant_argument(future, "--as-of")
+    add_limit_argument(future)
 
     body_care = add_group(commands, "body-care", "cremation, burial and collection arrangements")
     arrange = body_care.add_parser("arrange", help="arrange body care after a death")
@@ -169,6 +204,28 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("euthanasia", "show"): (get_euthanasia_record, ("record_id",), False),
     ("euthanasia", "branch-summary"): (branch_summary, ("from_date", "to_date"), False),
+    ("death", "record"): (
+        record_death,
+        (
+            "animal_id",
+            "manner",
+            "died_at",
+            "recorded_by",
+            "branch",
+            "cause",
+            "notes",
+            "admission_id",
+        ),
+        True,
+    ),
+    ("death", "list"): (
+        list_death_records,
+        ("animal_id", "owner_id", "branch", "manner", "from_date", "to_date", "limit"),
+        False,
+    ),
+    ("death", "show"): (get_death_record, ("record_id",), False),
+    ("death", "summary"): (death_summary, ("from_date", "to_date"), False),
+    ("death", "future-bookings"): (future_bookings, ("animal_id", "as_of", "limit"), False),
     ("body-care", "arrange"): (
         arrange_body_care,
         (

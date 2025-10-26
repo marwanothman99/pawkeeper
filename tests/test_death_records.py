@@ -7,7 +7,15 @@ from typing import Any
 
 import pytest
 
-from conftest import ACTOR, create_second_animal, database_at_schema
+from conftest import (
+    ACTOR,
+    create_second_animal,
+    database_at_schema,
+    err_cli_as,
+    ok_json_as,
+    quality_findings,
+    seed_cli_clinic,
+)
 from vetora.body_care import arrange_body_care, list_body_care
 from vetora.condolences import condolence_due, record_condolence
 from vetora.death import get_death_record, list_death_records, record_death
@@ -210,6 +218,10 @@ def test_summary_and_future_bookings(store: Store, clinic: dict[str, int]) -> No
     status = store.connection.execute("SELECT status FROM appointments WHERE id = 1").fetchone()
     assert status[0] == "booked"
     assert future_bookings(store, as_of="2026-05-11T00:00:00Z") == []
+    findings = quality_findings(store, "deceased_future_booking", as_of="2026-05-02T12:00:00Z")
+    assert len(findings) == 1 and findings[0]["entity"] == "appointment"
+    assert findings[0]["branch_code"] == "MAIN"
+    assert "cancel it explicitly" in str(findings[0]["detail"])
     summary = death_summary(store)
     assert set(summary[0]) == set(DeathSummaryRow.__annotations__)
     by_manner = {row["manner"]: row["deaths"] for row in summary}
@@ -284,3 +296,50 @@ def test_migration_35_backfills_euthanasia_deaths(tmp_path: Path) -> None:
             "SELECT death_record_id FROM condolence_communications WHERE id = 4"
         ).fetchone()
         assert condolence[0] == deaths[0]["id"]
+
+
+def test_cli_death_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "clinic.db"
+    seed_cli_clinic(db)
+
+    def run(*argv: str) -> Any:
+        return ok_json_as(db, ACTOR, capsys, *argv)
+
+    record = run(
+        "death",
+        "record",
+        "--animal-id",
+        "1",
+        "--manner",
+        "dead_on_arrival",
+        "--died-at",
+        "2026-05-01T10:00:00Z",
+        "--recorded-by",
+        "1",
+        "--cause",
+        "road traffic accident",
+    )
+    assert record["manner"] == "dead_on_arrival" and record["id"] == 1
+    assert run("death", "show", "1")["animal_name"] == "Biscuit"
+    assert len(run("death", "list", "--manner", "dead_on_arrival")) == 1
+    summary = run("death", "summary")
+    assert sum(row["deaths"] for row in summary) == 1
+    assert run("death", "future-bookings", "--as-of", "2026-05-02T00:00:00Z") == []
+    code, err = err_cli_as(
+        db,
+        ACTOR,
+        capsys,
+        "death",
+        "record",
+        "--animal-id",
+        "1",
+        "--manner",
+        "natural",
+        "--died-at",
+        "2026-05-02T10:00:00Z",
+        "--recorded-by",
+        "1",
+    )
+    assert code == 1 and "already has a death record" in err
+    code, _err = err_cli_as(db, ACTOR, capsys, "death", "show", "99")
+    assert code == 1

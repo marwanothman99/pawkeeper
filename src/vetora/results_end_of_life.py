@@ -74,6 +74,7 @@ class FutureBooking(TypedDict):
     manner: str
     starts_at: str
     status: str
+    branch_id: int | None
     branch_code: str | None
 
 

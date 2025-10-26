@@ -211,21 +211,21 @@ _FUTURE_BOOKINGS = """
 SELECT * FROM (
   SELECT 'appointment' AS booking_kind, x.id AS booking_id, x.animal_id,
     a.name AS animal_name, d.id AS death_record_id, d.died_at, d.manner,
-    x.starts_at, x.status, br.code AS branch_code
+    x.starts_at, x.status, br.id AS branch_id, br.code AS branch_code
     FROM appointments x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id JOIN rooms r ON r.id = x.room_id
     JOIN branches br ON br.id = r.branch_id
     WHERE x.status IN ('booked', 'checked_in')
   UNION ALL
   SELECT 'boarding', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
-    x.starts_at, x.status, br.code
+    x.starts_at, x.status, br.id, br.code
     FROM boarding_stays x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id JOIN kennels k ON k.id = x.kennel_id
     JOIN branches br ON br.id = k.branch_id
     WHERE x.status IN ('reserved', 'checked_in')
   UNION ALL
   SELECT 'service_booking', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
-    x.starts_at, x.status, br.code
+    x.starts_at, x.status, br.id, br.code
     FROM service_bookings x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id
     JOIN service_areas ar ON ar.id = x.area_id
@@ -233,20 +233,20 @@ SELECT * FROM (
     WHERE x.status IN ('booked', 'checked_in')
   UNION ALL
   SELECT 'tele_consult', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
-    x.starts_at, x.status, br.code
+    x.starts_at, x.status, br.id, br.code
     FROM tele_consults x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id
     LEFT JOIN branches br ON br.id = x.branch_id
     WHERE x.status IN ('scheduled', 'consent_pending', 'ready')
   UNION ALL
   SELECT 'home_visit', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
-    x.scheduled_start, x.status, br.code
+    x.scheduled_start, x.status, br.id, br.code
     FROM home_visits x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id JOIN branches br ON br.id = x.branch_id
     WHERE x.status IN ('scheduled', 'en_route')
   UNION ALL
   SELECT 'surgery', x.id, x.animal_id, a.name, d.id, d.died_at, d.manner,
-    x.starts_at, x.status, br.code
+    x.starts_at, x.status, br.id, br.code
     FROM surgery_cases x JOIN death_records d ON d.animal_id = x.animal_id
     JOIN animals a ON a.id = x.animal_id JOIN rooms r ON r.id = x.theatre_room_id
     JOIN branches br ON br.id = r.branch_id
@@ -262,7 +262,7 @@ def future_bookings(
     *,
     animal_id: int | None = None,
     as_of: str | None = None,
-    limit: int = 200,
+    limit: int | None = 200,
 ) -> list[FutureBooking]:
     """Open bookings still ahead for deceased animals, soonest first.
 
@@ -272,10 +272,7 @@ def future_bookings(
     if animal_id is not None:
         get_animal(store, animal_id)
     stamp = instant_or_now(as_of, field="as of")
-    return fetch_limited(
-        store,
-        _FUTURE_BOOKINGS,
-        {"animal": animal_id, "as_of": stamp},
-        future_booking_from_row,
-        limit,
-    )
+    params = {"animal": animal_id, "as_of": stamp}
+    if limit is None:  # the quality probe judges every booking
+        return fetch_results(store, _FUTURE_BOOKINGS, params, convert=future_booking_from_row)
+    return fetch_limited(store, _FUTURE_BOOKINGS, params, future_booking_from_row, limit)
