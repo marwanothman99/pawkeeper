@@ -10,6 +10,7 @@ from tests.conftest import ACTOR, STAFF_ADD
 from vetora import lab
 from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError
+from vetora.results_lab import AbnormalResult, LabOrder, LabResult
 from vetora.store import Store
 
 
@@ -49,6 +50,8 @@ def test_lab_workflow_flags_out_of_range_results(store: Store, clinic: dict[str,
     )
     high = glucose(store, clinic, int(order["id"]), resulted_at="2026-01-05T12:00:00Z")
     assert high["flag"] == "high"
+    assert set(order) == set(LabOrder.__annotations__)
+    assert set(high) == set(LabResult.__annotations__)
     normal = lab.add_lab_result(
         store,
         actor=ACTOR,
@@ -77,6 +80,7 @@ def test_lab_workflow_flags_out_of_range_results(store: Store, clinic: dict[str,
     abnormal = lab.abnormal_results(store)
     assert [(row["analyte"], row["flag"]) for row in abnormal] == [("glucose", "high")]
     assert abnormal[0]["owner_email"] == "ada@example.com"
+    assert set(abnormal[0]) == set(AbnormalResult.__annotations__)
     with pytest.raises(InvalidStateError, match="it is final"):
         lab.cancel_lab_order(store, actor=ACTOR, order_id=int(order["id"]))
 

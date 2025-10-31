@@ -9,6 +9,7 @@ from vetora.cli_dispatch import Spec, table_handler
 from vetora.errors import ValidationError
 from vetora.permissions import (
     ACTOR_ROLES,
+    StrictActorSetting,
     create_actor,
     deactivate_actor,
     list_actors,
@@ -38,7 +39,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     strict.add_argument("--off", action="store_true", help="disable strict mode")
 
 
-def _strict_actor(store: Store, *, actor: str, on: bool, off: bool) -> dict[str, Any]:
+def _strict_actor(store: Store, *, actor: str, on: bool, off: bool) -> StrictActorSetting:
     """Show or set strict mode; the flag pair is CLI input, not domain."""
     if on and off:
         raise ValidationError("give --on or --off, not both")

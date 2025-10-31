@@ -9,28 +9,35 @@ result cannot claim to be normal while sitting outside its range.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_dict,
-    fetch_dicts,
+    fetch_limited,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
     require_same_animal,
     require_transition,
-    row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
+from vetora.results_lab import (
+    AbnormalResult,
+    LabOrder,
+    LabOrderDetail,
+    LabResult,
+    abnormal_from_row,
+    order_from_row,
+    result_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     instant_or_now,
     optional_text,
     require_actor,
     require_choice,
-    require_limit,
+    require_positive_id,
     require_text,
 )
 
@@ -72,7 +79,7 @@ def order_lab_test(
     visit_id: int | None = None,
     priority: str = "routine",
     ordered_at: str | None = None,
-) -> dict[str, Any]:
+) -> LabOrder:
     actor = require_actor(actor)
     clean_test = require_text(test_name, field="test name", max_length=200)
     clean_sample = require_text(sample_type, field="sample type", max_length=80)
@@ -95,14 +102,14 @@ def order_lab_test(
     return get_lab_order(store, order_id)
 
 
-def get_lab_order(store: Store, order_id: int) -> dict[str, Any]:
-    if order_id <= 0:
-        raise ValidationError("lab order id must be a positive id")
-    return fetch_dict(
+def get_lab_order(store: Store, order_id: int) -> LabOrder:
+    require_positive_id(order_id, field="lab order id")
+    return fetch_result(
         store,
         _SELECT + " WHERE o.id = ?",
         (order_id,),
         missing=f"lab order {order_id} does not exist",
+        convert=order_from_row,
     )
 
 
@@ -113,35 +120,35 @@ def list_lab_orders(
     status: str | None = None,
     priority: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[LabOrder]:
     require_choice(status, LAB_STATUSES, field="status", include_value=False)
     require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-    require_limit(limit)
-    return fetch_dicts(
+    return fetch_limited(
         store,
         _SELECT + " WHERE (? IS NULL OR o.animal_id = ?)"
         " AND (? IS NULL OR o.status = ?)"
         " AND (? IS NULL OR o.priority = ?)"
-        " ORDER BY CASE o.priority WHEN 'urgent' THEN 0 ELSE 1 END, o.ordered_at, o.id"
-        " LIMIT ?",
-        (animal_id, animal_id, status, status, priority, priority, limit),
+        " ORDER BY CASE o.priority WHEN 'urgent' THEN 0 ELSE 1 END, o.ordered_at, o.id",
+        (animal_id, animal_id, status, status, priority, priority),
+        order_from_row,
+        limit,
     )
 
 
-def _transition(store: Store, order_id: int, new_status: str) -> dict[str, Any]:
+def _transition(store: Store, order_id: int, new_status: str) -> LabOrder:
     order = get_lab_order(store, order_id)
-    require_transition(TRANSITIONS, f"lab order {order_id}", str(order["status"]), new_status)
+    require_transition(TRANSITIONS, f"lab order {order_id}", order["status"], new_status)
     return order
 
 
 def collect_lab_sample(
     store: Store, *, actor: str, order_id: int, collected_at: str | None = None
-) -> dict[str, Any]:
+) -> LabOrder:
     actor = require_actor(actor)
     stamp = instant_or_now(collected_at, field="collected at")
     with store.transaction():
         order = _transition(store, order_id, "collected")
-        if stamp < str(order["ordered_at"]):
+        if stamp < order["ordered_at"]:
             raise ValidationError("collected at must not be before the order")
         store.connection.execute(
             "UPDATE lab_orders SET status = 'collected', collected_at = ? WHERE id = ?",
@@ -151,7 +158,7 @@ def collect_lab_sample(
     return get_lab_order(store, order_id)
 
 
-def cancel_lab_order(store: Store, *, actor: str, order_id: int) -> dict[str, Any]:
+def cancel_lab_order(store: Store, *, actor: str, order_id: int) -> LabOrder:
     actor = require_actor(actor)
     with store.transaction():
         _transition(store, order_id, "cancelled")
@@ -191,7 +198,7 @@ def add_lab_result(
     reference_high: float | None = None,
     abnormal: bool = False,
     resulted_at: str | None = None,
-) -> dict[str, Any]:
+) -> LabResult:
     """Record one analyte result; the first result results the order."""
     actor = require_actor(actor)
     clean_analyte = require_text(analyte, field="analyte", max_length=120)
@@ -232,20 +239,29 @@ def add_lab_result(
             "UPDATE lab_orders SET status = 'resulted' WHERE id = ?", (order_id,)
         )
         audit_now(store, actor, "result", "lab_order", order_id, f"{clean_analyte}: {flag}")
-    row = store.connection.execute(_RESULT_SELECT + " WHERE id = ?", (result_id,)).fetchone()
-    return row_dict(row)
+    return fetch_result(
+        store,
+        _RESULT_SELECT + " WHERE id = ?",
+        (result_id,),
+        missing=f"lab result {result_id} does not exist",
+        convert=result_from_row,
+    )
 
 
-def lab_order_detail(store: Store, order_id: int) -> dict[str, Any]:
+def lab_order_detail(store: Store, order_id: int) -> LabOrderDetail:
     order = get_lab_order(store, order_id)
-    results = fetch_dicts(store, _RESULT_SELECT + " WHERE order_id = ? ORDER BY id", (order_id,))
+    results = fetch_results(
+        store,
+        _RESULT_SELECT + " WHERE order_id = ? ORDER BY id",
+        (order_id,),
+        convert=result_from_row,
+    )
     return {"order": order, "results": results}
 
 
-def abnormal_results(store: Store, *, limit: int = 200) -> list[dict[str, Any]]:
+def abnormal_results(store: Store, *, limit: int = 200) -> list[AbnormalResult]:
     """Every non-normal result, newest first, with animal and owner."""
-    require_limit(limit)
-    return fetch_dicts(
+    return fetch_limited(
         store,
         "SELECT r.id AS result_id, r.order_id, o.test_name, o.animal_id,"
         " a.name AS animal_name, ow.full_name AS owner_name, ow.email AS owner_email,"
@@ -253,6 +269,8 @@ def abnormal_results(store: Store, *, limit: int = 200) -> list[dict[str, Any]]:
         " r.reference_high, r.flag, r.resulted_at"
         " FROM lab_results r JOIN lab_orders o ON o.id = r.order_id"
         " JOIN animals a ON a.id = o.animal_id JOIN owners ow ON ow.id = a.owner_id"
-        " WHERE r.flag != 'normal' ORDER BY r.resulted_at DESC, r.id DESC LIMIT ?",
-        (limit,),
+        " WHERE r.flag != 'normal' ORDER BY r.resulted_at DESC, r.id DESC",
+        (),
+        abnormal_from_row,
+        limit,
     )

@@ -11,15 +11,15 @@ file can bypass it, and the docs say so.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 from vetora.common import (
     audit_now,
-    bool_fields,
-    fetch_bool_dicts,
-    fetch_dict,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
+    row_converter,
 )
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
@@ -28,6 +28,23 @@ from vetora.validation import require_actor, require_choice, require_text
 
 ACTOR_ROLES = ("admin", "manager", "receptionist", "veterinarian", "nurse", "cashier")
 STRICT_KEY = "strict_actor"
+
+
+class Actor(TypedDict):
+    id: int
+    name: str
+    role: str
+    staff_id: int | None
+    active: bool
+    created_at: str
+
+
+class StrictActorSetting(TypedDict):
+    strict_actor: bool
+
+
+_actor_from_row = row_converter(Actor, "active")
+_ACTOR_SELECT = "SELECT id, name, role, staff_id, active, created_at FROM actors"
 
 # Authorisation classification for every (command, action) the parser
 # can produce. Fail-closed: a pair in none of the three sets below is
@@ -356,7 +373,7 @@ def create_actor(
     name: str,
     role: str,
     staff_id: int | None = None,
-) -> dict[str, Any]:
+) -> Actor:
     actor = require_actor(actor)
     clean_name = require_text(name, field="actor name", max_length=80)
     require_choice(role, ACTOR_ROLES, field="role")
@@ -374,29 +391,22 @@ def create_actor(
     return get_actor(store, clean_name)
 
 
-def get_actor(store: Store, name: str) -> dict[str, Any]:
+def get_actor(store: Store, name: str) -> Actor:
     clean_name = require_text(name, field="actor name", max_length=80)
-    return bool_fields(
-        fetch_dict(
-            store,
-            "SELECT id, name, role, staff_id, active, created_at FROM actors WHERE name = ?",
-            (clean_name,),
-            missing=f"actor {clean_name} is not registered",
-        ),
-        "active",
-    )
-
-
-def list_actors(store: Store) -> list[dict[str, Any]]:
-    return fetch_bool_dicts(
+    return fetch_result(
         store,
-        "SELECT id, name, role, staff_id, active, created_at FROM actors ORDER BY name",
-        (),
-        "active",
+        _ACTOR_SELECT + " WHERE name = ?",
+        (clean_name,),
+        missing=f"actor {clean_name} is not registered",
+        convert=_actor_from_row,
     )
 
 
-def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:
+def list_actors(store: Store) -> list[Actor]:
+    return fetch_results(store, _ACTOR_SELECT + " ORDER BY name", (), convert=_actor_from_row)
+
+
+def deactivate_actor(store: Store, *, actor: str, name: str) -> Actor:
     actor = require_actor(actor)
     with store.transaction():
         registered = get_actor(store, name)
@@ -411,7 +421,7 @@ def deactivate_actor(store: Store, *, actor: str, name: str) -> dict[str, Any]:
                     "cannot deactivate the last active admin while strict mode is on"
                 )
         store.connection.execute("UPDATE actors SET active = 0 WHERE id = ?", (registered["id"],))
-        audit_now(store, actor, "deactivate", "actor", int(registered["id"]), "")
+        audit_now(store, actor, "deactivate", "actor", registered["id"], "")
     return get_actor(store, name)
 
 
@@ -422,7 +432,7 @@ def strict_actor_enabled(store: Store) -> bool:
     return row is not None and str(row[0]) == "on"
 
 
-def set_strict_actor(store: Store, *, actor: str, enabled: bool) -> dict[str, Any]:
+def set_strict_actor(store: Store, *, actor: str, enabled: bool) -> StrictActorSetting:
     actor = require_actor(actor)
     with store.transaction():
         if enabled:
