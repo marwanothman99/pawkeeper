@@ -90,7 +90,8 @@ standard library.
    result dicts in the registry, scheduling, clinical, billing,
    boarding, grooming/daycare, nutrition, dental, chronic-care,
    preventive-wellness, inpatient-hospitalisation, reproduction,
-   behaviour, home-visit, end-of-life, surgery, insurance and branch domains
+   behaviour, home-visit, end-of-life, surgery, insurance, branch,
+   inventory/stock and laboratory domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -100,7 +101,7 @@ standard library.
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
-   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34);
+   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35);
    shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
@@ -146,9 +147,13 @@ composites) `results_hospital.py` the inpatient shapes
 `TrainingSession`, `TrainingProgress`, `BehaviourIncident` and
 their composites), `results_home_visits.py` the home visit shapes
 (`HomeVisit`, `OverdueFollowUp`, `StaffWorkload`, `BranchWorkload`),
-`results_end_of_life.py` the end-of-life shapes (`EuthanasiaRecord`,
-`BodyCareArrangement`, `Condolence`, `CondolenceDue`,
-`OverdueBodyCare` and the branch/provider summaries) and
+`results_end_of_life.py` the end-of-life shapes (`DeathRecord`,
+`EuthanasiaRecord`, `BodyCareArrangement`, `Condolence`,
+`CondolenceDue`, `OverdueBodyCare`, `FutureBooking` and the
+branch/provider/manner summaries), `results_inventory.py` the
+inventory shapes (`Medicine`, `MedicineBatch`, `StockMovement`,
+`StockCount` and their composites), `results_lab.py` the
+laboratory shapes (`LabOrder`, `LabResult`, `AbnormalResult`) and
 `results_surgery.py` the surgery shapes (`SurgeryProcedure`,
 `SurgeryCase` with its derived checklist shape)
 `results_insurance.py` the insurance shapes (`Insurer`,
