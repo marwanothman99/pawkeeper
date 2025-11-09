@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from tests.conftest import database_at_schema
+from tests.conftest import database_at_schema, seed_legacy_rows
 
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
@@ -63,10 +63,7 @@ def _pre_branch_database(path: Path) -> None:
             (STAMP, STAMP),
         ),
     ]
-    for sql, params in rows:
-        connection.execute(sql, params)
-    connection.commit()
-    connection.close()
+    seed_legacy_rows(connection, rows)
 
 
 def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) -> None:

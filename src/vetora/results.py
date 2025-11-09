@@ -25,6 +25,13 @@ from typing import TypedDict
 from vetora.common import row_converter
 
 
+class BranchResult(TypedDict):
+    """The branch a branch-scoped result belongs to."""
+
+    branch_id: int
+    branch_code: str
+
+
 class Owner(TypedDict):
     id: int
     full_name: str
@@ -53,10 +60,8 @@ class Animal(TypedDict):
     created_at: str
 
 
-class StaffMember(TypedDict):
+class StaffMember(BranchResult):
     id: int
-    branch_id: int
-    branch_code: str
     full_name: str
     role: str
     email: str
@@ -64,10 +69,8 @@ class StaffMember(TypedDict):
     created_at: str
 
 
-class Room(TypedDict):
+class Room(BranchResult):
     id: int
-    branch_id: int
-    branch_code: str
     name: str
     kind: str
     created_at: str
@@ -89,6 +92,12 @@ class _AnimalOwnerResult(_AnimalResult):
     owner_email: str
 
 
+class CreatedResult(TypedDict):
+    """The creation instant a record without an actor carries."""
+
+    created_at: str
+
+
 class AuditedResult(TypedDict):
     """The actor and instant every audited record creation carries."""
 
@@ -96,7 +105,7 @@ class AuditedResult(TypedDict):
     created_at: str
 
 
-class AnimalOwnerBranchResult(TypedDict):
+class AnimalOwnerBranchResult(BranchResult):
     """The animal, its owner and the branch a record belongs to.
 
     Home visits and euthanasia records present exactly this head:
@@ -111,17 +120,13 @@ class AnimalOwnerBranchResult(TypedDict):
     owner_id: int
     owner_name: str
     owner_email: str
-    branch_id: int
-    branch_code: str
 
 
-class Appointment(_AnimalResult):
+class Appointment(_AnimalResult, BranchResult):
     veterinarian_id: int
     veterinarian_name: str
     room_id: int
     room_name: str
-    branch_id: int
-    branch_code: str
     starts_at: str
     ends_at: str
     reason: str

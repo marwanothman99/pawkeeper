@@ -12,7 +12,8 @@ figure is work booked, not revenue collected.
 
 from __future__ import annotations
 
-from vetora.common import fetch_results
+from vetora.common import count_columns, fetch_results
+from vetora.home_visits import STATUSES
 from vetora.results_home_visits import (
     BranchWorkload,
     StaffWorkload,
@@ -24,13 +25,8 @@ from vetora.validation import optional_period_bounds
 
 _AGGREGATES = (
     " COUNT(v.id) AS visits,"
-    " COALESCE(SUM(v.status = 'scheduled'), 0) AS scheduled,"
-    " COALESCE(SUM(v.status = 'en_route'), 0) AS en_route,"
-    " COALESCE(SUM(v.status = 'in_progress'), 0) AS in_progress,"
-    " COALESCE(SUM(v.status = 'completed'), 0) AS completed,"
-    " COALESCE(SUM(v.status = 'cancelled'), 0) AS cancelled,"
-    " COALESCE(SUM(v.status = 'no_show'), 0) AS no_show,"
-    " COALESCE(SUM(v.travel_distance_metres), 0) AS travel_distance_metres,"
+    + count_columns("v", "status", tuple((status, status) for status in STATUSES))
+    + " COALESCE(SUM(v.travel_distance_metres), 0) AS travel_distance_metres,"
     " COALESCE(SUM(v.travel_minutes), 0) AS travel_minutes,"
     " COALESCE(SUM(v.visit_fee_cents), 0) AS visit_fees_cents"
 )

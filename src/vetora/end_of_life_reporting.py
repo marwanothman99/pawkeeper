@@ -30,7 +30,8 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
-from vetora.common import fetch_limited, fetch_overdue, fetch_results
+from vetora.body_care import STATUSES as BODY_CARE_STATUSES
+from vetora.common import count_columns, fetch_limited, fetch_overdue, fetch_results
 from vetora.death import MANNERS
 from vetora.registry import get_animal
 from vetora.results_end_of_life import (
@@ -51,11 +52,13 @@ from vetora.validation import instant_or_now, optional_period_bounds, require_bo
 MAX_OVERDUE_DAYS = 365
 
 # The cremation-type counts both summaries present, over alias ``c``.
-_CREMATION_COUNTS = (
-    " COALESCE(SUM(c.arrangement_type = 'individual_cremation'), 0)"
-    " AS individual_cremations,"
-    " COALESCE(SUM(c.arrangement_type = 'communal_cremation'), 0)"
-    " AS communal_cremations,"
+_CREMATION_COUNTS = count_columns(
+    "c",
+    "arrangement_type",
+    (
+        ("individual_cremation", "individual_cremations"),
+        ("communal_cremation", "communal_cremations"),
+    ),
 )
 
 
@@ -127,11 +130,16 @@ def branch_summary(
         "SELECT b.id AS branch_id, b.code AS branch_code,"  # noqa: S608 - closed literals
         " b.name AS branch_name, COUNT(e.id) AS deaths,"
         + _CREMATION_COUNTS
-        + " COALESCE(SUM(c.arrangement_type = 'burial'), 0) AS burials,"
-        " COALESCE(SUM(c.arrangement_type = 'client_collection'), 0)"
-        " AS client_collections,"
-        " COALESCE(SUM(c.arrangement_type = 'donation'), 0) AS donations,"
-        " COALESCE(SUM(c.status IN ('arranged', 'collected_by_provider',"
+        + count_columns(
+            "c",
+            "arrangement_type",
+            (
+                ("burial", "burials"),
+                ("client_collection", "client_collections"),
+                ("donation", "donations"),
+            ),
+        )
+        + " COALESCE(SUM(c.status IN ('arranged', 'collected_by_provider',"
         " 'cremated')), 0) AS arrangements_open,"
         " COALESCE(SUM(c.arrangement_type = 'individual_cremation'"
         " AND c.status = 'cremated'), 0) AS ashes_awaiting_return,"
@@ -163,12 +171,7 @@ def provider_summary(
     return fetch_results(
         store,
         "SELECT c.provider_name, COUNT(*) AS arrangements,"  # noqa: S608 - closed literals
-        " COALESCE(SUM(c.status = 'arranged'), 0) AS arranged,"
-        " COALESCE(SUM(c.status = 'collected_by_provider'), 0)"
-        " AS collected_by_provider,"
-        " COALESCE(SUM(c.status = 'cremated'), 0) AS cremated,"
-        " COALESCE(SUM(c.status = 'ashes_returned'), 0) AS ashes_returned,"
-        " COALESCE(SUM(c.status = 'completed'), 0) AS completed,"
+        + count_columns("c", "status", tuple((s, s) for s in BODY_CARE_STATUSES))
         + _CREMATION_COUNTS
         + " COALESCE(SUM(c.fee_cents), 0) AS fees_cents"
         " FROM body_care_arrangements c"

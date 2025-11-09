@@ -16,6 +16,7 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
+from vetora.results import AuditedResult, BranchResult
 
 
 class Medicine(TypedDict):
@@ -34,25 +35,24 @@ class Medicine(TypedDict):
     branch_code: str | None
 
 
-class MedicineBatch(TypedDict):
+class _BatchFields(TypedDict):
+    branch_code: str
+    lot: str
+    expires_on: str
+    quantity_on_hand: int
+
+
+class MedicineBatch(_BatchFields):
     id: int
     medicine_id: int
     branch_id: int
-    branch_code: str
-    lot: str
-    expires_on: str
-    quantity_on_hand: int
     created_at: str
 
 
-class ExpiringBatch(TypedDict):
+class ExpiringBatch(_BatchFields):
     batch_id: int
     sku: str
     name: str
-    branch_code: str
-    lot: str
-    expires_on: str
-    quantity_on_hand: int
 
 
 class MovementHistoryEntry(TypedDict):
@@ -112,15 +112,11 @@ class StockTransferResult(TypedDict):
     movements: list[TransferMovement]
 
 
-class StockCount(TypedDict):
+class StockCount(AuditedResult, BranchResult):
     id: int
-    branch_id: int
-    branch_code: str
     counted_on: str
     status: str
-    created_by: str
     completed_by: str | None
-    created_at: str
     completed_at: str | None
     lines: int
     counted_lines: int

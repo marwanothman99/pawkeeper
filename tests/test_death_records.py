@@ -9,12 +9,14 @@ import pytest
 
 from conftest import (
     ACTOR,
+    book_clinic_appointment,
     create_second_animal,
     database_at_schema,
     err_cli_as,
     ok_json_as,
     quality_findings,
     seed_cli_clinic,
+    seed_legacy_rows,
 )
 from vetora.body_care import arrange_body_care, list_body_care
 from vetora.condolences import condolence_due, record_condolence
@@ -26,7 +28,6 @@ from vetora.hospital import admit_animal, create_ward_cage, get_admission
 from vetora.hospital_lifecycle import end_admission
 from vetora.registry import get_animal
 from vetora.results_end_of_life import DeathRecord, DeathSummaryRow, FutureBooking
-from vetora.scheduling import book_appointment
 from vetora.store import Store
 
 
@@ -199,16 +200,7 @@ def test_hospital_deceased_exit_creates_death_record(store: Store, clinic: dict[
 
 
 def test_summary_and_future_bookings(store: Store, clinic: dict[str, int]) -> None:
-    book_appointment(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        veterinarian_id=clinic["veterinarian_id"],
-        room_id=clinic["room_id"],
-        starts_at="2026-05-10T10:00:00Z",
-        duration_minutes=30,
-        reason="checkup",
-    )
+    book_clinic_appointment(store, clinic, starts_at="2026-05-10T10:00:00Z")
     natural(store, clinic)
     rows = future_bookings(store, as_of="2026-05-02T00:00:00Z")
     assert len(rows) == 1 and set(rows[0]) == set(FutureBooking.__annotations__)
@@ -278,10 +270,7 @@ def test_migration_35_backfills_euthanasia_deaths(tmp_path: Path) -> None:
             (stamp,),
         ),
     ]
-    for sql, params in rows:
-        connection.execute(sql, params)
-    connection.commit()
-    connection.close()
+    seed_legacy_rows(connection, rows)
     with Store(path) as upgraded:
         assert upgraded.schema_version == 35
         deaths = list_death_records(upgraded)

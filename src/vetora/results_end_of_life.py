@@ -18,7 +18,7 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult
+from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
 
 
 class EuthanasiaRecord(AnimalOwnerBranchResult, AuditedResult):
@@ -55,9 +55,7 @@ class CondolenceDue(DeathRecord):
     days_overdue: int
 
 
-class DeathSummaryRow(TypedDict):
-    branch_id: int
-    branch_code: str
+class DeathSummaryRow(BranchResult):
     manner: str
     deaths: int
 
@@ -89,9 +87,7 @@ class _AftercareResult(TypedDict):
     owner_name: str
 
 
-class BodyCareArrangement(_AftercareResult, AuditedResult):
-    branch_id: int
-    branch_code: str
+class BodyCareArrangement(_AftercareResult, AuditedResult, BranchResult):
     manner: str
     died_at: str
     arrangement_type: str
@@ -135,9 +131,7 @@ class _CremationCounts(TypedDict):
     communal_cremations: int
 
 
-class BranchEndOfLifeSummary(_CremationCounts):
-    branch_id: int
-    branch_code: str
+class BranchEndOfLifeSummary(_CremationCounts, BranchResult):
     branch_name: str
     deaths: int
     burials: int

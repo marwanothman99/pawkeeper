@@ -18,13 +18,12 @@ from decimal import Decimal
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, now_iso, row_converter
+from vetora.results import BranchResult
 from vetora.validation import format_decimal, parse_instant
 
 
-class WardCage(TypedDict):
+class WardCage(BranchResult):
     id: int
-    branch_id: int
-    branch_code: str
     name: str
     kind: str
     capacity: int
@@ -34,7 +33,7 @@ class WardCage(TypedDict):
     created_at: str
 
 
-class Admission(TypedDict):
+class Admission(BranchResult):
     id: int
     animal_id: int
     animal_name: str
@@ -42,8 +41,6 @@ class Admission(TypedDict):
     cage_id: int
     cage_name: str
     cage_kind: str
-    branch_id: int
-    branch_code: str
     attending_vet_id: int
     attending_vet_name: str
     admitted_at: str

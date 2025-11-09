@@ -30,9 +30,7 @@ class LabOrder(TypedDict):
     abnormal_count: int
 
 
-class LabResult(TypedDict):
-    id: int
-    order_id: int
+class _AnalyteFields(TypedDict):
     analyte: str
     value_text: str
     numeric_value: float | None
@@ -40,6 +38,11 @@ class LabResult(TypedDict):
     reference_low: float | None
     reference_high: float | None
     flag: str
+
+
+class LabResult(_AnalyteFields):
+    id: int
+    order_id: int
     resulted_by: int
     resulted_at: str
     created_at: str
@@ -50,7 +53,7 @@ class LabOrderDetail(TypedDict):
     results: list[LabResult]
 
 
-class AbnormalResult(TypedDict):
+class AbnormalResult(_AnalyteFields):
     result_id: int
     order_id: int
     test_name: str
@@ -58,13 +61,6 @@ class AbnormalResult(TypedDict):
     animal_name: str
     owner_name: str
     owner_email: str
-    analyte: str
-    value_text: str
-    numeric_value: float | None
-    unit: str | None
-    reference_low: float | None
-    reference_high: float | None
-    flag: str
     resulted_at: str
 
 

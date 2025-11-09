@@ -288,6 +288,16 @@ def seed_legacy_invoice_reminder(
     connection.close()
 
 
+def seed_legacy_rows(
+    connection: sqlite3.Connection, rows: list[tuple[str, tuple[object, ...]]]
+) -> None:
+    """Raw rows as an old build left them; commits and closes."""
+    for sql, params in rows:
+        connection.execute(sql, params)
+    connection.commit()
+    connection.close()
+
+
 def seed_legacy_owner(connection: sqlite3.Connection) -> None:
     """Owner 1 as an old build left her, for upgrade tests; closes."""
     connection.execute(
