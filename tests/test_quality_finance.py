@@ -56,8 +56,20 @@ def test_invoice_money_consistency_checks(store: Store, clinic: dict[str, int]) 
     negative = quality_findings(store, "invoice_balance_negative")
     assert [f["entity_id"] for f in negative] == [invoice_id]
     assert "-500c" in str(negative[0]["detail"])
+    # Status derives from the ledger in invoice_totals, so an
+    # overpaid invoice is simply paid with a negative balance; the
+    # mismatch check now names money against draft/void gates.
+    assert quality_findings(store, "invoice_status_balance_mismatch") == []
+    draft = create_invoice(store, actor=ACTOR, owner_id=clinic["owner_id"])
+    # Payments need an issued invoice; raw simulates a bad import.
+    raw_sql(
+        store,
+        "INSERT INTO payments (invoice_id, amount_cents, method, recorded_by,"
+        " paid_at, created_at) VALUES (?, 500, 'cash', 'import', ?, ?)",
+        (draft["id"], "2026-05-01T00:00:00Z", "2026-05-01T00:00:00Z"),
+    )
     mismatch = quality_findings(store, "invoice_status_balance_mismatch")
-    assert [f["entity_id"] for f in mismatch] == [invoice_id]
+    assert [f["entity_id"] for f in mismatch] == [draft["id"]]
 
     discounted = create_invoice(store, actor=ACTOR, owner_id=clinic["owner_id"], discount="50.00")
     add_invoice_line(

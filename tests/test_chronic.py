@@ -685,7 +685,7 @@ def test_migration_28_upgrades_a_schema_27_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 27)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 35
+        assert upgraded.schema_version == 36
         assert {
             "chronic_conditions",
             "monitoring_readings",
