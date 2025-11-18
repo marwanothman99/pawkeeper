@@ -20,6 +20,7 @@ from vetora.branches import branch_filter_id
 from vetora.common import row_dict
 from vetora.errors import ValidationError
 from vetora.inventory import get_medicine
+from vetora.results_inventory import Medicine
 from vetora.store import Store
 from vetora.validation import period_bounds
 
@@ -36,7 +37,7 @@ _ENTRY_SELECT = (
 )
 
 
-def require_controlled_medicine(store: Store, sku: str) -> dict[str, Any]:
+def require_controlled_medicine(store: Store, sku: str) -> Medicine:
     """The named medicine, refusing a non-controlled one for audit work."""
     medicine = get_medicine(store, sku)
     if not medicine["controlled"]:
@@ -56,7 +57,7 @@ class AuditPeriod:
 
 def audit_scope(store: Store, period: AuditPeriod) -> tuple[str, str, int | None, str | None]:
     start, end, _days = period_bounds(period.from_date, period.to_date)
-    clean_sku = str(require_controlled_medicine(store, period.sku)["sku"]) if period.sku else None
+    clean_sku = require_controlled_medicine(store, period.sku)["sku"] if period.sku else None
     return start, end, branch_filter_id(store, period.branch), clean_sku
 
 

@@ -156,8 +156,8 @@ def lab_message(store: Store, order_id: int) -> str:
     """ORU^R01 text for one lab order and its results."""
     detail = lab_order_detail(store, order_id)
     order, results = detail["order"], detail["results"]
-    animal = get_animal(store, int(order["animal_id"]))
-    owner = get_owner(store, int(animal["owner_id"]))
+    animal = get_animal(store, order["animal_id"])
+    owner = get_owner(store, animal["owner_id"])
     when = results[-1]["resulted_at"] if results else order["ordered_at"]
     segments = [
         _msh("ORU^R01", f"VETORA-ORU-{order_id}", when),
@@ -165,7 +165,7 @@ def lab_message(store: Store, order_id: int) -> str:
         _nk1(owner),
     ]
     provider = _components(order["ordered_by"], order["ordered_by_name"])
-    if order.get("visit_id"):
+    if order["visit_id"] is not None:
         segments.append(_placed("PV1", {1: "1", 2: "O", 7: provider}))
     placer = _components(order_id, "", "VETORA")
     segments.append(_placed("ORC", {1: "RE", 2: placer, 9: _stamp(order["ordered_at"])}))
@@ -178,18 +178,19 @@ def lab_message(store: Store, order_id: int) -> str:
                 4: _components(order["test_name"], order["sample_type"]),
                 5: _components(order["priority"]),
                 6: _stamp(order["ordered_at"]),
-                7: _stamp(order.get("collected_at")),
+                7: _stamp(order["collected_at"]),
                 16: provider,
                 25: "F" if order["status"] == "resulted" else "P",
             },
         )
     )
     for index, result in enumerate(results, start=1):
-        numeric = result.get("numeric_value")
+        numeric = result["numeric_value"]
+        reference_low, reference_high = result["reference_low"], result["reference_high"]
         reference = ""
-        if result.get("reference_low") is not None or result.get("reference_high") is not None:
-            low = "" if result.get("reference_low") is None else _number(result["reference_low"])
-            high = "" if result.get("reference_high") is None else _number(result["reference_high"])
+        if reference_low is not None or reference_high is not None:
+            low = "" if reference_low is None else _number(reference_low)
+            high = "" if reference_high is None else _number(reference_high)
             reference = f"{low}-{high}"
         segments.append(
             _placed(
@@ -199,9 +200,9 @@ def lab_message(store: Store, order_id: int) -> str:
                     2: "NM" if numeric is not None else "ST",
                     3: escape(result["analyte"]),
                     5: escape(_number(numeric) if numeric is not None else result["value_text"]),
-                    6: escape(result.get("unit")),
+                    6: escape(result["unit"]),
                     7: reference,
-                    8: _FLAGS.get(str(result["flag"]), "A"),
+                    8: _FLAGS.get(result["flag"], "A"),
                     11: "F",
                     14: _stamp(result["resulted_at"]),
                     16: _components(result["resulted_by"]),
@@ -218,7 +219,7 @@ def _number(value: float) -> str:
 def animal_message(store: Store, animal_id: int) -> str:
     """ADT^A08 text for one animal's demographics."""
     animal = get_animal(store, animal_id)
-    owner = get_owner(store, int(animal["owner_id"]))
+    owner = get_owner(store, animal["owner_id"])
     return _message(
         [
             _msh("ADT^A08", f"VETORA-ADT-{animal_id}", animal["created_at"]),

@@ -12,19 +12,10 @@ from the actor on every movement.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.branches import resolve_branch
-from vetora.common import (
-    audit_now,
-    fetch_row,
-    insert_or_conflict,
-    insert_row,
-    now_iso,
-    row_dict,
-)
+from vetora.common import audit_now, fetch_row, insert_or_conflict, insert_row, now_iso
 from vetora.errors import ValidationError
-from vetora.results_branches import Branch
+from vetora.results_inventory import Medicine, StockCountLine, medicine_from_row
 from vetora.store import Store
 from vetora.validation import optional_text, require_actor, require_text
 
@@ -38,7 +29,7 @@ def create_medicine(
     unit: str,
     controlled: bool = False,
     reorder_level: int = 0,
-) -> dict[str, Any]:
+) -> Medicine:
     actor = require_actor(actor)
     clean_sku = require_text(sku, field="sku", max_length=64).upper()
     clean_name = require_text(name, field="name", max_length=200)
@@ -70,15 +61,7 @@ _MEDICINE_SELECT = (
 )
 
 
-def _medicine_row(row: Any, site: Branch | None = None) -> dict[str, Any]:
-    item = row_dict(row)
-    item["controlled"] = bool(item["controlled"])
-    item["below_reorder_level"] = int(item["usable_quantity"]) <= int(item["reorder_level"])
-    item["branch_code"] = site["code"] if site is not None else None
-    return item
-
-
-def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> dict[str, Any]:
+def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> Medicine:
     clean_sku = require_text(sku, field="sku", max_length=64).upper()
     site = resolve_branch(store, branch) if branch is not None else None
     branch_id = site["id"] if site is not None else None
@@ -88,24 +71,26 @@ def get_medicine(store: Store, sku: str, *, branch: str | int | None = None) -> 
         (branch_id, branch_id, clean_sku),
         missing=f"medicine {clean_sku} does not exist",
     )
-    return _medicine_row(row, site)
+    return medicine_from_row(row, site["code"] if site is not None else None)
 
 
 def list_medicines(
     store: Store, *, low_stock_only: bool = False, branch: str | int | None = None
-) -> list[dict[str, Any]]:
+) -> list[Medicine]:
     site = resolve_branch(store, branch) if branch is not None else None
     branch_id = site["id"] if site is not None else None
     rows = store.connection.execute(
         _MEDICINE_SELECT + " GROUP BY m.id ORDER BY m.sku", (branch_id, branch_id)
     ).fetchall()
-    medicines = [_medicine_row(row, site) for row in rows]
+    medicines = [medicine_from_row(row, site["code"] if site is not None else None) for row in rows]
     if low_stock_only:
         medicines = [item for item in medicines if item["below_reorder_level"]]
     return medicines
 
 
-def require_witness(medicine: dict[str, Any], actor: str, witness: str | None) -> str | None:
+def require_witness(
+    medicine: Medicine | StockCountLine, actor: str, witness: str | None
+) -> str | None:
     clean = optional_text(witness, field="witness", max_length=80)
     if medicine["controlled"]:
         if clean is None:

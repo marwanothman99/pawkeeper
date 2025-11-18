@@ -11,14 +11,13 @@ different from the actor, exactly as for any other movement.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.branches import resolve_branch
 from vetora.common import (
     audit_now,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
+from vetora.results_inventory import StockTransferResult, TransferMovement
 from vetora.stock import apply_movement, clean_stock_request, fefo_allocations, fefo_batches
 from vetora.store import Store
 
@@ -34,7 +33,7 @@ def transfer_stock(
     reason: str = "branch transfer",
     witness: str | None = None,
     on_date: str | None = None,
-) -> dict[str, Any]:
+) -> StockTransferResult:
     actor, clean_reason, today = clean_stock_request(actor, quantity, reason, on_date)
     with store.transaction():
         source = resolve_branch(store, from_branch, require_active=True)
@@ -47,7 +46,7 @@ def transfer_stock(
         medicine = get_medicine(store, sku)
         clean_witness = require_witness(medicine, actor, witness)
         batches = fefo_batches(
-            store, medicine_id=int(medicine["id"]), branch_id=int(source["id"]), today=today
+            store, medicine_id=medicine["id"], branch_id=source["id"], today=today
         )
         usable = sum(int(row["quantity_on_hand"]) for row in batches)
         if usable < quantity:
@@ -57,12 +56,12 @@ def transfer_stock(
                 " (expired stock never transfers)"
             )
         detail = f"{clean_reason} ({source['code']} -> {destination['code']})"
-        movements = []
+        movements: list[TransferMovement] = []
         for row, take in fefo_allocations(batches, quantity):
             destination_batch_id = ensure_batch(
                 store,
-                medicine_id=int(medicine["id"]),
-                branch_id=int(destination["id"]),
+                medicine_id=medicine["id"],
+                branch_id=destination["id"],
                 lot=str(row["lot"]),
                 expires_on=str(row["expires_on"]),
                 where=" at the destination",
@@ -95,8 +94,8 @@ def transfer_stock(
                 }
             )
         summary = f"{medicine['sku']} {quantity} {source['code']} -> {destination['code']}"
-        audit_now(store, actor, "transfer_out", "branch", int(source["id"]), summary)
-        audit_now(store, actor, "transfer_in", "branch", int(destination["id"]), summary)
+        audit_now(store, actor, "transfer_out", "branch", source["id"], summary)
+        audit_now(store, actor, "transfer_in", "branch", destination["id"], summary)
     return {
         "sku": medicine["sku"],
         "quantity": quantity,

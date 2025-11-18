@@ -78,10 +78,19 @@ def death(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
     return dict(record_euthanasia(store, **values))
 
 
+def death_id_for(store: Store, euthanasia_record_id: int) -> int:
+    row = store.connection.execute(
+        "SELECT id FROM death_records WHERE euthanasia_record_id = ?",
+        (euthanasia_record_id,),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 def arrange(store: Store, record_id: int, **kw: Any) -> dict[str, Any]:
     values: dict[str, Any] = {
         "actor": ACTOR,
-        "euthanasia_record_id": record_id,
+        "death_record_id": death_id_for(store, record_id) if record_id != 99 else 99,
         "arrangement_type": "individual_cremation",
         "provider_name": "Peaceful Paws",
         "arranged_at": "2026-05-01T11:00:00Z",
@@ -103,7 +112,7 @@ def send_condolence(
 ) -> dict[str, Any]:
     values: dict[str, Any] = {
         "actor": ACTOR,
-        "euthanasia_record_id": record_id,
+        "death_record_id": death_id_for(store, record_id),
         "channel": "email",
         "sent_by": clinic["nurse_id"],
         "sent_at": "2026-05-04T09:00:00Z",
@@ -362,7 +371,7 @@ def test_other_arrangement_lifecycles(store: Store, clinic: dict[str, int]) -> N
 
 def test_arrangement_rules(store: Store, clinic: dict[str, int]) -> None:
     record = death(store, clinic)
-    with pytest.raises(NotFoundError, match="euthanasia record 99"):
+    with pytest.raises(NotFoundError, match="death record 99"):
         arrange(store, 99)
     with pytest.raises(ValidationError, match="arrangement type"):
         arrange(store, record["id"], arrangement_type="sky_burial")
@@ -394,7 +403,7 @@ def test_condolence_recording_and_due_list(store: Store, clinic: dict[str, int])
         record_condolence(
             store,
             actor=ACTOR,
-            euthanasia_record_id=record["id"],
+            death_record_id=death_id_for(store, record["id"]),
             channel="post",
             sent_by=clinic["nurse_id"],
             sent_at="2026-05-01T09:00:00Z",
@@ -403,14 +412,14 @@ def test_condolence_recording_and_due_list(store: Store, clinic: dict[str, int])
         record_condolence(
             store,
             actor=ACTOR,
-            euthanasia_record_id=record["id"],
+            death_record_id=death_id_for(store, record["id"]),
             channel="telegram",
             sent_by=clinic["nurse_id"],
         )
     sent = record_condolence(
         store,
         actor=ACTOR,
-        euthanasia_record_id=record["id"],
+        death_record_id=death_id_for(store, record["id"]),
         channel="post",
         sent_by=clinic["nurse_id"],
         sent_at="2026-05-04T09:00:00Z",
@@ -422,13 +431,13 @@ def test_condolence_recording_and_due_list(store: Store, clinic: dict[str, int])
     record_condolence(
         store,
         actor=ACTOR,
-        euthanasia_record_id=record["id"],
+        death_record_id=death_id_for(store, record["id"]),
         channel="phone",
         sent_by=clinic["veterinarian_id"],
         sent_at="2026-05-05T09:00:00Z",
     )
     assert condolence_due(store, as_of="2026-06-01") == []
-    listed = list_condolences(store, euthanasia_record_id=record["id"])
+    listed = list_condolences(store, death_record_id=death_id_for(store, record["id"]))
     assert [row["channel"] for row in listed] == ["post", "phone"]
     assert list_condolences(store, channel="email") == []
     assert len(list_condolences(store, owner_id=clinic["owner_id"])) == 2
@@ -587,29 +596,36 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert collection == []
 
 
-def test_export_health_and_migration_34(
+def test_export_health_and_migration_35(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     record = death(store, clinic)
     arrange(store, record["id"])
     send_condolence(store, clinic, record["id"])
-    assert store.schema_version == 34
+    assert store.schema_version == 35
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["euthanasia_records"] == 1
+    assert health["counts"]["death_records"] == 1
     assert health["counts"]["body_care_arrangements"] == 1
     assert health["counts"]["condolence_communications"] == 1
     assert_export_only(
         store,
         tmp_path,
-        ("euthanasia_records", "body_care_arrangements", "condolence_communications"),
+        (
+            "euthanasia_records",
+            "death_records",
+            "body_care_arrangements",
+            "condolence_communications",
+        ),
     )
     path = tmp_path / "old.db"
-    seed_legacy_owner(database_at_schema(path, 33))
+    seed_legacy_owner(database_at_schema(path, 34))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 34
+        assert upgraded.schema_version == 35
         assert {
             "euthanasia_records",
+            "death_records",
             "body_care_arrangements",
             "condolence_communications",
         } <= table_names(upgraded)

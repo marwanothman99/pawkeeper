@@ -5,6 +5,39 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-22
+
+### Added
+
+- General death records (schema 35): one immutable `death_records`
+  row per animal for every manner - euthanasia, natural, inpatient,
+  dead on arrival, unknown - backfilled from existing euthanasia
+  records. Euthanasia recording and the hospital deceased exit
+  create the linked death record in the same transaction; an
+  inpatient death links and closes its admission. Derived
+  `deceased`/`deceased_at` and the living-animal booking guard now
+  read the death record, whatever the manner.
+- `death record/list/show/summary/future-bookings` commands
+  (summary per branch and manner, zero rows included; recording a
+  non-euthanasia death is veterinarian-or-nurse in strict mode).
+  Body-care arrangements and condolences hang off the death record
+  for every manner (`--record-id` names it); branch aftercare
+  summaries count all deaths.
+- Open future bookings for deceased animals are listed by
+  `death future-bookings` and flagged by the new
+  `deceased_future_booking` quality check; recording a death never
+  auto-cancels - cancellation stays an explicit operator act.
+- Death records export for the record and count in `health`.
+
+### Changed
+
+- Typed result shapes for inventory/stock/stock-counts, laboratory
+  and actor results, deleting the hand-rolled dict fetching and
+  casts there; shared summary count-column SQL and shared
+  branch/created result bases replace repeated declarations.
+  Migration 34's generated SQL is byte-identical; its body-care and
+  condolence DDL is now generated once for versions 34 and 35.
+
 ## [0.40.0] - 2026-12-22
 
 ### Added

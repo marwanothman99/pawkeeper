@@ -13,14 +13,13 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import row_converter
+from vetora.results import BranchResult
 
 
-class _CapacityPlace(TypedDict):
+class _CapacityPlace(BranchResult):
     """The branch place kennels and service areas both describe."""
 
     id: int
-    branch_id: int
-    branch_code: str
     name: str
     capacity: int
     max_weight_grams: int | None
@@ -47,11 +46,9 @@ class _AnimalBooking(TypedDict):
     owner_id: int
 
 
-class BoardingStay(_AnimalBooking):
+class BoardingStay(_AnimalBooking, BranchResult):
     kennel_id: int
     kennel_name: str
-    branch_id: int
-    branch_code: str
     starts_at: str
     ends_at: str
     status: str
@@ -99,12 +96,10 @@ class PackageExpiry(TypedDict):
     purchase_ids: list[int]
 
 
-class ServiceBooking(_AnimalBooking):
+class ServiceBooking(_AnimalBooking, BranchResult):
     area_id: int
     area_name: str
     kind: str
-    branch_id: int
-    branch_code: str
     package_purchase_id: int | None
     starts_at: str
     ends_at: str

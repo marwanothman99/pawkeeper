@@ -1207,16 +1207,26 @@ health judges the database, quality judges the data in it.
 
 ## End-of-life care
 
-The euthanasia record is the death record. Recording one requires
-the client's consent already on record - a reference, who recorded
-it and when, at or before the act - an active attending
-veterinarian, an optional staff witness and a reason category; the
-owner is snapshotted from the animal and the branch defaults to the
-attending vet's home branch. One record per animal: from that
-moment the animal shows as `deceased` (derived from the record,
-never a stored status) and new appointments, boarding stays,
-service bookings, tele consults, home visits, surgery cases,
-admissions and waitlist entries for it refuse. One body-care
+Every death has one general death record, whatever the manner:
+`euthanasia`, `natural`, `inpatient`, `dead_on_arrival` or
+`unknown`. Recording a euthanasia requires the client's consent
+already on record - a reference, who recorded it and when, at or
+before the act - an active attending veterinarian, an optional
+staff witness and a reason category, and creates the linked death
+record in the same transaction; `death record` records the other
+manners (an inpatient death links and closes its admission, and
+the hospital deceased exit creates its death record the same way).
+The owner is snapshotted from the animal and the branch defaults
+to the attending vet's or recorder's home branch. One death record
+per animal, immutable once recorded: from that moment the animal
+shows as `deceased` (derived from the record, never a stored
+status) and new appointments, boarding stays, service bookings,
+tele consults, home visits, surgery cases, admissions and waitlist
+entries for it refuse. Bookings made before the death that still
+lie ahead are never auto-cancelled; `death future-bookings` lists
+them (and the `deceased_future_booking` quality check flags them)
+for explicit operator cancellation. `death summary` counts deaths
+per branch and manner. One body-care
 arrangement hangs off each death, and its type decides the
 forward-only lifecycle: an individual cremation runs `arranged ->
 collected_by_provider -> cremated -> ashes_returned`, a communal
@@ -1262,6 +1272,15 @@ vetora --db clinic.db --actor reception condolence record \
 vetora --db clinic.db condolence list --record-id 1
 vetora --db clinic.db euthanasia branch-summary
 vetora --db clinic.db body-care provider-summary
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Rex --species dog --sex male
+vetora --db clinic.db --actor reception death record \
+  --animal-id 5 --manner natural --died-at 2026-05-02T08:00:00Z \
+  --recorded-by 3 --cause "heart failure" --notes "died at home"
+vetora --db clinic.db death show 2
+vetora --db clinic.db death list --manner natural
+vetora --db clinic.db death summary
+vetora --db clinic.db death future-bookings
 ```
 
 ## Money

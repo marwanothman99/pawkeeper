@@ -28,6 +28,7 @@ from vetora.cli_dispatch import (
 )
 from vetora.communications import CHANNELS
 from vetora.condolences import condolence_due, list_condolences, record_condolence
+from vetora.death import MANNERS, get_death_record, list_death_records, record_death
 from vetora.end_of_life import (
     REASON_CATEGORIES,
     get_euthanasia_record,
@@ -38,6 +39,8 @@ from vetora.end_of_life_reporting import (
     ashes_overdue,
     branch_summary,
     collection_overdue,
+    death_summary,
+    future_bookings,
     provider_summary,
 )
 
@@ -59,7 +62,7 @@ def _add_overdue_arguments(parser: argparse.ArgumentParser, *, default_days: int
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
-    euthanasia = add_group(commands, "euthanasia", "euthanasia and death records")
+    euthanasia = add_group(commands, "euthanasia", "euthanasia with client consent")
     record = euthanasia.add_parser("record", help="record a euthanasia with client consent")
     add_animal_argument(record, required=True)
     record.add_argument("--attending-staff-id", type=int, required=True, help="attending vet id")
@@ -84,9 +87,41 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     summary = euthanasia.add_parser("branch-summary", help="deaths and aftercare per branch")
     add_period_arguments(summary)
 
+    death = add_group(commands, "death", "general death records, every manner")
+    death_record = death.add_parser("record", help="record a death (not euthanasia)")
+    add_animal_argument(death_record, required=True)
+    death_record.add_argument("--manner", choices=MANNERS, required=True)
+    add_instant_argument(death_record, "--died-at", required=True)
+    death_record.add_argument("--recorded-by", type=int, required=True, help="staff id")
+    death_record.add_argument("--branch", help="branch code (default: recorder's home branch)")
+    death_record.add_argument("--cause", help="cause of death, when known")
+    death_record.add_argument("--notes")
+    death_record.add_argument(
+        "--admission-id", type=int, help="admission the animal died during (inpatient)"
+    )
+    death_list = death.add_parser("list", help="list death records, died first")
+    add_animal_argument(death_list)
+    death_list.add_argument("--owner-id", type=int)
+    death_list.add_argument("--branch", help="branch code")
+    death_list.add_argument("--manner", choices=MANNERS)
+    add_period_arguments(death_list)
+    add_limit_argument(death_list)
+    death_show = death.add_parser("show", help="show one death record")
+    death_show.add_argument("record_id", type=int)
+    death_summary_parser = death.add_parser(
+        "summary", help="deaths per branch and manner, zeroes included"
+    )
+    add_period_arguments(death_summary_parser)
+    future = death.add_parser(
+        "future-bookings", help="open bookings still ahead for deceased animals"
+    )
+    add_animal_argument(future)
+    add_instant_argument(future, "--as-of")
+    add_limit_argument(future)
+
     body_care = add_group(commands, "body-care", "cremation, burial and collection arrangements")
     arrange = body_care.add_parser("arrange", help="arrange body care after a death")
-    arrange.add_argument("--record-id", type=int, required=True, help="euthanasia record id")
+    arrange.add_argument("--record-id", type=int, required=True, help="death record id")
     arrange.add_argument(
         "--type", choices=ARRANGEMENT_TYPES, required=True, dest="arrangement_type"
     )
@@ -98,7 +133,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     arrange.add_argument("--fee", help="quoted fee, e.g. 180.00")
     arrange.add_argument("--notes")
     care_list = body_care.add_parser("list", help="list body care arrangements, arranged first")
-    care_list.add_argument("--record-id", type=int, help="euthanasia record id")
+    care_list.add_argument("--record-id", type=int, help="death record id")
     care_list.add_argument("--branch", help="branch code")
     care_list.add_argument("--type", choices=ARRANGEMENT_TYPES, dest="arrangement_type")
     add_status_argument(care_list, STATUSES)
@@ -126,14 +161,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     condolence = add_group(commands, "condolence", "condolence communications after a death")
     send = condolence.add_parser("record", help="record a condolence sent to the client")
-    send.add_argument("--record-id", type=int, required=True, help="euthanasia record id")
+    send.add_argument("--record-id", type=int, required=True, help="death record id")
     send.add_argument("--channel", choices=CHANNELS, required=True)
     send.add_argument("--sent-by", type=int, required=True, help="staff id")
     add_instant_argument(send, "--sent-at")
     send.add_argument("--template-ref", help="condolence template reference")
     send.add_argument("--notes")
     sent_list = condolence.add_parser("list", help="list condolences sent, sent first")
-    sent_list.add_argument("--record-id", type=int, help="euthanasia record id")
+    sent_list.add_argument("--record-id", type=int, help="death record id")
     sent_list.add_argument("--owner-id", type=int)
     sent_list.add_argument("--channel", choices=CHANNELS)
     add_limit_argument(sent_list)
@@ -169,6 +204,28 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("euthanasia", "show"): (get_euthanasia_record, ("record_id",), False),
     ("euthanasia", "branch-summary"): (branch_summary, ("from_date", "to_date"), False),
+    ("death", "record"): (
+        record_death,
+        (
+            "animal_id",
+            "manner",
+            "died_at",
+            "recorded_by",
+            "branch",
+            "cause",
+            "notes",
+            "admission_id",
+        ),
+        True,
+    ),
+    ("death", "list"): (
+        list_death_records,
+        ("animal_id", "owner_id", "branch", "manner", "from_date", "to_date", "limit"),
+        False,
+    ),
+    ("death", "show"): (get_death_record, ("record_id",), False),
+    ("death", "summary"): (death_summary, ("from_date", "to_date"), False),
+    ("death", "future-bookings"): (future_bookings, ("animal_id", "as_of", "limit"), False),
     ("body-care", "arrange"): (
         arrange_body_care,
         (
@@ -207,10 +264,10 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ("condolence", "due"): (condolence_due, ("as_of", "within_days", "limit"), False),
 }
 
-# The record flag names the euthanasia record every aftercare row
-# hangs off; the paw-print/keepsake flags are requests on the record.
+# The record flag names the death record every aftercare row hangs
+# off; the paw-print/keepsake flags are requests on the record.
 _RENAMES = {
-    "record_id": "euthanasia_record_id",
+    "record_id": "death_record_id",
     "paw_print": "paw_print_requested",
     "keepsake": "keepsake_requested",
 }

@@ -1,12 +1,14 @@
 """Typed end-of-life result shapes; see ``vetora.results``.
 
-Keys mirror the euthanasia, body-care and condolence SELECT lists
-plus the derived shapes presented beside them: a body-care fee's
-formatted ``fee`` twin (null when no fee was quoted), an overdue
-arrangement's or due condolence's ``days_overdue``, and the
-per-branch and per-provider summary counts with their formatted fee
-totals. Converters present 0/1 flags as booleans and derive the
-money twins; summary converters derive theirs.
+Keys mirror the death, euthanasia, body-care and condolence SELECT
+lists plus the derived shapes presented beside them: a body-care
+fee's formatted ``fee`` twin (null when no fee was quoted), an
+overdue arrangement's or due condolence's ``days_overdue``, the
+per-branch/manner death counts, a deceased animal's still-future
+booking, and the per-branch and per-provider summary counts with
+their formatted fee totals. Converters present 0/1 flags as
+booleans and derive the money twins; summary converters derive
+theirs.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult
+from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
 
 
 class EuthanasiaRecord(AnimalOwnerBranchResult, AuditedResult):
@@ -35,28 +37,59 @@ class EuthanasiaRecord(AnimalOwnerBranchResult, AuditedResult):
     owner_present: bool
 
 
-class CondolenceDue(EuthanasiaRecord):
+class DeathRecord(AnimalOwnerBranchResult, AuditedResult):
+    manner: str
+    died_at: str
+    recorded_by: int
+    recorded_by_name: str
+    cause: str | None
+    notes: str | None
+    euthanasia_record_id: int | None
+    admission_id: int | None
+
+
+class CondolenceDue(DeathRecord):
     """A death still owed a condolence past its deadline."""
 
     condolence_due_on: str
     days_overdue: int
 
 
+class DeathSummaryRow(BranchResult):
+    manner: str
+    deaths: int
+
+
+class FutureBooking(TypedDict):
+    """An open booking still ahead for a deceased animal."""
+
+    booking_kind: str
+    booking_id: int
+    animal_id: int
+    animal_name: str
+    death_record_id: int
+    died_at: str
+    manner: str
+    starts_at: str
+    status: str
+    branch_id: int | None
+    branch_code: str | None
+
+
 class _AftercareResult(TypedDict):
     """The death, animal and owner an aftercare row hangs off."""
 
     id: int
-    euthanasia_record_id: int
+    death_record_id: int
     animal_id: int
     animal_name: str
     owner_id: int
     owner_name: str
 
 
-class BodyCareArrangement(_AftercareResult, AuditedResult):
-    branch_id: int
-    branch_code: str
-    performed_at: str
+class BodyCareArrangement(_AftercareResult, AuditedResult, BranchResult):
+    manner: str
+    died_at: str
     arrangement_type: str
     provider_name: str | None
     status: str
@@ -98,9 +131,7 @@ class _CremationCounts(TypedDict):
     communal_cremations: int
 
 
-class BranchEndOfLifeSummary(_CremationCounts):
-    branch_id: int
-    branch_code: str
+class BranchEndOfLifeSummary(_CremationCounts, BranchResult):
     branch_name: str
     deaths: int
     burials: int
@@ -127,6 +158,9 @@ class ProviderSummary(_CremationCounts):
 
 
 euthanasia_from_row = row_converter(EuthanasiaRecord, "owner_present")
+death_from_row = row_converter(DeathRecord)
+death_summary_from_row = row_converter(DeathSummaryRow)
+future_booking_from_row = row_converter(FutureBooking)
 condolence_from_row = row_converter(Condolence)
 
 

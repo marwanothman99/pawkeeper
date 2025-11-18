@@ -335,6 +335,20 @@ def result_getter(
     return get
 
 
+def count_columns(alias: str, column: str, pairs: tuple[tuple[str, str], ...]) -> str:
+    """Per-value count columns for a summary SELECT, in one place.
+
+    Each ``(value, output alias)`` pair becomes
+    ``COALESCE(SUM(alias.column = 'value'), 0) AS output,`` - the
+    shape every status/type summary repeated value by value. Alias,
+    column and values are closed literals from the caller (a domain
+    status tuple), never input.
+    """
+    return "".join(
+        f" COALESCE(SUM({alias}.{column} = '{value}'), 0) AS {output}," for value, output in pairs
+    )
+
+
 def metric_trend(
     store: Store,
     *,

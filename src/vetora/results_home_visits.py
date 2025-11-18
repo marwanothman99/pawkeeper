@@ -16,7 +16,7 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult
+from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
 
 
 class HomeVisit(AnimalOwnerBranchResult, AuditedResult):
@@ -66,17 +66,13 @@ class _WorkloadCounts(TypedDict):
     visit_fees: str
 
 
-class StaffWorkload(_WorkloadCounts):
+class StaffWorkload(_WorkloadCounts, BranchResult):
     staff_id: int
     staff_name: str
     staff_role: str
-    branch_id: int
-    branch_code: str
 
 
-class BranchWorkload(_WorkloadCounts):
-    branch_id: int
-    branch_code: str
+class BranchWorkload(_WorkloadCounts, BranchResult):
     branch_name: str
 
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vetora"
-version = "0.40.0"
+version = "0.41.0"
 description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
 license = { text = "MIT" }
@@ -52,6 +52,9 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "S607"]
+# Migration scripts are closed DDL literals by construction; the
+# generated rebuild DDL in migrations_end_of_life is not injection.
+"src/vetora/migrations_*.py" = ["S608"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -68,5 +71,5 @@ source = ["vetora"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 97.12
+fail_under = 97.19
 show_missing = true

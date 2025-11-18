@@ -980,7 +980,7 @@ strict mode home visit mutations are open to any registered actor,
 with the assigned staff member carrying the visit. Home visits and
 their outcomes export for the record only.
 
-## euthanasia / body-care / condolence
+## euthanasia / death / body-care / condolence
 
 ```text
 vetora euthanasia record --animal-id ID --attending-staff-id ID
@@ -995,6 +995,16 @@ vetora euthanasia list [--animal-id ID] [--owner-id ID]
                          [--limit N]
 vetora euthanasia show ID
 vetora euthanasia branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora death record --animal-id ID --manner MANNER --died-at ISO8601
+                         --recorded-by ID [--branch CODE] [--cause TEXT]
+                         [--notes TEXT] [--admission-id ID]
+vetora death list [--animal-id ID] [--owner-id ID] [--branch CODE]
+                         [--manner MANNER] [--from YYYY-MM-DD]
+                         [--to YYYY-MM-DD] [--limit N]
+vetora death show ID
+vetora death summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora death future-bookings [--animal-id ID] [--as-of ISO8601]
+                         [--limit N]
 vetora body-care arrange --record-id ID --type TYPE
                          [--provider-name TEXT] [--arranged-at ISO8601]
                          [--paw-print] [--keepsake]
@@ -1024,19 +1034,41 @@ vetora condolence due [--as-of YYYY-MM-DD] [--within-days N]
                          [--limit N]
 ```
 
-The euthanasia record is the death record: one per animal, with the
-client's consent (reference, who recorded it and when) at or before
-the act, an active attending veterinarian, an optional active staff
-witness other than the attending vet, and a reason category
-(`terminal_illness`, `chronic_pain`, `behavioural`, `age_related`,
-`trauma`, `quality_of_life`, `other`). The owner is snapshotted from
-the animal and the branch defaults to the attending vet's home
-branch. Animals carry no stored status: `deceased` and `deceased_at`
-on animal results derive from this record, and a deceased animal
-refuses new appointments, boarding stays, service bookings, tele
-consults, home visits, surgery cases, admissions and waitlist
-entries. Consent, performed, arranged, lifecycle and condolence
-stamps are actuals and cannot lie in the future.
+The death record is general: one per animal, immutable, whatever
+the manner - `euthanasia`, `natural`, `inpatient`,
+`dead_on_arrival` or `unknown` - with when the animal died, who
+recorded it, the branch, and an optional cause and notes. A
+euthanasia death is recorded only through `euthanasia record`,
+which requires the client's consent (reference, who recorded it
+and when) at or before the act, an active attending veterinarian,
+an optional active staff witness other than the attending vet, and
+a reason category (`terminal_illness`, `chronic_pain`,
+`behavioural`, `age_related`, `trauma`, `quality_of_life`,
+`other`), and creates the linked death record in the same
+transaction; `death record` refuses the euthanasia manner. An
+inpatient death requires `--admission-id` for an admission still
+in the ward and closes it at the death in the same transaction;
+the hospital `admission deceased` exit creates the same linked
+record (or links to a death already recorded). Other manners link
+no admission. The owner is snapshotted from the animal; the branch
+defaults to the attending vet's home branch for euthanasia, the
+admission's branch for an inpatient death, and the recorder's home
+branch otherwise. Animals carry no stored status: `deceased` and
+`deceased_at` on animal results derive from the death record, and
+a deceased animal refuses new appointments, boarding stays,
+service bookings, tele consults, home visits, surgery cases,
+admissions and waitlist entries. Bookings made before the death
+that still lie ahead are never auto-cancelled: `death
+future-bookings` lists open appointments, boarding stays, service
+bookings, tele consults, home visits and surgery cases starting
+after the death (and after `--as-of`, default now), and the
+`deceased_future_booking` quality check flags the same list, for
+explicit operator cancellation. `death summary` counts deaths per
+branch and manner, zero rows included, optionally over a period
+judged by the death. Died, consent, performed, arranged, lifecycle
+and condolence stamps are actuals and cannot lie in the future.
+Body-care and condolence `--record-id` names the death record, for
+every manner.
 
 One body-care arrangement per death, made at or after it. The type
 (`individual_cremation`, `communal_cremation`, `burial`,
@@ -1068,10 +1100,12 @@ communications channel (`email`, `sms`, `phone`, `post`) at or after
 the death. `condolence due` lists deaths with no condolence at all
 whose deadline (`--within-days` after the death, default 7) has
 arrived, with `condolence_due_on` and `days_overdue`. In strict mode
-recording a euthanasia is veterinarian-only (admin aside); body-care
-and condolence mutations are open to any registered actor, with the
-named staff member carrying the act. Euthanasia records, body-care
-arrangements and condolences export for the record only.
+recording a euthanasia is veterinarian-only and recording another
+death is veterinarian-or-nurse (admin aside); body-care and
+condolence mutations are open to any registered actor, with the
+named staff member carrying the act. Euthanasia records, death
+records, body-care arrangements and condolences export for the
+record only.
 
 ## tele-consult
 

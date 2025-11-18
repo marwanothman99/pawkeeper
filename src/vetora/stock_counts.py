@@ -14,29 +14,35 @@ are reported, never assumed correct.
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_now,
-    fetch_bool_dicts,
-    fetch_dict,
-    fetch_dicts,
-    insert_row,
-    now_iso,
-)
+from vetora.common import audit_now, fetch_limited, fetch_result, fetch_results, insert_row, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
+from vetora.results_inventory import (
+    StockCount,
+    StockCountCompletion,
+    StockCountLine,
+    StockMovement,
+    count_from_row,
+    count_line_from_row,
+)
 from vetora.stock import apply_movement
 from vetora.store import Store
-from vetora.validation import parse_date, require_actor, require_choice, require_limit, require_text
+from vetora.validation import (
+    parse_date,
+    require_actor,
+    require_choice,
+    require_positive_id,
+    require_text,
+)
 
 COUNT_STATUSES = ("open", "completed", "cancelled")
 
 
 def start_stock_count(
     store: Store, *, actor: str, counted_on: str, branch: str | int | None = None
-) -> dict[str, Any]:
+) -> StockCount:
     actor = require_actor(actor)
     day = parse_date(counted_on, field="counted on")
     with store.transaction():
@@ -83,14 +89,14 @@ _COUNT_SELECT = (
 )
 
 
-def get_stock_count(store: Store, count_id: int) -> dict[str, Any]:
-    if count_id <= 0:
-        raise ValidationError("stock count id must be a positive id")
-    return fetch_dict(
+def get_stock_count(store: Store, count_id: int) -> StockCount:
+    require_positive_id(count_id, field="stock count id")
+    return fetch_result(
         store,
         _COUNT_SELECT + " WHERE c.id = ? GROUP BY c.id",
         (count_id,),
         missing=f"stock count {count_id} does not exist",
+        convert=count_from_row,
     )
 
 
@@ -100,22 +106,23 @@ def list_stock_counts(
     status: str | None = None,
     limit: int = 50,
     branch: str | int | None = None,
-) -> list[dict[str, Any]]:
+) -> list[StockCount]:
     require_choice(status, COUNT_STATUSES, field="status", include_value=False)
-    require_limit(limit)
     branch_id = branch_filter_id(store, branch)
-    return fetch_dicts(
+    return fetch_limited(
         store,
         _COUNT_SELECT + " WHERE (? IS NULL OR c.status = ?)"
         " AND (? IS NULL OR c.branch_id = ?)"
-        " GROUP BY c.id ORDER BY c.id DESC LIMIT ?",
-        (status, status, branch_id, branch_id, limit),
+        " GROUP BY c.id ORDER BY c.id DESC",
+        (status, status, branch_id, branch_id),
+        count_from_row,
+        limit,
     )
 
 
-def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
+def stock_count_lines(store: Store, *, count_id: int) -> list[StockCountLine]:
     get_stock_count(store, count_id)
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         "SELECT l.id, l.count_id, l.batch_id, m.sku, m.name, m.controlled,"
         " br.code AS branch_code, b.lot,"
@@ -128,11 +135,11 @@ def stock_count_lines(store: Store, *, count_id: int) -> list[dict[str, Any]]:
         " JOIN branches br ON br.id = b.branch_id"
         " WHERE l.count_id = ? ORDER BY m.sku, b.expires_on, b.id",
         (count_id,),
-        "controlled",
+        convert=count_line_from_row,
     )
 
 
-def _require_open(store: Store, count_id: int) -> dict[str, Any]:
+def _require_open(store: Store, count_id: int) -> StockCount:
     count = get_stock_count(store, count_id)
     if count["status"] != "open":
         raise InvalidStateError(f"stock count {count_id} is {count['status']} and final")
@@ -141,7 +148,7 @@ def _require_open(store: Store, count_id: int) -> dict[str, Any]:
 
 def record_counted_quantity(
     store: Store, *, actor: str, count_id: int, sku: str, lot: str, quantity: int
-) -> dict[str, Any]:
+) -> StockCount:
     actor = require_actor(actor)
     if quantity < 0:
         raise ValidationError("counted quantity must not be negative")
@@ -174,7 +181,7 @@ def record_counted_quantity(
 
 def complete_stock_count(
     store: Store, *, actor: str, count_id: int, witness: str | None = None
-) -> dict[str, Any]:
+) -> StockCountCompletion:
     """Apply every variance as an adjust movement, all or nothing."""
     actor = require_actor(actor)
     with store.transaction():
@@ -192,21 +199,24 @@ def complete_stock_count(
             for row in store.connection.execute(
                 "SELECT id, quantity_on_hand FROM medicine_batches"
                 " WHERE id IN (SELECT value FROM json_each(?))",
-                (json.dumps([int(line["batch_id"]) for line in lines]),),
+                (json.dumps([line["batch_id"] for line in lines]),),
             ).fetchall()
         }
-        adjustments = []
+        adjustments: list[StockMovement] = []
         for line in lines:
-            if int(line["variance"]) == 0:
+            if line["variance"] == 0:
                 continue
             clean_witness = require_witness(line, actor, witness)
-            delta = int(line["counted_quantity"]) - current[int(line["batch_id"])]
+            # counted = expected + variance; uncounted lines (variance
+            # null) were refused above, so variance is an int here.
+            variance = line["variance"]
+            delta = line["expected_quantity"] + (variance or 0) - current[line["batch_id"]]
             if delta == 0:
                 continue
             adjustments.append(
                 apply_movement(
                     store,
-                    batch_id=int(line["batch_id"]),
+                    batch_id=line["batch_id"],
                     kind="adjust",
                     delta=delta,
                     reason=f"stock count {count_id} reconciliation",
@@ -225,7 +235,7 @@ def complete_stock_count(
     return {"count": get_stock_count(store, count_id), "adjustments": adjustments}
 
 
-def cancel_stock_count(store: Store, *, actor: str, count_id: int) -> dict[str, Any]:
+def cancel_stock_count(store: Store, *, actor: str, count_id: int) -> StockCount:
     actor = require_actor(actor)
     with store.transaction():
         _require_open(store, count_id)

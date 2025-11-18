@@ -24,6 +24,7 @@ from vetora.common import (
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
+from vetora.results_inventory import Medicine
 from vetora.store import Store
 from vetora.validation import (
     optional_phone,
@@ -143,7 +144,7 @@ def deactivate_supplier(store: Store, *, actor: str, code: str) -> dict[str, Any
 
 def set_medicine_supplier(
     store: Store, *, actor: str, sku: str, supplier: str | None = None, clear: bool = False
-) -> dict[str, Any]:
+) -> Medicine:
     """Point a medicine at its preferred supplier, or clear the link."""
     actor = require_actor(actor)
     if clear == (supplier is not None):

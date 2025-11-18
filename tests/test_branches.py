@@ -11,7 +11,7 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from tests.conftest import database_at_schema
+from tests.conftest import database_at_schema, seed_legacy_rows
 
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
@@ -63,17 +63,14 @@ def _pre_branch_database(path: Path) -> None:
             (STAMP, STAMP),
         ),
     ]
-    for sql, params in rows:
-        connection.execute(sql, params)
-    connection.commit()
-    connection.close()
+    seed_legacy_rows(connection, rows)
 
 
 def test_upgrade_from_pre_branch_database_backfills_main_branch(tmp_path: Path) -> None:
     path = tmp_path / "clinic.db"
     _pre_branch_database(path)
     with Store(path) as store:
-        assert store.schema_version == MIGRATIONS[-1][0] == 34
+        assert store.schema_version == MIGRATIONS[-1][0] == 35
         connection = store.connection
         main = connection.execute("SELECT id, code, name, status, is_main FROM branches").fetchall()
         assert [tuple(row) for row in main] == [(1, "MAIN", "Main branch", "active", 1)]

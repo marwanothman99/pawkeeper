@@ -6,7 +6,11 @@ is the planned exit and requires the written summary plus no active
 fluid orders, so volume accounting is closed before the animal
 leaves; transfer and death are the unplanned exits and require
 their reason. All three are final and stamp ``discharged_at``, the
-end of the half-open stay interval.
+end of the half-open stay interval. The deceased exit also creates
+the general death record (manner ``inpatient``, linked to the
+admission) in the same transaction - or links to the death already
+recorded for the animal, when one exists - so an inpatient death
+marks the animal deceased everywhere, exactly as euthanasia does.
 """
 
 from __future__ import annotations
@@ -19,9 +23,10 @@ from vetora.common import (
     insert_or_conflict,
     now_iso,
 )
+from vetora.death import insert_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import get_admission, require_open_admission
-from vetora.registry import require_active_veterinarian
+from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_hospital import Admission, DischargeSummary, summary_from_row
 from vetora.store import Store
 from vetora.validation import (
@@ -181,6 +186,24 @@ def end_admission(
             " outcome_reason = ? WHERE id = ?",
             update_params=(new_status, stamp, clean_reason, admission_id),
         )
+        if new_status == "deceased":
+            existing = store.connection.execute(
+                "SELECT id FROM death_records WHERE animal_id = ?",
+                (admission["animal_id"],),
+            ).fetchone()
+            if existing is None:
+                insert_death_record(
+                    store,
+                    actor=actor,
+                    animal_id=admission["animal_id"],
+                    owner_id=get_animal(store, admission["animal_id"])["owner_id"],
+                    branch_id=admission["branch_id"],
+                    manner="inpatient",
+                    died_at=stamp,
+                    recorded_by=admission["attending_vet_id"],
+                    cause=clean_reason,
+                    admission_id=admission_id,
+                )
         audit_now(store, actor, new_status, "admission", admission_id, clean_reason)
     return get_admission(store, admission_id)
 

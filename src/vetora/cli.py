@@ -95,7 +95,7 @@ _HANDLER_MODULES = {
     ),
     cli_telemedicine: ("tele-consult",),
     cli_home_visits: ("home-visit",),
-    cli_end_of_life: ("euthanasia", "body-care", "condolence"),
+    cli_end_of_life: ("euthanasia", "death", "body-care", "condolence"),
     cli_referrals: ("referral",),
     cli_communications: ("preference", "consent", "communication"),
     cli_inventory: ("medicine", "stock-count"),

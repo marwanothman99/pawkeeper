@@ -1,12 +1,15 @@
-"""End-of-life care: the euthanasia record, which is the death record.
+"""End-of-life care: euthanasia, with its consent record.
 
-The euthanasia record is the death record. Recording one requires
-the client's consent already on record - a reference, who recorded
-it and when, at or before the act - an active attending veterinarian
-and, when named, an active staff witness other than the attending
-vet. One record per animal: a second refuses as a conflict, and from
-that moment the animal is deceased everywhere (derived, never a
-stored status) and the shared booking guard refuses new care. The
+Recording a euthanasia requires the client's consent already on
+record - a reference, who recorded it and when, at or before the
+act - an active attending veterinarian and, when named, an active
+staff witness other than the attending vet. The same transaction
+creates the general death record (manner ``euthanasia``, linked to
+this record; see ``vetora.death``), so from that moment the animal
+is deceased everywhere (derived, never a stored status) and the
+shared booking guard refuses new care. One record per animal: a
+second - or a euthanasia after another manner of death was already
+recorded - refuses as a conflict and rolls both writes back. The
 owner is snapshotted from the animal and the branch defaults to the
 attending vet's home branch. Performed, consent and condolence
 stamps are actuals, so none may lie in the future.
@@ -26,6 +29,7 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
+from vetora.death import actual_stamp, insert_death_record
 from vetora.errors import ValidationError
 from vetora.registry import (
     get_animal,
@@ -34,14 +38,7 @@ from vetora.registry import (
 )
 from vetora.results_end_of_life import EuthanasiaRecord, euthanasia_from_row
 from vetora.store import Store
-from vetora.validation import (
-    format_instant,
-    optional_text,
-    parse_instant,
-    require_actor,
-    require_choice,
-    require_text,
-)
+from vetora.validation import optional_text, require_actor, require_choice, require_text
 
 REASON_CATEGORIES = (
     "terminal_illness",
@@ -69,14 +66,6 @@ EUTHANASIA_SELECT = (
     " JOIN staff cs ON cs.id = e.consent_recorded_by"
     " LEFT JOIN staff ws ON ws.id = e.witness_staff_id"
 )
-
-
-def actual_stamp(value: str, *, field: str) -> str:
-    """An instant that has already happened, formatted for storage."""
-    stamp = format_instant(parse_instant(value, field=field))
-    if stamp > now_iso():
-        raise ValidationError(f"{field} must not be in the future")
-    return stamp
 
 
 def record_euthanasia(
@@ -141,6 +130,19 @@ def record_euthanasia(
                 now_iso(),
             ),
             conflict=f"animal {animal_id} already has a euthanasia record",
+        )
+        insert_death_record(
+            store,
+            actor=actor,
+            animal_id=animal_id,
+            owner_id=animal["owner_id"],
+            branch_id=site["id"],
+            manner="euthanasia",
+            died_at=performed_stamp,
+            recorded_by=attending_staff_id,
+            cause=reason_category,
+            notes=clean_reason_notes,
+            euthanasia_record_id=record_id,
         )
         audit_now(store, actor, "record", "euthanasia_record", record_id, reason_category)
     return get_euthanasia_record(store, record_id)
