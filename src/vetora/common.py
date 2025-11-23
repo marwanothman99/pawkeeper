@@ -335,6 +335,20 @@ def result_getter(
     return get
 
 
+def dimension_rows(values: tuple[str, ...], column: str) -> str:
+    """A zero-row dimension SELECT over a closed value tuple, in one place.
+
+    Each value becomes ``SELECT <index> AS ord, '<value>' AS <column>``
+    unioned in tuple order, so a summary cross-joined against it lists
+    every value - zeroes included - in declaration order. Values and
+    column are closed literals from the caller (a domain tuple), never
+    input.
+    """
+    return " UNION ALL ".join(
+        f"SELECT {index} AS ord, '{value}' AS {column}" for index, value in enumerate(values)
+    )
+
+
 def count_columns(alias: str, column: str, pairs: tuple[tuple[str, str], ...]) -> str:
     """Per-value count columns for a summary SELECT, in one place.
 

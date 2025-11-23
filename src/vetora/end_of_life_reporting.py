@@ -31,7 +31,7 @@ from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
 from vetora.body_care import STATUSES as BODY_CARE_STATUSES
-from vetora.common import count_columns, fetch_limited, fetch_overdue, fetch_results
+from vetora.common import count_columns, dimension_rows, fetch_limited, fetch_overdue, fetch_results
 from vetora.death import MANNERS
 from vetora.registry import get_animal
 from vetora.results_end_of_life import (
@@ -189,9 +189,7 @@ def death_summary(
 ) -> list[DeathSummaryRow]:
     """Deaths per branch and manner, zero rows included, main first."""
     start, end = optional_period_bounds(from_date, to_date)
-    manners = " UNION ALL ".join(
-        f"SELECT {index} AS ord, '{manner}' AS manner" for index, manner in enumerate(MANNERS)
-    )
+    manners = dimension_rows(MANNERS, "manner")
     return fetch_results(
         store,
         # Manner literals are the closed MANNERS tuple, never input.

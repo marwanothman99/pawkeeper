@@ -243,14 +243,19 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " (SELECT COUNT(*) FROM home_visits"
         "   WHERE branch_id = ?"
         "   AND status IN ('scheduled', 'en_route', 'in_progress')"
-        "   AND scheduled_end > ?) AS home_visits",
+        "   AND scheduled_end > ?) AS home_visits,"
+        " (SELECT COUNT(*) FROM imaging_studies"
+        "   WHERE branch_id = ?"
+        "   AND status IN ('requested', 'scheduled', 'performed', 'reported'))"
+        " AS open_imaging",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
         + (branch_id, branch_id)
         + (branch_id, branch_id)
         + (branch_id,)
-        + (branch_id, now),
+        + (branch_id, now)
+        + (branch_id,),
     ).fetchone()
     labels = (
         ("appointments", "future appointment(s)"),
@@ -264,6 +269,7 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         ("open_timesheets", "open timesheet period(s)"),
         ("open_admissions", "open admission(s)"),
         ("home_visits", "future home visit(s)"),
+        ("open_imaging", "open imaging study(ies)"),
     )
     blockers = [f"{counts[key]} {label}" for key, label in labels if int(counts[key])]
     return blockers
