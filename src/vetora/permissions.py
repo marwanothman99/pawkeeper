@@ -108,6 +108,10 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     # of another manner is clinical staff work, vet or nurse.
     ("euthanasia", "record"): ("veterinarian",),
     ("death", "record"): ("veterinarian", "nurse"),
+    # An imaging report is the reporting veterinarian's act; telling
+    # the client about critical findings is clinical staff work.
+    ("imaging", "report"): ("veterinarian",),
+    ("imaging", "communicate"): ("veterinarian", "nurse"),
     ("insurer", "add"): ("manager",),
     ("insurer", "deactivate"): ("manager",),
     ("policy", "add"): ("manager",),
@@ -217,6 +221,7 @@ _ANY_ACTOR = _pairs(
             "investigation-escalate",
         ),
         "lab": ("order", "collect", "cancel", "result"),
+        "imaging": ("request", "schedule", "perform", "cancel", "measure", "close"),
         "reminder": ("generate", "mark-sent", "mark-failed", "cancel"),
         "preference": ("set",),
         "consent": ("record",),
@@ -336,6 +341,15 @@ _READS = _pairs(
             "signoffs",
         ),
         "lab": ("list", "show", "abnormal"),
+        "imaging": (
+            "list",
+            "show",
+            "unreported-overdue",
+            "critical-uncommunicated",
+            "turnaround",
+            "modality-summary",
+            "branch-summary",
+        ),
         "actor": ("list",),
         "quality": ("check", "list-checks"),
         "report": (

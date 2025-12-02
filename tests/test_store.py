@@ -82,8 +82,8 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations_early import EARLY_MIGRATIONS
     from vetora.migrations_end_of_life import END_OF_LIFE_MIGRATIONS
     from vetora.migrations_home_visits import HOME_VISITS_MIGRATIONS
-    from vetora.migrations_imaging import IMAGING_MIGRATIONS
     from vetora.migrations_hospital import HOSPITAL_MIGRATIONS
+    from vetora.migrations_imaging import IMAGING_MIGRATIONS
     from vetora.migrations_insurance import INSURANCE_MIGRATIONS
     from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
