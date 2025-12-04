@@ -170,3 +170,27 @@ def test_invoice_source_must_be_exactly_one(store: Store, clinic: dict[str, int]
         create_invoice(store, actor=CREATOR)
     with pytest.raises(ValidationError, match="exactly one"):
         create_invoice(store, actor=CREATOR, owner_id=1, visit_id=1)
+
+
+def test_invoice_status_derives_from_ledger_not_stored_column(
+    store: Store, clinic: dict[str, int]
+) -> None:
+    invoice = create_invoice(store, actor=CREATOR, owner_id=clinic["owner_id"])
+    invoice_id = int(invoice["id"])
+    add_invoice_line(
+        store, actor=CREATOR, invoice_id=invoice_id, description="Consult", unit_price="40.00"
+    )
+    issue_invoice(store, actor=ISSUER, invoice_id=invoice_id)
+    # The stored column is only the draft/issued/void gate: corrupting
+    # it within the issued family cannot rewrite the derived status.
+    store.connection.execute(
+        "UPDATE invoices SET status = 'paid' WHERE id = ?", (invoice_id,)
+    )
+    assert list_invoices(store, status="issued")[0]["id"] == invoice_id
+    assert list_invoices(store, status="paid") == []
+    record_payment(store, actor=CASHIER, invoice_id=invoice_id, amount="40.00", method="card")
+    assert list_invoices(store, status="paid")[0]["id"] == invoice_id
+    stored = store.connection.execute(
+        "SELECT status FROM invoices WHERE id = ?", (invoice_id,)
+    ).fetchone()[0]
+    assert stored == "paid"  # the raw corruption; no writer maintains it

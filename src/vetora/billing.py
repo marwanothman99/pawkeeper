@@ -1,7 +1,9 @@
 """Billing: price list, invoices and payments in integer USD cents.
 
-Totals are always derived in SQL from lines and payments, never stored,
-so they cannot drift from the underlying rows. Segregation of duties is
+Totals and the issued-family status are always derived in SQL from
+lines and payments (the ``invoice_totals`` view), never stored, so
+they cannot drift from the underlying rows; the stored status column
+is only the draft/issued/void lifecycle gate. Segregation of duties is
 enforced on actor names: the person who created an invoice cannot issue
 it, and the person who issued it cannot record its payments. Actor names
 are attribution, not authentication (see SECURITY.md), but the rule still
@@ -46,11 +48,12 @@ from vetora.validation import (
 
 INVOICE_STATUSES = ("draft", "issued", "partially_paid", "paid", "void")
 
-# Money totals come from the invoice_totals view (migration 6), the one
-# derivation shared by billing and reporting; nothing here recomputes tax.
+# Money totals and status come from the invoice_totals view (status
+# derived there since migration 36), the one derivation shared by
+# billing and reporting; nothing here recomputes either.
 _INVOICE_SELECT = (
     "SELECT i.id, i.owner_id, o.full_name AS owner_name, i.visit_id,"
-    " i.appointment_id, i.boarding_stay_id, i.surgery_case_id, i.status,"
+    " i.appointment_id, i.boarding_stay_id, i.surgery_case_id, t.status,"
     " i.discount_cents, i.tax_rate_bps,"
     " t.subtotal_cents, t.tax_cents, t.total_cents, t.paid_cents,"
     " t.credited_cents, t.refunded_cents,"
@@ -142,7 +145,7 @@ def list_invoices(
     return fetch_limited(
         store,
         _INVOICE_SELECT + " WHERE (? IS NULL OR i.owner_id = ?)"
-        " AND (? IS NULL OR i.status = ?) ORDER BY i.id DESC",
+        " AND (? IS NULL OR t.status = ?) ORDER BY i.id DESC",
         (owner_id, owner_id, status, status),
         invoice_from_row,
         limit,

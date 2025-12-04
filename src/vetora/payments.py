@@ -116,7 +116,6 @@ def record_payment(
                 else "payment conflicts with an existing record"
             ),
         )
-        _refresh_status(store, invoice_id)
         audit_now(
             store,
             actor,
@@ -126,25 +125,6 @@ def record_payment(
             f"payment {payment_id}: {format_cents(cents)}",
         )
     return {**get_invoice(store, invoice_id), "payment_id": payment_id}
-
-
-def _refresh_status(store: Store, invoice_id: int) -> Invoice:
-    """Recompute invoice status from the derived balance after money moves.
-
-    The derivation lives in SQL over the ``invoice_totals`` view - the
-    same totals every reader sees - so Python never re-derives a
-    second copy of the rule. A credit on a paid invoice leaves a
-    refundable excess, hence balance <= 0 is ``paid``.
-    """
-    store.connection.execute(
-        "UPDATE invoices SET status = ("
-        " SELECT CASE WHEN balance_cents <= 0 THEN 'paid'"
-        " WHEN paid_cents - refunded_cents > 0 THEN 'partially_paid'"
-        " ELSE 'issued' END FROM invoice_totals WHERE id = ?)"
-        " WHERE id = ?",
-        (invoice_id, invoice_id),
-    )
-    return get_invoice(store, invoice_id)
 
 
 def issue_credit_note(
@@ -184,7 +164,6 @@ def issue_credit_note(
                 else "credit note conflicts with an existing record"
             ),
         )
-        updated = _refresh_status(store, invoice_id)
         audit_now(
             store,
             actor,
@@ -193,7 +172,7 @@ def issue_credit_note(
             invoice_id,
             f"credit {credit_id}: {format_cents(cents)} {clean_reason}",
         )
-    return updated
+    return get_invoice(store, invoice_id)
 
 
 def record_refund(
@@ -241,7 +220,6 @@ def record_refund(
                 else "refund conflicts with an existing record"
             ),
         )
-        updated = _refresh_status(store, invoice_id)
         audit_now(
             store,
             actor,
@@ -250,4 +228,4 @@ def record_refund(
             invoice_id,
             f"refund {refund_id}: {format_cents(cents)}",
         )
-    return updated
+    return get_invoice(store, invoice_id)
