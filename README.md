@@ -1180,8 +1180,10 @@ exact-match unique constraints (same name and phone, microchip
 case/spacing variants, staff email case variants, same medicine
 name and unit under different SKUs - same-named rooms or kennels at
 different branches are legal and not flagged), consistency
-recomputed from ledgers (invoice totals and status against lines,
-payments and credits; claim lines and payouts against invoices;
+recomputed from ledgers (invoice totals against lines,
+payments and credits (status itself derives in the
+`invoice_totals` view, so only money against a draft or void
+invoice can disagree); claim lines and payouts against invoices;
 batch quantities and balance chains against stock movements, with
 the controlled subset reusing the register balance proof; weights
 older than a year; overdue boosters by the same latest-dose rule as
@@ -1281,6 +1283,70 @@ vetora --db clinic.db death show 2
 vetora --db clinic.db death list --manner natural
 vetora --db clinic.db death summary
 vetora --db clinic.db death future-bookings
+```
+
+## Diagnostic imaging
+
+Imaging studies - `radiography`, `ultrasound`, `ct`, `mri` or
+`endoscopy`, each for a body region with a clinical indication -
+move `requested -> scheduled -> performed -> reported -> closed`,
+or are cancelled with a reason before they are performed; an urgent
+study may be performed straight from requested. The branch defaults
+to the requester's home branch, a study may link the visit that
+prompted it, sedation (`sedation` or `general_anaesthesia`) carries
+its anaesthesia link note, and a study referred out names the
+external provider. A new request for a deceased animal refuses.
+The report is one row per study, written by a veterinarian after
+the study was performed, with findings, impression and an optional
+recommendation; measurements (one label at a time) hang off a
+performed study. A critical report must record who was told and
+when before the study may close, and
+`imaging critical-uncommunicated` lists every critical report still
+waiting on that call. `imaging unreported-overdue` lists performed
+studies awaiting a report past the window (2 days by default),
+`imaging turnaround` reports request-to-performed and
+performed-to-reported average and median minutes per modality, and
+`imaging modality-summary` / `imaging branch-summary` count studies
+by status with critical, unreported and fee totals, zero rows
+included. Open studies block branch deactivation, and the quality
+registry flags unreported-overdue studies, uncommunicated critical
+findings and visit links for another animal. Studies, reports and
+measurements export for the record only.
+
+```bash
+vetora --db clinic.db --actor reception imaging request \
+  --animal-id 1 --modality radiography --body-region thorax \
+  --indication "persistent cough" --requested-by 1 --priority urgent \
+  --requested-at 2026-05-10T09:00:00Z --fee 120.00
+vetora --db clinic.db --actor reception imaging schedule 1 \
+  --scheduled-at 2026-05-10T10:30:00Z
+vetora --db clinic.db --actor reception imaging perform 1 \
+  --performed-by 1 --performed-at 2026-05-10T10:45:00Z
+vetora --db clinic.db --actor reception imaging measure 1 \
+  --label "mass diameter" --value 31.5 --unit mm --recorded-by 1 \
+  --recorded-at 2026-05-10T11:00:00Z
+vetora --db clinic.db --actor reception imaging report 1 \
+  --reporter-id 1 --findings "soft tissue mass, left caudal lobe" \
+  --impression "neoplasia cannot be excluded" \
+  --recommendation "CT staging" --critical \
+  --reported-at 2026-05-10T15:00:00Z
+vetora --db clinic.db imaging critical-uncommunicated --as-of 2026-05-11
+vetora --db clinic.db --actor reception imaging communicate 1 \
+  --communicated-to "Ada Lovelace" \
+  --communicated-at 2026-05-10T16:00:00Z
+vetora --db clinic.db --actor reception imaging close 1
+vetora --db clinic.db imaging show 1
+vetora --db clinic.db --actor reception imaging request \
+  --animal-id 1 --modality mri --body-region head \
+  --indication "seizures" --requested-by 1 \
+  --requested-at 2026-05-11T09:00:00Z --sedation-type sedation \
+  --sedation-notes "anaesthesia record 7" --external-referral \
+  --external-provider "City Imaging" --fee 650.00
+vetora --db clinic.db imaging list --status requested
+vetora --db clinic.db imaging unreported-overdue --as-of 2026-05-20
+vetora --db clinic.db imaging turnaround
+vetora --db clinic.db imaging modality-summary
+vetora --db clinic.db imaging branch-summary
 ```
 
 ## Money
