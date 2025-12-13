@@ -28,13 +28,20 @@ import io
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
-from vetora.common import audit_now, fetch_dicts, now_iso, require_transition
+from vetora.common import audit_now, fetch_results, now_iso, require_transition
 from vetora.errors import InvalidStateError
 from vetora.money import format_cents
 from vetora.payroll import ENTRY_KINDS, fetch_period, period_entries
 from vetora.payroll_lifecycle import PERIOD_TRANSITIONS
+from vetora.results_workforce import (
+    MissingRate,
+    StaffPayrollTotal,
+    TimesheetExport,
+    TimesheetReport,
+    pay_rate_from_row,
+)
 from vetora.rota import OVERTIME_WEEKLY_MINUTES, week_start_for
 from vetora.store import Store
 from vetora.transfer import csv_cell, write_private
@@ -61,15 +68,16 @@ def _rates_by_staff(store: Store, staff_ids: list[int]) -> dict[int, list[tuple[
     rates: dict[int, list[tuple[str, int]]] = defaultdict(list)
     if not staff_ids:
         return rates
-    rows = fetch_dicts(
+    rows = fetch_results(
         store,
         "SELECT staff_id, hourly_cents, effective_from FROM pay_rates"
         " WHERE staff_id IN (SELECT value FROM json_each(?))"
         " ORDER BY staff_id, effective_from, id",
         (json.dumps(staff_ids),),
+        convert=pay_rate_from_row,
     )
     for row in rows:
-        rates[int(row["staff_id"])].append((str(row["effective_from"]), int(row["hourly_cents"])))
+        rates[row["staff_id"]].append((row["effective_from"], row["hourly_cents"]))
     return rates
 
 
@@ -82,10 +90,20 @@ def _rate_on(rates: list[tuple[str, int]], work_date: str) -> int | None:
     return in_force
 
 
+class _PersonAccumulator(TypedDict):
+    staff_id: int
+    staff_name: str
+    minutes_by_kind: dict[str, int]
+    daily_worked: defaultdict[str, int]
+    weekly_worked: defaultdict[str, int]
+    numerator: int
+    missing_dates: set[str]
+
+
 def _staff_totals(
     entries: list[dict[str, Any]], rates: dict[int, list[tuple[str, int]]]
-) -> list[dict[str, Any]]:
-    people: dict[int, dict[str, Any]] = {}
+) -> list[StaffPayrollTotal]:
+    people: dict[int, _PersonAccumulator] = {}
     for entry in entries:
         person = people.setdefault(
             int(entry["staff_id"]),
@@ -110,7 +128,7 @@ def _staff_totals(
             person["missing_dates"].add(str(entry["work_date"]))
         else:
             person["numerator"] += minutes * rate
-    totals = []
+    totals: list[StaffPayrollTotal] = []
     for person in sorted(people.values(), key=lambda item: (item["staff_name"], item["staff_id"])):
         daily_ot = sum(
             max(0, total - DAILY_OVERTIME_MINUTES) for total in person["daily_worked"].values()
@@ -120,7 +138,7 @@ def _staff_totals(
         )
         missing = sorted(person["missing_dates"])
         # Half-up once per person: (numerator + 30) // 60 for positives.
-        gross = None if missing else (int(person["numerator"]) + 30) // 60
+        gross = None if missing else (person["numerator"] + 30) // 60
         totals.append(
             {
                 "staff_id": person["staff_id"],
@@ -139,13 +157,13 @@ def _staff_totals(
     return totals
 
 
-def timesheet_report(store: Store, period_id: int) -> dict[str, Any]:
+def timesheet_report(store: Store, period_id: int) -> TimesheetReport:
     """Per-person minutes, overtime flags and gross for one period."""
     period = fetch_period(store, period_id)
     entries = period_entries(store, period_id)
     staff_ids = sorted({int(entry["staff_id"]) for entry in entries})
     staff = _staff_totals(entries, _rates_by_staff(store, staff_ids))
-    missing = [
+    missing: list[MissingRate] = [
         {
             "staff_id": person["staff_id"],
             "staff_name": person["staff_name"],
@@ -156,23 +174,23 @@ def timesheet_report(store: Store, period_id: int) -> dict[str, Any]:
     ]
     return {
         "period_id": period_id,
-        "branch_code": period["branch_code"],
-        "starts_on": period["starts_on"],
-        "ends_on": period["ends_on"],
-        "status": period["status"],
+        "branch_code": str(period["branch_code"]),
+        "starts_on": str(period["starts_on"]),
+        "ends_on": str(period["ends_on"]),
+        "status": str(period["status"]),
         "rounding": "half_up_per_staff_total",
         "complete": not missing,
         "missing_rates": missing,
         "staff": staff,
-        "total_minutes": sum(int(person["total_minutes"]) for person in staff),
-        "total_overtime_minutes": sum(int(person["overtime_minutes"]) for person in staff),
+        "total_minutes": sum(person["total_minutes"] for person in staff),
+        "total_overtime_minutes": sum(person["overtime_minutes"] for person in staff),
         "total_gross_cents": (
-            None if missing else sum(int(person["gross_cents"]) for person in staff)
+            None if missing else sum(person["gross_cents"] or 0 for person in staff)
         ),
     }
 
 
-def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str) -> dict[str, Any]:
+def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str) -> TimesheetExport:
     """Write the payroll CSV for an approved period and mark it exported."""
     actor = require_actor(actor)
     period = fetch_period(store, period_id)
@@ -192,12 +210,18 @@ def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str)
     writer = csv.DictWriter(buffer, fieldnames=list(_CSV_FIELDS))
     writer.writeheader()
     for person in report["staff"]:
-        row = {
+        row: dict[str, Any] = {
             "period_id": period_id,
             "branch_code": period["branch_code"],
             "starts_on": period["starts_on"],
             "ends_on": period["ends_on"],
-            **{field: person[field] for field in _CSV_FIELDS[4:]},
+            "staff_id": person["staff_id"],
+            "staff_name": person["staff_name"],
+            "total_minutes": person["total_minutes"],
+            "worked_minutes": person["worked_minutes"],
+            "overtime_minutes": person["overtime_minutes"],
+            "gross_cents": person["gross_cents"],
+            "gross": person["gross"],
         }
         writer.writerow({key: csv_cell(value) for key, value in row.items()})
     # File first, status second: a failed write leaves the period
@@ -222,13 +246,13 @@ def export_timesheet(store: Store, *, actor: str, period_id: int, out_path: str)
         )
     return {
         "period_id": period_id,
-        "branch_code": period["branch_code"],
+        "branch_code": str(period["branch_code"]),
         "status": "exported",
         "path": out_path,
         "rows": len(report["staff"]),
         "total_minutes": report["total_minutes"],
         "total_overtime_minutes": report["total_overtime_minutes"],
         "total_gross_cents": report["total_gross_cents"],
-        "total_gross": format_cents(int(report["total_gross_cents"])),
+        "total_gross": format_cents(report["total_gross_cents"] or 0),
         "staff": report["staff"],
     }
