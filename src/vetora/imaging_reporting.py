@@ -26,6 +26,7 @@ from vetora.common import (
     fetch_overdue,
     fetch_results,
     with_days_overdue,
+    without_working_column,
 )
 from vetora.imaging import MODALITIES, STATUSES, STUDY_SELECT
 from vetora.results_imaging import (
@@ -72,12 +73,7 @@ def unreported_overdue(
         due_field="due_on",
         field="due on",
     )
-    # ``due_on`` was the overdue arithmetic's working column, not
-    # part of the study shape presented to callers.
-    return [
-        cast(OverdueImagingStudy, {key: value for key, value in row.items() if key != "due_on"})
-        for row in rows
-    ]
+    return cast(list[OverdueImagingStudy], without_working_column(rows, "due_on"))
 
 
 def critical_uncommunicated(
@@ -100,13 +96,8 @@ def critical_uncommunicated(
         study_from_row,
         limit,
     )
-    return [
-        cast(
-            CriticalUncommunicated,
-            {key: value for key, value in row.items() if key != "reported_on"},
-        )
-        for row in with_days_overdue(rows, today, due_field="reported_on", field="reported on")
-    ]
+    enriched = with_days_overdue(rows, today, due_field="reported_on", field="reported on")
+    return cast(list[CriticalUncommunicated], without_working_column(enriched, "reported_on"))
 
 
 def turnaround(

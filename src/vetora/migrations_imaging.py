@@ -26,6 +26,8 @@ maintains a second stored copy of that derivation.
 
 from __future__ import annotations
 
+from vetora.migrations_late import invoice_totals_ddl
+
 IMAGING_MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         36,
@@ -122,40 +124,8 @@ IMAGING_MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX imaging_measurement_study_idx
             ON imaging_measurements(study_id, id);
-        DROP VIEW invoice_totals;
-        CREATE VIEW invoice_totals AS
-        WITH line_totals AS (
-            SELECT i.id, i.owner_id, i.status AS stored_status,
-                i.discount_cents, i.tax_rate_bps,
-                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
-                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM payments
-                          WHERE invoice_id = i.id), 0) AS paid_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM credit_notes
-                          WHERE invoice_id = i.id), 0) AS credited_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM refunds
-                          WHERE invoice_id = i.id), 0) AS refunded_cents
-            FROM invoices i
-        ), taxed AS (
-            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
-                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
-                     AS INTEGER) AS tax_cents
-            FROM line_totals
-        ), balanced AS (
-            SELECT *, taxable_cents + tax_cents AS total_cents,
-                taxable_cents + tax_cents - credited_cents
-                    - (paid_cents - refunded_cents) AS balance_cents
-            FROM taxed
-        )
-        SELECT id, owner_id,
-            CASE WHEN stored_status IN ('draft', 'void') THEN stored_status
-                 WHEN balance_cents <= 0 THEN 'paid'
-                 WHEN paid_cents - refunded_cents > 0 THEN 'partially_paid'
-                 ELSE 'issued' END AS status,
-            discount_cents, tax_rate_bps, subtotal_cents, paid_cents,
-            credited_cents, refunded_cents, taxable_cents, tax_cents,
-            total_cents, balance_cents
-        FROM balanced;
-        """,
+"""
+        + invoice_totals_ddl(derive_status=True)
+        + """        """,
     ),
 )
