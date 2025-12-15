@@ -13,7 +13,7 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import row_converter
-from vetora.results import BranchResult
+from vetora.results import BranchCodeResult, BranchResult
 
 
 class _CapacityPlace(BranchResult):
@@ -111,12 +111,11 @@ class ServiceBooking(_AnimalBooking, BranchResult):
     created_at: str
 
 
-class ServiceOccupancy(TypedDict):
+class ServiceOccupancy(BranchCodeResult):
     area_id: int
     area_name: str
     kind: str
     capacity: int
-    branch_code: str
     date: str
     bookings: int
     peak_concurrent: int

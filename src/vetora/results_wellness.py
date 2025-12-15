@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import BranchCodeResult
 
 
 class ScreeningProtocol(TypedDict):
@@ -42,7 +43,7 @@ class ProtocolDetail(TypedDict):
     items: list[ProtocolItem]
 
 
-class WellnessEnrolment(TypedDict):
+class WellnessEnrolment(BranchCodeResult):
     id: int
     animal_id: int
     animal_name: str
@@ -54,7 +55,6 @@ class WellnessEnrolment(TypedDict):
     status: str
     enrolled_by: int
     enrolled_by_name: str
-    branch_code: str
     created_by: str
     created_at: str
 
@@ -118,8 +118,7 @@ class ParasiteDue(ParasiteTreatment):
     days_overdue: int
 
 
-class ComplianceRow(TypedDict):
-    branch_code: str
+class ComplianceRow(BranchCodeResult):
     species: str
     enrolments: int
     up_to_date: int

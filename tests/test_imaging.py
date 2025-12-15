@@ -80,6 +80,33 @@ def report(
     return imaging_reports.report_study(store, **values)  # type: ignore[arg-type]
 
 
+def measure(
+    store: Store, clinic: dict[str, int], study_id: int, **overrides: object
+) -> dict[str, object]:
+    values: dict[str, object] = {
+        "actor": ACTOR,
+        "study_id": study_id,
+        "label": "mass diameter",
+        "value": 31.5,
+        "unit": "mm",
+        "recorded_by": clinic["nurse_id"],
+        "recorded_at": "2026-01-05T11:30:00Z",
+    }
+    values.update(overrides)
+    return imaging_reports.add_measurement(store, **values)  # type: ignore[arg-type]
+
+
+def communicate(store: Store, study_id: int, **overrides: object) -> dict[str, object]:
+    values: dict[str, object] = {
+        "actor": ACTOR,
+        "study_id": study_id,
+        "communicated_to": "Ada Lovelace",
+        "communicated_at": "2026-01-05T16:00:00Z",
+    }
+    values.update(overrides)
+    return imaging_reports.communicate_critical(store, **values)  # type: ignore[arg-type]
+
+
 def test_study_lifecycle_and_critical_close_gate(store: Store, clinic: dict[str, int]) -> None:
     study = request(store, clinic, priority="urgent")
     assert set(study) == set(ImagingStudy.__annotations__)
@@ -119,37 +146,12 @@ def test_study_lifecycle_and_critical_close_gate(store: Store, clinic: dict[str,
     assert done["status"] == "performed" and done["performed_by_name"] == "Alan Turing"
     with pytest.raises(InvalidStateError, match="cannot become cancelled"):
         imaging.cancel_study(store, actor=ACTOR, study_id=study_id, reason="too late")
-    measurement = imaging_reports.add_measurement(
-        store,
-        actor=ACTOR,
-        study_id=study_id,
-        label="mass diameter",
-        value=31.5,
-        unit="mm",
-        recorded_by=clinic["nurse_id"],
-        recorded_at="2026-01-05T11:30:00Z",
-    )
+    measurement = measure(store, clinic, study_id)
     assert set(measurement) == set(ImagingMeasurement.__annotations__)
     with pytest.raises(ConflictError, match="already exists"):
-        imaging_reports.add_measurement(
-            store,
-            actor=ACTOR,
-            study_id=study_id,
-            label="mass diameter",
-            value=30.0,
-            unit="mm",
-            recorded_by=clinic["nurse_id"],
-        )
+        measure(store, clinic, study_id, value=30.0, recorded_at=None)
     with pytest.raises(ValidationError, match="positive finite"):
-        imaging_reports.add_measurement(
-            store,
-            actor=ACTOR,
-            study_id=study_id,
-            label="other",
-            value=-1.0,
-            unit="mm",
-            recorded_by=clinic["nurse_id"],
-        )
+        measure(store, clinic, study_id, label="other", value=-1.0, recorded_at=None)
     with pytest.raises(ValidationError, match="not a veterinarian"):
         report(store, clinic, study_id, reporter_id=clinic["nurse_id"])
     with pytest.raises(ValidationError, match="before the study was performed"):
@@ -162,38 +164,16 @@ def test_study_lifecycle_and_critical_close_gate(store: Store, clinic: dict[str,
     with pytest.raises(InvalidStateError, match="not.*been communicated"):
         imaging_reports.close_study(store, actor=ACTOR, study_id=study_id)
     with pytest.raises(ValidationError, match="before the report"):
-        imaging_reports.communicate_critical(
-            store,
-            actor=ACTOR,
-            study_id=study_id,
-            communicated_to="Ada Lovelace",
-            communicated_at="2026-01-05T14:00:00Z",
-        )
-    told = imaging_reports.communicate_critical(
-        store,
-        actor=ACTOR,
-        study_id=study_id,
-        communicated_to="Ada Lovelace",
-        communicated_at="2026-01-05T16:00:00Z",
-    )
+        communicate(store, study_id, communicated_at="2026-01-05T14:00:00Z")
+    told = communicate(store, study_id)
     assert told["critical_communicated_to"] == "Ada Lovelace"
     with pytest.raises(InvalidStateError, match="already.*communicated"):
-        imaging_reports.communicate_critical(
-            store, actor=ACTOR, study_id=study_id, communicated_to="Ada Lovelace"
-        )
+        communicate(store, study_id, communicated_at=None)
     closed = imaging_reports.close_study(store, actor=ACTOR, study_id=study_id)
     assert closed["status"] == "closed" and closed["critical_communicated"] is True
     assert closed["measurement_count"] == 1
     with pytest.raises(InvalidStateError, match="performed, unclosed"):
-        imaging_reports.add_measurement(
-            store,
-            actor=ACTOR,
-            study_id=study_id,
-            label="late",
-            value=1.0,
-            unit="mm",
-            recorded_by=clinic["nurse_id"],
-        )
+        measure(store, clinic, study_id, label="late", value=1.0, recorded_at=None)
     detail = imaging_reports.study_detail(store, study_id)
     assert detail["report"] is not None and len(detail["measurements"]) == 1
     actions = [
@@ -293,14 +273,10 @@ def test_request_guards(store: Store, clinic: dict[str, int]) -> None:
 def test_communicate_requires_critical_report(store: Store, clinic: dict[str, int]) -> None:
     study = performed(store, clinic)
     with pytest.raises(InvalidStateError, match="no report"):
-        imaging_reports.communicate_critical(
-            store, actor=ACTOR, study_id=int(study["id"]), communicated_to="Ada"
-        )
+        communicate(store, int(study["id"]), communicated_to="Ada", communicated_at=None)
     report(store, clinic, int(study["id"]))
     with pytest.raises(InvalidStateError, match="not critical"):
-        imaging_reports.communicate_critical(
-            store, actor=ACTOR, study_id=int(study["id"]), communicated_to="Ada"
-        )
+        communicate(store, int(study["id"]), communicated_to="Ada", communicated_at=None)
     closed = imaging_reports.close_study(store, actor=ACTOR, study_id=int(study["id"]))
     assert closed["status"] == "closed"
 
@@ -418,16 +394,7 @@ def test_export_health_and_migration_36(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     study = performed(store, clinic)
-    imaging_reports.add_measurement(
-        store,
-        actor=ACTOR,
-        study_id=int(study["id"]),
-        label="heart width",
-        value=42.5,
-        unit="mm",
-        recorded_by=clinic["nurse_id"],
-        recorded_at="2026-01-05T11:30:00Z",
-    )
+    measure(store, clinic, int(study["id"]), label="heart width", value=42.5)
     report(store, clinic, int(study["id"]))
     assert store.schema_version == 36
     health = health_report(store)

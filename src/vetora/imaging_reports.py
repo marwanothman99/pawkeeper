@@ -19,7 +19,12 @@ from vetora.common import (
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.imaging import get_study, require_study_transition, stamp_not_before
+from vetora.imaging import (
+    apply_study_update,
+    get_study,
+    require_study_transition,
+    stamp_not_before,
+)
 from vetora.registry import require_active_staff, require_active_veterinarian
 from vetora.results_imaging import (
     ImagingMeasurement,
@@ -158,11 +163,15 @@ def close_study(store: Store, *, actor: str, study_id: int) -> ImagingStudy:
                 f"imaging study {study_id} has critical findings that have not"
                 " been communicated; communicate them before closing"
             )
-        store.connection.execute(
-            "UPDATE imaging_studies SET status = 'closed' WHERE id = ?", (study_id,)
+        return apply_study_update(
+            store,
+            actor=actor,
+            study_id=study_id,
+            action="close",
+            detail="",
+            sql="UPDATE imaging_studies SET status = 'closed' WHERE id = ?",
+            params=(study_id,),
         )
-        audit_now(store, actor, "close", "imaging_study", study_id, "")
-    return get_study(store, study_id)
 
 
 def add_measurement(

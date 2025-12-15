@@ -18,7 +18,7 @@ from decimal import Decimal
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, now_iso, row_converter
-from vetora.results import BranchResult
+from vetora.results import BranchCodeResult, BranchResult
 from vetora.validation import format_decimal, parse_instant
 
 
@@ -62,8 +62,7 @@ class OverdueAdmission(Admission):
     days_overdue: int
 
 
-class CensusRow(TypedDict):
-    branch_code: str
+class CensusRow(BranchCodeResult):
     kind: str
     cages: int
     capacity: int

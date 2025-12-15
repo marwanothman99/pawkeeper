@@ -10,6 +10,7 @@ from vetora.cli_dispatch import (
     add_animal_argument,
     add_as_of_argument,
     add_group,
+    add_id_verbs,
     add_instant_argument,
     add_limit_argument,
     add_period_arguments,
@@ -75,40 +76,32 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_status_argument(listing, STATUSES)
     listing.add_argument("--priority", choices=PRIORITIES)
     add_limit_argument(listing)
-    show = imaging.add_parser("show", help="show a study with its report and measurements")
-    show.add_argument("study_id", type=int)
-    schedule = imaging.add_parser("schedule", help="schedule (or reschedule) a study")
-    schedule.add_argument("study_id", type=int)
-    add_instant_argument(schedule, "--scheduled-at", required=True)
-    perform = imaging.add_parser("perform", help="mark a study performed")
-    perform.add_argument("study_id", type=int)
-    perform.add_argument("--performed-by", type=int, required=True, help="staff id")
-    add_instant_argument(perform, "--performed-at")
-    cancel = imaging.add_parser("cancel", help="cancel a study before it is performed")
-    cancel.add_argument("study_id", type=int)
-    cancel.add_argument("--reason", required=True)
-    add_instant_argument(cancel, "--cancelled-at")
-    report = imaging.add_parser("report", help="report a performed study")
-    report.add_argument("study_id", type=int)
+    verbs = add_id_verbs(
+        imaging,
+        ("show", "schedule", "perform", "cancel", "report", "measure", "communicate", "close"),
+        id_dest="study_id",
+        noun="imaging study",
+    )
+    add_instant_argument(verbs["schedule"], "--scheduled-at", required=True)
+    verbs["perform"].add_argument("--performed-by", type=int, required=True, help="staff id")
+    add_instant_argument(verbs["perform"], "--performed-at")
+    verbs["cancel"].add_argument("--reason", required=True)
+    add_instant_argument(verbs["cancel"], "--cancelled-at")
+    report = verbs["report"]
     report.add_argument("--reporter-id", type=int, required=True, help="veterinarian id")
     report.add_argument("--findings", required=True)
     report.add_argument("--impression", required=True)
     report.add_argument("--recommendation")
     report.add_argument("--critical", action="store_true", help="critical findings")
     add_instant_argument(report, "--reported-at")
-    measure = imaging.add_parser("measure", help="record a measurement on a performed study")
-    measure.add_argument("study_id", type=int)
+    measure = verbs["measure"]
     measure.add_argument("--label", required=True)
     measure.add_argument("--value", type=float, required=True)
     measure.add_argument("--unit", required=True)
     measure.add_argument("--recorded-by", type=int, required=True, help="staff id")
     add_instant_argument(measure, "--recorded-at")
-    communicate = imaging.add_parser("communicate", help="record critical findings communicated")
-    communicate.add_argument("study_id", type=int)
-    communicate.add_argument("--communicated-to", required=True, help="who was told")
-    add_instant_argument(communicate, "--communicated-at")
-    close = imaging.add_parser("close", help="close a reported study")
-    close.add_argument("study_id", type=int)
+    verbs["communicate"].add_argument("--communicated-to", required=True, help="who was told")
+    add_instant_argument(verbs["communicate"], "--communicated-at")
     overdue = imaging.add_parser(
         "unreported-overdue", help="performed studies awaiting a report past the window"
     )

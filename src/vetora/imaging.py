@@ -2,15 +2,10 @@
 
 A study moves requested -> scheduled -> performed -> reported ->
 closed, or is cancelled (with a reason) before it is performed; an
-urgent study may be performed straight from requested. The report
-is one row per study, written by a veterinarian only after the
-study was performed, and a critical report must carry a
-communication record - who was told and when - before the study
-may close (``vetora.imaging_reports``). A new request refuses a
-deceased animal (the shared living-animal guard); reporting and
-closing a study requested before a death still work, because the
-result still matters. Turnaround, overdue and summary reporting
-live in ``vetora.imaging_reporting``.
+urgent study may be performed straight from requested. Reports and
+critical communication live in ``vetora.imaging_reports``; a new
+request refuses a deceased animal. Turnaround, overdue and summary
+reporting live in ``vetora.imaging_reporting``.
 """
 
 from __future__ import annotations
@@ -215,6 +210,27 @@ def require_study_transition(store: Store, study_id: int, new_status: str) -> Im
     return study
 
 
+def apply_study_update(
+    store: Store,
+    *,
+    actor: str,
+    study_id: int,
+    action: str,
+    detail: str,
+    sql: str,
+    params: tuple[object, ...],
+) -> ImagingStudy:
+    """Write one study update, audit it, and return the fresh study.
+
+    The execute/audit/refetch tail every lifecycle step shares, inside
+    the caller's transaction; ``sql`` is a closed literal from the
+    caller, never input.
+    """
+    store.connection.execute(sql, params)
+    audit_now(store, actor, action, "imaging_study", study_id, detail)
+    return get_study(store, study_id)
+
+
 def stamp_not_before(value: str | None, *, field: str, floor: str, floor_label: str) -> str:
     stamp = instant_or_now(value, field=field)
     if stamp < floor:
@@ -229,12 +245,15 @@ def schedule_study(store: Store, *, actor: str, study_id: int, scheduled_at: str
         study = require_study_transition(store, study_id, "scheduled")
         if stamp < study["requested_at"]:
             raise ValidationError("scheduled at must not be before the request")
-        store.connection.execute(
-            "UPDATE imaging_studies SET status = 'scheduled', scheduled_at = ? WHERE id = ?",
-            (stamp, study_id),
+        return apply_study_update(
+            store,
+            actor=actor,
+            study_id=study_id,
+            action="schedule",
+            detail=stamp,
+            sql="UPDATE imaging_studies SET status = 'scheduled', scheduled_at = ? WHERE id = ?",
+            params=(stamp, study_id),
         )
-        audit_now(store, actor, "schedule", "imaging_study", study_id, stamp)
-    return get_study(store, study_id)
 
 
 def perform_study(
@@ -255,13 +274,16 @@ def perform_study(
             floor=study["requested_at"],
             floor_label="the request",
         )
-        store.connection.execute(
-            "UPDATE imaging_studies SET status = 'performed', performed_by = ?,"
+        return apply_study_update(
+            store,
+            actor=actor,
+            study_id=study_id,
+            action="perform",
+            detail=study["modality"],
+            sql="UPDATE imaging_studies SET status = 'performed', performed_by = ?,"
             " performed_at = ? WHERE id = ?",
-            (performed_by, stamp, study_id),
+            params=(performed_by, stamp, study_id),
         )
-        audit_now(store, actor, "perform", "imaging_study", study_id, study["modality"])
-    return get_study(store, study_id)
 
 
 def cancel_study(
@@ -282,10 +304,13 @@ def cancel_study(
             floor=study["requested_at"],
             floor_label="the request",
         )
-        store.connection.execute(
-            "UPDATE imaging_studies SET status = 'cancelled', cancel_reason = ?,"
+        return apply_study_update(
+            store,
+            actor=actor,
+            study_id=study_id,
+            action="cancel",
+            detail=clean_reason,
+            sql="UPDATE imaging_studies SET status = 'cancelled', cancel_reason = ?,"
             " cancelled_at = ? WHERE id = ?",
-            (clean_reason, stamp, study_id),
+            params=(clean_reason, stamp, study_id),
         )
-        audit_now(store, actor, "cancel", "imaging_study", study_id, clean_reason)
-    return get_study(store, study_id)

@@ -18,13 +18,16 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
-from vetora.money import format_cents
+from vetora.money import add_formatted_cents, format_cents
 from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
 
 
-class ImagingStudy(AnimalOwnerBranchResult, AuditedResult):
-    visit_id: int | None
+class _ModalityResult(TypedDict):
     modality: str
+
+
+class ImagingStudy(AnimalOwnerBranchResult, AuditedResult, _ModalityResult):
+    visit_id: int | None
     body_region: str
     indication: str
     priority: str
@@ -99,8 +102,7 @@ class CriticalUncommunicated(ImagingStudy):
     days_overdue: int
 
 
-class ImagingTurnaround(TypedDict):
-    modality: str
+class ImagingTurnaround(_ModalityResult):
     studies: int
     performed: int
     reported: int
@@ -126,8 +128,8 @@ class _ImagingCounts(TypedDict):
     fees: str
 
 
-class ModalityImagingSummary(_ImagingCounts):
-    modality: str
+class ModalityImagingSummary(_ImagingCounts, _ModalityResult):
+    """Study counts and fees for one modality."""
 
 
 class BranchImagingSummary(_ImagingCounts, BranchResult):
@@ -146,15 +148,9 @@ measurement_from_row = row_converter(ImagingMeasurement)
 turnaround_from_row = row_converter(ImagingTurnaround)
 
 
-def _summary_from_row(row: sqlite3.Row) -> dict[str, object]:
-    result = dict(row)
-    result["fees"] = format_cents(int(result["fees_cents"]))
-    return result
-
-
 def modality_summary_from_row(row: sqlite3.Row) -> ModalityImagingSummary:
-    return cast(ModalityImagingSummary, _summary_from_row(row))
+    return cast(ModalityImagingSummary, add_formatted_cents(dict(row), "fees_cents"))
 
 
 def branch_summary_from_row(row: sqlite3.Row) -> BranchImagingSummary:
-    return cast(BranchImagingSummary, _summary_from_row(row))
+    return cast(BranchImagingSummary, add_formatted_cents(dict(row), "fees_cents"))
