@@ -13,10 +13,10 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
-from vetora.results import BranchCodeResult
+from vetora.results import AuditedResult, BranchCodeResult
 
 
-class ScreeningProtocol(TypedDict):
+class ScreeningProtocol(AuditedResult):
     id: int
     code: str
     name: str
@@ -24,18 +24,14 @@ class ScreeningProtocol(TypedDict):
     life_stage: str
     interval_days: int
     active: bool
-    created_by: str
-    created_at: str
 
 
-class ProtocolItem(TypedDict):
+class ProtocolItem(AuditedResult):
     id: int
     protocol_id: int
     kind: str
     label: str
     required: bool
-    created_by: str
-    created_at: str
 
 
 class ProtocolDetail(TypedDict):
@@ -43,7 +39,7 @@ class ProtocolDetail(TypedDict):
     items: list[ProtocolItem]
 
 
-class WellnessEnrolment(BranchCodeResult):
+class WellnessEnrolment(BranchCodeResult, AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -55,8 +51,6 @@ class WellnessEnrolment(BranchCodeResult):
     status: str
     enrolled_by: int
     enrolled_by_name: str
-    created_by: str
-    created_at: str
 
 
 class OverdueEnrolment(WellnessEnrolment):
@@ -65,7 +59,7 @@ class OverdueEnrolment(WellnessEnrolment):
     days_overdue: int
 
 
-class WellnessCheck(TypedDict):
+class WellnessCheck(AuditedResult):
     id: int
     enrolment_id: int
     animal_id: int
@@ -77,8 +71,6 @@ class WellnessCheck(TypedDict):
     overall_status: str
     notes: str | None
     next_due_on: str
-    created_by: str
-    created_at: str
 
 
 class WellnessCheckItem(TypedDict):
@@ -97,7 +89,7 @@ class WellnessCheckDetail(TypedDict):
     items: list[WellnessCheckItem]
 
 
-class ParasiteTreatment(TypedDict):
+class ParasiteTreatment(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -108,8 +100,6 @@ class ParasiteTreatment(TypedDict):
     administered_by: int
     administered_by_name: str
     batch: str | None
-    created_by: str
-    created_at: str
 
 
 class ParasiteDue(ParasiteTreatment):

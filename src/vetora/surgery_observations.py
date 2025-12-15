@@ -10,7 +10,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT, drug_row
+from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT
 from vetora.clinical import SEVERITIES
 from vetora.common import (
     audit_now,
@@ -21,6 +21,7 @@ from vetora.common import (
     row_dict,
 )
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results_surgery import drug_from_row
 from vetora.store import Store
 from vetora.surgery import get_case
 from vetora.validation import (
@@ -208,7 +209,7 @@ def surgery_record(store: Store, case_id: int) -> dict[str, Any]:
     ).fetchall()
     return {
         "case": case,
-        "drugs": [drug_row(row) for row in drugs],
+        "drugs": [drug_from_row(row) for row in drugs],
         "vitals": [_vitals_row(row) for row in vitals],
         "vitals_trend": vitals_trend(store, case_id),
         "complications": [row_dict(row) for row in complications],

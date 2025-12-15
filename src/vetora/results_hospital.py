@@ -15,25 +15,23 @@ from __future__ import annotations
 
 import sqlite3
 from decimal import Decimal
-from typing import TypedDict, cast
+from typing import cast
 
 from vetora.common import bool_fields, now_iso, row_converter
-from vetora.results import BranchCodeResult, BranchResult
+from vetora.results import AuditedResult, BranchCodeResult, BranchResult
 from vetora.validation import format_decimal, parse_instant
 
 
-class WardCage(BranchResult):
+class WardCage(BranchResult, AuditedResult):
     id: int
     name: str
     kind: str
     capacity: int
     max_weight_grams: int | None
     active: bool
-    created_by: str
-    created_at: str
 
 
-class Admission(BranchResult):
+class Admission(BranchResult, AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -52,8 +50,6 @@ class Admission(BranchResult):
     estimated_discharge_on: str | None
     outcome_reason: str | None
     length_of_stay_hours: int
-    created_by: str
-    created_at: str
 
 
 class OverdueAdmission(Admission):
@@ -71,7 +67,7 @@ class CensusRow(BranchCodeResult):
     critical: int
 
 
-class ObservationChart(TypedDict):
+class ObservationChart(AuditedResult):
     id: int
     admission_id: int
     recorded_at: str
@@ -85,11 +81,9 @@ class ObservationChart(TypedDict):
     appetite: str | None
     mentation: str | None
     notes: str | None
-    created_by: str
-    created_at: str
 
 
-class FluidOrder(TypedDict):
+class FluidOrder(AuditedResult):
     id: int
     admission_id: int
     fluid_type: str
@@ -102,11 +96,9 @@ class FluidOrder(TypedDict):
     stopped_by: int | None
     stopped_at: str | None
     total_ml: float
-    created_by: str
-    created_at: str
 
 
-class DischargeSummary(TypedDict):
+class DischargeSummary(AuditedResult):
     id: int
     admission_id: int
     summary: str
@@ -114,8 +106,6 @@ class DischargeSummary(TypedDict):
     follow_up_on: str | None
     discharged_by: int
     discharged_by_name: str
-    created_by: str
-    created_at: str
 
 
 def observation_from_row(row: sqlite3.Row) -> ObservationChart:

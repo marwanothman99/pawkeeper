@@ -16,9 +16,10 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import AuditedResult
 
 
-class HeatCycle(TypedDict):
+class HeatCycle(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -28,11 +29,9 @@ class HeatCycle(TypedDict):
     signs: str | None
     recorded_by: int
     recorded_by_name: str
-    created_by: str
-    created_at: str
 
 
-class Mating(TypedDict):
+class Mating(AuditedResult):
     id: int
     female_id: int
     female_name: str
@@ -47,11 +46,9 @@ class Mating(TypedDict):
     notes: str | None
     heat_window: str
     estimated_due_on: str
-    created_by: str
-    created_at: str
 
 
-class PregnancyCheck(TypedDict):
+class PregnancyCheck(AuditedResult):
     id: int
     mating_id: int | None
     animal_id: int
@@ -64,8 +61,6 @@ class PregnancyCheck(TypedDict):
     foetus_count: int | None
     checked_by: int
     checked_by_name: str
-    created_by: str
-    created_at: str
 
 
 class DuePregnancy(PregnancyCheck):
@@ -74,7 +69,7 @@ class DuePregnancy(PregnancyCheck):
     days_until_due: int
 
 
-class Litter(TypedDict):
+class Litter(AuditedResult):
     id: int
     mother_id: int
     mother_name: str
@@ -89,11 +84,9 @@ class Litter(TypedDict):
     attended_by_name: str
     neonates_recorded: int
     survival_percent: float
-    created_by: str
-    created_at: str
 
 
-class Neonate(TypedDict):
+class Neonate(AuditedResult):
     id: int
     litter_id: int
     animal_id: int | None
@@ -102,8 +95,6 @@ class Neonate(TypedDict):
     birth_weight_grams: int | None
     status: str
     notes: str | None
-    created_by: str
-    created_at: str
 
 
 class BreedingSummary(TypedDict):

@@ -11,9 +11,10 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import AuditedResult
 
 
-class NutritionPlan(TypedDict):
+class NutritionPlan(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -31,8 +32,6 @@ class NutritionPlan(TypedDict):
     starts_on: str
     review_on: str
     status: str
-    created_by: str
-    created_at: str
     closed_by: str | None
     closed_at: str | None
     closed_reason: str | None

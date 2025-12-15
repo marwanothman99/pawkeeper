@@ -67,7 +67,30 @@ class SurgeryCase(AuditedResult, BranchResult):
     checklist_complete: bool
 
 
+class AnaesthesiaDrug(TypedDict):
+    id: int
+    case_id: int
+    medicine_id: int
+    sku: str
+    medicine_name: str
+    unit: str
+    controlled: bool
+    status: str
+    dose_mg_per_kg: str
+    concentration_mg_per_ml: str | None
+    planned_dose_mg: str
+    planned_volume_ml: str | None
+    administered_dose_mg: str | None
+    quantity_units: int
+    price_code: str | None
+    administered_by: str | None
+    administered_at: str | None
+    witness: str | None
+    created_at: str
+
+
 procedure_from_row = row_converter(SurgeryProcedure, "active")
+drug_from_row = row_converter(AnaesthesiaDrug, "controlled")
 
 
 def case_from_row(row: sqlite3.Row) -> SurgeryCase:

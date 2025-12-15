@@ -183,9 +183,7 @@ def test_invoice_status_derives_from_ledger_not_stored_column(
     issue_invoice(store, actor=ISSUER, invoice_id=invoice_id)
     # The stored column is only the draft/issued/void gate: corrupting
     # it within the issued family cannot rewrite the derived status.
-    store.connection.execute(
-        "UPDATE invoices SET status = 'paid' WHERE id = ?", (invoice_id,)
-    )
+    store.connection.execute("UPDATE invoices SET status = 'paid' WHERE id = ?", (invoice_id,))
     assert list_invoices(store, status="issued")[0]["id"] == invoice_id
     assert list_invoices(store, status="paid") == []
     record_payment(store, actor=CASHIER, invoice_id=invoice_id, amount="40.00", method="card")

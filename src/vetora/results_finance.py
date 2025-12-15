@@ -14,6 +14,7 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
+from vetora.results import AuditedResult
 
 
 class PriceItem(TypedDict):
@@ -26,7 +27,7 @@ class PriceItem(TypedDict):
     created_at: str
 
 
-class Invoice(TypedDict):
+class Invoice(AuditedResult):
     id: int
     owner_id: int
     owner_name: str
@@ -51,11 +52,9 @@ class Invoice(TypedDict):
     refunded: str
     balance_cents: int
     balance: str
-    created_by: str
     issued_by: str | None
     issued_at: str | None
     void_reason: str | None
-    created_at: str
 
 
 class InvoicePayment(Invoice):
@@ -96,14 +95,12 @@ class Refund(_RecordedMoney):
     pass
 
 
-class CreditNote(TypedDict):
+class CreditNote(AuditedResult):
     id: int
     invoice_id: int
     amount_cents: int
     reason: str
     reference: str | None
-    created_by: str
-    created_at: str
 
 
 class InvoiceDetail(TypedDict):

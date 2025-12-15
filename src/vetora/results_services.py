@@ -13,7 +13,7 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import row_converter
-from vetora.results import BranchCodeResult, BranchResult
+from vetora.results import AuditedResult, BranchCodeResult, BranchResult
 
 
 class _CapacityPlace(BranchResult):
@@ -71,7 +71,7 @@ class ServicePackage(TypedDict):
     created_at: str
 
 
-class PackagePurchase(TypedDict):
+class PackagePurchase(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -86,8 +86,6 @@ class PackagePurchase(TypedDict):
     sessions_used: int
     sessions_remaining: int
     status: str
-    created_by: str
-    created_at: str
 
 
 class PackageExpiry(TypedDict):
@@ -96,7 +94,7 @@ class PackageExpiry(TypedDict):
     purchase_ids: list[int]
 
 
-class ServiceBooking(_AnimalBooking, BranchResult):
+class ServiceBooking(_AnimalBooking, BranchResult, AuditedResult):
     area_id: int
     area_name: str
     kind: str
@@ -105,10 +103,8 @@ class ServiceBooking(_AnimalBooking, BranchResult):
     ends_at: str
     status: str
     notes: str | None
-    created_by: str
     checked_in_at: str | None
     completed_at: str | None
-    created_at: str
 
 
 class ServiceOccupancy(BranchCodeResult):
