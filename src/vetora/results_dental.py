@@ -11,14 +11,13 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import AuditedResult
 
 
-class _AuditedRecord(TypedDict):
+class _AuditedRecord(AuditedResult):
     """The identity and audit stamp every stored dental row carries."""
 
     id: int
-    created_by: str
-    created_at: str
 
 
 class _AnimalRecord(_AuditedRecord):

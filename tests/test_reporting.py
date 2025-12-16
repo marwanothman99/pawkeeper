@@ -152,3 +152,48 @@ def test_animal_nights_clip_to_the_period_and_skip_cancelled(
     after = utilisation_report(store, from_date="2026-01-03", to_date="2026-01-08")
     assert after["by_kennel"][0]["animal_nights"] == 3
     assert after["by_kennel"][0]["stays"] == 1
+
+
+def test_reporting_result_key_pins(store: Store, clinic: dict[str, int]) -> None:
+    from vetora.communication_reports import communication_summary
+    from vetora.reporting_daily import daily_summary, occupancy
+    from vetora.results_reporting import (
+        ClinicalReport,
+        CommunicationSummary,
+        DailySummary,
+        KennelOccupancy,
+        OperationsSummary,
+        OutstandingBalance,
+        RevenueByDay,
+        RevenueByMethod,
+        RevenueReport,
+        UtilisationReport,
+        VaccinationReport,
+        VetUtilisation,
+    )
+    from vetora.surgery_reporting import surgery_report
+
+    scenario(store, clinic)
+    revenue = revenue_report(store, from_date="2026-01-01", to_date="2026-01-31")
+    assert set(revenue) == set(RevenueReport.__annotations__)
+    assert set(revenue["by_method"][0]) == set(RevenueByMethod.__annotations__)
+    assert set(revenue["by_day"][0]) == set(RevenueByDay.__annotations__)
+    balances = outstanding_balances(store)
+    assert balances and set(balances[0]) == set(OutstandingBalance.__annotations__)
+    utilisation = utilisation_report(store, from_date="2026-01-01", to_date="2026-01-31")
+    assert set(utilisation) == set(UtilisationReport.__annotations__)
+    assert set(utilisation["by_veterinarian"][0]) == set(VetUtilisation.__annotations__)
+    clinical = clinical_report(store, from_date="2026-01-01", to_date="2026-01-31")
+    assert set(clinical) == set(ClinicalReport.__annotations__)
+    vaccinations = vaccination_report(store, on_date="2026-01-05")
+    assert set(vaccinations) == set(VaccinationReport.__annotations__)
+    summary = operations_summary(store, on_date="2026-01-05")
+    assert set(summary) == set(OperationsSummary.__annotations__)
+    daily = daily_summary(store, on_date="2026-01-05")
+    assert set(daily) == set(DailySummary.__annotations__)
+    kennels = occupancy(store, on_date="2026-01-05")
+    assert kennels and set(kennels[0]) == set(KennelOccupancy.__annotations__)
+    surgery = surgery_report(store, from_date="2026-01-01", to_date="2026-01-31")
+    assert surgery["by_theatre"] == []
+    comms = communication_summary(store)
+    assert set(comms) == set(CommunicationSummary.__annotations__)

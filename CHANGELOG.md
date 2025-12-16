@@ -5,6 +5,56 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-22
+
+### Added
+
+- Diagnostic imaging (schema 36): `imaging_studies` for
+  radiography, ultrasound, CT, MRI and endoscopy across body
+  regions, moving requested -> scheduled -> performed -> reported
+  -> closed, or cancelled with a reason before performance (an
+  urgent study may be performed straight from requested). Studies
+  carry priority, sedation/anaesthesia with its link note, external
+  referral provider, an optional fee in minor units and an optional
+  visit link; new requests refuse a deceased animal. One
+  `imaging_reports` row per study (veterinarian reporter, findings,
+  impression, recommendation) is written only after performance; a
+  critical report must record who was communicated to and when
+  before the study may close. `imaging_measurements` record named
+  values with units on performed, unclosed studies.
+- `imaging request/list/show/schedule/perform/cancel/report/
+  measure/communicate/close` commands (reporting is
+  veterinarian-only and critical communication veterinarian-or-
+  nurse in strict mode), plus `imaging unreported-overdue`,
+  `imaging critical-uncommunicated`, `imaging turnaround`
+  (request-to-performed and performed-to-reported average/median
+  minutes per modality, computed in SQL) and
+  `imaging modality-summary`/`branch-summary` with zero rows.
+- Imaging quality checks (`imaging_visit_mismatch`,
+  `imaging_unreported_overdue`, `imaging_critical_uncommunicated`),
+  open studies block branch deactivation, and studies, reports and
+  measurements export for the record and count in `health`.
+
+### Changed
+
+- Invoice status is derived in one place: migration 36 recreates
+  the `invoice_totals` view so the issued-family status
+  (issued/partially_paid/paid) is computed from the ledger, and the
+  stored column is only the draft/issued/void lifecycle gate. The
+  stored-status refresh in payments is deleted; billing filters,
+  bundle and transfer export all read the derived status. A fully
+  discounted issued invoice now derives `paid` immediately, and
+  `invoice_status_balance_mismatch` now flags money recorded
+  against a draft or void invoice.
+- Typed result shapes for operational reporting, rota coverage and
+  hours, payroll/timesheets and anaesthesia drugs, deleting the
+  hand-rolled dict fetching and casts there; shared result bases
+  (branch-code, staff, dated, period, audited), a shared imaging
+  summary query, shared invoice-totals DDL generation (migration
+  9's SQL byte-identical) and a shared overdue working-column
+  strip replace repeated declarations. Duplication ceiling
+  ratcheted 23.19 -> 23.10.
+
 ## [0.41.0] - 2026-12-22
 
 ### Added

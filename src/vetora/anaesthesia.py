@@ -14,11 +14,9 @@ Vitals are range-checked per metric and summarised in SQL
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
 
 from vetora.common import (
     audit_now,
-    bool_fields,
     insert_row,
     now_iso,
     result_getter,
@@ -26,6 +24,7 @@ from vetora.common import (
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.prices import require_active_price_item
+from vetora.results_surgery import AnaesthesiaDrug, drug_from_row
 from vetora.stock import dispense
 from vetora.store import Store
 from vetora.surgery import get_case
@@ -57,11 +56,7 @@ def calculate_dose_mg(weight_grams: int | None, dose_mg_per_kg: Decimal) -> Deci
     return dose_mg_per_kg * Decimal(weight_grams) / Decimal(1000)
 
 
-def drug_row(row: Any) -> dict[str, Any]:
-    return bool_fields(row, "controlled")
-
-
-get_drug = result_getter(DRUG_SELECT, "d", "anaesthesia drug", drug_row)
+get_drug = result_getter(DRUG_SELECT, "d", "anaesthesia drug", drug_from_row)
 
 
 def plan_drug(
@@ -74,7 +69,7 @@ def plan_drug(
     concentration_mg_per_ml: str | None = None,
     quantity_units: int = 1,
     price_code: str | None = None,
-) -> dict[str, Any]:
+) -> AnaesthesiaDrug:
     actor = require_actor(actor)
     rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
     concentration = (
@@ -129,7 +124,7 @@ def administer_drug(
     administered_at: str | None = None,
     dose_mg_per_kg: str | None = None,
     quantity_units: int | None = None,
-) -> dict[str, Any]:
+) -> AnaesthesiaDrug:
     """Administer a planned drug, dispensing its stock in the same txn."""
     actor = require_actor(actor)
     stamp = instant_or_now(administered_at, field="administered at")
@@ -139,25 +134,25 @@ def administer_drug(
         drug = get_drug(store, drug_id)
         if drug["status"] != "planned":
             raise InvalidStateError(f"anaesthesia drug {drug_id} is {drug['status']} and is final")
-        case = get_case(store, int(drug["case_id"]))
+        case = get_case(store, drug["case_id"])
         if case["status"] not in ADMINISTER_STATUSES:
             raise InvalidStateError(
                 f"surgery case {case['id']} is {case['status']};"
                 " drugs are administered once the animal is admitted"
             )
-        units = quantity_units or int(drug["quantity_units"])
+        units = quantity_units or drug["quantity_units"]
         if dose_mg_per_kg is not None:
             rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
             dose = calculate_dose_mg(case["effective_weight_grams"], rate)
             administered = format_decimal(dose)
         else:
-            administered = str(drug["planned_dose_mg"])
+            administered = drug["planned_dose_mg"]
         # FEFO from the theatre branch; controlled witness enforced by
         # the stock path, and the movement rows name this case.
         dispense(
             store,
             actor=actor,
-            sku=str(drug["sku"]),
+            sku=drug["sku"],
             quantity=units,
             animal_id=case["animal_id"],
             reason=f"anaesthesia for surgery case {case['id']}",
@@ -172,11 +167,11 @@ def administer_drug(
             " administered_at = ?, witness = ? WHERE id = ?",
             (administered, units, actor, stamp, witness, drug_id),
         )
-        audit_now(store, actor, "administer_drug", "surgery_case", case["id"], str(drug["sku"]))
+        audit_now(store, actor, "administer_drug", "surgery_case", case["id"], drug["sku"])
     return get_drug(store, drug_id)
 
 
-def cancel_drug(store: Store, *, actor: str, drug_id: int) -> dict[str, Any]:
+def cancel_drug(store: Store, *, actor: str, drug_id: int) -> AnaesthesiaDrug:
     actor = require_actor(actor)
     with store.transaction():
         drug = get_drug(store, drug_id)
@@ -185,7 +180,5 @@ def cancel_drug(store: Store, *, actor: str, drug_id: int) -> dict[str, Any]:
         store.connection.execute(
             "UPDATE anaesthesia_drugs SET status = 'cancelled' WHERE id = ?", (drug_id,)
         )
-        audit_now(
-            store, actor, "cancel_drug", "surgery_case", int(drug["case_id"]), str(drug["sku"])
-        )
+        audit_now(store, actor, "cancel_drug", "surgery_case", drug["case_id"], drug["sku"])
     return get_drug(store, drug_id)

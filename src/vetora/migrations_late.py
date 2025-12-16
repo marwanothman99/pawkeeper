@@ -8,6 +8,65 @@ start a new era module rather than growing it past the cap.
 
 from __future__ import annotations
 
+
+# The invoice_totals view DDL, generated once for versions 9 and 36:
+# 36 recreates the view deriving the issued-family status from the
+# ledger, changing only the status column and the final SELECT, so
+# the totals derivation itself must not be restated (and cannot
+# drift). The generated version-9 SQL is byte-identical to the
+# shipped migration; only its source representation is shared.
+def invoice_totals_ddl(*, derive_status: bool) -> str:
+    status_column = "i.status AS stored_status" if derive_status else "i.status"
+    head = f"""        DROP VIEW invoice_totals;
+        CREATE VIEW invoice_totals AS
+        WITH line_totals AS (
+            SELECT i.id, i.owner_id, {status_column}, i.discount_cents, i.tax_rate_bps,
+                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
+                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM payments
+                          WHERE invoice_id = i.id), 0) AS paid_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM credit_notes
+                          WHERE invoice_id = i.id), 0) AS credited_cents,
+                COALESCE((SELECT SUM(amount_cents) FROM refunds
+                          WHERE invoice_id = i.id), 0) AS refunded_cents
+            FROM invoices i
+        ), taxed AS (
+            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
+                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
+                     AS INTEGER) AS tax_cents
+            FROM line_totals
+"""
+    if not derive_status:
+        return (
+            head
+            + """        )
+        SELECT *, taxable_cents + tax_cents AS total_cents,
+            taxable_cents + tax_cents - credited_cents
+                - (paid_cents - refunded_cents) AS balance_cents
+        FROM taxed;
+"""
+        )
+    return (
+        head
+        + """        ), balanced AS (
+            SELECT *, taxable_cents + tax_cents AS total_cents,
+                taxable_cents + tax_cents - credited_cents
+                    - (paid_cents - refunded_cents) AS balance_cents
+            FROM taxed
+        )
+        SELECT id, owner_id,
+            CASE WHEN stored_status IN ('draft', 'void') THEN stored_status
+                 WHEN balance_cents <= 0 THEN 'paid'
+                 WHEN paid_cents - refunded_cents > 0 THEN 'partially_paid'
+                 ELSE 'issued' END AS status,
+            discount_cents, tax_rate_bps, subtotal_cents, paid_cents,
+            credited_cents, refunded_cents, taxable_cents, tax_cents,
+            total_cents, balance_cents
+        FROM balanced;
+"""
+    )
+
+
 LATE_MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         7,
@@ -95,30 +154,9 @@ LATE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             created_at TEXT NOT NULL
         );
         CREATE INDEX refunds_invoice_idx ON refunds(invoice_id);
-        DROP VIEW invoice_totals;
-        CREATE VIEW invoice_totals AS
-        WITH line_totals AS (
-            SELECT i.id, i.owner_id, i.status, i.discount_cents, i.tax_rate_bps,
-                COALESCE((SELECT SUM(quantity * unit_cents) FROM invoice_lines
-                          WHERE invoice_id = i.id), 0) AS subtotal_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM payments
-                          WHERE invoice_id = i.id), 0) AS paid_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM credit_notes
-                          WHERE invoice_id = i.id), 0) AS credited_cents,
-                COALESCE((SELECT SUM(amount_cents) FROM refunds
-                          WHERE invoice_id = i.id), 0) AS refunded_cents
-            FROM invoices i
-        ), taxed AS (
-            SELECT *, subtotal_cents - discount_cents AS taxable_cents,
-                CAST(((subtotal_cents - discount_cents) * tax_rate_bps + 5000) / 10000
-                     AS INTEGER) AS tax_cents
-            FROM line_totals
-        )
-        SELECT *, taxable_cents + tax_cents AS total_cents,
-            taxable_cents + tax_cents - credited_cents
-                - (paid_cents - refunded_cents) AS balance_cents
-        FROM taxed;
-        """,
+"""
+        + invoice_totals_ddl(derive_status=False)
+        + """        """,
     ),
     (
         10,

@@ -10,17 +10,21 @@ nobody sent after its window opened is.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
 
-from vetora.common import fetch_dicts
+from vetora.common import fetch_dicts, fetch_results
 from vetora.communication_log import SELECT, STATUSES
 from vetora.communications import PURPOSES
 from vetora.registry import get_owner
+from vetora.results_reporting import (
+    CommunicationSummary,
+    StaleCommunications,
+    communication_from_row,
+)
 from vetora.store import Store
 from vetora.validation import format_instant, parse_instant, require_bounded_int, require_limit
 
 
-def communication_summary(store: Store, *, owner_id: int | None = None) -> dict[str, Any]:
+def communication_summary(store: Store, *, owner_id: int | None = None) -> CommunicationSummary:
     """Counts by purpose and status, grouped in SQL, zeros included."""
     if owner_id is not None:
         get_owner(store, owner_id)
@@ -49,7 +53,7 @@ def stale_queued_communications(
     older_than_hours: int = 48,
     as_of: str | None = None,
     limit: int = 200,
-) -> dict[str, Any]:
+) -> StaleCommunications:
     """Queued past the threshold with any quiet-hours deferral over."""
     require_bounded_int(older_than_hours, field="older than hours", minimum=1, maximum=8760)
     require_limit(limit)
@@ -57,12 +61,13 @@ def stale_queued_communications(
         parse_instant(as_of, field="as of") if as_of is not None else datetime.now(timezone.utc)
     )
     cutoff = format_instant(moment - timedelta(hours=older_than_hours))
-    rows = fetch_dicts(
+    rows = fetch_results(
         store,
         SELECT + " WHERE m.status = 'queued' AND m.created_at <= ?"
         " AND (m.scheduled_after IS NULL OR m.scheduled_after <= ?)"
         " ORDER BY m.created_at, m.id LIMIT ?",
         (cutoff, format_instant(moment), limit),
+        convert=communication_from_row,
     )
     return {
         "as_of": format_instant(moment),

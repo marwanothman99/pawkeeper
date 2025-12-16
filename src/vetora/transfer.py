@@ -60,7 +60,10 @@ recreating them would forge attendance at a client's address and the
 findings recorded there. Euthanasia records, body-care arrangements
 and condolences likewise export for the record only; recreating them
 would forge client consent to a death and the aftercare that
-followed. Import lives in ``vetora.transfer_import``.
+followed. Imaging studies, reports and measurements likewise export
+for the record only; recreating them would forge a clinical report
+and the critical-findings communication behind it. Import lives in
+``vetora.transfer_import``.
 """
 
 from __future__ import annotations
@@ -95,9 +98,10 @@ ENTITY_QUERIES: dict[str, str] = {
     " due_on, administered_by, created_at FROM vaccinations ORDER BY id",
     "price_items": "SELECT id, code, name, unit_cents, active, created_at"
     " FROM price_items ORDER BY id",
-    "invoices": "SELECT id, owner_id, visit_id, appointment_id, boarding_stay_id,"
-    " surgery_case_id, status, discount_cents,"
-    " tax_rate_bps, created_by, issued_by, issued_at, created_at FROM invoices ORDER BY id",
+    "invoices": "SELECT i.id, i.owner_id, i.visit_id, i.appointment_id,"
+    " i.boarding_stay_id, i.surgery_case_id, t.status, i.discount_cents,"
+    " i.tax_rate_bps, i.created_by, i.issued_by, i.issued_at, i.created_at"
+    " FROM invoices i JOIN invoice_totals t ON t.id = i.id ORDER BY i.id",
     "kennels": "SELECT id, branch_id, name, capacity, max_weight_grams, isolation,"
     " created_at FROM kennels ORDER BY id",
     "boarding_stays": "SELECT b.id, b.animal_id, b.kennel_id, k.branch_id, b.starts_at,"
@@ -337,6 +341,17 @@ ENTITY_QUERIES: dict[str, str] = {
     "condolence_communications": "SELECT id, death_record_id,"
     " owner_id, channel, template_ref, sent_at, sent_by, notes,"
     " created_by, created_at FROM condolence_communications ORDER BY id",
+    "imaging_studies": "SELECT id, animal_id, branch_id, visit_id, modality,"
+    " body_region, indication, priority, status, requested_by, requested_at,"
+    " scheduled_at, performed_by, performed_at, sedation_type, sedation_notes,"
+    " external_referral, external_provider, fee_cents, cancel_reason,"
+    " cancelled_at, notes, created_by, created_at FROM imaging_studies ORDER BY id",
+    "imaging_reports": "SELECT id, study_id, reporter_id, reported_at, findings,"
+    " impression, recommendation, critical, critical_communicated_to,"
+    " critical_communicated_at, created_by, created_at"
+    " FROM imaging_reports ORDER BY id",
+    "imaging_measurements": "SELECT id, study_id, label, value, unit, recorded_by,"
+    " recorded_at, created_by, created_at FROM imaging_measurements ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

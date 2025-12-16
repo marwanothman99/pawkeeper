@@ -16,6 +16,7 @@ from typing import TypedDict, cast
 
 from vetora.common import row_converter
 from vetora.money import add_formatted_cents
+from vetora.results import AuditedResult
 
 
 class Insurer(TypedDict):
@@ -27,7 +28,7 @@ class Insurer(TypedDict):
     created_at: str
 
 
-class Policy(TypedDict):
+class Policy(AuditedResult):
     id: int
     insurer_id: int
     insurer_name: str
@@ -47,8 +48,6 @@ class Policy(TypedDict):
     ends_on: str
     status: str
     status_reason: str | None
-    created_by: str
-    created_at: str
 
 
 class PolicyExclusion(TypedDict):

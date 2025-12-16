@@ -237,6 +237,75 @@ recorded before collection. Numeric results are flagged low/high
 against their reference range by derivation, never by hand, and
 `lab abnormal` lists every non-normal result with owner contact.
 
+## imaging
+
+```text
+vetora imaging request --animal-id ID --modality MODALITY
+                       --body-region REGION --indication TEXT
+                       --requested-by STAFF_ID [--branch CODE]
+                       [--visit-id ID] [--priority routine|urgent]
+                       [--requested-at ISO8601]
+                       [--sedation-type none|sedation|general_anaesthesia]
+                       [--sedation-notes TEXT] [--external-referral]
+                       [--external-provider TEXT] [--fee AMOUNT]
+                       [--notes TEXT]
+vetora imaging list [--animal-id ID] [--branch CODE]
+                    [--modality MODALITY] [--status STATUS]
+                    [--priority P] [--limit N]
+vetora imaging show ID
+vetora imaging schedule ID --scheduled-at ISO8601
+vetora imaging perform ID --performed-by STAFF_ID [--performed-at ISO8601]
+vetora imaging cancel ID --reason TEXT [--cancelled-at ISO8601]
+vetora imaging report ID --reporter-id STAFF_ID --findings TEXT
+                      --impression TEXT [--recommendation TEXT]
+                      [--critical] [--reported-at ISO8601]
+vetora imaging measure ID --label TEXT --value N --unit TEXT
+                       --recorded-by STAFF_ID [--recorded-at ISO8601]
+vetora imaging communicate ID --communicated-to TEXT
+                           [--communicated-at ISO8601]
+vetora imaging close ID
+vetora imaging unreported-overdue [--as-of YYYY-MM-DD] [--days N]
+                                  [--limit N]
+vetora imaging critical-uncommunicated [--as-of YYYY-MM-DD] [--limit N]
+vetora imaging turnaround [--branch CODE]
+                          [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora imaging modality-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora imaging branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+```
+
+A study moves `requested -> scheduled -> performed -> reported ->
+closed`, or is cancelled with a reason before it is performed; an
+urgent study may be performed straight from requested, and
+`schedule` reschedules a scheduled study. Modalities are
+`radiography`, `ultrasound`, `ct`, `mri` and `endoscopy`; body
+regions `abdomen`, `thorax`, `head`, `neck`, `spine`, `pelvis`,
+`forelimb`, `hindlimb`, `whole_body` and `other`. The branch
+defaults to the requester's home branch; `--visit-id` must name a
+visit for the same animal; a new request for a deceased animal
+refuses. `--sedation-notes` (the anaesthesia link) is required
+exactly when `--sedation-type` is not `none`, and
+`--external-provider` exactly when `--external-referral` is given.
+No stamp predates the request, the report never predates the
+performance, and the communication never predates the report. The
+report is one row per study, by an active veterinarian;
+measurements (positive value, one label per study) belong to a
+performed, unclosed study. A critical report must be communicated
+(`communicate` records who was told) before `close` succeeds.
+`unreported-overdue` lists performed studies still awaiting a
+report more than `--days` (default 2) after performance, with
+`days_overdue`; `critical-uncommunicated` lists every critical
+report not yet communicated, oldest first. `turnaround` reports
+per-modality counts with request-to-performed and
+performed-to-reported average and median minutes (null when no
+study has reached that step), optionally per branch and period
+judged by the request; the summaries count studies by status with
+critical, unreported and fee totals, zero rows included. In strict
+mode `report` is veterinarian-only and `communicate`
+veterinarian-or-nurse (admin aside); the other mutations are open
+to any registered actor and the lists/summaries are reads. Open
+studies block branch deactivation. Studies, reports and
+measurements export for the record only.
+
 ## price / invoice
 
 ```text
@@ -263,7 +332,10 @@ vetora invoice refund ID --amount DECIMAL --method cash|card|transfer|other
 
 Money is integer USD cents; amounts are exact decimals. Tax is charged
 on the subtotal minus discount, rounded half up to the cent. Statuses:
-`draft -> issued -> partially_paid -> paid`, or `void` while unpaid.
+`draft -> issued -> partially_paid -> paid`, or `void` while unpaid;
+the issued-family status derives from the ledger in the
+`invoice_totals` view (the stored column is only the
+draft/issued/void gate), so it cannot disagree with the balance.
 Segregation of duties: the creator cannot issue or credit, the issuer
 cannot take payments or record refunds. Overpayment is refused;
 payment, credit and refund references are unique. Credit notes reduce

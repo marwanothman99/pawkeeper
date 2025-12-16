@@ -8,32 +8,51 @@ integer cents, with a formatted twin for humans.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
-from vetora.common import row_dict
+from vetora.common import fetch_results
 from vetora.errors import ValidationError
 from vetora.money import format_cents
 from vetora.quality import quality_counts
+from vetora.results_reporting import (
+    ClinicalReport,
+    OperationsSummary,
+    OutstandingBalance,
+    RevenueReport,
+    UtilisationReport,
+    VaccinationReport,
+    diagnosis_count_from_row,
+    kennel_utilisation_from_row,
+    outstanding_balance_from_row,
+    revenue_by_day_from_row,
+    revenue_by_method_from_row,
+    room_utilisation_from_row,
+    treatment_count_from_row,
+    vet_utilisation_from_row,
+)
 from vetora.store import Store
 from vetora.surgery_reporting import surgery_day_counts
 from vetora.vaccinations import vaccinations_due
 from vetora.validation import parse_date, period_bounds, require_limit
 
 
-def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
+def revenue_report(store: Store, *, from_date: str, to_date: str) -> RevenueReport:
     start, end, _days = period_bounds(from_date, to_date)
-    by_method = store.connection.execute(
+    by_method = fetch_results(
+        store,
         "SELECT method, COUNT(*) AS payments, SUM(amount_cents) AS amount_cents"
         " FROM payments WHERE paid_at >= ? AND paid_at < ?"
         " GROUP BY method ORDER BY method",
         (start, end),
-    ).fetchall()
-    by_day = store.connection.execute(
+        convert=revenue_by_method_from_row,
+    )
+    by_day = fetch_results(
+        store,
         "SELECT substr(paid_at, 1, 10) AS day, COUNT(*) AS payments,"
         " SUM(amount_cents) AS amount_cents FROM payments"
         " WHERE paid_at >= ? AND paid_at < ? GROUP BY day ORDER BY day",
         (start, end),
-    ).fetchall()
+        convert=revenue_by_day_from_row,
+    )
     total_row = store.connection.execute(
         "SELECT COALESCE(SUM(amount_cents), 0) AS total_cents FROM payments"
         " WHERE paid_at >= ? AND paid_at < ?",
@@ -55,19 +74,16 @@ def revenue_report(store: Store, *, from_date: str, to_date: str) -> dict[str, A
         "refunded": format_cents(refunded),
         "net_cents": total - refunded,
         "net": format_cents(total - refunded),
-        "by_method": [
-            {**row_dict(row), "amount": format_cents(int(row["amount_cents"]))} for row in by_method
-        ],
-        "by_day": [
-            {**row_dict(row), "amount": format_cents(int(row["amount_cents"]))} for row in by_day
-        ],
+        "by_method": by_method,
+        "by_day": by_day,
     }
 
 
-def outstanding_balances(store: Store, *, limit: int = 100) -> list[dict[str, Any]]:
+def outstanding_balances(store: Store, *, limit: int = 100) -> list[OutstandingBalance]:
     """Owners who owe money on issued invoices, largest balance first."""
     require_limit(limit)
-    rows = store.connection.execute(
+    return fetch_results(
+        store,
         "SELECT o.id AS owner_id, o.full_name AS owner_name, o.email AS owner_email,"
         " COUNT(*) AS open_invoices, SUM(t.balance_cents) AS balance_cents"
         " FROM invoice_totals t JOIN owners o ON o.id = t.owner_id"
@@ -75,13 +91,14 @@ def outstanding_balances(store: Store, *, limit: int = 100) -> list[dict[str, An
         " GROUP BY o.id, o.full_name, o.email"
         " HAVING balance_cents > 0 ORDER BY balance_cents DESC, o.id LIMIT ?",
         (limit,),
-    ).fetchall()
-    return [{**row_dict(row), "balance": format_cents(int(row["balance_cents"]))} for row in rows]
+        convert=outstanding_balance_from_row,
+    )
 
 
-def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
+def utilisation_report(store: Store, *, from_date: str, to_date: str) -> UtilisationReport:
     start, end, days = period_bounds(from_date, to_date)
-    vets = store.connection.execute(
+    vets = fetch_results(
+        store,
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
         " br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
@@ -96,8 +113,10 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
         " WHERE s.role = 'veterinarian'"
         " GROUP BY s.id, s.full_name, br.code ORDER BY s.full_name, s.id",
         (start, end),
-    ).fetchall()
-    rooms = store.connection.execute(
+        convert=vet_utilisation_from_row,
+    )
+    rooms = fetch_results(
+        store,
         "SELECT r.id AS room_id, r.name AS room_name, r.kind, br.code AS branch_code,"
         " COUNT(ap.id) AS appointments,"
         " COALESCE(SUM(CAST(ROUND((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440)"
@@ -108,8 +127,10 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
         "   AND ap.status IN ('booked', 'checked_in', 'completed')"
         " GROUP BY r.id, r.name, r.kind, br.code ORDER BY br.code, r.name, r.id",
         (start, end),
-    ).fetchall()
-    kennels = store.connection.execute(
+        convert=room_utilisation_from_row,
+    )
+    kennels = fetch_results(
+        store,
         "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
         " br.code AS branch_code,"
         " COUNT(b.id) AS stays,"
@@ -122,48 +143,53 @@ def utilisation_report(store: Store, *, from_date: str, to_date: str) -> dict[st
         "   AND b.starts_at < ? AND b.ends_at > ?"
         " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
         (end, start, end, start),
-    ).fetchall()
+        convert=kennel_utilisation_from_row,
+    )
     return {
         "from": from_date,
         "to": to_date,
         "days": days,
-        "by_veterinarian": [row_dict(row) for row in vets],
-        "by_room": [row_dict(row) for row in rooms],
-        "by_kennel": [row_dict(row) for row in kennels],
+        "by_veterinarian": vets,
+        "by_room": rooms,
+        "by_kennel": kennels,
     }
 
 
-def clinical_report(store: Store, *, from_date: str, to_date: str) -> dict[str, Any]:
+def clinical_report(store: Store, *, from_date: str, to_date: str) -> ClinicalReport:
     start, end, _days = period_bounds(from_date, to_date)
     visits = store.connection.execute(
         "SELECT status, COUNT(*) AS total FROM visits"
         " WHERE started_at >= ? AND started_at < ? GROUP BY status ORDER BY status",
         (start, end),
     ).fetchall()
-    diagnoses = store.connection.execute(
+    diagnoses = fetch_results(
+        store,
         "SELECT d.code, COUNT(*) AS total FROM diagnoses d"
         " JOIN visits v ON v.id = d.visit_id"
         " WHERE v.started_at >= ? AND v.started_at < ?"
         " GROUP BY d.code ORDER BY total DESC, d.code LIMIT 20",
         (start, end),
-    ).fetchall()
-    treatments = store.connection.execute(
+        convert=diagnosis_count_from_row,
+    )
+    treatments = fetch_results(
+        store,
         "SELECT t.kind, t.status, COUNT(*) AS total, SUM(t.quantity) AS quantity"
         " FROM treatments t JOIN visits v ON v.id = t.visit_id"
         " WHERE v.started_at >= ? AND v.started_at < ?"
         " GROUP BY t.kind, t.status ORDER BY t.kind, t.status",
         (start, end),
-    ).fetchall()
+        convert=treatment_count_from_row,
+    )
     return {
         "from": from_date,
         "to": to_date,
         "visits_by_status": {row["status"]: int(row["total"]) for row in visits},
-        "top_diagnoses": [row_dict(row) for row in diagnoses],
-        "treatments": [row_dict(row) for row in treatments],
+        "top_diagnoses": diagnoses,
+        "treatments": treatments,
     }
 
 
-def vaccination_report(store: Store, *, on_date: str, within_days: int = 30) -> dict[str, Any]:
+def vaccination_report(store: Store, *, on_date: str, within_days: int = 30) -> VaccinationReport:
     today = parse_date(on_date, field="on date")
     if within_days < 0:
         raise ValidationError("within days must not be negative")
@@ -184,7 +210,7 @@ def vaccination_report(store: Store, *, on_date: str, within_days: int = 30) -> 
     }
 
 
-def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
+def operations_summary(store: Store, *, on_date: str) -> OperationsSummary:
     """One-screen daily summary: appointments, boarding, money, stock."""
     day_start, day_end, _days = period_bounds(on_date, on_date)
     appointments = store.connection.execute(
@@ -224,6 +250,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         " AND ends_on >= ? AND ends_on <= date(?, '+30 days')",
         (on_date, on_date),
     ).fetchone()
+    quality = quality_counts(store, as_of=day_end)
     controlled_row = store.connection.execute(
         "SELECT"
         " (SELECT COUNT(*) FROM controlled_investigations"
@@ -252,5 +279,7 @@ def operations_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         **surgery_day_counts(store, day_start=day_start, day_end=day_end),
         # Quality judged at the end of the summary day, so a summary
         # for a past date reports the staleness that date had reached.
-        **quality_counts(store, as_of=day_end),
+        "quality_error_count": quality["quality_error_count"],
+        "quality_warning_count": quality["quality_warning_count"],
+        "quality_info_count": quality["quality_info_count"],
     }

@@ -84,7 +84,7 @@ def finance_candidates(store: Store, animal: dict[str, Any]) -> list[Candidate]:
         )
     invoices = rows(
         store,
-        "SELECT i.*, t.total_cents, s.branch_id FROM invoices i"
+        "SELECT i.*, t.status AS derived_status, t.total_cents, s.branch_id FROM invoices i"
         " JOIN invoice_totals t ON t.id = i.id"
         " LEFT JOIN visits v ON v.id = i.visit_id"
         " LEFT JOIN staff s ON s.id = v.veterinarian_id"
@@ -109,7 +109,7 @@ def finance_candidates(store: Store, animal: dict[str, Any]) -> list[Candidate]:
             extension("discount-cents", int(invoice["discount_cents"])),
             extension("tax-rate-bps", int(invoice["tax_rate_bps"])),
             extension("total-cents", int(invoice["total_cents"])),
-            extension("vetora-status", invoice["status"]),
+            extension("vetora-status", invoice["derived_status"]),
         ]
         if invoice["issued_by"]:
             ext.append(extension("issued-by", invoice["issued_by"]))
@@ -120,7 +120,7 @@ def finance_candidates(store: Store, animal: dict[str, Any]) -> list[Candidate]:
         resource = build_resource(
             "Invoice",
             invoice["id"],
-            status=invoice["status"],
+            status=invoice["derived_status"],
             subject=patient_ref(animal_id),
             account=reference("RelatedPerson", animal["owner_id"]),
             date=invoice["created_at"],

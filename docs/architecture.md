@@ -25,8 +25,10 @@ standard library.
    approval segregation, overtime flags and exact gross export),
    `procurement_queries.py` (purchase-order reads and SQL totals), `clinical.py` (visits, diagnoses, treatments) and
    `vaccinations.py` (doses and booster due dates), `prices.py` and
-   `billing.py` (price list, invoices, payments, segregation of
-   duties; totals derived in SQL, never stored) and `boarding.py`
+   `billing.py` / `payments.py` (price list, invoices, payments,
+   segregation of duties; totals and the issued-family status
+   derived in the `invoice_totals` view, never stored - the stored
+   column is only the draft/issued/void gate) and `boarding.py`
    (kennels, stays, capacity/species/weight conflict rules),
    `hospital.py` / `hospital_lifecycle.py` /
    `hospital_observations.py` / `hospital_fluids.py` /
@@ -42,7 +44,13 @@ standard library.
    bookings share), `home_visits.py` / `home_visit_lifecycle.py` /
    `home_visit_reporting.py` (home visits to clients' animals, the
    depart/arrive/complete lifecycle with its outcome record, and
-   per-staff/per-branch workload), `end_of_life.py` /
+   per-staff/per-branch workload), `imaging.py` / `imaging_reports.py` /
+   `imaging_reporting.py` (diagnostic imaging studies - modality,
+   body region, sedation and external-referral links, the
+   requested/scheduled/performed/reported/closed lifecycle, one
+   veterinarian report per study, critical findings communicated
+   before closing, measurements, turnaround averages/medians in
+   SQL, overdue and summary reporting), `end_of_life.py` /
    `body_care.py` / `condolences.py` /
    `end_of_life_reporting.py` (the euthanasia record as the death
    record - consent before the act, one per animal, deceased derived
@@ -91,7 +99,7 @@ standard library.
    boarding, grooming/daycare, nutrition, dental, chronic-care,
    preventive-wellness, inpatient-hospitalisation, reproduction,
    behaviour, home-visit, end-of-life, surgery, insurance, branch,
-   inventory/stock and laboratory domains
+   inventory/stock, laboratory and diagnostic-imaging domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -101,7 +109,8 @@ standard library.
    `migrations_procurement.py` 25, `migrations_payroll.py` 26, `migrations_dental.py` 27,
    `migrations_chronic.py` 28, `migrations_wellness.py` 29,
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
-   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35);
+   `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35,
+   `migrations_imaging.py` 36);
    shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
@@ -153,7 +162,10 @@ their composites), `results_home_visits.py` the home visit shapes
 branch/provider/manner summaries), `results_inventory.py` the
 inventory shapes (`Medicine`, `MedicineBatch`, `StockMovement`,
 `StockCount` and their composites), `results_lab.py` the
-laboratory shapes (`LabOrder`, `LabResult`, `AbnormalResult`) and
+laboratory shapes (`LabOrder`, `LabResult`, `AbnormalResult`),
+`results_imaging.py` the imaging shapes (`ImagingStudy`,
+`ImagingReport`, `ImagingMeasurement`, the overdue/critical lists,
+turnaround and the modality/branch summaries) and
 `results_surgery.py` the surgery shapes (`SurgeryProcedure`,
 `SurgeryCase` with its derived checklist shape)
 `results_insurance.py` the insurance shapes (`Insurer`,
@@ -281,5 +293,11 @@ for local accountability, not authentication (see `SECURITY.md`).
   the rate in force per work date rounded half-up per person, a
   missing rate makes the report partial and export refuse, and
   locking follows export so the file matches a frozen record.
+- Imaging: a study's status/stamp correspondence is checked in the
+  schema as well as the domain; a critical report cannot close
+  uncommunicated, and turnaround medians are window-function SQL,
+  never a Python sort over loaded rows. Invoice status derives in
+  `invoice_totals` from balance and net payments; no writer
+  maintains a stored copy of the issued-family derivation.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

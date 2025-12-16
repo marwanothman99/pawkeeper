@@ -31,7 +31,14 @@ from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
 from vetora.body_care import STATUSES as BODY_CARE_STATUSES
-from vetora.common import count_columns, fetch_limited, fetch_overdue, fetch_results
+from vetora.common import (
+    count_columns,
+    dimension_rows,
+    fetch_limited,
+    fetch_overdue,
+    fetch_results,
+    without_working_column,
+)
 from vetora.death import MANNERS
 from vetora.registry import get_animal
 from vetora.results_end_of_life import (
@@ -88,12 +95,7 @@ def _overdue(
         due_field="due_on",
         field="due on",
     )
-    # ``due_on`` was the overdue arithmetic's working column, not
-    # part of the arrangement shape presented to callers.
-    return [
-        cast(OverdueBodyCare, {key: value for key, value in row.items() if key != "due_on"})
-        for row in rows
-    ]
+    return cast(list[OverdueBodyCare], without_working_column(rows, "due_on"))
 
 
 def collection_overdue(
@@ -189,9 +191,7 @@ def death_summary(
 ) -> list[DeathSummaryRow]:
     """Deaths per branch and manner, zero rows included, main first."""
     start, end = optional_period_bounds(from_date, to_date)
-    manners = " UNION ALL ".join(
-        f"SELECT {index} AS ord, '{manner}' AS manner" for index, manner in enumerate(MANNERS)
-    )
+    manners = dimension_rows(MANNERS, "manner")
     return fetch_results(
         store,
         # Manner literals are the closed MANNERS tuple, never input.

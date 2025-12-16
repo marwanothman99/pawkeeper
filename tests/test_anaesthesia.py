@@ -22,6 +22,7 @@ from vetora.inventory import create_medicine, get_medicine
 from vetora.invoice_drafts import invoice_from_surgery
 from vetora.prices import create_price_item
 from vetora.registry import create_animal
+from vetora.results_surgery import AnaesthesiaDrug
 from vetora.stock import receive_stock
 from vetora.stock_ledger import controlled_register
 from vetora.store import Store
@@ -71,6 +72,7 @@ def test_plan_refuses_missing_weight_until_recorded(store: Store, theatre: dict[
         dose_mg_per_kg="0.1",
         concentration_mg_per_ml="10",
     )
+    assert set(drug) == set(AnaesthesiaDrug.__annotations__)
     assert drug["planned_dose_mg"] == "0.3333"
     assert drug["planned_volume_ml"] == "0.033"
     with pytest.raises(ValidationError, match="plain decimal"):

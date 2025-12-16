@@ -1,9 +1,10 @@
 """Data-quality checks over billing and insurance.
 
 Money checks recompute from the ledger rows in SQL (the
-``invoice_totals`` view already derives totals from lines, payments,
-credits and refunds, so a stored status that disagrees with the
-derived balance is exactly the inconsistency worth naming). Claim
+``invoice_totals`` view derives totals and the issued-family status
+from lines, payments, credits and refunds, so money recorded
+against a draft or void invoice - the two stored lifecycle gates -
+is exactly the inconsistency worth naming). Claim
 checks name lines, payouts and totals that disagree with the invoice
 rows they claim against.
 """
@@ -76,17 +77,15 @@ CHECKS: tuple[CheckSpec, ...] = (
         code="invoice_status_balance_mismatch",
         severity="error",
         entity="invoice",
-        description="Stored invoice status disagrees with the derived balance",
+        description="Money recorded against a draft or void invoice",
         sql=(
             "SELECT id AS entity_id,"
-            " 'status ' || status || ' but balance is ' || balance_cents"
-            " || 'c of ' || total_cents || 'c' AS detail, NULL AS branch_id"
-            " FROM invoice_totals WHERE :branch_id IS NULL AND ("
-            " (status = 'paid' AND balance_cents != 0)"
-            " OR (status = 'issued' AND total_cents > 0 AND balance_cents = 0)"
-            " OR (status = 'partially_paid'"
-            "     AND (balance_cents <= 0 OR balance_cents >= total_cents))"
-            " OR (status = 'draft' AND paid_cents > 0))"
+            " 'status ' || status || ' but paid is ' || paid_cents"
+            " || 'c, credited ' || credited_cents || 'c, refunded '"
+            " || refunded_cents || 'c' AS detail, NULL AS branch_id"
+            " FROM invoice_totals WHERE :branch_id IS NULL"
+            " AND status IN ('draft', 'void')"
+            " AND (paid_cents > 0 OR credited_cents > 0 OR refunded_cents > 0)"
             " ORDER BY id"
         ),
     ),

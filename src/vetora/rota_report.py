@@ -21,12 +21,21 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, time, timedelta, timezone
-from typing import Any
+from typing import TypedDict
 
 from vetora.branches import branch_filter_id, list_branches
-from vetora.common import fetch_dicts
+from vetora.common import fetch_results
 from vetora.registry import STAFF_ROLES
 from vetora.results_branches import Branch
+from vetora.results_workforce import (
+    CoverageDay,
+    CoverageReport,
+    DayWithoutVet,
+    ShiftRow,
+    StaffHours,
+    StaffHoursReport,
+    shift_from_row,
+)
 from vetora.rota import OVERTIME_WEEKLY_MINUTES, week_start_for
 from vetora.store import Store
 from vetora.validation import format_instant, parse_date, parse_instant, period_bounds
@@ -37,8 +46,8 @@ CLOSE_HOUR = 20
 
 def _shifts_overlapping(
     store: Store, start: str, end: str, branch_id: int | None, statuses: tuple[str, ...]
-) -> list[dict[str, Any]]:
-    return fetch_dicts(
+) -> list[ShiftRow]:
+    return fetch_results(
         store,
         "SELECT sh.staff_id, s.full_name AS staff_name, sh.branch_id,"
         " b.code AS branch_code, sh.role_on_shift, sh.starts_at, sh.ends_at, sh.status"
@@ -49,14 +58,15 @@ def _shifts_overlapping(
         " AND (? IS NULL OR sh.branch_id = ?)"
         " ORDER BY b.code, sh.starts_at, sh.id",
         (json.dumps(list(statuses)), end, start, branch_id, branch_id),
+        convert=shift_from_row,
     )
 
 
 def _clip_minutes(
-    shift: dict[str, Any], lo: datetime, hi: datetime
+    shift: ShiftRow, lo: datetime, hi: datetime
 ) -> tuple[datetime, datetime, int] | None:
-    start = max(parse_instant(str(shift["starts_at"]), field="starts at"), lo)
-    end = min(parse_instant(str(shift["ends_at"]), field="ends at"), hi)
+    start = max(parse_instant(shift["starts_at"], field="starts at"), lo)
+    end = min(parse_instant(shift["ends_at"], field="ends at"), hi)
     if end <= start:
         return None
     return start, end, int((end - start).total_seconds() // 60)
@@ -87,7 +97,7 @@ def coverage_report(
     from_date: str,
     to_date: str,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> CoverageReport:
     start_text, end_text, days = period_bounds(from_date, to_date)
     branch_id = branch_filter_id(store, branch)
     branches = [
@@ -95,13 +105,13 @@ def coverage_report(
     ]
     shifts = _shifts_overlapping(store, start_text, end_text, branch_id, ("published", "completed"))
     first_day = parse_instant(start_text, field="from date")
-    report_days: list[dict[str, Any]] = []
+    report_days: list[CoverageDay] = []
     for site in branches:
         site_shifts = [shift for shift in shifts if shift["branch_id"] == site["id"]]
         for offset in range(days):
             day = first_day + timedelta(days=offset)
             report_days.append(_coverage_day(site, site_shifts, day))
-    without_vet = [
+    without_vet: list[DayWithoutVet] = [
         {"branch_code": item["branch_code"], "date": item["date"]}
         for item in report_days
         if item["staff_by_role"]["veterinarian"] == 0
@@ -112,11 +122,11 @@ def coverage_report(
         "operating_window": {"opens": f"{OPEN_HOUR:02d}:00", "closes": f"{CLOSE_HOUR:02d}:00"},
         "days": report_days,
         "days_without_vet": without_vet,
-        "total_vet_gap_minutes": sum(int(item["vet_gap_minutes"]) for item in report_days),
+        "total_vet_gap_minutes": sum(item["vet_gap_minutes"] for item in report_days),
     }
 
 
-def _coverage_day(site: Branch, shifts: list[dict[str, Any]], day: datetime) -> dict[str, Any]:
+def _coverage_day(site: Branch, shifts: list[ShiftRow], day: datetime) -> CoverageDay:
     day_end = day + timedelta(days=1)
     minutes = dict.fromkeys(STAFF_ROLES, 0)
     people: dict[str, set[int]] = {role: set() for role in STAFF_ROLES}
@@ -127,9 +137,9 @@ def _coverage_day(site: Branch, shifts: list[dict[str, Any]], day: datetime) -> 
         if clipped is None:
             continue
         start, end, length = clipped
-        role = str(shift["role_on_shift"])
+        role = shift["role_on_shift"]
         minutes[role] += length
-        people[role].add(int(shift["staff_id"]))
+        people[role].add(shift["staff_id"])
         count += 1
         if role == "veterinarian":
             vet_intervals.append((start, end))
@@ -145,9 +155,18 @@ def _coverage_day(site: Branch, shifts: list[dict[str, Any]], day: datetime) -> 
     }
 
 
+class _HoursAccumulator(TypedDict):
+    staff_id: int
+    staff_name: str
+    role: str
+    shifts: int
+    minutes: int
+    branches: set[str]
+
+
 def staff_hours_report(
     store: Store, *, week_start: str, branch: str | int | None = None
-) -> dict[str, Any]:
+) -> StaffHoursReport:
     """Rostered minutes and overtime per person for one ISO week."""
     monday = week_start_for(parse_date(week_start, field="week start"))
     lo = datetime.combine(monday, time.min, tzinfo=timezone.utc)
@@ -160,15 +179,15 @@ def staff_hours_report(
         branch_id,
         ("planned", "published", "completed"),
     )
-    per_staff: dict[int, dict[str, Any]] = {}
+    per_staff: dict[int, _HoursAccumulator] = {}
     for shift in shifts:
         clipped = _clip_minutes(shift, lo, hi)
         if clipped is None:
             continue
         entry = per_staff.setdefault(
-            int(shift["staff_id"]),
+            shift["staff_id"],
             {
-                "staff_id": int(shift["staff_id"]),
+                "staff_id": shift["staff_id"],
                 "staff_name": shift["staff_name"],
                 "role": shift["role_on_shift"],
                 "shifts": 0,
@@ -178,23 +197,25 @@ def staff_hours_report(
         )
         entry["shifts"] += 1
         entry["minutes"] += clipped[2]
-        entry["branches"].add(str(shift["branch_code"]))
-    staff = []
-    for entry in sorted(
-        per_staff.values(), key=lambda item: (item["staff_name"], item["staff_id"])
-    ):
-        minutes = int(entry["minutes"])
-        staff.append(
-            {
-                **entry,
-                "branches": sorted(entry["branches"]),
-                "overtime_minutes": max(0, minutes - OVERTIME_WEEKLY_MINUTES),
-            }
+        entry["branches"].add(shift["branch_code"])
+    staff: list[StaffHours] = [
+        {
+            "staff_id": entry["staff_id"],
+            "staff_name": entry["staff_name"],
+            "role": entry["role"],
+            "shifts": entry["shifts"],
+            "minutes": entry["minutes"],
+            "branches": sorted(entry["branches"]),
+            "overtime_minutes": max(0, entry["minutes"] - OVERTIME_WEEKLY_MINUTES),
+        }
+        for entry in sorted(
+            per_staff.values(), key=lambda item: (item["staff_name"], item["staff_id"])
         )
+    ]
     return {
         "week_start": monday.isoformat(),
         "overtime_threshold_minutes": OVERTIME_WEEKLY_MINUTES,
         "staff": staff,
-        "total_minutes": sum(int(item["minutes"]) for item in staff),
-        "total_overtime_minutes": sum(int(item["overtime_minutes"]) for item in staff),
+        "total_minutes": sum(item["minutes"] for item in staff),
+        "total_overtime_minutes": sum(item["overtime_minutes"] for item in staff),
     }

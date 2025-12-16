@@ -602,7 +602,7 @@ def test_export_health_and_migration_35(
     record = death(store, clinic)
     arrange(store, record["id"])
     send_condolence(store, clinic, record["id"])
-    assert store.schema_version == 35
+    assert store.schema_version == 36
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["euthanasia_records"] == 1
@@ -622,7 +622,7 @@ def test_export_health_and_migration_35(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 34))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 35
+        assert upgraded.schema_version == 36
         assert {
             "euthanasia_records",
             "death_records",

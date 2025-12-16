@@ -14,9 +14,10 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
+from vetora.results import AuditedResult
 
 
-class ChronicCondition(TypedDict):
+class ChronicCondition(AuditedResult):
     id: int
     animal_id: int
     animal_name: str
@@ -36,8 +37,6 @@ class ChronicCondition(TypedDict):
     review_interval_days: int
     next_review_on: str
     notes: str | None
-    created_by: str
-    created_at: str
 
 
 class ReviewDueCondition(ChronicCondition):
@@ -65,7 +64,7 @@ class MonitoringReading(_ConditionRecord):
     in_target: bool | None
 
 
-class MedicationSchedule(TypedDict):
+class MedicationSchedule(AuditedResult):
     id: int
     condition_id: int
     medicine_id: int | None
@@ -77,8 +76,6 @@ class MedicationSchedule(TypedDict):
     status: str
     prescribed_by: int
     prescribed_by_name: str
-    created_by: str
-    created_at: str
 
 
 class AdherenceLog(TypedDict):

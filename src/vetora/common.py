@@ -276,6 +276,16 @@ def with_days_overdue(rows: list[Any], today: date, *, due_field: str, field: st
     ]
 
 
+def without_working_column(rows: list[Any], column: str) -> list[Any]:
+    """Rows without the working column their SQL computed for ordering.
+
+    Overdue lists compute a ``due_on`` (or similar) in SQL purely for
+    the days-overdue arithmetic; it is not part of the shape presented
+    to callers, so it is stripped in one place rather than per list.
+    """
+    return [{key: value for key, value in row.items() if key != column} for row in rows]
+
+
 def fetch_overdue(
     store: Store,
     sql: str,
@@ -333,6 +343,20 @@ def result_getter(
         )
 
     return get
+
+
+def dimension_rows(values: tuple[str, ...], column: str) -> str:
+    """A zero-row dimension SELECT over a closed value tuple, in one place.
+
+    Each value becomes ``SELECT <index> AS ord, '<value>' AS <column>``
+    unioned in tuple order, so a summary cross-joined against it lists
+    every value - zeroes included - in declaration order. Values and
+    column are closed literals from the caller (a domain tuple), never
+    input.
+    """
+    return " UNION ALL ".join(
+        f"SELECT {index} AS ord, '{value}' AS {column}" for index, value in enumerate(values)
+    )
 
 
 def count_columns(alias: str, column: str, pairs: tuple[tuple[str, str], ...]) -> str:

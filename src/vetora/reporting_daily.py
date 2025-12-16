@@ -9,15 +9,20 @@ commands. Both are set-based SQL; nothing loads whole tables.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_dicts
+from vetora.common import fetch_results
+from vetora.results_reporting import (
+    DailySummary,
+    KennelOccupancy,
+    daily_vet_from_row,
+    kennel_occupancy_from_row,
+)
 from vetora.store import Store
 from vetora.validation import format_instant, utc_midnight
 
 
-def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
+def daily_summary(store: Store, *, on_date: str) -> DailySummary:
     """Counts by status and booked minutes per veterinarian for one UTC day."""
     start = utc_midnight(on_date)
     day_start, day_end = format_instant(start), format_instant(start + timedelta(days=1))
@@ -26,7 +31,8 @@ def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         " WHERE starts_at >= ? AND starts_at < ? GROUP BY status ORDER BY status",
         (day_start, day_end),
     ).fetchall()
-    vet_rows = store.connection.execute(
+    vet_rows = fetch_results(
+        store,
         "SELECT s.id AS veterinarian_id, s.full_name AS veterinarian_name,"
         " COUNT(*) AS appointments,"
         " SUM(CAST(ROUND((julianday(ap.ends_at) - julianday(ap.starts_at)) * 1440) AS INTEGER))"
@@ -36,23 +42,24 @@ def daily_summary(store: Store, *, on_date: str) -> dict[str, Any]:
         " AND ap.status IN ('booked', 'checked_in', 'completed')"
         " GROUP BY s.id, s.full_name ORDER BY s.full_name, s.id",
         (day_start, day_end),
-    ).fetchall()
+        convert=daily_vet_from_row,
+    )
     return {
         "date": on_date,
         "by_status": {row["status"]: int(row["total"]) for row in status_rows},
-        "by_veterinarian": [dict(row) for row in vet_rows],
+        "by_veterinarian": vet_rows,
     }
 
 
 def occupancy(
     store: Store, *, on_date: str, branch: str | int | None = None
-) -> list[dict[str, Any]]:
+) -> list[KennelOccupancy]:
     """Animals present per kennel on one UTC date, grouped in SQL."""
     start = utc_midnight(on_date)
     day_start = format_instant(start)
     day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_dicts(
+    return fetch_results(
         store,
         "SELECT k.id AS kennel_id, k.name AS kennel_name, k.capacity,"
         " br.code AS branch_code, COUNT(b.id) AS animals_present"
@@ -63,4 +70,5 @@ def occupancy(
         " WHERE (? IS NULL OR k.branch_id = ?)"
         " GROUP BY k.id, k.name, k.capacity, br.code ORDER BY br.code, k.name, k.id",
         (day_end, day_start, branch_id, branch_id),
+        convert=kennel_occupancy_from_row,
     )

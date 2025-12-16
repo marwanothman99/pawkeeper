@@ -25,11 +25,36 @@ from typing import TypedDict
 from vetora.common import row_converter
 
 
-class BranchResult(TypedDict):
+class BranchCodeResult(TypedDict):
+    """The branch code a branch-scoped result carries."""
+
+    branch_code: str
+
+
+class BranchResult(BranchCodeResult):
     """The branch a branch-scoped result belongs to."""
 
     branch_id: int
-    branch_code: str
+
+
+class StaffResult(TypedDict):
+    """The staff member a staff-scoped result names."""
+
+    staff_id: int
+    staff_name: str
+
+
+class DatedResult(TypedDict):
+    """A result row naming the calendar date it describes."""
+
+    date: str
+
+
+PeriodResult = TypedDict(
+    "PeriodResult",
+    {"from": str, "to": str},
+)
+"""The inclusive date period a period report covers."""
 
 
 class Owner(TypedDict):

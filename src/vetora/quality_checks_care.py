@@ -88,6 +88,53 @@ CHECKS: tuple[CheckSpec, ...] = (
         ),
     ),
     CheckSpec(
+        code="imaging_visit_mismatch",
+        severity="error",
+        entity="imaging_study",
+        description="Imaging studies linked to a visit for a different animal",
+        branch_scoped=True,
+        sql=(
+            "SELECT s.id AS entity_id,"
+            " 'study animal disagrees with visit ' || v.id AS detail,"
+            " s.branch_id AS branch_id FROM imaging_studies s"
+            " JOIN visits v ON v.id = s.visit_id"
+            " WHERE v.animal_id != s.animal_id"
+            " AND (:branch_id IS NULL OR s.branch_id = :branch_id) ORDER BY s.id"
+        ),
+    ),
+    CheckSpec(
+        code="imaging_unreported_overdue",
+        severity="warning",
+        entity="imaging_study",
+        description="Imaging studies performed more than two days ago without a report",
+        branch_scoped=True,
+        sql=(
+            "SELECT s.id AS entity_id,"
+            " s.modality || ' study performed ' || s.performed_at"
+            " || ' still unreported' AS detail,"
+            " s.branch_id AS branch_id FROM imaging_studies s"
+            " WHERE s.status = 'performed' AND s.performed_at < :imaging_before"
+            " AND (:branch_id IS NULL OR s.branch_id = :branch_id) ORDER BY s.id"
+        ),
+    ),
+    CheckSpec(
+        code="imaging_critical_uncommunicated",
+        severity="error",
+        entity="imaging_study",
+        description="Critical imaging findings not yet communicated",
+        branch_scoped=True,
+        sql=(
+            "SELECT s.id AS entity_id,"
+            " 'critical ' || s.modality || ' report at ' || r.reported_at"
+            " || ' not communicated' AS detail,"
+            " s.branch_id AS branch_id FROM imaging_studies s"
+            " JOIN imaging_reports r ON r.study_id = s.id"
+            " WHERE r.critical = 1 AND r.critical_communicated_at IS NULL"
+            " AND r.reported_at <= :now"
+            " AND (:branch_id IS NULL OR s.branch_id = :branch_id) ORDER BY s.id"
+        ),
+    ),
+    CheckSpec(
         code="surgery_scheduled_past",
         severity="warning",
         entity="surgery_case",
