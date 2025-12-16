@@ -1,13 +1,12 @@
 """Surgery observations: vitals timeline, trend summary, complications.
 
 Vitals are range-checked per metric at record time and summarised in
-SQL (min/max/latest per metric), never by loading the timeline into
+SQL (first/latest/min/max/average per metric), never by loading the timeline into
 Python. Temperature is stored as exact tenths of a degree.
 """
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 
 from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT
@@ -25,15 +24,16 @@ from vetora.results_surgery import drug_from_row
 from vetora.store import Store
 from vetora.surgery import get_case
 from vetora.validation import (
-    format_decimal,
     format_instant,
     instant_or_now,
     parse_instant,
     parse_temperature_tenths,
     require_actor,
+    require_blood_pressure,
     require_choice,
     require_text,
     require_vitals,
+    temperature_c_text,
 )
 
 
@@ -60,8 +60,7 @@ def record_vitals(
         "diastolic_bp": diastolic_bp,
     }
     require_vitals(values)
-    if systolic_bp is not None and diastolic_bp is not None and systolic_bp <= diastolic_bp:
-        raise ValidationError("systolic blood pressure must exceed diastolic")
+    require_blood_pressure(systolic_bp, diastolic_bp)
     tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
     if all(value is None for value in values.values()) and tenths is None:
         raise ValidationError("record at least one vital sign")
@@ -96,8 +95,7 @@ def record_vitals(
 
 def _vitals_row(row: Any) -> dict[str, Any]:
     vitals = row_dict(row)
-    tenths = vitals.pop("temperature_c_tenths")
-    vitals["temperature_c"] = format_decimal(Decimal(int(tenths)) / 10) if tenths else None
+    vitals["temperature_c"] = temperature_c_text(vitals.pop("temperature_c_tenths"))
     return vitals
 
 
@@ -113,7 +111,7 @@ _get_vitals = result_getter(
 
 
 def vitals_trend(store: Store, case_id: int) -> dict[str, Any]:
-    """Min/max/latest per metric, aggregated in SQL over the timeline."""
+    """First/latest/min/max/average per metric, aggregated in SQL."""
     get_case(store, case_id)
     metrics = (
         ("heart_rate_bpm", "heart_rate_bpm", 1),

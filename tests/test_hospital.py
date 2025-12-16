@@ -250,7 +250,14 @@ def test_observation_window_bounds_and_trend(store: Store, clinic: dict[str, int
     )
     trend = observation_trend(store, admission_id=admission["id"])
     assert trend["observations"] == 2
-    assert trend["temperature_c"] == {"min": "38.5", "max": "39.1", "count": 2, "latest": "39.1"}
+    assert trend["temperature_c"] == {
+        "first": "38.5",
+        "latest": "39.1",
+        "min": "38.5",
+        "max": "39.1",
+        "avg": 38.8,
+        "count": 2,
+    }
     assert trend["pain_score"]["latest"] == 2
     assert trend["latest_recorded_at"] == "2026-02-27T14:00:00Z"
     assert [c["heart_rate"] for c in list_observations(store, admission_id=admission["id"])] == [

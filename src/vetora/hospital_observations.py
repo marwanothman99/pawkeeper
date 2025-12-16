@@ -6,7 +6,7 @@ Vitals share the surgery timeline's physiological bounds (see
 ``validation.VITAL_RANGES``), temperature is stored as exact tenths,
 pain is scored 0-10, and at least one clinical field must be
 charted - a note alone is not an observation. The trend summarises
-min/max/count/latest per metric in SQL through the shared
+first/latest/min/max/average/count per metric in SQL through the shared
 ``metric_trend``.
 """
 
@@ -21,6 +21,7 @@ from vetora.registry import require_active_staff
 from vetora.results_hospital import ObservationChart, observation_from_row
 from vetora.store import Store
 from vetora.validation import (
+    MENTATIONS,
     instant_or_now,
     optional_text,
     parse_temperature_tenths,
@@ -30,7 +31,6 @@ from vetora.validation import (
 )
 
 APPETITES = ("normal", "reduced", "absent")
-MENTATIONS = ("bright", "quiet", "dull", "stuporous", "comatose")
 OBSERVATION_SELECT = (
     "SELECT o.id, o.admission_id, o.recorded_at, o.recorded_by,"
     " s.full_name AS recorded_by_name, o.temperature_tenths, o.heart_rate,"
@@ -118,7 +118,7 @@ def list_observations(
 
 
 def observation_trend(store: Store, *, admission_id: int) -> dict[str, Any]:
-    """Min/max/count/latest per charted metric over the stay."""
+    """First/latest/min/max/average/count per charted metric."""
     get_admission(store, admission_id)
     metrics = (
         ("temperature_tenths", "temperature_c", 10),

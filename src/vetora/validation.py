@@ -190,6 +190,32 @@ def require_vitals(values: dict[str, int | None]) -> None:
             raise ValidationError(f"{field} must be between {low} and {high}, got {value}")
 
 
+# The mentation scale every vitals timeline charts against - ward
+# observations, triage assessments and critical-care monitoring - so
+# "dull" means the same recorded state wherever it appears.
+MENTATIONS = ("bright", "quiet", "dull", "stuporous", "comatose")
+
+
+def require_blood_pressure(
+    systolic_bp: int | None, diastolic_bp: int | None, *, pair: bool = False
+) -> None:
+    """Blood pressure as a pair: systolic must exceed diastolic.
+
+    Surgery vitals may chart either side alone; critical-care
+    monitoring charts the pair or neither (``pair=True``). The
+    ordering rule and its wording live here once either way.
+    """
+    if pair and (systolic_bp is None) != (diastolic_bp is None):
+        raise ValidationError("systolic and diastolic blood pressure are recorded together")
+    if systolic_bp is not None and diastolic_bp is not None and systolic_bp <= diastolic_bp:
+        raise ValidationError("systolic blood pressure must exceed diastolic")
+
+
+def temperature_c_text(tenths: int | None) -> str | None:
+    """Stored temperature tenths presented as exact degrees C text."""
+    return format_decimal(Decimal(tenths) / 10) if tenths else None
+
+
 def parse_temperature_tenths(value: str) -> int:
     """A temperature in degrees C as exact tenths, range-checked."""
     degrees = parse_decimal(value, field="temperature c", max_places=1)
