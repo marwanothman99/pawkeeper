@@ -466,7 +466,7 @@ def test_health_transfer_and_upgrade(store: Store, clinic: dict[str, int], tmp_p
     path = tmp_path / "old.db"
     database_at_schema(path, 25).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 36
+        assert upgraded.schema_version == 37
         tables = {"pay_rates", "timesheet_periods", "timesheet_entries"}
         assert tables <= table_names(upgraded)
         assert health_report(upgraded)["counts"]["timesheet_periods"] == 0

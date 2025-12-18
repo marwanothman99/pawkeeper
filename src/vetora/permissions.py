@@ -111,6 +111,14 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     # An imaging report is the reporting veterinarian's act; telling
     # the client about critical findings is clinical staff work.
     ("imaging", "report"): ("veterinarian",),
+    # Triage and critical-care charting are clinical staff work;
+    # the disposition (which may record a dead-on-arrival death)
+    # likewise.
+    ("triage", "assess"): ("veterinarian", "nurse"),
+    ("triage", "disposition"): ("veterinarian", "nurse"),
+    ("critical-care", "chart-start"): ("veterinarian", "nurse"),
+    ("critical-care", "chart-close"): ("veterinarian", "nurse"),
+    ("critical-care", "observe"): ("veterinarian", "nurse"),
     ("imaging", "communicate"): ("veterinarian", "nurse"),
     ("insurer", "add"): ("manager",),
     ("insurer", "deactivate"): ("manager",),
@@ -341,6 +349,15 @@ _READS = _pairs(
             "signoffs",
         ),
         "lab": ("list", "show", "abnormal"),
+        "triage": ("list", "show", "reassessment-overdue", "summary"),
+        "critical-care": (
+            "chart-list",
+            "chart-show",
+            "observations",
+            "trend",
+            "overdue",
+            "summary",
+        ),
         "imaging": (
             "list",
             "show",

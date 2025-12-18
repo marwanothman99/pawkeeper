@@ -13,7 +13,9 @@ is terminal and immutable: there is no update or delete path, so a
 mistake is corrected by audit-noted operational process outside the
 record, never by rewriting it.
 
-Body care and condolences hang off this record for every manner
+Recording a death also closes the animal's active critical-care
+monitoring charts in the same transaction. Body care and
+condolences hang off this record for every manner
 (``vetora.body_care``, ``vetora.condolences``). Bookings made before
 the death that still lie ahead are never auto-cancelled - cancelling
 is an explicit operator act - so ``future_bookings`` lists them for
@@ -113,6 +115,22 @@ def insert_death_record(
         conflict=f"animal {animal_id} already has a death record",
     )
     audit_now(store, actor, "record", "death_record", death_id, manner)
+    # Monitoring ends at the death: active charts started no later
+    # than it close in the same transaction, so no chart is left
+    # demanding observations of a deceased animal. A chart started
+    # after a backdated death is left for the quality registry.
+    charts = store.connection.execute(
+        "SELECT id FROM monitoring_charts WHERE animal_id = ?"
+        " AND status = 'active' AND started_at <= ? ORDER BY id",
+        (animal_id, died_at),
+    ).fetchall()
+    for chart in charts:
+        store.connection.execute(
+            "UPDATE monitoring_charts SET status = 'closed', closed_by = ?,"
+            " closed_at = ?, close_reason = 'animal deceased' WHERE id = ?",
+            (recorded_by, died_at, chart["id"]),
+        )
+        audit_now(store, actor, "close", "monitoring_chart", int(chart["id"]), "animal deceased")
     return death_id
 
 
