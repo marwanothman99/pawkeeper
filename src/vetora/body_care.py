@@ -27,13 +27,14 @@ from vetora.common import (
     require_transition,
     result_getter,
 )
-from vetora.death import actual_stamp, get_death_record
+from vetora.death import get_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_optional_fee_cents
 from vetora.results_end_of_life import BodyCareArrangement, body_care_from_row
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
+    past_instant_or_now,
     require_actor,
     require_choice,
 )
@@ -126,7 +127,7 @@ def arrange_body_care(
         raise ValidationError("a keepsake description needs a keepsake request")
     clean_notes = optional_text(notes, field="notes", max_length=1000)
     fee_cents = parse_optional_fee_cents(fee, field="fee")
-    stamp = actual_stamp(arranged_at, field="arranged at") if arranged_at else now_iso()
+    stamp = past_instant_or_now(arranged_at, field="arranged at")
     with store.transaction():
         death = get_death_record(store, death_record_id)
         if stamp < death["died_at"]:
@@ -216,7 +217,7 @@ def transition_body_care(
         ashes_return_method is not None or clean_returned_to is not None
     ):
         raise ValidationError("ashes return details belong to returning ashes only")
-    stamp = actual_stamp(at, field="at") if at is not None else now_iso()
+    stamp = past_instant_or_now(at, field="at")
     with store.transaction():
         arrangement = get_body_care(store, arrangement_id)
         require_transition(

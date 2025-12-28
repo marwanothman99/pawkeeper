@@ -12,16 +12,17 @@ deceased, refuses new observations until it is closed.
 from __future__ import annotations
 
 from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
-from vetora.critical_care import admission_row, get_chart
+from vetora.critical_care import get_chart
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.hospital import admission_ward_row
 from vetora.registry import require_active_staff, require_living_animal
 from vetora.results_triage import MonitoringObservation, observation_from_row
 from vetora.store import Store
 from vetora.validation import (
     MENTATIONS,
-    instant_or_now,
     optional_text,
     parse_temperature_tenths,
+    past_instant_or_now,
     require_actor,
     require_blood_pressure,
     require_choice,
@@ -81,9 +82,7 @@ def record_observation(
     if all(value is None for value in clinical):
         raise ValidationError("record at least one observation")
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = instant_or_now(observed_at, field="observed at")
-    if stamp > now_iso():
-        raise ValidationError("observed at must not be in the future")
+    stamp = past_instant_or_now(observed_at, field="observed at")
     with store.transaction():
         chart = get_chart(store, chart_id)
         if chart["status"] != "active":
@@ -95,7 +94,7 @@ def record_observation(
             raise ValidationError("observed at must not be before the chart started")
         require_living_animal(store, chart["animal_id"], what="monitoring observation")
         if chart["admission_id"] is not None:
-            admission = admission_row(store, chart["admission_id"])
+            admission = admission_ward_row(store, chart["admission_id"])
             if admission["status"] not in ("admitted", "stable", "critical"):
                 raise InvalidStateError(
                     f"admission {chart['admission_id']} is {admission['status']};"

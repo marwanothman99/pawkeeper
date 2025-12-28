@@ -35,15 +35,15 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
+from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_end_of_life import DeathRecord, death_from_row
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    actual_instant,
     optional_period_bounds,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
 )
@@ -61,14 +61,6 @@ DEATH_SELECT = (
     " JOIN branches b ON b.id = d.branch_id"
     " JOIN staff s ON s.id = d.recorded_by"
 )
-
-
-def actual_stamp(value: str, *, field: str) -> str:
-    """An instant that has already happened, formatted for storage."""
-    stamp = format_instant(parse_instant(value, field=field))
-    if stamp > now_iso():
-        raise ValidationError(f"{field} must not be in the future")
-    return stamp
 
 
 def insert_death_record(
@@ -136,14 +128,8 @@ def insert_death_record(
 
 def _admission_for_death(store: Store, admission_id: int, animal_id: int, died_at: str) -> int:
     """Validate the linked admission; return its branch id."""
-    row = store.connection.execute(
-        "SELECT a.animal_id, a.status, a.admitted_at, c.branch_id"
-        " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id WHERE a.id = ?",
-        (admission_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"admission {admission_id} does not exist")
-    if int(row["animal_id"]) != animal_id:
+    row = admission_ward_row(store, admission_id)
+    if int(str(row["animal_id"])) != animal_id:
         raise ValidationError(f"admission {admission_id} is for a different animal")
     if row["status"] not in ("admitted", "stable", "critical"):
         raise InvalidStateError(
@@ -152,7 +138,7 @@ def _admission_for_death(store: Store, admission_id: int, animal_id: int, died_a
         )
     if died_at < str(row["admitted_at"]):
         raise ValidationError("died at must not be before admission")
-    return int(row["branch_id"])
+    return int(str(row["branch_id"]))
 
 
 def record_death(
@@ -181,7 +167,7 @@ def record_death(
         raise ValidationError("only an inpatient death links an admission")
     clean_cause = optional_text(cause, field="cause", max_length=500)
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = actual_stamp(died_at, field="died at")
+    stamp = actual_instant(died_at, field="died at")
     with store.transaction():
         animal = get_animal(store, animal_id)
         recorder = require_active_staff(store, recorded_by)

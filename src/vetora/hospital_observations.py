@@ -22,9 +22,9 @@ from vetora.results_hospital import ObservationChart, observation_from_row
 from vetora.store import Store
 from vetora.validation import (
     MENTATIONS,
-    instant_or_now,
     optional_text,
     parse_temperature_tenths,
+    past_instant_or_now,
     require_actor,
     require_choice,
     require_vitals,
@@ -66,9 +66,7 @@ def record_observation(
     if all(value is None for value in clinical):
         raise ValidationError("record at least one observation")
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = instant_or_now(recorded_at, field="recorded at")
-    if stamp > now_iso():
-        raise ValidationError("recorded at must not be in the future")
+    stamp = past_instant_or_now(recorded_at, field="recorded at")
     with store.transaction():
         admission = require_open_admission(store, admission_id)
         if stamp < admission["admitted_at"]:

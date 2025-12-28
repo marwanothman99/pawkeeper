@@ -25,7 +25,7 @@ from vetora.common import (
     refuse_overweight,
     result_getter,
 )
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
+from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.results_hospital import (
     Admission,
@@ -35,10 +35,10 @@ from vetora.results_hospital import (
 )
 from vetora.store import Store
 from vetora.validation import (
-    instant_or_now,
     optional_text,
     parse_date,
     parse_instant,
+    past_instant_or_now,
     require_actor,
     require_capacity_weight,
     require_choice,
@@ -153,9 +153,7 @@ def admit_animal(
     clean_diagnosis = optional_text(diagnosis, field="diagnosis", max_length=500)
     if not isinstance(contagious, bool):
         raise ValidationError("contagious must be true or false")
-    stamp = instant_or_now(admitted_at, field="admitted at")
-    if stamp > now_iso():
-        raise ValidationError("admitted at must not be in the future")
+    stamp = past_instant_or_now(admitted_at, field="admitted at")
     estimated = None
     if estimated_discharge_on is not None:
         estimated = parse_date(estimated_discharge_on, field="estimated discharge on")
@@ -236,6 +234,24 @@ def admit_animal(
 
 
 get_admission = result_getter(ADMISSION_SELECT, "a", "admission", admission_from_row)
+
+
+def admission_ward_row(store: Store, admission_id: int) -> dict[str, object]:
+    """The admission facts cross-domain links judge by, in one place.
+
+    Death recording, triage disposition and critical-care charting
+    each validate a linked admission - same animal, still in the
+    ward, branch, admitted stamp - from this one row shape instead
+    of restating the cage join per domain.
+    """
+    row = store.connection.execute(
+        "SELECT a.animal_id, a.status, a.admitted_at, c.branch_id"
+        " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id WHERE a.id = ?",
+        (admission_id,),
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"admission {admission_id} does not exist")
+    return dict(row)
 
 
 def require_open_admission(store: Store, admission_id: int) -> Admission:

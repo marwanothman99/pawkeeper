@@ -20,15 +20,14 @@ from typing import cast
 
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import audit_now, fetch_limited, insert_or_conflict, now_iso, result_getter
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
+from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff, require_living_animal
 from vetora.results_triage import MonitoringChart, chart_from_row
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
-    instant_or_now,
     optional_text,
-    parse_instant,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -62,17 +61,6 @@ CHART_SELECT = (
 )
 
 
-def admission_row(store: Store, admission_id: int) -> dict[str, object]:
-    row = store.connection.execute(
-        "SELECT a.animal_id, a.status, a.admitted_at, c.branch_id"
-        " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id WHERE a.id = ?",
-        (admission_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"admission {admission_id} does not exist")
-    return dict(row)
-
-
 def start_chart(
     store: Store,
     *,
@@ -95,12 +83,10 @@ def start_chart(
     if animal_id is None and admission_id is None:
         raise ValidationError("a monitoring chart needs an animal or an admission")
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = instant_or_now(started_at, field="started at")
-    if stamp > now_iso():
-        raise ValidationError("started at must not be in the future")
+    stamp = past_instant_or_now(started_at, field="started at")
     with store.transaction():
         starter = require_active_staff(store, started_by)
-        admission = admission_row(store, admission_id) if admission_id is not None else None
+        admission = admission_ward_row(store, admission_id) if admission_id is not None else None
         if admission is not None:
             if admission["status"] not in ("admitted", "stable", "critical"):
                 raise InvalidStateError(
@@ -165,7 +151,7 @@ def list_charts(
     if animal_id is not None:
         get_animal(store, animal_id)
     if admission_id is not None:
-        admission_row(store, admission_id)
+        admission_ward_row(store, admission_id)
     branch_id = branch_filter_id(store, branch)
     return fetch_limited(
         store,
@@ -197,13 +183,7 @@ def close_chart(
 ) -> MonitoringChart:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="close reason", max_length=500)
-    stamp = (
-        format_instant(parse_instant(closed_at, field="closed at"))
-        if closed_at is not None
-        else now_iso()
-    )
-    if stamp > now_iso():
-        raise ValidationError("closed at must not be in the future")
+    stamp = past_instant_or_now(closed_at, field="closed at")
     with store.transaction():
         chart = get_chart(store, chart_id)
         if chart["status"] != "active":

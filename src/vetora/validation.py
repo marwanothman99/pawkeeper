@@ -165,6 +165,24 @@ def instant_or_now(value: str | None, *, field: str) -> str:
     return format_instant(datetime.now(timezone.utc))
 
 
+def actual_instant(value: str, *, field: str) -> str:
+    """An instant that has already happened, formatted for storage."""
+    stamp = format_instant(parse_instant(value, field=field))
+    if stamp > format_instant(datetime.now(timezone.utc)):
+        raise ValidationError(f"{field} must not be in the future")
+    return stamp
+
+
+def past_instant_or_now(value: str | None, *, field: str) -> str:
+    """An optional past instant, defaulting to now, in one guard.
+
+    The instant-or-now then refuse-the-future pair every recorded
+    act shares - admission, observation, triage, charting - so no
+    module hand-rolls the two-step check or drifts on the message.
+    """
+    return actual_instant(value, field=field) if value else instant_or_now(None, field=field)
+
+
 # Physiological bounds for recorded vitals, shared by surgery
 # observations and ward observation charts so a heart rate means the
 # same range wherever it is charted. ``heart_rate`` is the ward

@@ -26,8 +26,8 @@ from vetora.results_hospital import FluidOrder, fluid_order_from_row
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
-    instant_or_now,
     parse_instant,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -69,9 +69,7 @@ def start_fluid_order(
     rate = require_bounded_int(
         rate_ml_per_hour, field="rate ml per hour", minimum=1, maximum=MAX_RATE_ML_PER_HOUR
     )
-    stamp = instant_or_now(starts_at, field="starts at")
-    if stamp > now_iso():
-        raise ValidationError("starts at must not be in the future")
+    stamp = past_instant_or_now(starts_at, field="starts at")
     end = format_instant(parse_instant(ends_at, field="ends at")) if ends_at else None
     if end is not None and end <= stamp:
         raise ValidationError("ends at must be after starts at")
@@ -118,9 +116,7 @@ def stop_fluid_order(
     actor = require_actor(actor)
     if not isinstance(completed, bool):
         raise ValidationError("completed must be true or false")
-    stamp = instant_or_now(at, field="at")
-    if stamp > now_iso():
-        raise ValidationError("at must not be in the future")
+    stamp = past_instant_or_now(at, field="at")
     with store.transaction():
         order = get_fluid_order(store, fluid_order_id)
         if order["status"] != "active":

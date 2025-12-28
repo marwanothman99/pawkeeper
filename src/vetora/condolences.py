@@ -22,7 +22,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.communications import CHANNELS
-from vetora.death import DEATH_SELECT, actual_stamp, get_death_record
+from vetora.death import DEATH_SELECT, get_death_record
 from vetora.errors import ValidationError
 from vetora.registry import require_active_staff
 from vetora.results_end_of_life import (
@@ -34,6 +34,7 @@ from vetora.results_end_of_life import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -69,7 +70,7 @@ def record_condolence(
     require_choice(channel, CHANNELS, field="channel")
     clean_template = optional_text(template_ref, field="template ref", max_length=120)
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = actual_stamp(sent_at, field="sent at") if sent_at is not None else now_iso()
+    stamp = past_instant_or_now(sent_at, field="sent at")
     with store.transaction():
         death = get_death_record(store, death_record_id)
         require_active_staff(store, sent_by)

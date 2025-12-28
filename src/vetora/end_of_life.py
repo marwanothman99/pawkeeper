@@ -29,7 +29,7 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
-from vetora.death import actual_stamp, insert_death_record
+from vetora.death import insert_death_record
 from vetora.errors import ValidationError
 from vetora.registry import (
     get_animal,
@@ -38,7 +38,13 @@ from vetora.registry import (
 )
 from vetora.results_end_of_life import EuthanasiaRecord, euthanasia_from_row
 from vetora.store import Store
-from vetora.validation import optional_text, require_actor, require_choice, require_text
+from vetora.validation import (
+    actual_instant,
+    optional_text,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 REASON_CATEGORIES = (
     "terminal_illness",
@@ -90,8 +96,8 @@ def record_euthanasia(
     require_choice(reason_category, REASON_CATEGORIES, field="reason category")
     clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
     clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
-    consent_stamp = actual_stamp(consent_at, field="consent at")
-    performed_stamp = actual_stamp(performed_at, field="performed at")
+    consent_stamp = actual_instant(consent_at, field="consent at")
+    performed_stamp = actual_instant(performed_at, field="performed at")
     if consent_stamp > performed_stamp:
         raise ValidationError("client consent must be recorded at or before the euthanasia")
     if witness_staff_id is not None and witness_staff_id == attending_staff_id:

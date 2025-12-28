@@ -29,16 +29,17 @@ from decimal import Decimal
 from vetora.branches import resolve_branch
 from vetora.common import audit_now, insert_row, now_iso, result_getter
 from vetora.death import insert_death_record
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
+from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_triage import TriageAssessment, assessment_from_row
 from vetora.store import Store
 from vetora.validation import (
     MENTATIONS,
-    instant_or_now,
     optional_text,
     parse_decimal,
     parse_temperature_tenths,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -87,16 +88,10 @@ def _crt_tenths(value: str | None) -> int | None:
 def check_admission_link(
     store: Store, admission_id: int, *, animal_id: int, branch_id: int, assessed_at: str
 ) -> None:
-    row = store.connection.execute(
-        "SELECT a.animal_id, a.status, a.admitted_at, c.branch_id"
-        " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id WHERE a.id = ?",
-        (admission_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"admission {admission_id} does not exist")
-    if int(row["animal_id"]) != animal_id:
+    row = admission_ward_row(store, admission_id)
+    if int(str(row["animal_id"])) != animal_id:
         raise ValidationError(f"admission {admission_id} is for a different animal")
-    if int(row["branch_id"]) != branch_id:
+    if int(str(row["branch_id"])) != branch_id:
         raise ValidationError(f"admission {admission_id} is at a different branch")
     if row["status"] not in ("admitted", "stable", "critical"):
         raise InvalidStateError(
@@ -156,9 +151,7 @@ def assess_triage(
             raise ValidationError("a dead-on-arrival assessment is category 1 (red)")
         if any(value is not None for value in snapshot):
             raise ValidationError("a dead-on-arrival assessment records no vitals snapshot")
-    stamp = instant_or_now(assessed_at, field="assessed at")
-    if stamp > now_iso():
-        raise ValidationError("assessed at must not be in the future")
+    stamp = past_instant_or_now(assessed_at, field="assessed at")
     with store.transaction():
         animal = get_animal(store, animal_id)
         assessor = require_active_staff(store, assessed_by)

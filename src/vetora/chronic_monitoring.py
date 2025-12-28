@@ -15,8 +15,6 @@ be double-counted in summaries.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from vetora.chronic import get_condition, require_open_condition
 from vetora.chronic_metrics import METRICS, require_metric_unit, require_value_milli
 from vetora.common import (
@@ -44,6 +42,7 @@ from vetora.validation import (
     parse_date,
     parse_instant,
     parse_past_date,
+    past_instant_or_now,
     require_actor,
     require_choice,
     require_text,
@@ -86,13 +85,9 @@ def record_reading(
     value = require_value_milli(metric, value_milli)
     require_choice(source, READING_SOURCES, field="source")
     recorder = require_text(recorded_by, field="recorded by", max_length=80)
-    stamp = (
-        parse_instant(recorded_at, field="recorded at")
-        if recorded_at
-        else datetime.now(timezone.utc)
+    stamp = parse_instant(
+        past_instant_or_now(recorded_at, field="recorded at"), field="recorded at"
     )
-    if stamp > datetime.now(timezone.utc):
-        raise ValidationError("recorded at must not be in the future")
     if lab_order_id is not None and source != "lab":
         raise ValidationError("a lab order link needs source 'lab'")
     with store.transaction():
