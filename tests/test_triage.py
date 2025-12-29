@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,15 @@ from vetora.results_triage import (
 from vetora.store import Store
 
 ASSESSED = "2026-01-05T09:00:00Z"
+NO_VITALS: dict[str, Any] = {
+    "heart_rate": None,
+    "respiratory_rate": None,
+    "temperature_c": None,
+    "mucous_membrane": None,
+    "crt_seconds": None,
+    "pain_score": None,
+    "mentation": None,
+}
 
 
 def assess(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -118,6 +128,51 @@ def observe(
     return dict(critical_care_observations.record_observation(store, **values))
 
 
+def disposition(store: Store, assessment_id: int, value: str, **kw: Any) -> dict[str, Any]:
+    return dict(
+        triage_lifecycle.set_disposition(
+            store, actor=ACTOR, assessment_id=assessment_id, disposition=value, **kw
+        )
+    )
+
+
+def death(store: Store, clinic: dict[str, int], animal_id: int, manner: str, died_at: str) -> None:
+    record_death(
+        store,
+        actor=ACTOR,
+        animal_id=animal_id,
+        manner=manner,
+        died_at=died_at,
+        recorded_by=clinic["veterinarian_id"],
+    )
+
+
+def discharge(store: Store, clinic: dict[str, int], admission_id: int) -> None:
+    discharge_admission(
+        store,
+        actor=ACTOR,
+        admission_id=admission_id,
+        summary="Recovered",
+        discharged_by=clinic["veterinarian_id"],
+        at="2026-01-06T09:00:00Z",
+    )
+
+
+def close(
+    store: Store, clinic: dict[str, int], chart_id: int, reason: str, **kw: Any
+) -> dict[str, Any]:
+    return dict(
+        critical_care.close_chart(
+            store,
+            actor=ACTOR,
+            chart_id=chart_id,
+            closed_by=clinic["nurse_id"],
+            reason=reason,
+            **kw,
+        )
+    )
+
+
 def test_assessment_shape_disposition_and_overdue(store: Store, clinic: dict[str, int]) -> None:
     row = assess(store, clinic)
     assert set(row) == set(TriageAssessment.__annotations__)
@@ -137,19 +192,20 @@ def test_assessment_shape_disposition_and_overdue(store: Store, clinic: dict[str
     findings = quality_findings(store, "triage_reassessment_overdue", as_of="2026-01-05T10:00:00Z")
     assert [f["entity_id"] for f in findings] == [row["id"]]
     admission = admit(store, clinic)
-    decided = triage_lifecycle.set_disposition(
+    decided = disposition(
         store,
-        actor=ACTOR,
-        assessment_id=row["id"],
-        disposition="admit",
+        row["id"],
+        "admit",
         disposition_at="2026-01-05T09:20:00Z",
         admission_id=admission["id"],
     )
     assert decided["disposition"] == "admit" and decided["admission_id"] == admission["id"]
     assert triage_reporting.reassessment_overdue(store, as_of="2026-01-05T10:00:00Z") == []
     with pytest.raises(InvalidStateError, match="already has disposition"):
-        triage_lifecycle.set_disposition(
-            store, actor=ACTOR, assessment_id=row["id"], disposition="refer"
+        disposition(
+            store,
+            row["id"],
+            "refer",
         )
     summary = triage_reporting.category_summary(store)
     assert [set(r) == set(TriageCategorySummary.__annotations__) for r in summary] == [True] * 5
@@ -181,18 +237,7 @@ def test_red_flag_warnings_are_derived_not_refused(store: Store, clinic: dict[st
         "abnormal_mentation_low_acuity",
         "poor_perfusion_low_acuity",
     ]
-    bare = assess(
-        store,
-        clinic,
-        category=1,
-        heart_rate=None,
-        respiratory_rate=None,
-        temperature_c=None,
-        mucous_membrane=None,
-        crt_seconds=None,
-        pain_score=None,
-        mentation=None,
-    )
+    bare = assess(store, clinic, category=1, **NO_VITALS)
     assert bare["red_flags"] == ["high_acuity_without_vitals"]
     cold = assess(
         store,
@@ -267,13 +312,7 @@ def test_dead_on_arrival_creates_and_links_death_record(
         clinic,
         category=1,
         disposition="dead_on_arrival",
-        heart_rate=None,
-        respiratory_rate=None,
-        temperature_c=None,
-        mucous_membrane=None,
-        crt_seconds=None,
-        pain_score=None,
-        mentation=None,
+        **NO_VITALS,
         cause="road traffic collision",
     )
     assert row["death_record_id"] == 1 and row["red_flags"] == []
@@ -285,112 +324,58 @@ def test_dead_on_arrival_creates_and_links_death_record(
     with pytest.raises(InvalidStateError, match="no new triage"):
         assess(store, clinic)
     with pytest.raises(InvalidStateError, match="already has triage assessment"):
-        assess(
-            store,
-            clinic,
-            category=1,
-            disposition="dead_on_arrival",
-            heart_rate=None,
-            respiratory_rate=None,
-            temperature_c=None,
-            mucous_membrane=None,
-            crt_seconds=None,
-            pain_score=None,
-            mentation=None,
-        )
+        assess(store, clinic, category=1, disposition="dead_on_arrival", **NO_VITALS)
 
 
 def test_dead_on_arrival_links_existing_and_refuses_relabel(
     store: Store, clinic: dict[str, int]
 ) -> None:
     second = create_second_animal(store, clinic)
-    record_death(
-        store,
-        actor=ACTOR,
-        animal_id=int(second["id"]),
-        manner="dead_on_arrival",
-        died_at="2026-01-04T08:00:00Z",
-        recorded_by=clinic["veterinarian_id"],
-    )
+    death(store, clinic, int(second["id"]), "dead_on_arrival", "2026-01-04T08:00:00Z")
     linked = assess(
         store,
         clinic,
         animal_id=int(second["id"]),
         category=1,
         disposition="dead_on_arrival",
-        heart_rate=None,
-        respiratory_rate=None,
-        temperature_c=None,
-        mucous_membrane=None,
-        crt_seconds=None,
-        pain_score=None,
-        mentation=None,
+        **NO_VITALS,
     )
     assert linked["death_record_id"] == 1
-    record_death(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        manner="natural",
-        died_at="2026-01-04T08:00:00Z",
-        recorded_by=clinic["veterinarian_id"],
-    )
+    death(store, clinic, clinic["animal_id"], "natural", "2026-01-04T08:00:00Z")
     with pytest.raises(InvalidStateError, match="cannot relabel"):
-        assess(
-            store,
-            clinic,
-            category=1,
-            disposition="dead_on_arrival",
-            heart_rate=None,
-            respiratory_rate=None,
-            temperature_c=None,
-            mucous_membrane=None,
-            crt_seconds=None,
-            pain_score=None,
-            mentation=None,
-        )
+        assess(store, clinic, category=1, disposition="dead_on_arrival", **NO_VITALS)
 
 
 def test_disposition_rules(store: Store, clinic: dict[str, int]) -> None:
     row = assess(store, clinic)
     with pytest.raises(ValidationError, match="disposition"):
-        triage_lifecycle.set_disposition(
-            store, actor=ACTOR, assessment_id=row["id"], disposition="dead_on_arrival"
+        disposition(
+            store,
+            row["id"],
+            "dead_on_arrival",
         )
     with pytest.raises(ValidationError, match="only an admit"):
-        triage_lifecycle.set_disposition(
-            store, actor=ACTOR, assessment_id=row["id"], disposition="refer", admission_id=1
-        )
+        disposition(store, row["id"], "refer", admission_id=1)
     with pytest.raises(ValidationError, match="future"):
-        triage_lifecycle.set_disposition(
+        disposition(
             store,
-            actor=ACTOR,
-            assessment_id=row["id"],
-            disposition="refer",
+            row["id"],
+            "refer",
             disposition_at="2999-01-01T00:00:00Z",
         )
     with pytest.raises(ValidationError, match="before the assessment"):
-        triage_lifecycle.set_disposition(
+        disposition(
             store,
-            actor=ACTOR,
-            assessment_id=row["id"],
-            disposition="refer",
+            row["id"],
+            "refer",
             disposition_at="2026-01-05T08:00:00Z",
         )
-    record_death(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        manner="natural",
-        died_at="2026-01-05T10:00:00Z",
-        recorded_by=clinic["veterinarian_id"],
-    )
+    death(store, clinic, clinic["animal_id"], "natural", "2026-01-05T10:00:00Z")
     with pytest.raises(InvalidStateError, match="deceased"):
-        triage_lifecycle.set_disposition(
+        disposition(
             store,
-            actor=ACTOR,
-            assessment_id=row["id"],
-            disposition="refer",
+            row["id"],
+            "refer",
             disposition_at="2026-01-05T10:30:00Z",
         )
 
@@ -419,14 +404,7 @@ def test_admission_link_rules(store: Store, clinic: dict[str, int]) -> None:
     create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
     with pytest.raises(ValidationError, match="different branch"):
         assess(store, clinic, branch="NORTH", disposition="admit", admission_id=admission["id"])
-    discharge_admission(
-        store,
-        actor=ACTOR,
-        admission_id=admission["id"],
-        summary="Recovered",
-        discharged_by=clinic["veterinarian_id"],
-        at="2026-01-06T09:00:00Z",
-    )
+    discharge(store, clinic, admission["id"])
     with pytest.raises(InvalidStateError, match="no longer in the ward|still in the ward"):
         assess(store, clinic, disposition="admit", admission_id=admission["id"])
 
@@ -493,23 +471,21 @@ def test_chart_lifecycle_observations_and_trend(store: Store, clinic: dict[str, 
     assert set(summary[0]) == set(BranchMonitoringSummary.__annotations__)
     assert summary[0]["active"] == 1 and summary[0]["observations"] == 2
     assert summary[0]["overdue"] == 1
-    closed = critical_care.close_chart(
+    closed = close(
         store,
-        actor=ACTOR,
-        chart_id=chart["id"],
-        closed_by=clinic["nurse_id"],
-        reason="stable, stepping down",
+        clinic,
+        chart["id"],
+        "stable, stepping down",
         closed_at="2026-01-05T11:00:00Z",
     )
     assert closed["status"] == "closed" and closed["next_due_at"] is None
     assert critical_care_reporting.observations_overdue(store, as_of="2026-01-05T12:00:00Z") == []
     with pytest.raises(InvalidStateError, match="already closed"):
-        critical_care.close_chart(
+        close(
             store,
-            actor=ACTOR,
-            chart_id=chart["id"],
-            closed_by=clinic["nurse_id"],
-            reason="again",
+            clinic,
+            chart["id"],
+            "again",
         )
     with pytest.raises(InvalidStateError, match="only while a chart is active"):
         observe(store, clinic, chart["id"], observed_at="2026-01-05T11:30:00Z")
@@ -576,29 +552,26 @@ def test_chart_and_observation_validation(store: Store, clinic: dict[str, int]) 
         with pytest.raises((ValidationError, NotFoundError)):
             observe(store, clinic, chart["id"], **overrides)
     with pytest.raises(ValidationError, match="close reason"):
-        critical_care.close_chart(
+        close(
             store,
-            actor=ACTOR,
-            chart_id=chart["id"],
-            closed_by=clinic["nurse_id"],
-            reason=" ",
+            clinic,
+            chart["id"],
+            " ",
         )
     with pytest.raises(ValidationError, match="before the chart started"):
-        critical_care.close_chart(
+        close(
             store,
-            actor=ACTOR,
-            chart_id=chart["id"],
-            closed_by=clinic["nurse_id"],
-            reason="early",
+            clinic,
+            chart["id"],
+            "early",
             closed_at="2026-01-05T09:00:00Z",
         )
     with pytest.raises(ValidationError, match="future"):
-        critical_care.close_chart(
+        close(
             store,
-            actor=ACTOR,
-            chart_id=chart["id"],
-            closed_by=clinic["nurse_id"],
-            reason="later",
+            clinic,
+            chart["id"],
+            "later",
             closed_at="2999-01-01T00:00:00Z",
         )
     with pytest.raises(NotFoundError, match="monitoring chart 999"):
@@ -612,14 +585,7 @@ def test_chart_admission_closed_and_death_closes_chart(
 ) -> None:
     admission = admit(store, clinic)
     chart = start_chart(store, clinic, animal_id=None, admission_id=admission["id"])
-    discharge_admission(
-        store,
-        actor=ACTOR,
-        admission_id=admission["id"],
-        summary="Recovered",
-        discharged_by=clinic["veterinarian_id"],
-        at="2026-01-06T09:00:00Z",
-    )
+    discharge(store, clinic, admission["id"])
     with pytest.raises(InvalidStateError, match="close the monitoring chart"):
         observe(store, clinic, chart["id"], observed_at="2026-01-06T10:00:00Z")
     findings = quality_findings(store, "monitoring_chart_admission_closed")
@@ -632,14 +598,7 @@ def test_chart_admission_closed_and_death_closes_chart(
             admission_id=admission["id"],
             started_at="2026-01-06T10:00:00Z",
         )
-    record_death(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        manner="natural",
-        died_at="2026-01-06T12:00:00Z",
-        recorded_by=clinic["veterinarian_id"],
-    )
+    death(store, clinic, clinic["animal_id"], "natural", "2026-01-06T12:00:00Z")
     closed = critical_care.get_chart(store, chart["id"])
     assert closed["status"] == "closed" and closed["close_reason"] == "animal deceased"
     assert closed["closed_at"] == "2026-01-06T12:00:00Z"
@@ -650,14 +609,7 @@ def test_chart_admission_closed_and_death_closes_chart(
 def test_observe_deceased_animal_refused(store: Store, clinic: dict[str, int]) -> None:
     chart = start_chart(store, clinic, started_at="2026-01-05T10:00:00Z")
     # A death backdated before the chart started cannot auto-close it.
-    record_death(
-        store,
-        actor=ACTOR,
-        animal_id=clinic["animal_id"],
-        manner="natural",
-        died_at="2026-01-05T09:45:00Z",
-        recorded_by=clinic["veterinarian_id"],
-    )
+    death(store, clinic, clinic["animal_id"], "natural", "2026-01-05T09:45:00Z")
     assert critical_care.get_chart(store, chart["id"])["status"] == "active"
     with pytest.raises(InvalidStateError, match="deceased"):
         observe(store, clinic, chart["id"], observed_at="2026-01-05T10:30:00Z")
@@ -682,22 +634,20 @@ def test_quality_mismatch_and_branch_blockers(store: Store, clinic: dict[str, in
     pending = assess(store, clinic, branch="NORTH")
     with pytest.raises(InvalidStateError, match="undispositioned triage"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
-    triage_lifecycle.set_disposition(
+    disposition(
         store,
-        actor=ACTOR,
-        assessment_id=pending["id"],
-        disposition="refer",
+        pending["id"],
+        "refer",
         disposition_at="2026-01-05T09:10:00Z",
     )
     chart = start_chart(store, clinic, branch="NORTH")
     with pytest.raises(InvalidStateError, match="active monitoring"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
-    critical_care.close_chart(
+    close(
         store,
-        actor=ACTOR,
-        chart_id=chart["id"],
-        closed_by=clinic["nurse_id"],
-        reason="done",
+        clinic,
+        chart["id"],
+        "done",
         closed_at="2026-01-05T10:00:00Z",
     )
     assert deactivate_branch(store, actor=ACTOR, ref="NORTH")["status"] == "inactive"
@@ -716,9 +666,7 @@ def test_export_health_and_migration_37(
     assert health["counts"]["monitoring_charts"] == 1
     assert health["counts"]["monitoring_observations"] == 1
     assert_export_only(
-        store,
-        tmp_path,
-        ("triage_assessments", "monitoring_charts", "monitoring_observations"),
+        store, tmp_path, ("triage_assessments", "monitoring_charts", "monitoring_observations")
     )
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 36))
@@ -735,130 +683,58 @@ def test_triage_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[s
     db = tmp_path / "clinic.db"
     seed_cli_clinic(db)
 
-    def run(*argv: str) -> Any:
-        return ok_json_as(db, ACTOR, capsys, *argv)
+    def run(command: str) -> Any:
+        return ok_json_as(db, ACTOR, capsys, *shlex.split(command))
 
     row = run(
-        "triage",
-        "assess",
-        "--animal-id",
-        "1",
-        "--assessed-by",
-        "1",
-        "--presenting-complaint",
-        "collapsed",
-        "--category",
-        "2",
-        "--assessed-at",
-        ASSESSED,
-        "--heart-rate",
-        "170",
-        "--pain-score",
-        "6",
-        "--mucous-membrane",
-        "pale",
-        "--crt-seconds",
-        "2.5",
+        "triage assess --animal-id 1 --assessed-by 1 --presenting-complaint collapsed"
+        f" --category 2 --assessed-at {ASSESSED} --heart-rate 170 --pain-score 6"
+        " --mucous-membrane pale --crt-seconds 2.5"
     )
     assert row["id"] == 1 and row["category_colour"] == "orange"
-    overdue = run("triage", "reassessment-overdue", "--as-of", "2026-01-05T10:00:00Z")
+    overdue = run("triage reassessment-overdue --as-of 2026-01-05T10:00:00Z")
     assert [r["minutes_overdue"] for r in overdue] == [30]
-    assert (
-        run(
-            "triage",
-            "disposition",
-            "1",
-            "--disposition",
-            "admit",
-            "--disposition-at",
-            "2026-01-05T09:20:00Z",
-        )["disposition"]
-        == "admit"
-    )
-    assert run("triage", "show", "1")["disposition"] == "admit"
-    assert run("triage", "list", "--pending-only") == []
-    assert run("triage", "summary")[1]["admitted"] == 1
+    decided = run("triage disposition 1 --disposition admit --disposition-at 2026-01-05T09:20:00Z")
+    assert decided["disposition"] == "admit"
+    assert run("triage show 1")["disposition"] == "admit"
+    assert run("triage list --pending-only") == []
+    assert run("triage summary")[1]["admitted"] == 1
     chart = run(
-        "critical-care",
-        "chart-start",
-        "--animal-id",
-        "1",
-        "--started-by",
-        "1",
-        "--interval-minutes",
-        "30",
-        "--started-at",
-        "2026-01-05T09:30:00Z",
+        "critical-care chart-start --animal-id 1 --started-by 1 --interval-minutes 30"
+        " --started-at 2026-01-05T09:30:00Z"
     )
     assert chart["id"] == 1 and chart["next_due_at"] == "2026-01-05T10:00:00Z"
     run(
-        "critical-care",
-        "observe",
-        "1",
-        "--observer-id",
-        "1",
-        "--observed-at",
-        "2026-01-05T09:30:00Z",
-        "--heart-rate",
-        "120",
-        "--pain-score",
-        "3",
-        "--systolic-bp",
-        "110",
-        "--diastolic-bp",
-        "70",
+        "critical-care observe 1 --observer-id 1 --observed-at 2026-01-05T09:30:00Z"
+        " --heart-rate 120 --pain-score 3 --systolic-bp 110 --diastolic-bp 70"
     )
     run(
-        "critical-care",
-        "observe",
-        "1",
-        "--observer-id",
-        "1",
-        "--observed-at",
-        "2026-01-05T10:00:00Z",
-        "--heart-rate",
-        "130",
-        "--pain-score",
-        "4",
+        "critical-care observe 1 --observer-id 1 --observed-at 2026-01-05T10:00:00Z"
+        " --heart-rate 130 --pain-score 4"
     )
-    trend = run("critical-care", "trend", "1")
+    trend = run("critical-care trend 1")
     assert trend["heart_rate"]["avg"] == 125.0 and trend["deterioration"] is False
-    assert len(run("critical-care", "observations", "1")) == 2
-    assert run("critical-care", "chart-show", "1")["chart"]["observation_count"] == 2
-    assert run("critical-care", "chart-list", "--status", "active")[0]["id"] == 1
-    overdue_charts = run("critical-care", "overdue", "--as-of", "2026-01-05T11:00:00Z")
+    assert len(run("critical-care observations 1")) == 2
+    assert run("critical-care chart-show 1")["chart"]["observation_count"] == 2
+    assert run("critical-care chart-list --status active")[0]["id"] == 1
+    overdue_charts = run("critical-care overdue --as-of 2026-01-05T11:00:00Z")
     assert [r["minutes_overdue"] for r in overdue_charts] == [30]
-    assert run("critical-care", "summary", "--as-of", "2026-01-05T11:00:00Z")[0]["overdue"] == 1
-    assert (
-        run(
-            "critical-care",
-            "chart-close",
-            "1",
-            "--closed-by",
-            "1",
-            "--reason",
-            "stable",
-            "--closed-at",
-            "2026-01-05T11:00:00Z",
-        )["status"]
-        == "closed"
+    assert run("critical-care summary --as-of 2026-01-05T11:00:00Z")[0]["overdue"] == 1
+    closed = run(
+        "critical-care chart-close 1 --closed-by 1 --reason stable"
+        " --closed-at 2026-01-05T11:00:00Z"
     )
+    assert closed["status"] == "closed"
     exported = tmp_path / "triage.json"
-    run("export", "triage_assessments", "--format", "json", "--out", str(exported))
+    run(f"export triage_assessments --format json --out {exported}")
     assert json.loads(exported.read_text(encoding="utf-8"))[0]["category"] == 2
     code, err = err_cli_as(
         db,
         ACTOR,
         capsys,
-        "triage",
-        "assess",
-        "--animal-id",
-        "1",
-        "--assessed-by",
-        "1",
-        "--presenting-complaint",
-        "limp",
-        "--category",
-        "9",
+        *shlex.split(
+            "triage assess --animal-id 1 --assessed-by 1"
+            " --presenting-complaint limp --category 9"
+        ),
     )
     assert code == 2 and "category" in err

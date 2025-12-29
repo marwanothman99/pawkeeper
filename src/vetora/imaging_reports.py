@@ -87,10 +87,7 @@ def report_study(
         study = require_study_transition(store, study_id, "reported")
         require_active_veterinarian(store, reporter_id)
         stamp = stamp_not_before(
-            reported_at,
-            field="reported at",
-            floor=str(study["performed_at"]),
-            floor_label="the study was performed",
+            reported_at, "reported at", str(study["performed_at"]), "the study was performed"
         )
         insert_or_conflict(
             store,
@@ -140,10 +137,7 @@ def communicate_critical(
                 f" communicated to {report['critical_communicated_to']}"
             )
         stamp = stamp_not_before(
-            communicated_at,
-            field="communicated at",
-            floor=report["reported_at"],
-            floor_label="the report",
+            communicated_at, "communicated at", report["reported_at"], "the report"
         )
         store.connection.execute(
             "UPDATE imaging_reports SET critical_communicated_to = ?,"
@@ -199,10 +193,7 @@ def add_measurement(
             )
         require_active_staff(store, recorded_by)
         stamp = stamp_not_before(
-            recorded_at,
-            field="recorded at",
-            floor=str(study["performed_at"]),
-            floor_label="the study was performed",
+            recorded_at, "recorded at", str(study["performed_at"]), "the study was performed"
         )
         measurement_id = insert_or_conflict(
             store,

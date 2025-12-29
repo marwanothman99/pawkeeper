@@ -226,7 +226,7 @@ def apply_study_update(
     return get_study(store, study_id)
 
 
-def stamp_not_before(value: str | None, *, field: str, floor: str, floor_label: str) -> str:
+def stamp_not_before(value: str | None, field: str, floor: str, floor_label: str) -> str:
     stamp = instant_or_now(value, field=field)
     if stamp < floor:
         raise ValidationError(f"{field} must not be before {floor_label}")
@@ -263,12 +263,7 @@ def perform_study(
     with store.transaction():
         study = require_study_transition(store, study_id, "performed")
         require_active_staff(store, performed_by)
-        stamp = stamp_not_before(
-            performed_at,
-            field="performed at",
-            floor=study["requested_at"],
-            floor_label="the request",
-        )
+        stamp = stamp_not_before(performed_at, "performed at", study["requested_at"], "the request")
         return apply_study_update(
             store,
             actor=actor,
@@ -293,12 +288,7 @@ def cancel_study(
     clean_reason = require_text(reason, field="cancel reason", max_length=500)
     with store.transaction():
         study = require_study_transition(store, study_id, "cancelled")
-        stamp = stamp_not_before(
-            cancelled_at,
-            field="cancelled at",
-            floor=study["requested_at"],
-            floor_label="the request",
-        )
+        stamp = stamp_not_before(cancelled_at, "cancelled at", study["requested_at"], "the request")
         return apply_study_update(
             store,
             actor=actor,

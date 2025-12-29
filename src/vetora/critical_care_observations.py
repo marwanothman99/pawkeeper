@@ -70,12 +70,15 @@ def record_observation(
     )
     require_blood_pressure(systolic_bp, diastolic_bp, pair=True)
     tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+    # The charted values in column order: the at-least-one check and
+    # the insert below read the same tuple.
     clinical = (
         heart_rate,
         respiratory_rate,
         tenths,
         spo2_percent,
         systolic_bp,
+        diastolic_bp,
         pain_score,
         mentation,
     )
@@ -108,22 +111,7 @@ def record_observation(
             " spo2_percent, systolic_bp, diastolic_bp, pain_score, mentation,"
             " notes, created_by, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                chart_id,
-                stamp,
-                observer_id,
-                heart_rate,
-                respiratory_rate,
-                tenths,
-                spo2_percent,
-                systolic_bp,
-                diastolic_bp,
-                pain_score,
-                mentation,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
+            (chart_id, stamp, observer_id, *clinical, clean_notes, actor, now_iso()),
         )
         audit_now(store, actor, "observe", "monitoring_chart", chart_id, stamp)
     return get_observation(store, observation_id)

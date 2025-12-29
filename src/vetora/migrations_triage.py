@@ -25,6 +25,28 @@ observation.
 
 from __future__ import annotations
 
+# The vitals columns both tables carry, with the bounds
+# validation.VITAL_RANGES and the temperature tenths range set, in
+# one fragment so the two tables cannot drift on a bound.
+_RATE_TEMPERATURE_COLUMNS = """
+            heart_rate INTEGER
+                CHECK (heart_rate IS NULL OR heart_rate BETWEEN 10 AND 300),
+            respiratory_rate INTEGER
+                CHECK (respiratory_rate IS NULL
+                       OR respiratory_rate BETWEEN 2 AND 120),
+            temperature_tenths INTEGER
+                CHECK (temperature_tenths IS NULL
+                       OR temperature_tenths BETWEEN 300 AND 450),"""
+_PAIN_MENTATION_COLUMNS = """
+            pain_score INTEGER
+                CHECK (pain_score IS NULL OR pain_score BETWEEN 0 AND 10),
+            mentation TEXT
+                CHECK (mentation IS NULL OR mentation IN
+                       ('bright', 'quiet', 'dull', 'stuporous', 'comatose')),"""
+_AUDIT_COLUMNS = """
+            created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL,"""
+
 TRIAGE_MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         37,
@@ -37,25 +59,18 @@ TRIAGE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             assessed_at TEXT NOT NULL,
             presenting_complaint TEXT NOT NULL,
             category INTEGER NOT NULL CHECK (category BETWEEN 1 AND 5),
-            heart_rate INTEGER
-                CHECK (heart_rate IS NULL OR heart_rate BETWEEN 10 AND 300),
-            respiratory_rate INTEGER
-                CHECK (respiratory_rate IS NULL
-                       OR respiratory_rate BETWEEN 2 AND 120),
-            temperature_tenths INTEGER
-                CHECK (temperature_tenths IS NULL
-                       OR temperature_tenths BETWEEN 300 AND 450),
+"""
+        + _RATE_TEMPERATURE_COLUMNS
+        + """
             mucous_membrane TEXT
                 CHECK (mucous_membrane IS NULL OR mucous_membrane IN
                        ('pink', 'pale', 'cyanotic', 'icteric',
                         'injected', 'muddy')),
             crt_tenths INTEGER
                 CHECK (crt_tenths IS NULL OR crt_tenths BETWEEN 1 AND 100),
-            pain_score INTEGER
-                CHECK (pain_score IS NULL OR pain_score BETWEEN 0 AND 10),
-            mentation TEXT
-                CHECK (mentation IS NULL OR mentation IN
-                       ('bright', 'quiet', 'dull', 'stuporous', 'comatose')),
+"""
+        + _PAIN_MENTATION_COLUMNS
+        + """
             disposition TEXT
                 CHECK (disposition IS NULL OR disposition IN
                        ('admit', 'treat_and_discharge', 'refer',
@@ -64,8 +79,9 @@ TRIAGE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             admission_id INTEGER REFERENCES admissions(id),
             death_record_id INTEGER UNIQUE REFERENCES death_records(id),
             notes TEXT,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
+"""
+        + _AUDIT_COLUMNS
+        + """
             CHECK ((disposition IS NOT NULL) = (disposition_at IS NOT NULL)),
             CHECK (disposition_at IS NULL OR disposition_at >= assessed_at),
             CHECK (admission_id IS NULL OR disposition = 'admit'),
@@ -99,8 +115,9 @@ TRIAGE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             closed_at TEXT,
             close_reason TEXT,
             notes TEXT,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
+"""
+        + _AUDIT_COLUMNS
+        + """
             CHECK ((status = 'closed') = (closed_at IS NOT NULL)),
             CHECK ((closed_at IS NOT NULL) = (close_reason IS NOT NULL)),
             CHECK ((closed_at IS NOT NULL) = (closed_by IS NOT NULL)),
@@ -118,28 +135,22 @@ TRIAGE_MIGRATIONS: tuple[tuple[int, str], ...] = (
             chart_id INTEGER NOT NULL REFERENCES monitoring_charts(id),
             observed_at TEXT NOT NULL,
             observer_id INTEGER NOT NULL REFERENCES staff(id),
-            heart_rate INTEGER
-                CHECK (heart_rate IS NULL OR heart_rate BETWEEN 10 AND 300),
-            respiratory_rate INTEGER
-                CHECK (respiratory_rate IS NULL
-                       OR respiratory_rate BETWEEN 2 AND 120),
-            temperature_tenths INTEGER
-                CHECK (temperature_tenths IS NULL
-                       OR temperature_tenths BETWEEN 300 AND 450),
+"""
+        + _RATE_TEMPERATURE_COLUMNS
+        + """
             spo2_percent INTEGER
                 CHECK (spo2_percent IS NULL OR spo2_percent BETWEEN 50 AND 100),
             systolic_bp INTEGER
                 CHECK (systolic_bp IS NULL OR systolic_bp BETWEEN 40 AND 300),
             diastolic_bp INTEGER
                 CHECK (diastolic_bp IS NULL OR diastolic_bp BETWEEN 20 AND 200),
-            pain_score INTEGER
-                CHECK (pain_score IS NULL OR pain_score BETWEEN 0 AND 10),
-            mentation TEXT
-                CHECK (mentation IS NULL OR mentation IN
-                       ('bright', 'quiet', 'dull', 'stuporous', 'comatose')),
+"""
+        + _PAIN_MENTATION_COLUMNS
+        + """
             notes TEXT,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
+"""
+        + _AUDIT_COLUMNS
+        + """
             CHECK ((systolic_bp IS NULL) = (diastolic_bp IS NULL)),
             CHECK (systolic_bp IS NULL OR systolic_bp > diastolic_bp),
             CHECK (heart_rate IS NOT NULL OR respiratory_rate IS NOT NULL
