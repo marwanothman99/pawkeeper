@@ -248,6 +248,42 @@ def fetch_limited(
     return fetch_results(store, sql + " LIMIT ?", (*params, limit), convert=convert)
 
 
+def fetch_filtered(
+    store: Store,
+    select: str,
+    filters: dict[str, tuple[str, Any]],
+    *,
+    order: str,
+    convert: Callable[[sqlite3.Row], _Result],
+    limit: int = 200,
+    extra_where: tuple[str, ...] = (),
+    params: dict[str, Any] | None = None,
+) -> list[_Result]:
+    """A list query over optional filters, in one place.
+
+    Each filter maps its parameter name to ``(condition, value)`` -
+    the condition a closed literal naming ``:name`` - and becomes
+    ``(:name IS NULL OR condition)``, so an unset filter matches
+    everything and a set one binds its value; no list restates the
+    null-or-match shape per column. ``extra_where`` carries the few
+    conditions that are not optional filters (a pending flag, a
+    period bound) with their values in ``params``. ``select``,
+    conditions and ``order`` are closed literals from the caller,
+    never input.
+    """
+    clauses = [f"(:{name} IS NULL OR {condition})" for name, (condition, _value) in filters.items()]
+    bound = {name: value for name, (_condition, value) in filters.items()}
+    bound.update(params or {})
+    where = " AND ".join([*clauses, *extra_where])
+    return fetch_limited(
+        store,
+        select + " WHERE " + where + " ORDER BY " + order,
+        bound,
+        convert,
+        limit,
+    )
+
+
 def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sqlite3.Row], _Result]:
     """The Row converter for one typed result shape, in one place.
 

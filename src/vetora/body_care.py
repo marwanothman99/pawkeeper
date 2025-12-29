@@ -21,7 +21,7 @@ from vetora.branches import branch_filter_id
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     insert_or_conflict,
     now_iso,
     require_transition,
@@ -179,23 +179,19 @@ def list_body_care(
         get_death_record(store, death_record_id)
     branch_id = branch_filter_id(store, branch)
     clean_provider = optional_text(provider_name, field="provider name", max_length=200)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        BODY_CARE_SELECT + " WHERE (:record IS NULL OR c.death_record_id = :record)"
-        " AND (:branch IS NULL OR d.branch_id = :branch)"
-        " AND (:kind IS NULL OR c.arrangement_type = :kind)"
-        " AND (:status IS NULL OR c.status = :status)"
-        " AND (:provider IS NULL OR c.provider_name = :provider)"
-        " ORDER BY c.arranged_at, c.id",
+        BODY_CARE_SELECT,
         {
-            "record": death_record_id,
-            "branch": branch_id,
-            "kind": arrangement_type,
-            "status": status,
-            "provider": clean_provider,
+            "record": ("c.death_record_id = :record", death_record_id),
+            "branch": ("d.branch_id = :branch", branch_id),
+            "kind": ("c.arrangement_type = :kind", arrangement_type),
+            "status": ("c.status = :status", status),
+            "provider": ("c.provider_name = :provider", clean_provider),
         },
-        body_care_from_row,
-        limit,
+        order="c.arranged_at, c.id",
+        convert=body_care_from_row,
+        limit=limit,
     )
 
 

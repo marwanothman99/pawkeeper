@@ -31,7 +31,7 @@ from typing import Any
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_dicts,
+    fetch_filtered,
     insert_row,
     now_iso,
     result_getter,
@@ -47,7 +47,6 @@ from vetora.validation import (
     require_actor,
     require_bounded_int,
     require_choice,
-    require_limit,
     require_text,
 )
 
@@ -173,23 +172,19 @@ def list_tele_consults(
 ) -> list[dict[str, Any]]:
     require_choice(status, STATUSES, field="status")
     require_choice(channel, CHANNELS, field="channel")
-    require_limit(limit)
-    rows = fetch_dicts(
+    rows = fetch_filtered(
         store,
-        _SELECT + " WHERE (:animal IS NULL OR t.animal_id = :animal)"
-        " AND (:vet IS NULL OR t.veterinarian_id = :vet)"
-        " AND (:status IS NULL OR t.status = :status)"
-        " AND (:channel IS NULL OR t.channel = :channel)"
-        " AND (:branch IS NULL OR t.branch_id = :branch)"
-        " ORDER BY t.starts_at, t.id LIMIT :limit",
+        _SELECT,
         {
-            "animal": animal_id,
-            "vet": veterinarian_id,
-            "status": status,
-            "channel": channel,
-            "branch": branch_filter_id(store, branch),
-            "limit": limit,
+            "animal": ("t.animal_id = :animal", animal_id),
+            "vet": ("t.veterinarian_id = :vet", veterinarian_id),
+            "status": ("t.status = :status", status),
+            "channel": ("t.channel = :channel", channel),
+            "branch": ("t.branch_id = :branch", branch_filter_id(store, branch)),
         },
+        order="t.starts_at, t.id",
+        convert=row_dict,
+        limit=limit,
     )
     return [_present(row) for row in rows]
 

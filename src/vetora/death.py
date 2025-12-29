@@ -30,7 +30,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     insert_or_conflict,
     now_iso,
     result_getter,
@@ -229,22 +229,18 @@ def list_death_records(
         get_animal(store, animal_id)
     branch_id = branch_filter_id(store, branch)
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        DEATH_SELECT + " WHERE (:animal IS NULL OR d.animal_id = :animal)"
-        " AND (:owner IS NULL OR d.owner_id = :owner)"
-        " AND (:branch IS NULL OR d.branch_id = :branch)"
-        " AND (:manner IS NULL OR d.manner = :manner)"
-        " AND (:start IS NULL OR (d.died_at >= :start AND d.died_at < :end))"
-        " ORDER BY d.died_at, d.id",
+        DEATH_SELECT,
         {
-            "animal": animal_id,
-            "owner": owner_id,
-            "branch": branch_id,
-            "manner": manner,
-            "start": start,
-            "end": end,
+            "animal": ("d.animal_id = :animal", animal_id),
+            "owner": ("d.owner_id = :owner", owner_id),
+            "branch": ("d.branch_id = :branch", branch_id),
+            "manner": ("d.manner = :manner", manner),
+            "start": ("(d.died_at >= :start AND d.died_at < :end)", start),
         },
-        death_from_row,
-        limit,
+        order="d.died_at, d.id",
+        convert=death_from_row,
+        limit=limit,
+        params={"end": end},
     )

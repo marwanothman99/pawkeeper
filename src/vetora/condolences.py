@@ -15,7 +15,7 @@ from typing import cast
 
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_overdue,
     insert_row,
     now_iso,
@@ -113,15 +113,17 @@ def list_condolences(
     require_choice(channel, CHANNELS, field="channel")
     if death_record_id is not None:
         get_death_record(store, death_record_id)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        CONDOLENCE_SELECT + " WHERE (:record IS NULL OR c.death_record_id = :record)"
-        " AND (:owner IS NULL OR c.owner_id = :owner)"
-        " AND (:channel IS NULL OR c.channel = :channel)"
-        " ORDER BY c.sent_at, c.id",
-        {"record": death_record_id, "owner": owner_id, "channel": channel},
-        condolence_from_row,
-        limit,
+        CONDOLENCE_SELECT,
+        {
+            "record": ("c.death_record_id = :record", death_record_id),
+            "owner": ("c.owner_id = :owner", owner_id),
+            "channel": ("c.channel = :channel", channel),
+        },
+        order="c.sent_at, c.id",
+        convert=condolence_from_row,
+        limit=limit,
     )
 
 

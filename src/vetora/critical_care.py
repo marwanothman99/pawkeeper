@@ -19,7 +19,7 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_limited, insert_or_conflict, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_or_conflict, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff, require_living_animal
@@ -153,22 +153,18 @@ def list_charts(
     if admission_id is not None:
         admission_ward_row(store, admission_id)
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        CHART_SELECT + " WHERE (:animal IS NULL OR c.animal_id = :animal)"
-        " AND (:admission IS NULL OR c.admission_id = :admission)"
-        " AND (:branch IS NULL OR c.branch_id = :branch)"
-        " AND (:status IS NULL OR c.status = :status)"
-        " ORDER BY CASE c.status WHEN 'active' THEN 0 ELSE 1 END,"
-        " c.started_at, c.id",
+        CHART_SELECT,
         {
-            "animal": animal_id,
-            "admission": admission_id,
-            "branch": branch_id,
-            "status": status,
+            "animal": ("c.animal_id = :animal", animal_id),
+            "admission": ("c.admission_id = :admission", admission_id),
+            "branch": ("c.branch_id = :branch", branch_id),
+            "status": ("c.status = :status", status),
         },
-        chart_from_row,
-        limit,
+        order="CASE c.status WHEN 'active' THEN 0 ELSE 1 END, c.started_at, c.id",
+        convert=chart_from_row,
+        limit=limit,
     )
 
 

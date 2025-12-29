@@ -9,7 +9,7 @@ animal deceased since assessment can no longer be dispositioned.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_limited
+from vetora.common import audit_now, fetch_filtered
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.results_triage import TriageAssessment, assessment_from_row
@@ -45,23 +45,20 @@ def list_assessments(
     if animal_id is not None:
         get_animal(store, animal_id)
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        ASSESSMENT_SELECT + " WHERE (:animal IS NULL OR t.animal_id = :animal)"
-        " AND (:branch IS NULL OR t.branch_id = :branch)"
-        " AND (:category IS NULL OR t.category = :category)"
-        " AND (:disposition IS NULL OR t.disposition = :disposition)"
-        " AND (:pending = 0 OR t.disposition IS NULL)"
-        " ORDER BY t.category, t.assessed_at, t.id",
+        ASSESSMENT_SELECT,
         {
-            "animal": animal_id,
-            "branch": branch_id,
-            "category": category,
-            "disposition": disposition,
-            "pending": int(pending_only),
+            "animal": ("t.animal_id = :animal", animal_id),
+            "branch": ("t.branch_id = :branch", branch_id),
+            "category": ("t.category = :category", category),
+            "disposition": ("t.disposition = :disposition", disposition),
         },
-        assessment_from_row,
-        limit,
+        order="t.category, t.assessed_at, t.id",
+        convert=assessment_from_row,
+        limit=limit,
+        extra_where=("(:pending = 0 OR t.disposition IS NULL)",),
+        params={"pending": int(pending_only)},
     )
 
 

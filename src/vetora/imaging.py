@@ -14,7 +14,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     insert_or_conflict,
     now_iso,
     require_same_animal,
@@ -183,24 +183,19 @@ def list_studies(
     if animal_id is not None:
         get_animal(store, animal_id)
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        STUDY_SELECT + " WHERE (:animal IS NULL OR s.animal_id = :animal)"
-        " AND (:branch IS NULL OR s.branch_id = :branch)"
-        " AND (:modality IS NULL OR s.modality = :modality)"
-        " AND (:status IS NULL OR s.status = :status)"
-        " AND (:priority IS NULL OR s.priority = :priority)"
-        " ORDER BY CASE s.priority WHEN 'urgent' THEN 0 ELSE 1 END,"
-        " s.requested_at, s.id",
+        STUDY_SELECT,
         {
-            "animal": animal_id,
-            "branch": branch_id,
-            "modality": modality,
-            "status": status,
-            "priority": priority,
+            "animal": ("s.animal_id = :animal", animal_id),
+            "branch": ("s.branch_id = :branch", branch_id),
+            "modality": ("s.modality = :modality", modality),
+            "status": ("s.status = :status", status),
+            "priority": ("s.priority = :priority", priority),
         },
-        study_from_row,
-        limit,
+        order="CASE s.priority WHEN 'urgent' THEN 0 ELSE 1 END, s.requested_at, s.id",
+        convert=study_from_row,
+        limit=limit,
     )
 
 
