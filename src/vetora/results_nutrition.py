@@ -11,15 +11,18 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
-from vetora.results import AuditedResult
+from vetora.results import (
+    AnimalRefResult,
+    AuditedResult,
+    CreatedResult,
+    DaysOverdueResult,
+    NotesResult,
+    OwnerRefResult,
+)
 
 
-class NutritionPlan(AuditedResult):
+class NutritionPlan(AuditedResult, AnimalRefResult, OwnerRefResult):
     id: int
-    animal_id: int
-    animal_name: str
-    owner_id: int
-    owner_name: str
     owner_email: str
     veterinarian_id: int
     veterinarian_name: str
@@ -37,16 +40,12 @@ class NutritionPlan(AuditedResult):
     closed_reason: str | None
 
 
-class OverdueReview(NutritionPlan):
+class OverdueReview(NutritionPlan, DaysOverdueResult):
     """An active plan past its review date, naming by how much."""
 
-    days_overdue: int
 
-
-class WeightEntry(TypedDict):
+class WeightEntry(CreatedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     plan_id: int | None
     recorded_on: str
     weight_grams: int
@@ -54,10 +53,9 @@ class WeightEntry(TypedDict):
     recorded_by: str
     source: str
     visit_id: int | None
-    created_at: str
 
 
-class PlanReview(TypedDict):
+class PlanReview(CreatedResult, NotesResult):
     id: int
     plan_id: int
     reviewed_on: str
@@ -66,8 +64,6 @@ class PlanReview(TypedDict):
     decision: str
     new_daily_kcal: int | None
     next_review_on: str | None
-    notes: str | None
-    created_at: str
 
 
 class PlanReviewResult(TypedDict):
@@ -75,10 +71,8 @@ class PlanReviewResult(TypedDict):
     review: PlanReview
 
 
-class PlanProgress(TypedDict):
+class PlanProgress(AnimalRefResult):
     plan_id: int
-    animal_id: int
-    animal_name: str
     goal: str
     status: str
     start_weight_grams: int

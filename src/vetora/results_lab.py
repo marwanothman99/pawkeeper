@@ -9,12 +9,11 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
+from vetora.results import AnimalRefResult, CreatedResult
 
 
-class LabOrder(TypedDict):
+class LabOrder(CreatedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     owner_id: int
     visit_id: int | None
     test_name: str
@@ -25,7 +24,6 @@ class LabOrder(TypedDict):
     ordered_by_name: str
     ordered_at: str
     collected_at: str | None
-    created_at: str
     result_count: int
     abnormal_count: int
 
@@ -40,12 +38,11 @@ class _AnalyteFields(TypedDict):
     flag: str
 
 
-class LabResult(_AnalyteFields):
+class LabResult(_AnalyteFields, CreatedResult):
     id: int
     order_id: int
     resulted_by: int
     resulted_at: str
-    created_at: str
 
 
 class LabOrderDetail(TypedDict):
@@ -53,12 +50,10 @@ class LabOrderDetail(TypedDict):
     results: list[LabResult]
 
 
-class AbnormalResult(_AnalyteFields):
+class AbnormalResult(_AnalyteFields, AnimalRefResult):
     result_id: int
     order_id: int
     test_name: str
-    animal_id: int
-    animal_name: str
     owner_name: str
     owner_email: str
     resulted_at: str

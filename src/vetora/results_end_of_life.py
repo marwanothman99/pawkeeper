@@ -18,7 +18,15 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
+from vetora.results import (
+    AnimalOwnerBranchResult,
+    AnimalRefResult,
+    AuditedResult,
+    BranchResult,
+    DaysOverdueResult,
+    NotesResult,
+    OwnerRefResult,
+)
 
 
 class EuthanasiaRecord(AnimalOwnerBranchResult, AuditedResult):
@@ -37,22 +45,20 @@ class EuthanasiaRecord(AnimalOwnerBranchResult, AuditedResult):
     owner_present: bool
 
 
-class DeathRecord(AnimalOwnerBranchResult, AuditedResult):
+class DeathRecord(AnimalOwnerBranchResult, AuditedResult, NotesResult):
     manner: str
     died_at: str
     recorded_by: int
     recorded_by_name: str
     cause: str | None
-    notes: str | None
     euthanasia_record_id: int | None
     admission_id: int | None
 
 
-class CondolenceDue(DeathRecord):
+class CondolenceDue(DeathRecord, DaysOverdueResult):
     """A death still owed a condolence past its deadline."""
 
     condolence_due_on: str
-    days_overdue: int
 
 
 class DeathSummaryRow(BranchResult):
@@ -60,13 +66,11 @@ class DeathSummaryRow(BranchResult):
     deaths: int
 
 
-class FutureBooking(TypedDict):
+class FutureBooking(AnimalRefResult):
     """An open booking still ahead for a deceased animal."""
 
     booking_kind: str
     booking_id: int
-    animal_id: int
-    animal_name: str
     death_record_id: int
     died_at: str
     manner: str
@@ -76,18 +80,14 @@ class FutureBooking(TypedDict):
     branch_code: str | None
 
 
-class _AftercareResult(TypedDict):
+class _AftercareResult(AnimalRefResult, OwnerRefResult):
     """The death, animal and owner an aftercare row hangs off."""
 
     id: int
     death_record_id: int
-    animal_id: int
-    animal_name: str
-    owner_id: int
-    owner_name: str
 
 
-class BodyCareArrangement(_AftercareResult, AuditedResult, BranchResult):
+class BodyCareArrangement(_AftercareResult, AuditedResult, BranchResult, NotesResult):
     manner: str
     died_at: str
     arrangement_type: str
@@ -105,23 +105,19 @@ class BodyCareArrangement(_AftercareResult, AuditedResult, BranchResult):
     keepsake_description: str | None
     fee_cents: int | None
     fee: str | None
-    notes: str | None
 
 
-class OverdueBodyCare(BodyCareArrangement):
+class OverdueBodyCare(BodyCareArrangement, DaysOverdueResult):
     """An arrangement waiting too long on its next step."""
 
-    days_overdue: int
 
-
-class Condolence(_AftercareResult, AuditedResult):
+class Condolence(_AftercareResult, AuditedResult, NotesResult):
     owner_email: str
     channel: str
     template_ref: str | None
     sent_at: str
     sent_by: int
     sent_by_name: str
-    notes: str | None
 
 
 class _CremationCounts(TypedDict):

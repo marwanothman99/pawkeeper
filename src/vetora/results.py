@@ -37,6 +37,50 @@ class BranchResult(BranchCodeResult):
     branch_id: int
 
 
+class CreatedResult(TypedDict):
+    """The creation instant a record without an actor carries."""
+
+    created_at: str
+
+
+class AuditedResult(CreatedResult):
+    """The actor and instant every audited record creation carries."""
+
+    created_by: str
+
+
+class NotesResult(TypedDict):
+    """The free-text notes a record may carry."""
+
+    notes: str | None
+
+
+class DaysOverdueResult(TypedDict):
+    """Whole days an overdue row sits past its due date."""
+
+    days_overdue: int
+
+
+class AnimalRefResult(TypedDict):
+    """The animal reference an animal-scoped result names."""
+
+    animal_id: int
+    animal_name: str
+
+
+class OwnerRefResult(TypedDict):
+    """The owner reference an owner-scoped result names."""
+
+    owner_id: int
+    owner_name: str
+
+
+class ActiveResult(TypedDict):
+    """Whether a record is currently active."""
+
+    active: bool
+
+
 class StaffResult(TypedDict):
     """The staff member a staff-scoped result names."""
 
@@ -57,19 +101,16 @@ PeriodResult = TypedDict(
 """The inclusive date period a period report covers."""
 
 
-class Owner(TypedDict):
+class Owner(CreatedResult):
     id: int
     full_name: str
     email: str
     phone: str | None
     address: str | None
-    created_at: str
 
 
-class Animal(TypedDict):
+class Animal(CreatedResult, OwnerRefResult):
     id: int
-    owner_id: int
-    owner_name: str
     name: str
     species: str
     breed: str | None
@@ -82,55 +123,34 @@ class Animal(TypedDict):
     # carry no stored status, so these can never disagree with it.
     deceased: bool
     deceased_at: str | None
-    created_at: str
 
 
-class StaffMember(BranchResult):
+class StaffMember(BranchResult, CreatedResult, ActiveResult):
     id: int
     full_name: str
     role: str
     email: str
-    active: bool
-    created_at: str
 
 
-class Room(BranchResult):
+class Room(BranchResult, CreatedResult):
     id: int
     name: str
     kind: str
-    created_at: str
 
 
-class _AnimalResult(TypedDict):
+class _AnimalResult(AnimalRefResult):
     """The animal reference every animal-scoped result starts with."""
 
     id: int
-    animal_id: int
-    animal_name: str
 
 
-class _AnimalOwnerResult(_AnimalResult):
+class _AnimalOwnerResult(_AnimalResult, OwnerRefResult):
     """An animal reference plus the owner contact columns."""
 
-    owner_id: int
-    owner_name: str
     owner_email: str
 
 
-class CreatedResult(TypedDict):
-    """The creation instant a record without an actor carries."""
-
-    created_at: str
-
-
-class AuditedResult(TypedDict):
-    """The actor and instant every audited record creation carries."""
-
-    created_by: str
-    created_at: str
-
-
-class AnimalOwnerBranchResult(BranchResult):
+class AnimalOwnerBranchResult(BranchResult, AnimalRefResult, OwnerRefResult):
     """The animal, its owner and the branch a record belongs to.
 
     Home visits and euthanasia records present exactly this head:
@@ -139,15 +159,11 @@ class AnimalOwnerBranchResult(BranchResult):
     """
 
     id: int
-    animal_id: int
-    animal_name: str
     species: str
-    owner_id: int
-    owner_name: str
     owner_email: str
 
 
-class Appointment(_AnimalResult, BranchResult):
+class Appointment(_AnimalResult, BranchResult, CreatedResult):
     veterinarian_id: int
     veterinarian_name: str
     room_id: int
@@ -156,10 +172,9 @@ class Appointment(_AnimalResult, BranchResult):
     ends_at: str
     reason: str
     status: str
-    created_at: str
 
 
-class WaitlistEntry(_AnimalResult):
+class WaitlistEntry(_AnimalResult, CreatedResult):
     veterinarian_id: int | None
     room_id: int | None
     earliest_at: str
@@ -168,7 +183,6 @@ class WaitlistEntry(_AnimalResult):
     reason: str
     status: str
     appointment_id: int | None
-    created_at: str
 
 
 class WaitlistExpiry(TypedDict):
@@ -181,7 +195,7 @@ class WaitlistPromotion(TypedDict):
     appointment: Appointment
 
 
-class Visit(_AnimalResult):
+class Visit(_AnimalResult, CreatedResult, NotesResult):
     owner_id: int
     veterinarian_id: int
     veterinarian_name: str
@@ -190,22 +204,19 @@ class Visit(_AnimalResult):
     ended_at: str | None
     status: str
     presenting_complaint: str
-    notes: str | None
     weight_grams: int | None
-    created_at: str
 
 
-class Diagnosis(TypedDict):
+class Diagnosis(CreatedResult):
     id: int
     visit_id: int
     code: str
     description: str
     severity: str
     status: str
-    created_at: str
 
 
-class Treatment(TypedDict):
+class Treatment(CreatedResult):
     id: int
     visit_id: int
     kind: str
@@ -215,7 +226,6 @@ class Treatment(TypedDict):
     status: str
     performed_by: int | None
     performed_at: str | None
-    created_at: str
 
 
 class VisitRecord(TypedDict):
@@ -224,7 +234,7 @@ class VisitRecord(TypedDict):
     treatments: list[Treatment]
 
 
-class Vaccination(TypedDict):
+class Vaccination(CreatedResult):
     id: int
     animal_id: int
     visit_id: int | None
@@ -233,7 +243,6 @@ class Vaccination(TypedDict):
     administered_on: str
     due_on: str
     administered_by: int
-    created_at: str
 
 
 class VaccinationDue(_AnimalOwnerResult):
@@ -244,7 +253,7 @@ class VaccinationDue(_AnimalOwnerResult):
     administered_by: int
 
 
-class CarePlan(_AnimalOwnerResult):
+class CarePlan(_AnimalOwnerResult, CreatedResult, NotesResult):
     kind: str
     name: str
     interval_days: int
@@ -253,11 +262,9 @@ class CarePlan(_AnimalOwnerResult):
     ends_on: str | None
     status: str
     price_code: str | None
-    notes: str | None
-    created_at: str
 
 
-class CarePlanEvent(TypedDict):
+class CarePlanEvent(CreatedResult, NotesResult):
     id: int
     plan_id: int
     completed_on: str
@@ -266,8 +273,6 @@ class CarePlanEvent(TypedDict):
     occurrences_missed: int
     visit_id: int | None
     vaccination_id: int | None
-    notes: str | None
-    created_at: str
 
 
 class CarePlanCompletion(TypedDict):

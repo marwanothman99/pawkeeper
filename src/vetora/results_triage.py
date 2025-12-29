@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
-from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
+from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult, NotesResult
 from vetora.validation import format_decimal, temperature_c_text
 
 CATEGORY_COLOURS = {1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue"}
@@ -30,7 +30,7 @@ CATEGORY_COLOURS = {1: "red", 2: "orange", 3: "yellow", 4: "green", 5: "blue"}
 REASSESSMENT_TARGET_MINUTES = {1: 15, 2: 30, 3: 60, 4: 120, 5: 240}
 
 
-class TriageAssessment(AnimalOwnerBranchResult, AuditedResult):
+class TriageAssessment(AnimalOwnerBranchResult, AuditedResult, NotesResult):
     assessed_by: int
     assessed_by_name: str
     assessed_at: str
@@ -51,7 +51,6 @@ class TriageAssessment(AnimalOwnerBranchResult, AuditedResult):
     disposition_at: str | None
     admission_id: int | None
     death_record_id: int | None
-    notes: str | None
     red_flags: list[str]
     red_flag: bool
 
@@ -77,7 +76,7 @@ class TriageCategorySummary(TypedDict):
     avg_disposition_minutes: float | None
 
 
-class MonitoringChart(AnimalOwnerBranchResult, AuditedResult):
+class MonitoringChart(AnimalOwnerBranchResult, AuditedResult, NotesResult):
     admission_id: int | None
     started_by: int
     started_by_name: str
@@ -88,7 +87,6 @@ class MonitoringChart(AnimalOwnerBranchResult, AuditedResult):
     closed_by_name: str | None
     closed_at: str | None
     close_reason: str | None
-    notes: str | None
     observation_count: int
     last_observed_at: str | None
     next_due_at: str | None
@@ -100,7 +98,7 @@ class OverdueMonitoringChart(MonitoringChart):
     minutes_overdue: int
 
 
-class MonitoringObservation(AuditedResult):
+class MonitoringObservation(AuditedResult, NotesResult):
     id: int
     chart_id: int
     observed_at: str
@@ -115,7 +113,6 @@ class MonitoringObservation(AuditedResult):
     diastolic_bp: int | None
     pain_score: int | None
     mentation: str | None
-    notes: str | None
 
 
 class MetricTrend(TypedDict):

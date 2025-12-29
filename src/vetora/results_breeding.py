@@ -13,16 +13,12 @@ breeding summary's counts and rates. Converters are plain
 
 from __future__ import annotations
 
-from typing import TypedDict
-
 from vetora.common import row_converter
-from vetora.results import AuditedResult
+from vetora.results import AnimalRefResult, AuditedResult, NotesResult
 
 
-class HeatCycle(AuditedResult):
+class HeatCycle(AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     started_on: str
     ended_on: str | None
@@ -31,7 +27,7 @@ class HeatCycle(AuditedResult):
     recorded_by_name: str
 
 
-class Mating(AuditedResult):
+class Mating(AuditedResult, NotesResult):
     id: int
     female_id: int
     female_name: str
@@ -43,16 +39,13 @@ class Mating(AuditedResult):
     mated_on: str
     performed_by: int
     performed_by_name: str
-    notes: str | None
     heat_window: str
     estimated_due_on: str
 
 
-class PregnancyCheck(AuditedResult):
+class PregnancyCheck(AuditedResult, AnimalRefResult):
     id: int
     mating_id: int | None
-    animal_id: int
-    animal_name: str
     species: str
     checked_on: str
     method: str
@@ -86,7 +79,7 @@ class Litter(AuditedResult):
     survival_percent: float
 
 
-class Neonate(AuditedResult):
+class Neonate(AuditedResult, NotesResult):
     id: int
     litter_id: int
     animal_id: int | None
@@ -94,12 +87,9 @@ class Neonate(AuditedResult):
     sex: str
     birth_weight_grams: int | None
     status: str
-    notes: str | None
 
 
-class BreedingSummary(TypedDict):
-    animal_id: int
-    animal_name: str
+class BreedingSummary(AnimalRefResult):
     species: str
     sex: str
     heat_cycles: int

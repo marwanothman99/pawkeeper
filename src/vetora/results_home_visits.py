@@ -16,10 +16,16 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
+from vetora.results import (
+    AnimalOwnerBranchResult,
+    AuditedResult,
+    BranchResult,
+    DaysOverdueResult,
+    NotesResult,
+)
 
 
-class HomeVisit(AnimalOwnerBranchResult, AuditedResult):
+class HomeVisit(AnimalOwnerBranchResult, AuditedResult, NotesResult):
     staff_id: int
     staff_name: str
     staff_role: str
@@ -33,7 +39,6 @@ class HomeVisit(AnimalOwnerBranchResult, AuditedResult):
     travel_minutes: int | None
     visit_fee_cents: int | None
     visit_fee: str | None
-    notes: str | None
     departed_at: str | None
     arrived_at: str | None
     completed_at: str | None
@@ -46,10 +51,8 @@ class HomeVisit(AnimalOwnerBranchResult, AuditedResult):
     outcome_recorded_at: str | None
 
 
-class OverdueFollowUp(HomeVisit):
+class OverdueFollowUp(HomeVisit, DaysOverdueResult):
     """A completed visit whose follow-up date has arrived or passed."""
-
-    days_overdue: int
 
 
 class _WorkloadCounts(TypedDict):

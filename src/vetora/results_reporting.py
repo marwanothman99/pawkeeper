@@ -22,6 +22,7 @@ from vetora.results import (
     AuditedResult,
     BranchCodeResult,
     DatedResult,
+    OwnerRefResult,
     PeriodResult,
     VaccinationDue,
 )
@@ -52,9 +53,7 @@ class RevenueReport(PeriodResult):
     by_day: list[RevenueByDay]
 
 
-class OutstandingBalance(TypedDict):
-    owner_id: int
-    owner_name: str
+class OutstandingBalance(OwnerRefResult):
     owner_email: str
     open_invoices: int
     balance_cents: int
@@ -199,10 +198,8 @@ class CommunicationSummary(TypedDict):
     by_purpose: dict[str, dict[str, int]]
 
 
-class Communication(AuditedResult):
+class Communication(AuditedResult, OwnerRefResult):
     id: int
-    owner_id: int
-    owner_name: str
     animal_id: int | None
     animal_name: str | None
     channel: str

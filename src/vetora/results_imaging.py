@@ -19,14 +19,20 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AnimalOwnerBranchResult, AuditedResult, BranchResult
+from vetora.results import (
+    AnimalOwnerBranchResult,
+    AuditedResult,
+    BranchResult,
+    DaysOverdueResult,
+    NotesResult,
+)
 
 
 class _ModalityResult(TypedDict):
     modality: str
 
 
-class ImagingStudy(AnimalOwnerBranchResult, AuditedResult, _ModalityResult):
+class ImagingStudy(AnimalOwnerBranchResult, AuditedResult, _ModalityResult, NotesResult):
     visit_id: int | None
     body_region: str
     indication: str
@@ -47,7 +53,6 @@ class ImagingStudy(AnimalOwnerBranchResult, AuditedResult, _ModalityResult):
     fee: str | None
     cancel_reason: str | None
     cancelled_at: str | None
-    notes: str | None
     report_id: int | None
     reported_at: str | None
     critical: bool
@@ -86,20 +91,17 @@ class ImagingStudyDetail(TypedDict):
     measurements: list[ImagingMeasurement]
 
 
-class OverdueImagingStudy(ImagingStudy):
+class OverdueImagingStudy(ImagingStudy, DaysOverdueResult):
     """A performed study still awaiting its report past the window."""
 
-    days_overdue: int
 
-
-class CriticalUncommunicated(ImagingStudy):
+class CriticalUncommunicated(ImagingStudy, DaysOverdueResult):
     """A critical report nobody has been told about yet."""
 
     reporter_id: int
     reporter_name: str
     findings: str
     impression: str
-    days_overdue: int
 
 
 class ImagingTurnaround(_ModalityResult):

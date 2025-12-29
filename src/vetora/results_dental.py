@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
-from vetora.results import AuditedResult
+from vetora.results import AnimalRefResult, AuditedResult, DaysOverdueResult, NotesResult
 
 
 class _AuditedRecord(AuditedResult):
@@ -20,10 +20,8 @@ class _AuditedRecord(AuditedResult):
     id: int
 
 
-class _AnimalRecord(_AuditedRecord):
-    animal_id: int
-    animal_name: str
-    notes: str | None
+class _AnimalRecord(_AuditedRecord, NotesResult, AnimalRefResult):
+    pass
 
 
 class DentalChart(_AnimalRecord):
@@ -60,15 +58,11 @@ class DentalTreatment(_AnimalRecord):
     anaesthesia_case_id: int | None
 
 
-class OverdueDentalTreatment(DentalTreatment):
+class OverdueDentalTreatment(DentalTreatment, DaysOverdueResult):
     """A pending treatment past its planned date, naming by how much."""
 
-    days_overdue: int
 
-
-class DentalSummary(TypedDict):
-    animal_id: int
-    animal_name: str
+class DentalSummary(AnimalRefResult):
     charts: int
     latest_chart: DentalChart | None
     teeth_charted: int
