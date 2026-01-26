@@ -352,6 +352,20 @@ ENTITY_QUERIES: dict[str, str] = {
     " FROM imaging_reports ORDER BY id",
     "imaging_measurements": "SELECT id, study_id, label, value, unit, recorded_by,"
     " recorded_at, created_by, created_at FROM imaging_measurements ORDER BY id",
+    "triage_assessments": "SELECT id, animal_id, branch_id, assessed_by,"
+    " assessed_at, presenting_complaint, category, heart_rate,"
+    " respiratory_rate, temperature_tenths, mucous_membrane, crt_tenths,"
+    " pain_score, mentation, disposition, disposition_at, admission_id,"
+    " death_record_id, notes, created_by, created_at"
+    " FROM triage_assessments ORDER BY id",
+    "monitoring_charts": "SELECT id, animal_id, branch_id, admission_id,"
+    " started_by, started_at, interval_minutes, status, closed_by,"
+    " closed_at, close_reason, notes, created_by, created_at"
+    " FROM monitoring_charts ORDER BY id",
+    "monitoring_observations": "SELECT id, chart_id, observed_at, observer_id,"
+    " heart_rate, respiratory_rate, temperature_tenths, spo2_percent,"
+    " systolic_bp, diastolic_bp, pain_score, mentation, notes,"
+    " created_by, created_at FROM monitoring_observations ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

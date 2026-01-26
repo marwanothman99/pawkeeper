@@ -16,17 +16,16 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
-from vetora.results import AuditedResult, BranchCodeResult, BranchResult
+from vetora.results import AuditedResult, BranchCodeResult, BranchResult, CreatedResult
 
 
-class Medicine(TypedDict):
+class Medicine(CreatedResult):
     id: int
     sku: str
     name: str
     unit: str
     controlled: bool
     reorder_level: int
-    created_at: str
     preferred_supplier_id: int | None
     preferred_supplier_code: str | None
     quantity_on_hand: int
@@ -41,11 +40,10 @@ class _BatchFields(BranchCodeResult):
     quantity_on_hand: int
 
 
-class MedicineBatch(_BatchFields):
+class MedicineBatch(_BatchFields, CreatedResult):
     id: int
     medicine_id: int
     branch_id: int
-    created_at: str
 
 
 class ExpiringBatch(_BatchFields):
@@ -54,7 +52,7 @@ class ExpiringBatch(_BatchFields):
     name: str
 
 
-class MovementHistoryEntry(BranchCodeResult):
+class MovementHistoryEntry(BranchCodeResult, CreatedResult):
     movement_id: int
     lot: str
     kind: str
@@ -66,7 +64,6 @@ class MovementHistoryEntry(BranchCodeResult):
     animal_id: int | None
     visit_id: int | None
     surgery_case_id: int | None
-    created_at: str
 
 
 class ControlledRegisterEntry(MovementHistoryEntry):

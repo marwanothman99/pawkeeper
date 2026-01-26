@@ -49,6 +49,7 @@ from vetora import (
     cli_surgery,
     cli_telemedicine,
     cli_transfer,
+    cli_triage,
     cli_wellness,
 )
 from vetora.backup import restore_database
@@ -105,6 +106,7 @@ _HANDLER_MODULES = {
     cli_insurance: ("insurer", "policy", "claim"),
     cli_lab: ("lab",),
     cli_imaging: ("imaging",),
+    cli_triage: ("triage", "critical-care"),
     cli_permissions: ("actor", "settings"),
     cli_transfer: ("export", "snapshot", "import", "backup"),
     cli_quality: ("quality",),

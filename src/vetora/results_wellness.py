@@ -13,17 +13,23 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
-from vetora.results import AuditedResult, BranchCodeResult
+from vetora.results import (
+    ActiveResult,
+    AnimalRefResult,
+    AuditedResult,
+    BranchCodeResult,
+    DaysOverdueResult,
+    NotesResult,
+)
 
 
-class ScreeningProtocol(AuditedResult):
+class ScreeningProtocol(AuditedResult, ActiveResult):
     id: int
     code: str
     name: str
     species: str
     life_stage: str
     interval_days: int
-    active: bool
 
 
 class ProtocolItem(AuditedResult):
@@ -39,10 +45,8 @@ class ProtocolDetail(TypedDict):
     items: list[ProtocolItem]
 
 
-class WellnessEnrolment(BranchCodeResult, AuditedResult):
+class WellnessEnrolment(BranchCodeResult, AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     protocol_id: int
     protocol_code: str
@@ -53,23 +57,18 @@ class WellnessEnrolment(BranchCodeResult, AuditedResult):
     enrolled_by_name: str
 
 
-class OverdueEnrolment(WellnessEnrolment):
+class OverdueEnrolment(WellnessEnrolment, DaysOverdueResult):
     """An active enrolment whose next check has arrived or passed."""
 
-    days_overdue: int
 
-
-class WellnessCheck(AuditedResult):
+class WellnessCheck(AuditedResult, NotesResult, AnimalRefResult):
     id: int
     enrolment_id: int
-    animal_id: int
-    animal_name: str
     protocol_code: str
     checked_on: str
     checked_by: int
     checked_by_name: str
     overall_status: str
-    notes: str | None
     next_due_on: str
 
 
@@ -89,10 +88,8 @@ class WellnessCheckDetail(TypedDict):
     items: list[WellnessCheckItem]
 
 
-class ParasiteTreatment(AuditedResult):
+class ParasiteTreatment(AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     product: str
     kind: str
     administered_on: str
@@ -102,10 +99,8 @@ class ParasiteTreatment(AuditedResult):
     batch: str | None
 
 
-class ParasiteDue(ParasiteTreatment):
+class ParasiteDue(ParasiteTreatment, DaysOverdueResult):
     """The latest treatment of one kind whose cover has run out."""
-
-    days_overdue: int
 
 
 class ComplianceRow(BranchCodeResult):

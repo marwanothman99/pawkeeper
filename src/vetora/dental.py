@@ -26,7 +26,7 @@ import re
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_result,
     fetch_results,
     insert_or_conflict,
@@ -147,14 +147,16 @@ def list_dental_charts(
     examined_by: int | None = None,
     limit: int = 200,
 ) -> list[DentalChart]:
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        CHART_SELECT + " WHERE (:animal IS NULL OR c.animal_id = :animal)"
-        " AND (:examiner IS NULL OR c.examined_by = :examiner)"
-        " ORDER BY c.examined_on DESC, c.id DESC",
-        {"animal": animal_id, "examiner": examined_by},
-        dental_chart_from_row,
-        limit,
+        CHART_SELECT,
+        {
+            "animal": ("c.animal_id = :animal", animal_id),
+            "examiner": ("c.examined_by = :examiner", examined_by),
+        },
+        order="c.examined_on DESC, c.id DESC",
+        convert=dental_chart_from_row,
+        limit=limit,
     )
 
 

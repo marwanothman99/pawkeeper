@@ -16,13 +16,11 @@ from __future__ import annotations
 from typing import TypedDict
 
 from vetora.common import row_converter
-from vetora.results import AuditedResult
+from vetora.results import AnimalRefResult, AuditedResult, DaysOverdueResult, NotesResult
 
 
-class BehaviourAssessment(AuditedResult):
+class BehaviourAssessment(AuditedResult, NotesResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     assessed_by: int
     assessed_by_name: str
@@ -33,7 +31,6 @@ class BehaviourAssessment(AuditedResult):
     anxiety_score: int
     sociability_score: int
     handling_score: int
-    notes: str | None
 
 
 class DimensionTrend(TypedDict):
@@ -45,9 +42,7 @@ class DimensionTrend(TypedDict):
     change: int | None
 
 
-class BehaviourTrend(TypedDict):
-    animal_id: int
-    animal_name: str
+class BehaviourTrend(AnimalRefResult):
     species: str
     context: str | None
     assessments: int
@@ -60,10 +55,8 @@ class BehaviourTrend(TypedDict):
     handling: DimensionTrend
 
 
-class TrainingPlan(AuditedResult):
+class TrainingPlan(AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     trainer_id: int
     trainer_name: str
@@ -77,17 +70,13 @@ class TrainingPlan(AuditedResult):
     last_session_on: str | None
 
 
-class OverdueTrainingPlan(TrainingPlan):
+class OverdueTrainingPlan(TrainingPlan, DaysOverdueResult):
     """An open plan whose review date has arrived or passed."""
 
-    days_overdue: int
 
-
-class TrainingSession(AuditedResult):
+class TrainingSession(AuditedResult, NotesResult, AnimalRefResult):
     id: int
     plan_id: int
-    animal_id: int
-    animal_name: str
     goal: str
     session_on: str
     duration_minutes: int
@@ -96,13 +85,10 @@ class TrainingSession(AuditedResult):
     score: int
     trainer_id: int
     trainer_name: str
-    notes: str | None
 
 
-class TrainingProgress(TypedDict):
+class TrainingProgress(AnimalRefResult):
     plan_id: int
-    animal_id: int
-    animal_name: str
     goal: str
     method: str
     status: str
@@ -117,10 +103,8 @@ class TrainingProgress(TypedDict):
     last_session_on: str | None
 
 
-class BehaviourIncident(AuditedResult):
+class BehaviourIncident(AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     occurred_at: str
     kind: str

@@ -272,7 +272,7 @@ def test_migration_35_backfills_euthanasia_deaths(tmp_path: Path) -> None:
     ]
     seed_legacy_rows(connection, rows)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 36
+        assert upgraded.schema_version == 37
         deaths = list_death_records(upgraded)
         assert len(deaths) == 1
         assert deaths[0]["manner"] == "euthanasia" and deaths[0]["euthanasia_record_id"] == 7

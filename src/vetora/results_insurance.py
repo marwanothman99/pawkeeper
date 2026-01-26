@@ -16,24 +16,20 @@ from typing import TypedDict, cast
 
 from vetora.common import row_converter
 from vetora.money import add_formatted_cents
-from vetora.results import AuditedResult
+from vetora.results import ActiveResult, AnimalRefResult, AuditedResult, CreatedResult
 
 
-class Insurer(TypedDict):
+class Insurer(CreatedResult, ActiveResult):
     id: int
     name: str
     email: str | None
     phone: str | None
-    active: bool
-    created_at: str
 
 
-class Policy(AuditedResult):
+class Policy(AuditedResult, AnimalRefResult):
     id: int
     insurer_id: int
     insurer_name: str
-    animal_id: int
-    animal_name: str
     owner_id: int
     policy_number: str
     coverage_percent: int
@@ -50,12 +46,11 @@ class Policy(AuditedResult):
     status_reason: str | None
 
 
-class PolicyExclusion(TypedDict):
+class PolicyExclusion(CreatedResult):
     id: int
     policy_id: int
     kind: str
     pattern: str
-    created_at: str
 
 
 class ExclusionAdded(TypedDict):

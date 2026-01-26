@@ -135,6 +135,76 @@ CHECKS: tuple[CheckSpec, ...] = (
         ),
     ),
     CheckSpec(
+        code="triage_reassessment_overdue",
+        severity="error",
+        entity="triage_assessment",
+        description="Triage assessments undispositioned past their reassessment target",
+        branch_scoped=True,
+        sql=(
+            "SELECT t.id AS entity_id,"
+            " 'category ' || t.category || ' assessment at ' || t.assessed_at"
+            " || ' still undispositioned' AS detail,"
+            " t.branch_id AS branch_id FROM triage_assessments t"
+            " WHERE t.disposition IS NULL"
+            " AND strftime('%Y-%m-%dT%H:%M:%SZ', t.assessed_at,"
+            "   '+' || json_extract(:triage_targets,"
+            "     '$[' || (t.category - 1) || ']') || ' minutes') < :now"
+            " AND (:branch_id IS NULL OR t.branch_id = :branch_id) ORDER BY t.id"
+        ),
+    ),
+    CheckSpec(
+        code="triage_admission_mismatch",
+        severity="error",
+        entity="triage_assessment",
+        description="Triage assessments linked to an admission for a different animal",
+        branch_scoped=True,
+        sql=(
+            "SELECT t.id AS entity_id,"
+            " 'assessment animal disagrees with admission ' || a.id AS detail,"
+            " t.branch_id AS branch_id FROM triage_assessments t"
+            " JOIN admissions a ON a.id = t.admission_id"
+            " WHERE a.animal_id != t.animal_id"
+            " AND (:branch_id IS NULL OR t.branch_id = :branch_id) ORDER BY t.id"
+        ),
+    ),
+    CheckSpec(
+        code="monitoring_observation_overdue",
+        severity="warning",
+        entity="monitoring_chart",
+        description="Active monitoring charts past their observation interval",
+        branch_scoped=True,
+        sql=(
+            "SELECT c.id AS entity_id,"
+            " 'chart every ' || c.interval_minutes || ' minutes, last observed '"
+            " || COALESCE((SELECT MAX(m.observed_at) FROM monitoring_observations m"
+            "              WHERE m.chart_id = c.id), c.started_at) AS detail,"
+            " c.branch_id AS branch_id FROM monitoring_charts c"
+            " WHERE c.status = 'active'"
+            " AND strftime('%Y-%m-%dT%H:%M:%SZ',"
+            "   COALESCE((SELECT MAX(m.observed_at) FROM monitoring_observations m"
+            "             WHERE m.chart_id = c.id), c.started_at),"
+            "   '+' || c.interval_minutes || ' minutes') < :now"
+            " AND (:branch_id IS NULL OR c.branch_id = :branch_id) ORDER BY c.id"
+        ),
+    ),
+    CheckSpec(
+        code="monitoring_chart_admission_closed",
+        severity="warning",
+        entity="monitoring_chart",
+        description="Active monitoring charts whose admission has left the ward",
+        branch_scoped=True,
+        sql=(
+            "SELECT c.id AS entity_id,"
+            " 'admission ' || a.id || ' is ' || a.status"
+            " || ' but the chart is still active' AS detail,"
+            " c.branch_id AS branch_id FROM monitoring_charts c"
+            " JOIN admissions a ON a.id = c.admission_id"
+            " WHERE c.status = 'active'"
+            " AND a.status NOT IN ('admitted', 'stable', 'critical')"
+            " AND (:branch_id IS NULL OR c.branch_id = :branch_id) ORDER BY c.id"
+        ),
+    ),
+    CheckSpec(
         code="surgery_scheduled_past",
         severity="warning",
         entity="surgery_case",

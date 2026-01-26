@@ -250,7 +250,14 @@ def test_observation_window_bounds_and_trend(store: Store, clinic: dict[str, int
     )
     trend = observation_trend(store, admission_id=admission["id"])
     assert trend["observations"] == 2
-    assert trend["temperature_c"] == {"min": "38.5", "max": "39.1", "count": 2, "latest": "39.1"}
+    assert trend["temperature_c"] == {
+        "first": "38.5",
+        "latest": "39.1",
+        "min": "38.5",
+        "max": "39.1",
+        "avg": 38.8,
+        "count": 2,
+    }
     assert trend["pain_score"]["latest"] == 2
     assert trend["latest_recorded_at"] == "2026-02-27T14:00:00Z"
     assert [c["heart_rate"] for c in list_observations(store, admission_id=admission["id"])] == [
@@ -644,7 +651,7 @@ def test_migration_30_upgrades_a_schema_29_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 29)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 36
+        assert upgraded.schema_version == 37
         hospital_tables = set(
             "ward_cages admissions observation_charts fluid_orders discharge_summaries".split()
         )

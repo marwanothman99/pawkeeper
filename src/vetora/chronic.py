@@ -21,7 +21,7 @@ from vetora.chronic_metrics import require_metric_unit, require_value_milli
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     fetch_overdue,
     insert_or_conflict,
     now_iso,
@@ -190,15 +190,17 @@ def list_conditions(
 ) -> list[ChronicCondition]:
     require_choice(status, CONDITION_STATUSES, field="status", include_value=False)
     require_choice(condition_code, CONDITION_CODES, field="condition code", include_value=False)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        CONDITION_SELECT + " WHERE (:animal IS NULL OR c.animal_id = :animal)"
-        " AND (:status IS NULL OR c.status = :status)"
-        " AND (:code IS NULL OR c.condition_code = :code)"
-        " ORDER BY c.next_review_on, c.id",
-        {"animal": animal_id, "status": status, "code": condition_code},
-        condition_from_row,
-        limit,
+        CONDITION_SELECT,
+        {
+            "animal": ("c.animal_id = :animal", animal_id),
+            "status": ("c.status = :status", status),
+            "code": ("c.condition_code = :code", condition_code),
+        },
+        order="c.next_review_on, c.id",
+        convert=condition_from_row,
+        limit=limit,
     )
 
 

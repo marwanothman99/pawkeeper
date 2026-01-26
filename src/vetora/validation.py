@@ -165,6 +165,24 @@ def instant_or_now(value: str | None, *, field: str) -> str:
     return format_instant(datetime.now(timezone.utc))
 
 
+def actual_instant(value: str, *, field: str) -> str:
+    """An instant that has already happened, formatted for storage."""
+    stamp = format_instant(parse_instant(value, field=field))
+    if stamp > format_instant(datetime.now(timezone.utc)):
+        raise ValidationError(f"{field} must not be in the future")
+    return stamp
+
+
+def past_instant_or_now(value: str | None, *, field: str) -> str:
+    """An optional past instant, defaulting to now, in one guard.
+
+    The instant-or-now then refuse-the-future pair every recorded
+    act shares - admission, observation, triage, charting - so no
+    module hand-rolls the two-step check or drifts on the message.
+    """
+    return actual_instant(value, field=field) if value else instant_or_now(None, field=field)
+
+
 # Physiological bounds for recorded vitals, shared by surgery
 # observations and ward observation charts so a heart rate means the
 # same range wherever it is charted. ``heart_rate`` is the ward
@@ -188,6 +206,32 @@ def require_vitals(values: dict[str, int | None]) -> None:
         low, high = VITAL_RANGES[field]
         if isinstance(value, bool) or not low <= value <= high:
             raise ValidationError(f"{field} must be between {low} and {high}, got {value}")
+
+
+# The mentation scale every vitals timeline charts against - ward
+# observations, triage assessments and critical-care monitoring - so
+# "dull" means the same recorded state wherever it appears.
+MENTATIONS = ("bright", "quiet", "dull", "stuporous", "comatose")
+
+
+def require_blood_pressure(
+    systolic_bp: int | None, diastolic_bp: int | None, *, pair: bool = False
+) -> None:
+    """Blood pressure as a pair: systolic must exceed diastolic.
+
+    Surgery vitals may chart either side alone; critical-care
+    monitoring charts the pair or neither (``pair=True``). The
+    ordering rule and its wording live here once either way.
+    """
+    if pair and (systolic_bp is None) != (diastolic_bp is None):
+        raise ValidationError("systolic and diastolic blood pressure are recorded together")
+    if systolic_bp is not None and diastolic_bp is not None and systolic_bp <= diastolic_bp:
+        raise ValidationError("systolic blood pressure must exceed diastolic")
+
+
+def temperature_c_text(tenths: int | None) -> str | None:
+    """Stored temperature tenths presented as exact degrees C text."""
+    return format_decimal(Decimal(tenths) / 10) if tenths else None
 
 
 def parse_temperature_tenths(value: str) -> int:

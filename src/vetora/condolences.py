@@ -15,14 +15,14 @@ from typing import cast
 
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_overdue,
     insert_row,
     now_iso,
     result_getter,
 )
 from vetora.communications import CHANNELS
-from vetora.death import DEATH_SELECT, actual_stamp, get_death_record
+from vetora.death import DEATH_SELECT, get_death_record
 from vetora.errors import ValidationError
 from vetora.registry import require_active_staff
 from vetora.results_end_of_life import (
@@ -34,6 +34,7 @@ from vetora.results_end_of_life import (
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -69,7 +70,7 @@ def record_condolence(
     require_choice(channel, CHANNELS, field="channel")
     clean_template = optional_text(template_ref, field="template ref", max_length=120)
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = actual_stamp(sent_at, field="sent at") if sent_at is not None else now_iso()
+    stamp = past_instant_or_now(sent_at, field="sent at")
     with store.transaction():
         death = get_death_record(store, death_record_id)
         require_active_staff(store, sent_by)
@@ -112,15 +113,17 @@ def list_condolences(
     require_choice(channel, CHANNELS, field="channel")
     if death_record_id is not None:
         get_death_record(store, death_record_id)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        CONDOLENCE_SELECT + " WHERE (:record IS NULL OR c.death_record_id = :record)"
-        " AND (:owner IS NULL OR c.owner_id = :owner)"
-        " AND (:channel IS NULL OR c.channel = :channel)"
-        " ORDER BY c.sent_at, c.id",
-        {"record": death_record_id, "owner": owner_id, "channel": channel},
-        condolence_from_row,
-        limit,
+        CONDOLENCE_SELECT,
+        {
+            "record": ("c.death_record_id = :record", death_record_id),
+            "owner": ("c.owner_id = :owner", owner_id),
+            "channel": ("c.channel = :channel", channel),
+        },
+        order="c.sent_at, c.id",
+        convert=condolence_from_row,
+        limit=limit,
     )
 
 

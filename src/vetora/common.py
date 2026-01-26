@@ -248,6 +248,42 @@ def fetch_limited(
     return fetch_results(store, sql + " LIMIT ?", (*params, limit), convert=convert)
 
 
+def fetch_filtered(
+    store: Store,
+    select: str,
+    filters: dict[str, tuple[str, Any]],
+    *,
+    order: str,
+    convert: Callable[[sqlite3.Row], _Result],
+    limit: int = 200,
+    extra_where: tuple[str, ...] = (),
+    params: dict[str, Any] | None = None,
+) -> list[_Result]:
+    """A list query over optional filters, in one place.
+
+    Each filter maps its parameter name to ``(condition, value)`` -
+    the condition a closed literal naming ``:name`` - and becomes
+    ``(:name IS NULL OR condition)``, so an unset filter matches
+    everything and a set one binds its value; no list restates the
+    null-or-match shape per column. ``extra_where`` carries the few
+    conditions that are not optional filters (a pending flag, a
+    period bound) with their values in ``params``. ``select``,
+    conditions and ``order`` are closed literals from the caller,
+    never input.
+    """
+    clauses = [f"(:{name} IS NULL OR {condition})" for name, (condition, _value) in filters.items()]
+    bound = {name: value for name, (_condition, value) in filters.items()}
+    bound.update(params or {})
+    where = " AND ".join([*clauses, *extra_where])
+    return fetch_limited(
+        store,
+        select + " WHERE " + where + " ORDER BY " + order,
+        bound,
+        convert,
+        limit,
+    )
+
+
 def row_converter(shape: type[_Result], *bool_field_names: str) -> Callable[[sqlite3.Row], _Result]:
     """The Row converter for one typed result shape, in one place.
 
@@ -380,43 +416,58 @@ def metric_trend(
     owner_column: str,
     owner_id: int,
     metrics: tuple[tuple[str, str, int], ...],
+    time_column: str = "recorded_at",
 ) -> dict[str, Any]:
-    """Min/max/count/latest per metric over one record's timeline.
+    """First/latest/min/max/average/count per metric over a timeline.
 
     Aggregated in SQL, never by loading the timeline into Python; the
-    shape surgery vitals and ward observation charts share. Each
-    metric is ``(column, output name, scale)`` - a scale above 1
-    presents the stored integer divided by it as exact decimal text
-    (temperature tenths). Table and column names are closed literals
-    from the caller, never input.
+    shape surgery vitals, ward observation charts and critical-care
+    monitoring share. Each metric is ``(column, output name, scale)``
+    - a scale above 1 presents the stored integer divided by it as
+    exact decimal text (temperature tenths), and the average is
+    presented in the same unit rounded to two places. First and
+    latest are the earliest and most recent recorded values of that
+    metric (a later row's gap never hides them), judged by
+    ``time_column`` then id. Table and column names are closed
+    literals from the caller, never input.
     """
+
+    def endpoint(column: str, direction: str) -> str:
+        return (
+            f"(SELECT {column} FROM {table} WHERE {owner_column} = ?"  # noqa: S608
+            f" AND {column} IS NOT NULL ORDER BY {time_column} {direction},"
+            f" id {direction} LIMIT 1)"
+        )
+
     aggregates = ", ".join(
-        f"MIN({column}) AS {column}_min, MAX({column}) AS {column}_max,"  # noqa: S608
-        f" COUNT({column}) AS {column}_count,"
-        f" (SELECT {column} FROM {table} WHERE {owner_column} = ?"
-        f"  AND {column} IS NOT NULL ORDER BY recorded_at DESC, id DESC LIMIT 1)"
-        f" AS {column}_latest"
+        f"MIN({column}) AS {column}_min, MAX({column}) AS {column}_max,"
+        f" AVG({column}) AS {column}_avg, COUNT({column}) AS {column}_count,"
+        f" {endpoint(column, 'ASC')} AS {column}_first,"
+        f" {endpoint(column, 'DESC')} AS {column}_latest"
         for column, _name, _scale in metrics
     )
     row = store.connection.execute(
         f"SELECT COUNT(*) AS observations, {aggregates}"  # noqa: S608
         f" FROM {table} WHERE {owner_column} = ?",
-        (*[owner_id] * len(metrics), owner_id),
+        (*[owner_id] * (2 * len(metrics)), owner_id),
     ).fetchone()
     latest = store.connection.execute(
-        f"SELECT recorded_at FROM {table} WHERE {owner_column} = ?"  # noqa: S608
-        " ORDER BY recorded_at DESC, id DESC LIMIT 1",
+        f"SELECT {time_column} AS stamp FROM {table} WHERE {owner_column} = ?"  # noqa: S608
+        f" ORDER BY {time_column} DESC, id DESC LIMIT 1",
         (owner_id,),
     ).fetchone()
     summary: dict[str, Any] = {"observations": int(row["observations"])}
     for column, name, scale in metrics:
+        average = row[f"{column}_avg"]
         summary[name] = {
-            key: _scaled(row[f"{column}_{key}"], scale)
-            if key != "count"
-            else int(row[f"{column}_count"])
-            for key in ("min", "max", "count", "latest")
+            "first": _scaled(row[f"{column}_first"], scale),
+            "latest": _scaled(row[f"{column}_latest"], scale),
+            "min": _scaled(row[f"{column}_min"], scale),
+            "max": _scaled(row[f"{column}_max"], scale),
+            "avg": round(float(average) / scale, 2) if average is not None else None,
+            "count": int(row[f"{column}_count"]),
         }
-    summary["latest_recorded_at"] = latest["recorded_at"] if latest is not None else None
+    summary["latest_recorded_at"] = latest["stamp"] if latest is not None else None
     return summary
 
 

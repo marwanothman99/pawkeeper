@@ -5,6 +5,61 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-22
+
+### Added
+
+- Emergency triage (schema 37): `triage_assessments` score an animal
+  at one branch on the five-category scale (1 red/resuscitation to
+  5 blue/non-urgent, reassessment targets 15/30/60/120/240 minutes)
+  with the vitals snapshot taken at the door - heart and respiratory
+  rate, temperature, mucous membrane, capillary refill time, pain
+  score and mentation, range-checked in the domain and mirrored by
+  schema CHECKs. The disposition (`admit`, `treat_and_discharge`,
+  `refer`, `euthanasia_discussed`, `dead_on_arrival`) may stay
+  pending while the animal waits and is then set once, stamped and
+  final; an `admit` disposition may link the open admission it led
+  to. A snapshot that reads sicker than its category surfaces
+  derived `red_flags` warnings, never a refusal. A deceased animal
+  refuses new triage except recording that it was dead on arrival,
+  which creates or links the `dead_on_arrival` death record in the
+  same transaction at category 1 with no vitals snapshot.
+- Critical-care monitoring: `monitoring_charts` watch an animal,
+  usually through its admission (one active chart per admission),
+  at an interval of 5-1440 minutes, and `monitoring_observations`
+  chart heart/respiratory rate, temperature, SpO2, blood pressure
+  as a pair, pain and mentation only while the chart is active.
+  Closing a chart requires a reason; recording a death closes the
+  animal's active charts in the same transaction.
+- `triage assess/list/show/disposition/reassessment-overdue/summary`
+  and `critical-care chart-start/chart-list/chart-show/chart-close/
+  observe/observations/trend/overdue/summary` commands (clinical
+  mutations are veterinarian-or-nurse in strict mode). The trend
+  reports first/latest/min/max/average/count per parameter in SQL
+  with a deterioration verdict; overdue lists carry due instants
+  and whole minutes overdue; summaries include zero rows.
+- Triage and monitoring quality checks
+  (`triage_reassessment_overdue`, `triage_admission_mismatch`,
+  `monitoring_observation_overdue`,
+  `monitoring_chart_admission_closed`), undispositioned triage and
+  active charts block branch deactivation, and assessments, charts
+  and observations export for the record and count in `health`.
+
+### Changed
+
+- Shared helpers replace per-domain copies: mentation scale,
+  blood-pressure pair rule and temperature presentation in
+  `validation`; `actual_instant`/`past_instant_or_now` for the
+  refuse-the-future stamp; `hospital.admission_ward_row` for
+  admission link validation; `common.fetch_filtered` for
+  optional-filter lists; `metric_trend` generalised to
+  first/latest/min/max/average/count over a named time column
+  (surgery and ward trends gain first/average); and shared result
+  bases (`CreatedResult`, `NotesResult`, `DaysOverdueResult`,
+  `AnimalRefResult`, `OwnerRefResult`, `ActiveResult`) for the
+  field groups result shapes redeclared. Duplication ceilings
+  ratchet down to 22.98%/28/0.
+
 ## [0.42.0] - 2026-12-22
 
 ### Added

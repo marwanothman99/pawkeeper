@@ -14,23 +14,19 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import AuditedResult
+from vetora.results import ActiveResult, AuditedResult, CreatedResult, OwnerRefResult
 
 
-class PriceItem(TypedDict):
+class PriceItem(CreatedResult, ActiveResult):
     id: int
     code: str
     name: str
     unit_cents: int
     unit_price: str
-    active: bool
-    created_at: str
 
 
-class Invoice(AuditedResult):
+class Invoice(AuditedResult, OwnerRefResult):
     id: int
-    owner_id: int
-    owner_name: str
     visit_id: int | None
     appointment_id: int | None
     boarding_stay_id: int | None
@@ -63,7 +59,7 @@ class InvoicePayment(Invoice):
     payment_id: int
 
 
-class InvoiceLine(TypedDict):
+class InvoiceLine(CreatedResult):
     id: int
     invoice_id: int
     price_code: str | None
@@ -71,10 +67,9 @@ class InvoiceLine(TypedDict):
     quantity: int
     unit_cents: int
     line_total_cents: int
-    created_at: str
 
 
-class _RecordedMoney(TypedDict):
+class _RecordedMoney(CreatedResult):
     """The money movement payments and refunds share, key for key."""
 
     id: int
@@ -84,7 +79,6 @@ class _RecordedMoney(TypedDict):
     reference: str | None
     recorded_by: str
     paid_at: str
-    created_at: str
 
 
 class Payment(_RecordedMoney):

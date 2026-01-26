@@ -14,13 +14,17 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
-from vetora.results import AuditedResult
+from vetora.results import (
+    AnimalRefResult,
+    AuditedResult,
+    CreatedResult,
+    DaysOverdueResult,
+    NotesResult,
+)
 
 
-class ChronicCondition(AuditedResult):
+class ChronicCondition(AuditedResult, NotesResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     condition_code: str
     label: str | None
     diagnosed_on: str
@@ -36,22 +40,18 @@ class ChronicCondition(AuditedResult):
     target_high_milli: int | None
     review_interval_days: int
     next_review_on: str
-    notes: str | None
 
 
-class ReviewDueCondition(ChronicCondition):
+class ReviewDueCondition(ChronicCondition, DaysOverdueResult):
     """An open condition whose review date has arrived or passed."""
 
-    days_overdue: int
 
-
-class _ConditionRecord(TypedDict):
+class _ConditionRecord(CreatedResult):
     """The identity every condition child row carries."""
 
     id: int
     condition_id: int
     recorded_by: str
-    created_at: str
 
 
 class MonitoringReading(_ConditionRecord):
@@ -126,9 +126,7 @@ class ConditionSummary(TypedDict):
     review_overdue_days: int
 
 
-class ChronicSummary(TypedDict):
-    animal_id: int
-    animal_name: str
+class ChronicSummary(AnimalRefResult):
     as_of: str
     conditions: list[ConditionSummary]
 

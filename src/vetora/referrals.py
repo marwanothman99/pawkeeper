@@ -22,6 +22,7 @@ from typing import Any
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     fetch_dicts,
+    fetch_filtered,
     insert_row,
     now_iso,
     result_getter,
@@ -38,7 +39,6 @@ from vetora.validation import (
     parse_date,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
     utc_today,
 )
@@ -208,23 +208,22 @@ def list_referrals(
 ) -> list[dict[str, Any]]:
     require_choice(status, STATUSES, field="status")
     require_choice(urgency, URGENCIES, field="urgency")
-    require_limit(limit)
-    return fetch_dicts(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (:animal IS NULL OR r.animal_id = :animal)"
-        " AND (:status IS NULL OR r.status = :status)"
-        " AND (:urgency IS NULL OR r.urgency = :urgency)"
-        " AND (:origin IS NULL OR r.from_branch_id = :origin)"
-        " AND (:destination IS NULL OR r.to_branch_id = :destination)"
-        " ORDER BY r.id DESC LIMIT :limit",
+        _SELECT,
         {
-            "animal": animal_id,
-            "status": status,
-            "urgency": urgency,
-            "origin": branch_filter_id(store, from_branch),
-            "destination": branch_filter_id(store, to_branch),
-            "limit": limit,
+            "animal": ("r.animal_id = :animal", animal_id),
+            "status": ("r.status = :status", status),
+            "urgency": ("r.urgency = :urgency", urgency),
+            "origin": ("r.from_branch_id = :origin", branch_filter_id(store, from_branch)),
+            "destination": (
+                "r.to_branch_id = :destination",
+                branch_filter_id(store, to_branch),
+            ),
         },
+        order="r.id DESC",
+        convert=row_dict,
+        limit=limit,
     )
 
 

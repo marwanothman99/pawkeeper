@@ -12,11 +12,13 @@ them rather than misattributing them to that branch.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from vetora.results_triage import REASSESSMENT_TARGET_MINUTES
 from vetora.store import Store
 from vetora.validation import format_instant
 
@@ -67,6 +69,11 @@ class QualityContext:
             "draft_before": format_instant(self.as_of - timedelta(days=INVOICE_DRAFT_STALE_DAYS)),
             "weight_before": format_instant(self.as_of - timedelta(days=WEIGHT_STALE_DAYS)),
             "claim_before": format_instant(self.as_of - timedelta(days=self.claim_ageing_days)),
+            # Triage reassessment targets by category - 1, bound as
+            # JSON so the check SQL reads the scale's own numbers.
+            "triage_targets": json.dumps(
+                [REASSESSMENT_TARGET_MINUTES[c] for c in sorted(REASSESSMENT_TARGET_MINUTES)]
+            ),
         }
 
 

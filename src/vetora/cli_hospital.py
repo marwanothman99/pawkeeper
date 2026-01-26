@@ -42,12 +42,12 @@ from vetora.hospital_lifecycle import (
 )
 from vetora.hospital_observations import (
     APPETITES,
-    MENTATIONS,
     list_observations,
     observation_trend,
     record_observation,
 )
 from vetora.hospital_reporting import overdue_admissions, ward_census
+from vetora.validation import MENTATIONS
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:

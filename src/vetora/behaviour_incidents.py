@@ -15,18 +15,15 @@ never block a booking.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import BehaviourIncident, incident_from_row
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
-    instant_or_now,
+    actual_instant,
     optional_text,
-    parse_instant,
+    past_instant_or_now,
     require_actor,
     require_bounded_int,
     require_choice,
@@ -67,9 +64,7 @@ def report_incident(
     require_bounded_int(
         severity, field="severity", minimum=SEVERITY_MINIMUM, maximum=SEVERITY_MAXIMUM
     )
-    occurred = parse_instant(occurred_at, field="occurred at")
-    if occurred > datetime.now(timezone.utc):
-        raise ValidationError("occurred at must not be in the future")
+    occurred = actual_instant(occurred_at, field="occurred at")
     if severity >= SEVERE_SEVERITY and not follow_up_required:
         raise ValidationError(
             f"a severity {severity} incident requires follow-up;"
@@ -86,7 +81,7 @@ def report_incident(
             " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 animal_id,
-                format_instant(occurred),
+                occurred,
                 kind,
                 severity,
                 clean_context,
@@ -138,9 +133,7 @@ def resolve_incident(
     resolution: str | None = None,
 ) -> BehaviourIncident:
     actor = require_actor(actor)
-    resolved_at = instant_or_now(at, field="at")
-    if parse_instant(resolved_at, field="at") > datetime.now(timezone.utc):
-        raise ValidationError("resolution time must not be in the future")
+    resolved_at = past_instant_or_now(at, field="resolution time")
     clean_resolution = optional_text(resolution, field="resolution", max_length=1000)
     with store.transaction():
         incident = get_incident(store, incident_id)

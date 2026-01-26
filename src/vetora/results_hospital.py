@@ -14,27 +14,31 @@ except where a shape derives a key.
 from __future__ import annotations
 
 import sqlite3
-from decimal import Decimal
 from typing import cast
 
 from vetora.common import bool_fields, now_iso, row_converter
-from vetora.results import AuditedResult, BranchCodeResult, BranchResult
-from vetora.validation import format_decimal, parse_instant
+from vetora.results import (
+    ActiveResult,
+    AnimalRefResult,
+    AuditedResult,
+    BranchCodeResult,
+    BranchResult,
+    DaysOverdueResult,
+    NotesResult,
+)
+from vetora.validation import parse_instant, temperature_c_text
 
 
-class WardCage(BranchResult, AuditedResult):
+class WardCage(BranchResult, AuditedResult, ActiveResult):
     id: int
     name: str
     kind: str
     capacity: int
     max_weight_grams: int | None
-    active: bool
 
 
-class Admission(BranchResult, AuditedResult):
+class Admission(BranchResult, AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     cage_id: int
     cage_name: str
@@ -52,10 +56,8 @@ class Admission(BranchResult, AuditedResult):
     length_of_stay_hours: int
 
 
-class OverdueAdmission(Admission):
+class OverdueAdmission(Admission, DaysOverdueResult):
     """An open admission past its estimated discharge date."""
-
-    days_overdue: int
 
 
 class CensusRow(BranchCodeResult):
@@ -67,7 +69,7 @@ class CensusRow(BranchCodeResult):
     critical: int
 
 
-class ObservationChart(AuditedResult):
+class ObservationChart(AuditedResult, NotesResult):
     id: int
     admission_id: int
     recorded_at: str
@@ -80,7 +82,6 @@ class ObservationChart(AuditedResult):
     pain_score: int | None
     appetite: str | None
     mentation: str | None
-    notes: str | None
 
 
 class FluidOrder(AuditedResult):
@@ -110,8 +111,7 @@ class DischargeSummary(AuditedResult):
 
 def observation_from_row(row: sqlite3.Row) -> ObservationChart:
     chart = bool_fields(row)
-    tenths = chart["temperature_tenths"]
-    chart["temperature_c"] = format_decimal(Decimal(int(tenths)) / 10) if tenths else None
+    chart["temperature_c"] = temperature_c_text(chart["temperature_tenths"])
     return cast(ObservationChart, chart)
 
 

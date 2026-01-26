@@ -306,6 +306,94 @@ to any registered actor and the lists/summaries are reads. Open
 studies block branch deactivation. Studies, reports and
 measurements export for the record only.
 
+## triage / critical-care
+
+```text
+vetora triage assess --animal-id ID --assessed-by STAFF_ID
+                     --presenting-complaint TEXT --category 1-5
+                     [--branch CODE] [--assessed-at ISO8601]
+                     [--heart-rate N] [--respiratory-rate N]
+                     [--temperature-c DECIMAL]
+                     [--mucous-membrane pink|pale|cyanotic|icteric|injected|muddy]
+                     [--crt-seconds DECIMAL] [--pain-score N]
+                     [--mentation bright|quiet|dull|stuporous|comatose]
+                     [--disposition admit|treat_and_discharge|refer|
+                                    euthanasia_discussed|dead_on_arrival]
+                     [--admission-id ID] [--cause TEXT] [--notes TEXT]
+vetora triage list [--animal-id ID] [--branch CODE] [--category 1-5]
+                   [--disposition DISPOSITION] [--pending-only]
+                   [--limit N]
+vetora triage show ID
+vetora triage disposition ID
+                     --disposition admit|treat_and_discharge|refer|
+                                   euthanasia_discussed
+                     [--disposition-at ISO8601] [--admission-id ID]
+vetora triage reassessment-overdue [--as-of ISO8601] [--branch CODE]
+                                   [--limit N]
+vetora triage summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora critical-care chart-start [--animal-id ID] [--admission-id ID]
+                     --started-by STAFF_ID --interval-minutes N
+                     [--branch CODE] [--started-at ISO8601]
+                     [--notes TEXT]
+vetora critical-care chart-list [--animal-id ID] [--admission-id ID]
+                     [--branch CODE] [--status active|closed]
+                     [--limit N]
+vetora critical-care chart-show ID
+vetora critical-care chart-close ID --closed-by STAFF_ID
+                     --reason TEXT [--closed-at ISO8601]
+vetora critical-care observe ID --observer-id STAFF_ID
+                     [--observed-at ISO8601] [--heart-rate N]
+                     [--respiratory-rate N] [--temperature-c DECIMAL]
+                     [--spo2-percent N] [--systolic-bp N]
+                     [--diastolic-bp N] [--pain-score N]
+                     [--mentation MENTATION] [--notes TEXT]
+vetora critical-care observations ID [--limit N]
+vetora critical-care trend ID
+vetora critical-care overdue [--as-of ISO8601] [--branch CODE]
+                     [--limit N]
+vetora critical-care summary [--as-of ISO8601]
+```
+
+Categories run 1 red (resuscitation) to 5 blue (non-urgent) with
+reassessment targets of 15/30/60/120/240 minutes; the branch
+defaults to the assessor's home branch. The disposition may stay
+pending at assessment and is set once, stamped and final, by
+`disposition`; `dead_on_arrival` is recorded only at assessment,
+at category 1 with no vitals, and creates or links the
+`dead_on_arrival` death record - the one triage a deceased animal
+accepts. `--admission-id` belongs to an `admit` disposition and
+must name an open admission for the same animal at the same branch,
+admitted no earlier than the assessment; `--cause` belongs to a
+dead-on-arrival assessment. Derived `red_flags` warn when the
+snapshot reads sicker than the category (or a category 1-2 has no
+snapshot); they never refuse the assessment.
+`reassessment-overdue` lists undispositioned assessments past
+their category target at `--as-of` (default now) with
+`reassessment_due_at` and `minutes_overdue`; `summary` counts
+every category, zeroes included, with pending and disposition
+counts and average minutes to disposition over an optional period
+judged by the assessment.
+
+A chart needs an animal or an admission (an admission supplies
+both animal and branch); the interval is 5-1440 minutes and at most
+one chart per admission is active. Observations require an active
+chart, an instant inside its window and not in the future, at least
+one clinical field, and blood pressure as a pair with systolic
+above diastolic; a chart whose admission has left the ward refuses
+new observations until closed, and recording a death closes active
+charts. `trend` reports first/latest/min/max/average/count per
+parameter with `deterioration` (pain up three or more, or heart
+rate up at least 30% and 20 bpm, first against latest) and its
+reasons; `overdue` lists active charts whose next observation is
+past due with `minutes_overdue`; `summary` counts charts and
+observations per branch, zeroes included, with the overdue count.
+In strict mode `assess`, `disposition`, `chart-start`,
+`chart-close` and `observe` are veterinarian-or-nurse (admin
+aside); the lists, show, trend and summaries are reads.
+Undispositioned triage and active charts block branch
+deactivation. Assessments, charts and observations export for the
+record only.
+
 ## price / invoice
 
 ```text

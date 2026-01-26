@@ -210,10 +210,31 @@ def test_vitals_ranges_and_trend(store: Store, theatre: dict[str, int]) -> None:
     )
     trend = vitals_trend(store, case_id)
     assert trend["observations"] == 2
-    assert trend["heart_rate_bpm"] == {"min": 100, "max": 120, "count": 2, "latest": 100}
+    assert trend["heart_rate_bpm"] == {
+        "first": 120,
+        "latest": 100,
+        "min": 100,
+        "max": 120,
+        "avg": 110.0,
+        "count": 2,
+    }
     # Latest is the latest recorded value of that metric, not the last row's gap.
-    assert trend["systolic_bp"] == {"min": 110, "max": 110, "count": 1, "latest": 110}
-    assert trend["temperature_c"] == {"min": "38.2", "max": "38.5", "count": 2, "latest": "38.2"}
+    assert trend["systolic_bp"] == {
+        "first": 110,
+        "latest": 110,
+        "min": 110,
+        "max": 110,
+        "avg": 110.0,
+        "count": 1,
+    }
+    assert trend["temperature_c"] == {
+        "first": "38.5",
+        "latest": "38.2",
+        "min": "38.2",
+        "max": "38.5",
+        "avg": 38.35,
+        "count": 2,
+    }
     assert trend["latest_recorded_at"] == "2026-02-01T09:20:00Z"
     assert surgery_record(store, case_id)["vitals"][0]["temperature_c"] == "38.5"
 

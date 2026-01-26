@@ -17,7 +17,7 @@ from vetora.common import (
     PAUSABLE_TRANSITIONS,
     apply_transition,
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_overdue,
     insert_or_conflict,
     now_iso,
@@ -111,14 +111,16 @@ def list_enrolments(
     limit: int = 200,
 ) -> list[WellnessEnrolment]:
     require_choice(status, ENROLMENT_STATUSES, field="status", include_value=False)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        ENROLMENT_SELECT + " WHERE (:animal IS NULL OR e.animal_id = :animal)"
-        " AND (:status IS NULL OR e.status = :status)"
-        " ORDER BY e.next_due_on, e.id",
-        {"animal": animal_id, "status": status},
-        enrolment_from_row,
-        limit,
+        ENROLMENT_SELECT,
+        {
+            "animal": ("e.animal_id = :animal", animal_id),
+            "status": ("e.status = :status", status),
+        },
+        order="e.next_due_on, e.id",
+        convert=enrolment_from_row,
+        limit=limit,
     )
 
 

@@ -30,10 +30,10 @@ from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_hospital import Admission, DischargeSummary, summary_from_row
 from vetora.store import Store
 from vetora.validation import (
-    instant_or_now,
     optional_text,
     parse_date,
     parse_instant,
+    past_instant_or_now,
     require_actor,
     require_choice,
     require_positive_id,
@@ -57,9 +57,7 @@ SUMMARY_SELECT = (
 
 
 def _exit_stamp(admission: Admission, at: str | None, *, field: str = "at") -> str:
-    stamp = instant_or_now(at, field=field)
-    if stamp > now_iso():
-        raise ValidationError(f"{field} must not be in the future")
+    stamp = past_instant_or_now(at, field=field)
     if stamp < admission["admitted_at"]:
         raise ValidationError(f"{field} must not be before admission")
     return stamp

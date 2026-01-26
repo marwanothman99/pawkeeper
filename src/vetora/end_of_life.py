@@ -24,12 +24,12 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     insert_or_conflict,
     now_iso,
     result_getter,
 )
-from vetora.death import actual_stamp, insert_death_record
+from vetora.death import insert_death_record
 from vetora.errors import ValidationError
 from vetora.registry import (
     get_animal,
@@ -38,7 +38,13 @@ from vetora.registry import (
 )
 from vetora.results_end_of_life import EuthanasiaRecord, euthanasia_from_row
 from vetora.store import Store
-from vetora.validation import optional_text, require_actor, require_choice, require_text
+from vetora.validation import (
+    actual_instant,
+    optional_text,
+    require_actor,
+    require_choice,
+    require_text,
+)
 
 REASON_CATEGORIES = (
     "terminal_illness",
@@ -90,8 +96,8 @@ def record_euthanasia(
     require_choice(reason_category, REASON_CATEGORIES, field="reason category")
     clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
     clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
-    consent_stamp = actual_stamp(consent_at, field="consent at")
-    performed_stamp = actual_stamp(performed_at, field="performed at")
+    consent_stamp = actual_instant(consent_at, field="consent at")
+    performed_stamp = actual_instant(performed_at, field="performed at")
     if consent_stamp > performed_stamp:
         raise ValidationError("client consent must be recorded at or before the euthanasia")
     if witness_staff_id is not None and witness_staff_id == attending_staff_id:
@@ -166,19 +172,16 @@ def list_euthanasia_records(
     if animal_id is not None:
         get_animal(store, animal_id)
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        EUTHANASIA_SELECT + " WHERE (:animal IS NULL OR e.animal_id = :animal)"
-        " AND (:owner IS NULL OR e.owner_id = :owner)"
-        " AND (:branch IS NULL OR e.branch_id = :branch)"
-        " AND (:category IS NULL OR e.reason_category = :category)"
-        " ORDER BY e.performed_at, e.id",
+        EUTHANASIA_SELECT,
         {
-            "animal": animal_id,
-            "owner": owner_id,
-            "branch": branch_id,
-            "category": reason_category,
+            "animal": ("e.animal_id = :animal", animal_id),
+            "owner": ("e.owner_id = :owner", owner_id),
+            "branch": ("e.branch_id = :branch", branch_id),
+            "category": ("e.reason_category = :category", reason_category),
         },
-        euthanasia_from_row,
-        limit,
+        order="e.performed_at, e.id",
+        convert=euthanasia_from_row,
+        limit=limit,
     )

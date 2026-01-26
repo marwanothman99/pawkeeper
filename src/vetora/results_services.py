@@ -13,7 +13,15 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import row_converter
-from vetora.results import AuditedResult, BranchCodeResult, BranchResult
+from vetora.results import (
+    ActiveResult,
+    AnimalRefResult,
+    AuditedResult,
+    BranchCodeResult,
+    BranchResult,
+    CreatedResult,
+    NotesResult,
+)
 
 
 class _CapacityPlace(BranchResult):
@@ -25,28 +33,23 @@ class _CapacityPlace(BranchResult):
     max_weight_grams: int | None
 
 
-class Kennel(_CapacityPlace):
+class Kennel(_CapacityPlace, CreatedResult):
     isolation: bool
-    created_at: str
 
 
-class ServiceArea(_CapacityPlace):
+class ServiceArea(_CapacityPlace, CreatedResult, ActiveResult):
     kind: str
-    active: bool
-    created_at: str
 
 
-class _AnimalBooking(TypedDict):
+class _AnimalBooking(AnimalRefResult):
     """The animal reference stays and service bookings start with."""
 
     id: int
-    animal_id: int
-    animal_name: str
     species: str
     owner_id: int
 
 
-class BoardingStay(_AnimalBooking, BranchResult):
+class BoardingStay(_AnimalBooking, BranchResult, CreatedResult):
     kennel_id: int
     kennel_name: str
     starts_at: str
@@ -56,10 +59,9 @@ class BoardingStay(_AnimalBooking, BranchResult):
     medication_notes: str | None
     checked_in_at: str | None
     checked_out_at: str | None
-    created_at: str
 
 
-class ServicePackage(TypedDict):
+class ServicePackage(CreatedResult, ActiveResult):
     id: int
     code: str
     name: str
@@ -67,14 +69,10 @@ class ServicePackage(TypedDict):
     sessions_total: int
     price_code: str | None
     validity_days: int
-    active: bool
-    created_at: str
 
 
-class PackagePurchase(AuditedResult):
+class PackagePurchase(AuditedResult, AnimalRefResult):
     id: int
-    animal_id: int
-    animal_name: str
     owner_id: int
     package_id: int
     package_code: str
@@ -94,7 +92,7 @@ class PackageExpiry(TypedDict):
     purchase_ids: list[int]
 
 
-class ServiceBooking(_AnimalBooking, BranchResult, AuditedResult):
+class ServiceBooking(_AnimalBooking, BranchResult, AuditedResult, NotesResult):
     area_id: int
     area_name: str
     kind: str
@@ -102,7 +100,6 @@ class ServiceBooking(_AnimalBooking, BranchResult, AuditedResult):
     starts_at: str
     ends_at: str
     status: str
-    notes: str | None
     checked_in_at: str | None
     completed_at: str | None
 

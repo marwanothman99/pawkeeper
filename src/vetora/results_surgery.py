@@ -12,28 +12,29 @@ derives that checklist shape; the procedure converter presents its
 from __future__ import annotations
 
 import sqlite3
-from typing import TypedDict, cast
+from typing import cast
 
 from vetora.common import bool_fields, row_converter
-from vetora.results import AuditedResult, BranchResult
+from vetora.results import (
+    ActiveResult,
+    AnimalRefResult,
+    AuditedResult,
+    BranchResult,
+    CreatedResult,
+    OwnerRefResult,
+)
 
 
-class SurgeryProcedure(TypedDict):
+class SurgeryProcedure(CreatedResult, ActiveResult):
     id: int
     code: str
     name: str
     typical_duration_minutes: int
     price_code: str | None
-    active: bool
-    created_at: str
 
 
-class SurgeryCase(AuditedResult, BranchResult):
+class SurgeryCase(AuditedResult, BranchResult, AnimalRefResult, OwnerRefResult):
     id: int
-    animal_id: int
-    animal_name: str
-    owner_id: int
-    owner_name: str
     animal_weight_grams: int | None
     procedure_id: int
     procedure_code: str
@@ -67,7 +68,7 @@ class SurgeryCase(AuditedResult, BranchResult):
     checklist_complete: bool
 
 
-class AnaesthesiaDrug(TypedDict):
+class AnaesthesiaDrug(CreatedResult):
     id: int
     case_id: int
     medicine_id: int
@@ -86,7 +87,6 @@ class AnaesthesiaDrug(TypedDict):
     administered_by: str | None
     administered_at: str | None
     witness: str | None
-    created_at: str
 
 
 procedure_from_row = row_converter(SurgeryProcedure, "active")

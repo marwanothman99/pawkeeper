@@ -13,9 +13,10 @@ from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
 from vetora.money import format_cents
+from vetora.results import CreatedResult
 
 
-class Branch(TypedDict):
+class Branch(CreatedResult):
     id: int
     code: str
     name: str
@@ -24,7 +25,6 @@ class Branch(TypedDict):
     status: str
     is_main: bool
     rota_enforced: bool
-    created_at: str
     deactivated_at: str | None
 
 

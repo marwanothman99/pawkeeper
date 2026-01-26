@@ -1349,6 +1349,85 @@ vetora --db clinic.db imaging modality-summary
 vetora --db clinic.db imaging branch-summary
 ```
 
+## Emergency triage and critical care
+
+Triage scores an animal at the door on five categories - 1 red
+(resuscitation), 2 orange (emergency), 3 yellow (urgent), 4 green
+(standard), 5 blue (non-urgent) - with the vitals snapshot taken
+then: heart and respiratory rate, temperature, mucous membrane,
+capillary refill time, pain score and mentation, all range-checked.
+The disposition (`admit`, `treat_and_discharge`, `refer`,
+`euthanasia_discussed`, `dead_on_arrival`) may stay pending while
+the animal waits; each category carries a reassessment target
+(15/30/60/120/240 minutes) and `triage reassessment-overdue` lists
+undispositioned animals past it. A snapshot that reads sicker than
+its category surfaces derived `red_flags` warnings for review -
+never a refusal, because the assessor may know what the snapshot
+does not say. An `admit` disposition may link the admission it led
+to. A deceased animal refuses new triage except recording that it
+was dead on arrival, which creates (or links) the
+`dead_on_arrival` death record in the same transaction, at category
+1 with no vitals snapshot. `triage summary` counts assessments per
+category with the disposition split and average minutes to
+disposition.
+
+Critical-care monitoring charts watch an animal - usually the
+admission it belongs to, one active chart per admission - at a
+fixed interval of 5 to 1440 minutes. Observations chart heart and
+respiratory rate, temperature, SpO2, blood pressure as a pair, pain
+and mentation, only while the chart is active; `critical-care
+overdue` lists active charts past their interval, `critical-care
+trend` summarises first/latest/min/max/average per parameter with a
+deterioration verdict (pain up three or more, or heart rate up 30%
+and 20 bpm, since the chart began), and closing a chart requires a
+reason. Recording a death closes the animal's active charts.
+Undispositioned triage and active charts block branch
+deactivation, the quality registry flags overdue reassessments and
+observations, and assessments, charts and observations export for
+the record only.
+
+```bash
+vetora --db clinic.db --actor reception triage assess \
+  --animal-id 1 --assessed-by 1 \
+  --presenting-complaint "collapsed at home" --category 2 \
+  --assessed-at 2026-05-12T09:00:00Z --heart-rate 170 \
+  --respiratory-rate 36 --temperature-c 39.6 \
+  --mucous-membrane pale --crt-seconds 2.5 --pain-score 6 \
+  --mentation dull
+vetora --db clinic.db triage reassessment-overdue \
+  --as-of 2026-05-12T09:45:00Z
+vetora --db clinic.db --actor reception admission admit \
+  --animal-id 1 --cage-id 1 --attending-vet-id 1 \
+  --reason collapsed --admitted-at 2026-05-12T09:20:00Z
+vetora --db clinic.db --actor reception triage disposition 1 \
+  --disposition admit --disposition-at 2026-05-12T09:25:00Z \
+  --admission-id 2
+vetora --db clinic.db triage show 1
+vetora --db clinic.db triage list --pending-only
+vetora --db clinic.db triage summary
+vetora --db clinic.db --actor reception critical-care chart-start \
+  --admission-id 2 --started-by 1 --interval-minutes 30 \
+  --started-at 2026-05-12T09:30:00Z
+vetora --db clinic.db --actor reception critical-care observe 1 \
+  --observer-id 1 --observed-at 2026-05-12T09:30:00Z \
+  --heart-rate 140 --respiratory-rate 28 --temperature-c 39.2 \
+  --spo2-percent 97 --systolic-bp 105 --diastolic-bp 65 \
+  --pain-score 5 --mentation quiet
+vetora --db clinic.db --actor reception critical-care observe 1 \
+  --observer-id 1 --observed-at 2026-05-12T10:00:00Z \
+  --heart-rate 125 --pain-score 4 --temperature-c 38.9
+vetora --db clinic.db critical-care trend 1
+vetora --db clinic.db critical-care overdue \
+  --as-of 2026-05-12T11:00:00Z
+vetora --db clinic.db critical-care summary \
+  --as-of 2026-05-12T11:00:00Z
+vetora --db clinic.db --actor reception critical-care chart-close 1 \
+  --closed-by 1 --reason "stable, stepping down" \
+  --closed-at 2026-05-12T11:00:00Z
+vetora --db clinic.db critical-care chart-show 1
+vetora --db clinic.db critical-care chart-list --status closed
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

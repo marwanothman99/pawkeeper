@@ -13,7 +13,9 @@ is terminal and immutable: there is no update or delete path, so a
 mistake is corrected by audit-noted operational process outside the
 record, never by rewriting it.
 
-Body care and condolences hang off this record for every manner
+Recording a death also closes the animal's active critical-care
+monitoring charts in the same transaction. Body care and
+condolences hang off this record for every manner
 (``vetora.body_care``, ``vetora.condolences``). Bookings made before
 the death that still lie ahead are never auto-cancelled - cancelling
 is an explicit operator act - so ``future_bookings`` lists them for
@@ -28,20 +30,20 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     insert_or_conflict,
     now_iso,
     result_getter,
 )
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
+from vetora.errors import InvalidStateError, ValidationError
+from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_end_of_life import DeathRecord, death_from_row
 from vetora.store import Store
 from vetora.validation import (
-    format_instant,
+    actual_instant,
     optional_period_bounds,
     optional_text,
-    parse_instant,
     require_actor,
     require_choice,
 )
@@ -59,14 +61,6 @@ DEATH_SELECT = (
     " JOIN branches b ON b.id = d.branch_id"
     " JOIN staff s ON s.id = d.recorded_by"
 )
-
-
-def actual_stamp(value: str, *, field: str) -> str:
-    """An instant that has already happened, formatted for storage."""
-    stamp = format_instant(parse_instant(value, field=field))
-    if stamp > now_iso():
-        raise ValidationError(f"{field} must not be in the future")
-    return stamp
 
 
 def insert_death_record(
@@ -113,19 +107,29 @@ def insert_death_record(
         conflict=f"animal {animal_id} already has a death record",
     )
     audit_now(store, actor, "record", "death_record", death_id, manner)
+    # Monitoring ends at the death: active charts started no later
+    # than it close in the same transaction, so no chart is left
+    # demanding observations of a deceased animal. A chart started
+    # after a backdated death is left for the quality registry.
+    charts = store.connection.execute(
+        "SELECT id FROM monitoring_charts WHERE animal_id = ?"
+        " AND status = 'active' AND started_at <= ? ORDER BY id",
+        (animal_id, died_at),
+    ).fetchall()
+    for chart in charts:
+        store.connection.execute(
+            "UPDATE monitoring_charts SET status = 'closed', closed_by = ?,"
+            " closed_at = ?, close_reason = 'animal deceased' WHERE id = ?",
+            (recorded_by, died_at, chart["id"]),
+        )
+        audit_now(store, actor, "close", "monitoring_chart", int(chart["id"]), "animal deceased")
     return death_id
 
 
 def _admission_for_death(store: Store, admission_id: int, animal_id: int, died_at: str) -> int:
     """Validate the linked admission; return its branch id."""
-    row = store.connection.execute(
-        "SELECT a.animal_id, a.status, a.admitted_at, c.branch_id"
-        " FROM admissions a JOIN ward_cages c ON c.id = a.cage_id WHERE a.id = ?",
-        (admission_id,),
-    ).fetchone()
-    if row is None:
-        raise NotFoundError(f"admission {admission_id} does not exist")
-    if int(row["animal_id"]) != animal_id:
+    row = admission_ward_row(store, admission_id)
+    if int(str(row["animal_id"])) != animal_id:
         raise ValidationError(f"admission {admission_id} is for a different animal")
     if row["status"] not in ("admitted", "stable", "critical"):
         raise InvalidStateError(
@@ -134,7 +138,7 @@ def _admission_for_death(store: Store, admission_id: int, animal_id: int, died_a
         )
     if died_at < str(row["admitted_at"]):
         raise ValidationError("died at must not be before admission")
-    return int(row["branch_id"])
+    return int(str(row["branch_id"]))
 
 
 def record_death(
@@ -163,7 +167,7 @@ def record_death(
         raise ValidationError("only an inpatient death links an admission")
     clean_cause = optional_text(cause, field="cause", max_length=500)
     clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = actual_stamp(died_at, field="died at")
+    stamp = actual_instant(died_at, field="died at")
     with store.transaction():
         animal = get_animal(store, animal_id)
         recorder = require_active_staff(store, recorded_by)
@@ -225,22 +229,18 @@ def list_death_records(
         get_animal(store, animal_id)
     branch_id = branch_filter_id(store, branch)
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        DEATH_SELECT + " WHERE (:animal IS NULL OR d.animal_id = :animal)"
-        " AND (:owner IS NULL OR d.owner_id = :owner)"
-        " AND (:branch IS NULL OR d.branch_id = :branch)"
-        " AND (:manner IS NULL OR d.manner = :manner)"
-        " AND (:start IS NULL OR (d.died_at >= :start AND d.died_at < :end))"
-        " ORDER BY d.died_at, d.id",
+        DEATH_SELECT,
         {
-            "animal": animal_id,
-            "owner": owner_id,
-            "branch": branch_id,
-            "manner": manner,
-            "start": start,
-            "end": end,
+            "animal": ("d.animal_id = :animal", animal_id),
+            "owner": ("d.owner_id = :owner", owner_id),
+            "branch": ("d.branch_id = :branch", branch_id),
+            "manner": ("d.manner = :manner", manner),
+            "start": ("(d.died_at >= :start AND d.died_at < :end)", start),
         },
-        death_from_row,
-        limit,
+        order="d.died_at, d.id",
+        convert=death_from_row,
+        limit=limit,
+        params={"end": end},
     )
