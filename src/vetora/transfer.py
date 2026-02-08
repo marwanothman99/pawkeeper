@@ -366,6 +366,21 @@ ENTITY_QUERIES: dict[str, str] = {
     " heart_rate, respiratory_rate, temperature_tenths, spo2_percent,"
     " systolic_bp, diastolic_bp, pain_score, mentation, notes,"
     " created_by, created_at FROM monitoring_observations ORDER BY id",
+    "prescriptions": "SELECT id, animal_id, branch_id, medicine_id,"
+    " prescriber_id, schedule_id, dose_instructions, quantity_per_day,"
+    " quantity_prescribed, repeats_authorised, issued_at, expires_on,"
+    " status, status_at, status_reason, warnings, notes, created_by,"
+    " created_at FROM prescriptions ORDER BY id",
+    "dispensing_events": "SELECT id, prescription_id, dispensed_by,"
+    " dispensed_at, quantity, label_printed, witness, notes, created_by,"
+    " created_at FROM dispensing_events ORDER BY id",
+    "dispensing_event_batches": "SELECT id, event_id, batch_id,"
+    " movement_id, lot, expires_on, quantity"
+    " FROM dispensing_event_batches ORDER BY id",
+    "refill_requests": "SELECT id, prescription_id, requested_by,"
+    " channel, requested_at, quantity_requested, status, decided_by,"
+    " decided_at, decision_reason, dispensing_event_id, notes,"
+    " created_by, created_at FROM refill_requests ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

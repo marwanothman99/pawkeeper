@@ -1,4 +1,4 @@
-"""Data-quality checks over medicine stock.
+"""Data-quality checks over medicine stock and pharmacy dispensing.
 
 Batch quantities are recomputed from the movement ledger sum, and
 the recorded balance chain is re-walked in SQL. The controlled
@@ -112,6 +112,78 @@ CHECKS: tuple[CheckSpec, ...] = (
             " JOIN medicines m ON m.id = b.medicine_id"
             " WHERE b.expires_on < :today AND b.quantity_on_hand > 0"
             " AND (:branch_id IS NULL OR b.branch_id = :branch_id) ORDER BY b.id"
+        ),
+    ),
+    CheckSpec(
+        code="prescription_expired_active",
+        severity="warning",
+        entity="prescription",
+        description="Active prescriptions past their expiry date",
+        branch_scoped=True,
+        sql=(
+            "SELECT p.id AS entity_id,"
+            " m.sku || ' prescription for animal ' || p.animal_id"
+            " || ' expired ' || p.expires_on || ' but is still active' AS detail,"
+            " p.branch_id AS branch_id FROM prescriptions p"
+            " JOIN medicines m ON m.id = p.medicine_id"
+            " WHERE p.status = 'active' AND p.expires_on < :today"
+            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY p.id"
+        ),
+    ),
+    CheckSpec(
+        code="dispensing_without_label",
+        severity="warning",
+        entity="dispensing_event",
+        description="Dispensing events recorded without a printed label",
+        branch_scoped=True,
+        sql=(
+            "SELECT e.id AS entity_id,"
+            " m.sku || ' x' || e.quantity || ' dispensed ' || e.dispensed_at"
+            " || ' with no label printed' AS detail,"
+            " p.branch_id AS branch_id FROM dispensing_events e"
+            " JOIN prescriptions p ON p.id = e.prescription_id"
+            " JOIN medicines m ON m.id = p.medicine_id"
+            " WHERE e.label_printed = 0"
+            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY e.id"
+        ),
+    ),
+    CheckSpec(
+        code="controlled_dispensing_without_witness",
+        severity="error",
+        entity="dispensing_event",
+        description="Controlled-medicine dispensing with no witness recorded",
+        branch_scoped=True,
+        sql=(
+            "SELECT e.id AS entity_id,"
+            " 'controlled ' || m.sku || ' x' || e.quantity || ' dispensed '"
+            " || e.dispensed_at || ' with no witness' AS detail,"
+            " p.branch_id AS branch_id FROM dispensing_events e"
+            " JOIN prescriptions p ON p.id = e.prescription_id"
+            " JOIN medicines m ON m.id = p.medicine_id"
+            " WHERE m.controlled = 1 AND e.witness IS NULL"
+            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY e.id"
+        ),
+    ),
+    CheckSpec(
+        code="prescription_over_dispensed",
+        severity="error",
+        entity="prescription",
+        description="Dispensing beyond the authorised prescription total",
+        branch_scoped=True,
+        sql=(
+            "SELECT p.id AS entity_id,"
+            " m.sku || ' dispensed ' || COALESCE(SUM(e.quantity), 0)"
+            " || ' of ' || p.quantity_prescribed * (p.repeats_authorised + 1)"
+            " || ' authorised' AS detail,"
+            " p.branch_id AS branch_id FROM prescriptions p"
+            " JOIN medicines m ON m.id = p.medicine_id"
+            " LEFT JOIN dispensing_events e ON e.prescription_id = p.id"
+            " WHERE (:branch_id IS NULL OR p.branch_id = :branch_id)"
+            " GROUP BY p.id, m.sku, p.quantity_prescribed,"
+            " p.repeats_authorised, p.branch_id"
+            " HAVING COALESCE(SUM(e.quantity), 0)"
+            "   > p.quantity_prescribed * (p.repeats_authorised + 1)"
+            " ORDER BY p.id"
         ),
     ),
 )
