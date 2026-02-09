@@ -16,6 +16,7 @@ import sqlite3
 from typing import TypedDict, cast
 
 from vetora.common import bool_fields, row_converter
+from vetora.money import add_formatted_cents
 from vetora.results import AuditedResult, BranchCodeResult, BranchResult, CreatedResult
 
 
@@ -136,6 +137,36 @@ class StockCountLine(BranchCodeResult):
 class StockCountCompletion(TypedDict):
     count: StockCount
     adjustments: list[StockMovement]
+
+
+class ControlledSignoff(BranchResult, CreatedResult):
+    id: int
+    medicine_id: int
+    sku: str
+    name: str
+    unit: str
+    period_start: str
+    period_end: str
+    counted_quantity: int
+    book_quantity: int
+    variance_units: int
+    unit_price_cents: int
+    unit_price: str
+    variance_cents: int
+    variance: str
+    counted_by: str
+    signed_by: str
+
+
+class ControlledSignoffResult(ControlledSignoff):
+    investigation_id: int | None
+
+
+def signoff_from_row(row: sqlite3.Row) -> ControlledSignoff:
+    return cast(
+        ControlledSignoff,
+        add_formatted_cents(dict(row), "unit_price_cents", "variance_cents"),
+    )
 
 
 batch_from_row = row_converter(MedicineBatch)

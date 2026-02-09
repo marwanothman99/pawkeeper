@@ -11,21 +11,20 @@ quietly change underneath the signature.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_now,
-    insert_or_conflict,
-    now_iso,
-    row_dict,
-)
+from vetora.common import audit_now, fetch_limited, fetch_result, insert_or_conflict, now_iso
 from vetora.controlled_audit import require_controlled_medicine
 from vetora.controlled_cases import add_note_row, insert_investigation
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.money import add_formatted_cents, parse_cents, require_non_negative
+from vetora.money import parse_cents, require_non_negative
+from vetora.results_inventory import (
+    ControlledSignoff,
+    ControlledSignoffResult,
+    signoff_from_row,
+)
 from vetora.store import Store
-from vetora.validation import format_instant, parse_date, require_actor, require_limit
+from vetora.validation import format_instant, parse_date, require_actor
 
 SIGNOFF_SELECT = (
     "SELECT s.id, s.branch_id, br.code AS branch_code, s.medicine_id, m.sku,"
@@ -48,7 +47,7 @@ def signoff_reconciliation(
     period_start: str,
     period_end: str,
     branch: str | int | None = None,
-) -> dict[str, Any]:
+) -> ControlledSignoffResult:
     """Two-person periodic sign-off: counted quantity against the book.
 
     The book quantity is recomputed from the movement ledger up to
@@ -135,30 +134,32 @@ def signoff_reconciliation(
             signoff_id,
             f"{site['code']} {medicine['sku']} {variance:+d}",
         )
-    result = _signoff_row(store, signoff_id)
-    result["investigation_id"] = investigation_id
-    return result
+    return {**_signoff_row(store, signoff_id), "investigation_id": investigation_id}
 
 
-def _signoff_row(store: Store, signoff_id: int) -> dict[str, Any]:
-    row = store.connection.execute(SIGNOFF_SELECT + " WHERE s.id = ?", (signoff_id,)).fetchone()
-    return add_formatted_cents(row_dict(row), "unit_price_cents", "variance_cents")
+def _signoff_row(store: Store, signoff_id: int) -> ControlledSignoff:
+    return fetch_result(
+        store,
+        SIGNOFF_SELECT + " WHERE s.id = ?",
+        (signoff_id,),
+        missing=f"controlled signoff {signoff_id} does not exist",
+        convert=signoff_from_row,
+    )
 
 
 def list_signoffs(
     store: Store, *, branch: str | int | None = None, sku: str | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
-    require_limit(limit)
+) -> list[ControlledSignoff]:
     branch_id = branch_filter_id(store, branch)
     clean_sku = str(require_controlled_medicine(store, sku)["sku"]) if sku else None
-    rows = store.connection.execute(
+    return fetch_limited(
+        store,
         SIGNOFF_SELECT + " WHERE (? IS NULL OR s.branch_id = ?) AND (? IS NULL OR m.sku = ?)"
-        " ORDER BY s.period_end DESC, s.id DESC LIMIT ?",
-        (branch_id, branch_id, clean_sku, clean_sku, limit),
-    ).fetchall()
-    return [
-        add_formatted_cents(row_dict(row), "unit_price_cents", "variance_cents") for row in rows
-    ]
+        " ORDER BY s.period_end DESC, s.id DESC",
+        (branch_id, branch_id, clean_sku, clean_sku),
+        signoff_from_row,
+        limit,
+    )
 
 
 def require_period_open(store: Store, batch_id: int) -> None:
