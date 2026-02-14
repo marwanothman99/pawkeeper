@@ -341,7 +341,7 @@ def test_transfer_health_and_migration_24(
     path = tmp_path / "old.db"
     database_at_schema(path, 23).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 37
+        assert upgraded.schema_version == 38
         tables = {"owner_preferences", "communication_consents", "communications"}
         assert tables <= table_names(upgraded)
         assert health_report(upgraded)["counts"]["communications"] == 0
