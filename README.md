@@ -1428,6 +1428,58 @@ vetora --db clinic.db critical-care chart-show 1
 vetora --db clinic.db critical-care chart-list --status closed
 ```
 
+## Pharmacy dispensing
+
+A prescription is a veterinarian's authorisation for one animal to
+receive one catalogued medicine at one branch: a dose instruction, a
+quantity per fill and the repeats authorised, so the total that may
+ever be dispensed is `quantity * (repeats + 1)` and dispensing the
+last of it completes the prescription. `expired` is derived from the
+expiry date rather than stored. Dispensing draws the branch's stock
+FEFO through the same movement ledger as manual dispensing - expired
+batches refused, controlled medicines witnessed, closed sign-off
+periods honoured - in the same transaction as the dispensing event
+and its batch snapshot, and prints a deterministic label (animal,
+owner, medicine, dose, warnings, lots and expiries, repeats
+remaining) that `pharmacy label` reproduces exactly for any past
+fill. Clients ask for the next fill with `refill-request` (one
+pending per prescription, decided by a veterinarian; approval does
+not itself dispense), and `pharmacy refill-due` lists prescriptions
+running out soon - judged by the last fill's supply at the prescribed
+daily quantity, or the expiry when none was prescribed - flagging an
+adherence gap when a linked chronic medication schedule's last 30
+days fall below 80% taken. Branch, medicine and prescriber summaries
+count prescriptions and fills over an optional period, zeroes
+included.
+
+```bash
+vetora --db clinic.db --actor reception pharmacy prescribe \
+  --animal-id 1 --prescriber-id 1 --sku AMOX \
+  --dose-instructions "1 tablet twice daily with food" \
+  --quantity 14 --repeats 2 --quantity-per-day 2 \
+  --issued-at 2026-05-12T12:00:00Z --expires-on 2027-05-12 \
+  --warnings "Give with food"
+vetora --db clinic.db --actor reception pharmacy dispense 1 \
+  --dispensed-by 1 --dispensed-at 2026-05-12T12:05:00Z
+vetora --db clinic.db pharmacy label 1
+vetora --db clinic.db pharmacy show 1
+vetora --db clinic.db pharmacy list --status active
+vetora --db clinic.db pharmacy events --prescription-id 1
+vetora --db clinic.db --actor reception pharmacy refill-request 1 \
+  --requested-by Ada --channel phone \
+  --requested-at 2026-05-19T09:00:00Z
+vetora --db clinic.db pharmacy refill-list --status pending
+vetora --db clinic.db --actor reception pharmacy refill-approve 1 \
+  --decided-by 1 --decided-at 2026-05-19T10:00:00Z
+vetora --db clinic.db pharmacy refill-due --as-of 2026-05-19
+vetora --db clinic.db --actor reception pharmacy dispense 1 \
+  --dispensed-by 1 --dispensed-at 2026-05-19T11:00:00Z \
+  --refill-request-id 1
+vetora --db clinic.db pharmacy branch-summary
+vetora --db clinic.db pharmacy medicine-summary
+vetora --db clinic.db pharmacy prescriber-summary
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

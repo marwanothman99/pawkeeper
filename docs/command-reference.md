@@ -1507,6 +1507,86 @@ writing `transfer_out` and `transfer_in` movements in one transaction;
 expired stock never transfers.
 
 
+## pharmacy
+
+```text
+vetora pharmacy prescribe --animal-id ID --prescriber-id STAFF_ID
+                          --sku SKU --dose-instructions TEXT
+                          --quantity N --expires-on YYYY-MM-DD
+                          [--repeats N] [--quantity-per-day N]
+                          [--branch CODE] [--schedule-id ID]
+                          [--issued-at ISO8601] [--warnings TEXT]
+                          [--notes TEXT]
+vetora pharmacy list [--animal-id ID] [--branch CODE] [--sku SKU]
+                     [--prescriber-id ID]
+                     [--status active|completed|cancelled|expired]
+                     [--limit N]
+vetora pharmacy show ID
+vetora pharmacy cancel ID --reason TEXT [--cancelled-at ISO8601]
+vetora pharmacy dispense ID --dispensed-by STAFF_ID [--quantity N]
+                         [--dispensed-at ISO8601] [--witness NAME]
+                         [--label-printed|--no-label-printed]
+                         [--refill-request-id ID] [--notes TEXT]
+vetora pharmacy events [--prescription-id ID] [--animal-id ID]
+                       [--branch CODE] [--sku SKU] [--limit N]
+vetora pharmacy label EVENT_ID
+vetora pharmacy refill-request ID --requested-by TEXT
+                               --channel phone|in_person|email|portal
+                               [--requested-at ISO8601] [--quantity N]
+                               [--notes TEXT]
+vetora pharmacy refill-list [--prescription-id ID]
+                            [--status pending|approved|refused]
+                            [--limit N]
+vetora pharmacy refill-approve ID --decided-by STAFF_ID
+                                  [--decided-at ISO8601] [--reason TEXT]
+vetora pharmacy refill-refuse ID --decided-by STAFF_ID --reason TEXT
+                                 [--decided-at ISO8601]
+vetora pharmacy refill-due [--as-of YYYY-MM-DD] [--within-days N]
+                           [--branch CODE] [--limit N]
+vetora pharmacy branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora pharmacy medicine-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora pharmacy prescriber-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+```
+
+A prescription authorises `--quantity` per fill plus `--repeats`
+further fills of the same quantity, so dispensing can never pass
+`quantity * (repeats + 1)` in total or the per-fill quantity at
+once; dispensing the last of the authorised total completes it.
+`expired` is derived from `--expires-on`, never stored, and an
+expired, cancelled or completed prescription - or a deceased animal
+- refuses a fill. The branch defaults to the prescriber's home
+branch and its stock fills the prescription FEFO through the same
+movement ledger as `medicine dispense`, in the same transaction as
+the dispensing event and its batch snapshot lines; controlled
+medicines need a `--witness` different from the actor, and the
+closed-period sign-off guard applies. `--schedule-id` links a
+chronic medication schedule for the same animal and medicine.
+`dispense` and `label` print the deterministic dispensing label
+(animal, owner, medicine, dose, warnings, batch lots and expiries,
+repeats remaining after the fill); reprinting an old fill's label
+reproduces it exactly. `--no-label-printed` records a fill whose
+label was not printed, which the quality registry flags.
+
+A refill request is a client's ask over a named channel, at most
+one pending per prescription; approval is a veterinarian's act and
+does not itself dispense - the fill links it with
+`--refill-request-id`. `refill-due` lists active prescriptions
+running out within `--within-days` (default 7) of `--as-of`: judged
+by the last fill's supply at `--quantity-per-day` (`due_basis`
+`supply`), the issue date before any fill (`first_fill`), or the
+prescription expiry when no daily quantity was prescribed
+(`expiry`); a linked schedule carries its 30-day adherence percent
+and an `adherence_gap` flag below 80%. The summaries count
+prescriptions issued in the period and fills against them dispensed
+in the period, zeroes included per branch and medicine; the
+prescriber summary is per veterinarian. In strict mode `prescribe`,
+`cancel`, `refill-approve` and `refill-refuse` are
+veterinarian-only and `dispense` is veterinarian-or-nurse (admin
+aside); `refill-request` is open to any registered actor and the
+lists/summaries are reads. Unexpired active prescriptions block
+branch deactivation. Prescriptions, dispensing events, batch lines
+and refill requests export for the record only.
+
 ## supplier
 
 ```text
