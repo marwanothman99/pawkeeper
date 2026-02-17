@@ -9,7 +9,9 @@ import pytest
 from tests.conftest import (
     ACTOR,
     assert_export_only,
+    create_inactive_veterinarian,
     database_at_schema,
+    merged,
     ok_json_as,
     quality_findings,
     raw_sql,
@@ -23,7 +25,7 @@ from vetora.clinical import open_visit
 from vetora.death import record_death
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report
-from vetora.registry import create_animal, create_staff
+from vetora.registry import create_animal
 from vetora.results_imaging import (
     BranchImagingSummary,
     CriticalUncommunicated,
@@ -50,8 +52,7 @@ def request(store: Store, clinic: dict[str, int], **overrides: object) -> dict[s
         "requested_at": REQUESTED,
         "fee": "120.00",
     }
-    values.update(overrides)
-    return imaging.request_study(store, **values)  # type: ignore[arg-type]
+    return imaging.request_study(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def performed(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:
@@ -76,8 +77,7 @@ def report(
         "impression": "neoplasia cannot be excluded",
         "reported_at": "2026-01-05T15:00:00Z",
     }
-    values.update(overrides)
-    return imaging_reports.report_study(store, **values)  # type: ignore[arg-type]
+    return imaging_reports.report_study(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def measure(
@@ -92,8 +92,7 @@ def measure(
         "recorded_by": clinic["nurse_id"],
         "recorded_at": "2026-01-05T11:30:00Z",
     }
-    values.update(overrides)
-    return imaging_reports.add_measurement(store, **values)  # type: ignore[arg-type]
+    return imaging_reports.add_measurement(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def communicate(store: Store, study_id: int, **overrides: object) -> dict[str, object]:
@@ -103,8 +102,7 @@ def communicate(store: Store, study_id: int, **overrides: object) -> dict[str, o
         "communicated_to": "Ada Lovelace",
         "communicated_at": "2026-01-05T16:00:00Z",
     }
-    values.update(overrides)
-    return imaging_reports.communicate_critical(store, **values)  # type: ignore[arg-type]
+    return imaging_reports.communicate_critical(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def test_study_lifecycle_and_critical_close_gate(store: Store, clinic: dict[str, int]) -> None:
@@ -220,14 +218,7 @@ def test_request_guards(store: Store, clinic: dict[str, int]) -> None:
     assert external["external_referral"] is True
     with pytest.raises(ValidationError, match="fee"):
         request(store, clinic, fee="12.345")
-    inactive = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="Former Vet",
-        role="veterinarian",
-        email="former@example.com",
-        active=False,
-    )
+    inactive = create_inactive_veterinarian(store)
     with pytest.raises(InvalidStateError, match="inactive"):
         request(store, clinic, requested_by=inactive["id"])
     with pytest.raises(NotFoundError, match="imaging study 999"):

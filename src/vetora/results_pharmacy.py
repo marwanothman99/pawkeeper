@@ -18,6 +18,7 @@ from vetora.common import row_converter
 from vetora.results import (
     AnimalRefResult,
     AuditedResult,
+    BranchCodeResult,
     BranchResult,
     DaysOverdueResult,
     NotesResult,
@@ -31,14 +32,41 @@ from vetora.results import (
 ADHERENCE_GAP_PERCENT = 80.0
 
 
-class Prescription(AnimalRefResult, OwnerRefResult, BranchResult, AuditedResult, NotesResult):
-    id: int
-    species: str
-    medicine_id: int
+class _MedicineRef(TypedDict):
+    """The medicine a pharmacy row names, as presented beside it."""
+
     sku: str
     medicine_name: str
     unit: str
     controlled: bool
+
+
+class _DispensingTotals(TypedDict):
+    """Fills and quantity dispensed, on a prescription or a summary."""
+
+    dispensing_events: int
+    quantity_dispensed: int
+
+
+class _PrescriptionCounts(TypedDict):
+    """Prescriptions and the active subset, on a summary row."""
+
+    prescriptions: int
+    active_prescriptions: int
+
+
+class Prescription(
+    AnimalRefResult,
+    OwnerRefResult,
+    BranchResult,
+    _MedicineRef,
+    _DispensingTotals,
+    AuditedResult,
+    NotesResult,
+):
+    id: int
+    species: str
+    medicine_id: int
     prescriber_id: int
     prescriber_name: str
     schedule_id: int | None
@@ -47,10 +75,8 @@ class Prescription(AnimalRefResult, OwnerRefResult, BranchResult, AuditedResult,
     quantity_prescribed: int
     repeats_authorised: int
     total_authorised: int
-    quantity_dispensed: int
     quantity_remaining: int
     repeats_remaining: int
-    dispensing_events: int
     last_dispensed_at: str | None
     issued_at: str
     expires_on: str
@@ -71,17 +97,9 @@ class DispensingBatchLine(TypedDict):
     quantity: int
 
 
-class DispensingEvent(AuditedResult, NotesResult):
+class DispensingEvent(AnimalRefResult, BranchResult, _MedicineRef, AuditedResult, NotesResult):
     id: int
     prescription_id: int
-    animal_id: int
-    animal_name: str
-    branch_id: int
-    branch_code: str
-    sku: str
-    medicine_name: str
-    unit: str
-    controlled: bool
     dispensed_by: int
     dispensed_by_name: str
     dispensed_at: str
@@ -103,11 +121,9 @@ class PrescriptionDetail(TypedDict):
     refill_requests: list[RefillRequest]
 
 
-class RefillRequest(AuditedResult, NotesResult):
+class RefillRequest(AnimalRefResult, AuditedResult, NotesResult):
     id: int
     prescription_id: int
-    animal_id: int
-    animal_name: str
     sku: str
     requested_by: str
     channel: str
@@ -135,34 +151,21 @@ class PharmacyLabel(TypedDict):
     label: str
 
 
-class PharmacyBranchSummary(BranchResult):
-    prescriptions: int
-    active_prescriptions: int
-    dispensing_events: int
-    quantity_dispensed: int
+class PharmacyBranchSummary(BranchResult, _PrescriptionCounts, _DispensingTotals):
     controlled_events: int
     labels_not_printed: int
     pending_refill_requests: int
 
 
-class PharmacyMedicineSummary(TypedDict):
+class PharmacyMedicineSummary(_MedicineRef, _DispensingTotals):
     medicine_id: int
-    sku: str
-    medicine_name: str
-    unit: str
-    controlled: bool
     prescriptions: int
-    dispensing_events: int
-    quantity_dispensed: int
     animals: int
 
 
-class PharmacyPrescriberSummary(TypedDict):
+class PharmacyPrescriberSummary(BranchCodeResult, _PrescriptionCounts):
     prescriber_id: int
     prescriber_name: str
-    branch_code: str
-    prescriptions: int
-    active_prescriptions: int
     quantity_authorised: int
     quantity_dispensed: int
     controlled_prescriptions: int

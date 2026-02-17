@@ -13,10 +13,9 @@ prescription needs a new prescription, not a refill.
 from __future__ import annotations
 
 from vetora.common import (
-    audit_now,
     audit_status,
     fetch_filtered,
-    insert_or_conflict,
+    insert_audited,
     now_iso,
     require_transition,
     result_getter,
@@ -24,7 +23,7 @@ from vetora.common import (
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.pharmacy import get_prescription
 from vetora.registry import require_active_veterinarian
-from vetora.results_pharmacy import RefillRequest, refill_request_from_row
+from vetora.results_pharmacy import Prescription, RefillRequest, refill_request_from_row
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -60,6 +59,20 @@ REFILL_SELECT = (
 get_refill_request = result_getter(REFILL_SELECT, "r", "refill request", refill_request_from_row)
 
 
+def _require_refillable(prescription: Prescription, stamp: str, *, verb: str) -> None:
+    """Only an active, unexpired prescription can carry a refill."""
+    if prescription["status"] != "active":
+        raise InvalidStateError(
+            f"prescription {prescription['id']} is {prescription['status']};"
+            f" a refill cannot be {verb} against it"
+        )
+    if stamp[:10] > prescription["expires_on"]:
+        raise InvalidStateError(
+            f"prescription {prescription['id']} expired on"
+            f" {prescription['expires_on']}; a new prescription is needed"
+        )
+
+
 def request_refill(
     store: Store,
     *,
@@ -85,16 +98,7 @@ def request_refill(
     clean_notes = optional_text(notes, field="notes", max_length=500)
     with store.transaction():
         prescription = get_prescription(store, prescription_id)
-        if prescription["status"] != "active":
-            raise InvalidStateError(
-                f"prescription {prescription_id} is {prescription['status']};"
-                " a refill cannot be requested against it"
-            )
-        if stamp[:10] > prescription["expires_on"]:
-            raise InvalidStateError(
-                f"prescription {prescription_id} expired on"
-                f" {prescription['expires_on']}; a new prescription is needed"
-            )
+        _require_refillable(prescription, stamp, verb="requested")
         if prescription["quantity_remaining"] <= 0:
             raise InvalidStateError(
                 f"prescription {prescription_id} has no authorised quantity"
@@ -105,7 +109,7 @@ def request_refill(
                 f"a refill may not exceed the {prescription['quantity_prescribed']}"
                 f" {prescription['unit']} prescribed per fill"
             )
-        request_id = insert_or_conflict(
+        request_id = insert_audited(
             store,
             "INSERT INTO refill_requests (prescription_id, requested_by,"
             " channel, requested_at, quantity_requested, status, notes,"
@@ -120,9 +124,12 @@ def request_refill(
                 actor,
                 now_iso(),
             ),
+            actor=actor,
+            action="request",
+            entity="refill_request",
+            detail=channel,
             conflict=f"prescription {prescription_id} already has a pending refill request",
         )
-        audit_now(store, actor, "request", "refill_request", request_id, channel)
     return get_refill_request(store, request_id)
 
 
@@ -175,13 +182,9 @@ def decide_refill_request(
         if stamp < request["requested_at"]:
             raise ValidationError("decided at must not be before the request was made")
         if new_status == "approved":
-            prescription = get_prescription(store, request["prescription_id"])
-            if prescription["status"] != "active" or prescription["expires_on"] < stamp[:10]:
-                raise InvalidStateError(
-                    f"prescription {request['prescription_id']} is"
-                    f" {prescription['effective_status']}; the refill cannot"
-                    " be approved against it"
-                )
+            _require_refillable(
+                get_prescription(store, request["prescription_id"]), stamp, verb="approved"
+            )
         store.connection.execute(
             "UPDATE refill_requests SET status = ?, decided_by = ?,"
             " decided_at = ?, decision_reason = ? WHERE id = ?",

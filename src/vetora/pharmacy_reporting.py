@@ -23,7 +23,9 @@ the period against any of their prescriptions.
 
 from __future__ import annotations
 
-from typing import cast
+import sqlite3
+from collections.abc import Callable
+from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
 from vetora.common import fetch_overdue, fetch_results
@@ -110,36 +112,64 @@ def prescription_detail(store: Store, prescription_id: int) -> PrescriptionDetai
     }
 
 
+# The summary fragments every period summary shares: the active
+# subset, the fill totals and the period-bounded joins, so a period
+# means the same thing on each summary.
+_ACTIVE = " COUNT(DISTINCT CASE WHEN p.status = 'active' THEN p.id END)" " AS active_prescriptions,"
+_FILL_TOTALS = (
+    " COUNT(DISTINCT e.id) AS dispensing_events,"
+    " COALESCE(SUM(e.quantity), 0) AS quantity_dispensed,"
+)
+_ISSUED_IN_PERIOD = " AND (:start IS NULL OR (p.issued_at >= :start AND p.issued_at < :end))"
+_DISPENSED_IN_PERIOD = (
+    " AND (:start IS NULL OR (e.dispensed_at >= :start AND e.dispensed_at < :end))"
+)
+_FILL_JOIN = " LEFT JOIN dispensing_events e ON e.prescription_id = p.id" + _DISPENSED_IN_PERIOD
+_MEDICINE_JOIN = " LEFT JOIN medicines m ON m.id = p.medicine_id"
+
+_Summary = TypeVar("_Summary")
+
+
+def _period_summary(
+    store: Store,
+    sql: str,
+    convert: Callable[[sqlite3.Row], _Summary],
+    from_date: str | None,
+    to_date: str | None,
+) -> list[_Summary]:
+    """One period summary: bounds validated and bound in one place."""
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_results(store, sql, {"start": start, "end": end}, convert=convert)
+
+
 def branch_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[PharmacyBranchSummary]:
     """Prescriptions and fills per branch, zeroes included."""
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return _period_summary(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"
+        # Summary fragments are closed literals; bounds bind as parameters.
+        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
         " COUNT(DISTINCT p.id) AS prescriptions,"
-        " COUNT(DISTINCT CASE WHEN p.status = 'active' THEN p.id END)"
-        "   AS active_prescriptions,"
-        " COUNT(DISTINCT e.id) AS dispensing_events,"
-        " COALESCE(SUM(e.quantity), 0) AS quantity_dispensed,"
-        " COUNT(DISTINCT CASE WHEN m.controlled = 1 THEN e.id END)"
-        "   AS controlled_events,"
+        + _ACTIVE
+        + _FILL_TOTALS
+        + " COUNT(DISTINCT CASE WHEN m.controlled = 1 THEN e.id END)"
+        " AS controlled_events,"
         " COUNT(DISTINCT CASE WHEN e.label_printed = 0 THEN e.id END)"
-        "   AS labels_not_printed,"
+        " AS labels_not_printed,"
         " (SELECT COUNT(*) FROM refill_requests r"
-        "   JOIN prescriptions rp ON rp.id = r.prescription_id"
-        "   WHERE rp.branch_id = br.id AND r.status = 'pending')"
-        "   AS pending_refill_requests"
+        " JOIN prescriptions rp ON rp.id = r.prescription_id"
+        " WHERE rp.branch_id = br.id AND r.status = 'pending')"
+        " AS pending_refill_requests"
         " FROM branches br"
         " LEFT JOIN prescriptions p ON p.branch_id = br.id"
-        "   AND (:start IS NULL OR (p.issued_at >= :start AND p.issued_at < :end))"
-        " LEFT JOIN dispensing_events e ON e.prescription_id = p.id"
-        "   AND (:start IS NULL OR (e.dispensed_at >= :start AND e.dispensed_at < :end))"
-        " LEFT JOIN medicines m ON m.id = p.medicine_id"
-        " GROUP BY br.id ORDER BY br.code",
-        {"start": start, "end": end},
-        convert=branch_summary_from_row,
+        + _ISSUED_IN_PERIOD
+        + _FILL_JOIN
+        + _MEDICINE_JOIN
+        + " GROUP BY br.id ORDER BY br.code",
+        branch_summary_from_row,
+        from_date,
+        to_date,
     )
 
 
@@ -147,22 +177,21 @@ def medicine_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[PharmacyMedicineSummary]:
     """Prescriptions and fills per catalogued medicine, zeroes included."""
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return _period_summary(
         store,
-        "SELECT m.id AS medicine_id, m.sku, m.name AS medicine_name, m.unit,"
+        # Summary fragments are closed literals; bounds bind as parameters.
+        "SELECT m.id AS medicine_id, m.sku, m.name AS medicine_name, m.unit,"  # noqa: S608
         " m.controlled, COUNT(DISTINCT p.id) AS prescriptions,"
-        " COUNT(DISTINCT e.id) AS dispensing_events,"
-        " COALESCE(SUM(e.quantity), 0) AS quantity_dispensed,"
-        " COUNT(DISTINCT p.animal_id) AS animals"
+        + _FILL_TOTALS
+        + " COUNT(DISTINCT p.animal_id) AS animals"
         " FROM medicines m"
         " LEFT JOIN prescriptions p ON p.medicine_id = m.id"
-        "   AND (:start IS NULL OR (p.issued_at >= :start AND p.issued_at < :end))"
-        " LEFT JOIN dispensing_events e ON e.prescription_id = p.id"
-        "   AND (:start IS NULL OR (e.dispensed_at >= :start AND e.dispensed_at < :end))"
-        " GROUP BY m.id ORDER BY m.sku",
-        {"start": start, "end": end},
-        convert=medicine_summary_from_row,
+        + _ISSUED_IN_PERIOD
+        + _FILL_JOIN
+        + " GROUP BY m.id ORDER BY m.sku",
+        medicine_summary_from_row,
+        from_date,
+        to_date,
     )
 
 
@@ -170,28 +199,26 @@ def prescriber_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[PharmacyPrescriberSummary]:
     """Prescribing per veterinarian, zeroes included."""
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return _period_summary(
         store,
-        "SELECT s.id AS prescriber_id, s.full_name AS prescriber_name,"
+        # Summary fragments are closed literals; bounds bind as parameters.
+        "SELECT s.id AS prescriber_id, s.full_name AS prescriber_name,"  # noqa: S608
         " br.code AS branch_code, COUNT(DISTINCT p.id) AS prescriptions,"
-        " COUNT(DISTINCT CASE WHEN p.status = 'active' THEN p.id END)"
-        "   AS active_prescriptions,"
-        " COALESCE(SUM(p.quantity_prescribed * (p.repeats_authorised + 1)), 0)"
-        "   AS quantity_authorised,"
+        + _ACTIVE
+        + " COALESCE(SUM(p.quantity_prescribed * (p.repeats_authorised + 1)), 0)"
+        " AS quantity_authorised,"
         " COALESCE((SELECT SUM(e.quantity) FROM dispensing_events e"
-        "   JOIN prescriptions ep ON ep.id = e.prescription_id"
-        "   WHERE ep.prescriber_id = s.id"
-        "   AND (:start IS NULL OR (e.dispensed_at >= :start AND e.dispensed_at < :end))), 0)"
-        "   AS quantity_dispensed,"
+        " JOIN prescriptions ep ON ep.id = e.prescription_id"
+        " WHERE ep.prescriber_id = s.id" + _DISPENSED_IN_PERIOD + "), 0) AS quantity_dispensed,"
         " COUNT(DISTINCT CASE WHEN m.controlled = 1 THEN p.id END)"
-        "   AS controlled_prescriptions"
+        " AS controlled_prescriptions"
         " FROM staff s JOIN branches br ON br.id = s.branch_id"
         " LEFT JOIN prescriptions p ON p.prescriber_id = s.id"
-        "   AND (:start IS NULL OR (p.issued_at >= :start AND p.issued_at < :end))"
-        " LEFT JOIN medicines m ON m.id = p.medicine_id"
-        " WHERE s.role = 'veterinarian'"
+        + _ISSUED_IN_PERIOD
+        + _MEDICINE_JOIN
+        + " WHERE s.role = 'veterinarian'"
         " GROUP BY s.id ORDER BY s.full_name, s.id",
-        {"start": start, "end": end},
-        convert=prescriber_summary_from_row,
+        prescriber_summary_from_row,
+        from_date,
+        to_date,
     )

@@ -37,6 +37,11 @@ STAFF_ADD = (
 )
 
 
+def merged(values: dict[str, object], overrides: dict[str, object]) -> dict[str, object]:
+    """A test helper's default arguments with its overrides applied."""
+    return {**values, **overrides}
+
+
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
     with Store(tmp_path / "vetora.db") as opened:
@@ -149,8 +154,7 @@ def schedule_surgery_case(
         "theatre_room_id": theatre["theatre_id"],
         "starts_at": "2026-02-01T09:00:00Z",
     }
-    values.update(overrides)
-    return schedule_case(store, **values)  # type: ignore[arg-type]
+    return schedule_case(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def complete_surgery_checklist(store: Store, case_id: int) -> None:

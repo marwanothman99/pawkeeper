@@ -32,6 +32,11 @@ from __future__ import annotations
 _AUDIT_COLUMNS = """
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL,"""
+_NOTES_AUDIT_COLUMNS = (
+    """
+            notes TEXT,"""
+    + _AUDIT_COLUMNS
+)
 
 PHARMACY_MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
@@ -58,9 +63,8 @@ PHARMACY_MIGRATIONS: tuple[tuple[int, str], ...] = (
                 CHECK (status IN ('active', 'completed', 'cancelled')),
             status_at TEXT,
             status_reason TEXT,
-            warnings TEXT,
-            notes TEXT,"""
-        + _AUDIT_COLUMNS
+            warnings TEXT,"""
+        + _NOTES_AUDIT_COLUMNS
         + """
             CHECK (expires_on >= substr(issued_at, 1, 10)),
             CHECK ((status = 'active') = (status_at IS NULL)),
@@ -83,9 +87,8 @@ PHARMACY_MIGRATIONS: tuple[tuple[int, str], ...] = (
             quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 100000),
             label_printed INTEGER NOT NULL DEFAULT 1
                 CHECK (label_printed IN (0, 1)),
-            witness TEXT,
-            notes TEXT,"""
-        + _AUDIT_COLUMNS
+            witness TEXT,"""
+        + _NOTES_AUDIT_COLUMNS
         + """
             CHECK (witness IS NULL OR witness != created_by)
         );
@@ -119,9 +122,8 @@ PHARMACY_MIGRATIONS: tuple[tuple[int, str], ...] = (
             decided_by INTEGER REFERENCES staff(id),
             decided_at TEXT,
             decision_reason TEXT,
-            dispensing_event_id INTEGER UNIQUE REFERENCES dispensing_events(id),
-            notes TEXT,"""
-        + _AUDIT_COLUMNS
+            dispensing_event_id INTEGER UNIQUE REFERENCES dispensing_events(id),"""
+        + _NOTES_AUDIT_COLUMNS
         + """
             CHECK ((status = 'pending') = (decided_at IS NULL)),
             CHECK ((decided_at IS NOT NULL) = (decided_by IS NOT NULL)),

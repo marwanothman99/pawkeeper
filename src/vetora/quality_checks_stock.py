@@ -46,6 +46,14 @@ def _controlled_balance(store: Store, context: QualityContext) -> list[ProbeFind
     return findings
 
 
+# The pharmacy checks share their joins and branch filter; the
+# fragments keep a finding's branch attribution identical across them.
+_RX_MEDICINE_JOIN = " JOIN medicines m ON m.id = p.medicine_id"
+_EVENT_JOINS = " JOIN prescriptions p ON p.id = e.prescription_id" + _RX_MEDICINE_JOIN
+_RX_BRANCH_ORDER = " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY p.id"
+_EVENT_BRANCH_ORDER = " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY e.id"
+
+
 CHECKS: tuple[CheckSpec, ...] = (
     CheckSpec(
         code="stock_batch_ledger_mismatch",
@@ -121,13 +129,13 @@ CHECKS: tuple[CheckSpec, ...] = (
         description="Active prescriptions past their expiry date",
         branch_scoped=True,
         sql=(
-            "SELECT p.id AS entity_id,"
+            "SELECT p.id AS entity_id,"  # noqa: S608 - closed fragments
             " m.sku || ' prescription for animal ' || p.animal_id"
             " || ' expired ' || p.expires_on || ' but is still active' AS detail,"
             " p.branch_id AS branch_id FROM prescriptions p"
-            " JOIN medicines m ON m.id = p.medicine_id"
-            " WHERE p.status = 'active' AND p.expires_on < :today"
-            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY p.id"
+            + _RX_MEDICINE_JOIN
+            + " WHERE p.status = 'active' AND p.expires_on < :today"
+            + _RX_BRANCH_ORDER
         ),
     ),
     CheckSpec(
@@ -137,14 +145,13 @@ CHECKS: tuple[CheckSpec, ...] = (
         description="Dispensing events recorded without a printed label",
         branch_scoped=True,
         sql=(
-            "SELECT e.id AS entity_id,"
+            "SELECT e.id AS entity_id,"  # noqa: S608 - closed fragments
             " m.sku || ' x' || e.quantity || ' dispensed ' || e.dispensed_at"
             " || ' with no label printed' AS detail,"
             " p.branch_id AS branch_id FROM dispensing_events e"
-            " JOIN prescriptions p ON p.id = e.prescription_id"
-            " JOIN medicines m ON m.id = p.medicine_id"
-            " WHERE e.label_printed = 0"
-            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY e.id"
+            + _EVENT_JOINS
+            + " WHERE e.label_printed = 0"
+            + _EVENT_BRANCH_ORDER
         ),
     ),
     CheckSpec(
@@ -154,14 +161,13 @@ CHECKS: tuple[CheckSpec, ...] = (
         description="Controlled-medicine dispensing with no witness recorded",
         branch_scoped=True,
         sql=(
-            "SELECT e.id AS entity_id,"
+            "SELECT e.id AS entity_id,"  # noqa: S608 - closed fragments
             " 'controlled ' || m.sku || ' x' || e.quantity || ' dispensed '"
             " || e.dispensed_at || ' with no witness' AS detail,"
             " p.branch_id AS branch_id FROM dispensing_events e"
-            " JOIN prescriptions p ON p.id = e.prescription_id"
-            " JOIN medicines m ON m.id = p.medicine_id"
-            " WHERE m.controlled = 1 AND e.witness IS NULL"
-            " AND (:branch_id IS NULL OR p.branch_id = :branch_id) ORDER BY e.id"
+            + _EVENT_JOINS
+            + " WHERE m.controlled = 1 AND e.witness IS NULL"
+            + _EVENT_BRANCH_ORDER
         ),
     ),
     CheckSpec(
@@ -171,13 +177,13 @@ CHECKS: tuple[CheckSpec, ...] = (
         description="Dispensing beyond the authorised prescription total",
         branch_scoped=True,
         sql=(
-            "SELECT p.id AS entity_id,"
+            "SELECT p.id AS entity_id,"  # noqa: S608 - closed fragments
             " m.sku || ' dispensed ' || COALESCE(SUM(e.quantity), 0)"
             " || ' of ' || p.quantity_prescribed * (p.repeats_authorised + 1)"
             " || ' authorised' AS detail,"
             " p.branch_id AS branch_id FROM prescriptions p"
-            " JOIN medicines m ON m.id = p.medicine_id"
-            " LEFT JOIN dispensing_events e ON e.prescription_id = p.id"
+            + _RX_MEDICINE_JOIN
+            + " LEFT JOIN dispensing_events e ON e.prescription_id = p.id"
             " WHERE (:branch_id IS NULL OR p.branch_id = :branch_id)"
             " GROUP BY p.id, m.sku, p.quantity_prescribed,"
             " p.repeats_authorised, p.branch_id"

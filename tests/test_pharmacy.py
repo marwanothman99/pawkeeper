@@ -14,6 +14,7 @@ from tests.conftest import (
     create_second_animal,
     database_at_schema,
     err_cli_as,
+    merged,
     ok_json_as,
     quality_findings,
     raw_sql,
@@ -109,8 +110,17 @@ def prescribe(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[st
         "expires_on": "2027-05-01",
         "warnings": "Give with food",
     }
-    values.update(overrides)
-    return dict(create_prescription(store, **values))
+    return dict(create_prescription(store, **merged(values, overrides)))
+
+
+def seed_ketamine(store: Store) -> dict[str, Any]:
+    return seed_medicine(store, sku="KET", controlled=True, lots=(("K1", "2027-01-01", 20),))
+
+
+def prescribed(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
+    """AMOX seeded and prescribed for the fixture animal."""
+    seed_medicine(store)
+    return prescribe(store, clinic, **overrides)
 
 
 def dispense(
@@ -122,13 +132,11 @@ def dispense(
         "dispensed_by": clinic["nurse_id"],
         "dispensed_at": "2026-05-01T10:00:00Z",
     }
-    values.update(overrides)
-    return dict(dispense_prescription(store, **values))
+    return dict(dispense_prescription(store, **merged(values, overrides)))
 
 
 def test_prescribe_derived_totals_and_listing(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     assert set(row) == set(Prescription.__annotations__)
     assert row["total_authorised"] == 42
     assert row["quantity_dispensed"] == 0 and row["quantity_remaining"] == 42
@@ -225,8 +233,7 @@ def test_schedule_link_guards(store: Store, clinic: dict[str, int]) -> None:
 
 
 def test_dispense_fefo_label_and_completion(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     result = dispense(store, clinic, row["id"])
     event = result["event"]
     assert set(event) == set(DispensingEvent.__annotations__)
@@ -264,8 +271,7 @@ def test_dispense_fefo_label_and_completion(store: Store, clinic: dict[str, int]
 
 
 def test_dispense_quantity_and_state_guards(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic, quantity_prescribed=10, repeats_authorised=0)
+    row = prescribed(store, clinic, quantity_prescribed=10, repeats_authorised=0)
     with pytest.raises(ValidationError, match="may not exceed"):
         dispense(store, clinic, row["id"], quantity=11)
     with pytest.raises(ValidationError, match="quantity must be between"):
@@ -323,7 +329,7 @@ def test_dispense_stock_shortage_is_atomic(store: Store, clinic: dict[str, int])
 
 
 def test_controlled_dispensing_witness(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store, sku="KET", controlled=True, lots=(("K1", "2027-01-01", 20),))
+    seed_ketamine(store)
     row = prescribe(
         store,
         clinic,
@@ -349,8 +355,7 @@ def test_controlled_dispensing_witness(store: Store, clinic: dict[str, int]) -> 
 
 
 def test_cancel_prescription(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     with pytest.raises(ValidationError, match="reason must not be blank"):
         cancel_prescription(store, actor=ACTOR, prescription_id=row["id"], reason=" ")
     with pytest.raises(ValidationError, match="before the prescription was issued"):
@@ -382,8 +387,7 @@ def request(store: Store, prescription_id: int, **overrides: Any) -> dict[str, A
         "channel": "phone",
         "requested_at": "2026-05-08T09:00:00Z",
     }
-    values.update(overrides)
-    return dict(request_refill(store, **values))
+    return dict(request_refill(store, **merged(values, overrides)))
 
 
 def decide(
@@ -396,13 +400,11 @@ def decide(
         "new_status": status,
         "decided_at": "2026-05-08T10:00:00Z",
     }
-    values.update(overrides)
-    return dict(decide_refill_request(store, **values))
+    return dict(decide_refill_request(store, **merged(values, overrides)))
 
 
 def test_refill_request_lifecycle(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     dispense(store, clinic, row["id"])
     refill = request(store, row["id"], quantity_requested=14)
     assert set(refill) == set(RefillRequest.__annotations__)
@@ -459,8 +461,7 @@ def test_refill_request_lifecycle(store: Store, clinic: dict[str, int]) -> None:
 
 
 def test_refill_request_guards(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     with pytest.raises(ValidationError, match="channel must be one of"):
         request(store, row["id"], channel="sms")
     with pytest.raises(ValidationError, match="may not exceed"):
@@ -469,7 +470,7 @@ def test_refill_request_guards(store: Store, clinic: dict[str, int]) -> None:
     with pytest.raises(InvalidStateError, match="expired on 2025-06-01"):
         request(store, expired["id"], requested_at="2025-06-02T09:00:00Z")
     pending = request(store, expired["id"], requested_at="2025-05-01T09:00:00Z")
-    with pytest.raises(InvalidStateError, match="cannot be approved"):
+    with pytest.raises(InvalidStateError, match="expired on 2025-06-01"):
         decide(store, clinic, pending["id"], "approved", decided_at="2025-06-02T10:00:00Z")
     cancelled = prescribe(store, clinic)
     cancel_prescription(store, actor=ACTOR, prescription_id=cancelled["id"], reason="no longer")
@@ -532,7 +533,7 @@ def test_refill_due_bases_and_adherence_gap(store: Store, clinic: dict[str, int]
 
 def test_summaries(store: Store, clinic: dict[str, int]) -> None:
     seed_medicine(store)
-    seed_medicine(store, sku="KET", controlled=True, lots=(("K1", "2027-01-01", 20),))
+    seed_ketamine(store)
     create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
     row = prescribe(store, clinic)
     dispense(store, clinic, row["id"], label_printed=False)
@@ -563,7 +564,7 @@ def test_summaries(store: Store, clinic: dict[str, int]) -> None:
 
 def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
     seed_medicine(store)
-    seed_medicine(store, sku="KET", controlled=True, lots=(("K1", "2027-01-01", 20),))
+    seed_ketamine(store)
     expired = prescribe(store, clinic, issued_at="2025-01-01T09:00:00Z", expires_on="2025-06-01")
     findings = quality_findings(store, "prescription_expired_active", as_of="2025-06-02T12:00:00Z")
     assert [f["entity_id"] for f in findings] == [expired["id"]]
@@ -592,9 +593,8 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
 
 
 def test_branch_deactivation_blocked_by_prescription(store: Store, clinic: dict[str, int]) -> None:
-    seed_medicine(store)
     create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
-    row = prescribe(store, clinic, branch="NORTH", expires_on="2027-05-01")
+    row = prescribed(store, clinic, branch="NORTH", expires_on="2027-05-01")
     with pytest.raises(InvalidStateError, match="active prescription"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
     cancel_prescription(store, actor=ACTOR, prescription_id=row["id"], reason="moved")
@@ -604,8 +604,7 @@ def test_branch_deactivation_blocked_by_prescription(store: Store, clinic: dict[
 def test_export_health_and_migration_38(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
-    seed_medicine(store)
-    row = prescribe(store, clinic)
+    row = prescribed(store, clinic)
     dispense(store, clinic, row["id"], quantity=10)
     request(store, row["id"])
     assert store.schema_version == 38

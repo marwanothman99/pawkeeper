@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, book_clinic_appointment
+from tests.conftest import ACTOR, book_clinic_appointment, merged
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.scheduling import change_status, reschedule_appointment
@@ -30,8 +30,7 @@ def entry_for(store: Store, clinic: dict[str, int], **overrides: object) -> dict
         "latest_at": "2026-01-05T12:00:00Z",
         "reason": "check",
     }
-    values.update(overrides)
-    return add_waitlist_entry(store, **values)  # type: ignore[arg-type]
+    return add_waitlist_entry(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def test_reschedule_moves_slot_and_frees_the_old_one(store: Store, clinic: dict[str, int]) -> None:

@@ -17,6 +17,7 @@ from vetora.cli_dispatch import (
     add_period_arguments,
     add_status_argument,
     table_handler,
+    transition_specs,
 )
 from vetora.pharmacy import (
     EFFECTIVE_STATUSES,
@@ -45,6 +46,11 @@ from vetora.pharmacy_reporting import (
 )
 
 
+def _add_branch_sku(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--branch", help="branch code")
+    parser.add_argument("--sku", help="medicine sku")
+
+
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     pharmacy = add_group(commands, "pharmacy", "prescriptions, dispensing and refills")
     prescribe = pharmacy.add_parser("prescribe", help="prescribe a medicine for an animal")
@@ -64,8 +70,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     listing = pharmacy.add_parser("list", help="list prescriptions, newest first")
     add_animal_argument(listing)
-    listing.add_argument("--branch", help="branch code")
-    listing.add_argument("--sku", help="medicine sku")
+    _add_branch_sku(listing)
     listing.add_argument("--prescriber-id", type=int)
     add_status_argument(listing, EFFECTIVE_STATUSES)
     add_limit_argument(listing)
@@ -101,8 +106,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     events = pharmacy.add_parser("events", help="list dispensing events, newest first")
     events.add_argument("--prescription-id", type=int)
     add_animal_argument(events)
-    events.add_argument("--branch", help="branch code")
-    events.add_argument("--sku", help="medicine sku")
+    _add_branch_sku(events)
     add_limit_argument(events)
 
     label = pharmacy.add_parser("label", help="regenerate a dispensing label")
@@ -199,23 +203,23 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("prescription_id", "status", "limit"),
         False,
     ),
-    ("pharmacy", "refill-approve"): (
-        decide_refill_request,
-        ("refill_request_id", "decided_by", "decided_at", "reason"),
-        True,
-        {"new_status": "approved"},
-    ),
-    ("pharmacy", "refill-refuse"): (
-        decide_refill_request,
-        ("refill_request_id", "decided_by", "decided_at", "reason"),
-        True,
-        {"new_status": "refused"},
-    ),
     ("pharmacy", "refill-due"): (refill_due, ("as_of", "within_days", "branch", "limit"), False),
     ("pharmacy", "branch-summary"): (branch_summary, ("from_date", "to_date"), False),
     ("pharmacy", "medicine-summary"): (medicine_summary, ("from_date", "to_date"), False),
     ("pharmacy", "prescriber-summary"): (prescriber_summary, ("from_date", "to_date"), False),
 }
+
+_SPECS.update(
+    transition_specs(
+        "pharmacy",
+        {
+            "refill-approve": ("approved", ("decided_by", "decided_at", "reason")),
+            "refill-refuse": ("refused", ("decided_by", "decided_at", "reason")),
+        },
+        decide_refill_request,
+        "refill_request_id",
+    )
+)
 
 _RENAMES = {
     ("pharmacy", "prescribe"): {

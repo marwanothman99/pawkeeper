@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, ok_json_as, raw_sql, run_cli_as
+from tests.conftest import ACTOR, merged, ok_json_as, raw_sql, run_cli_as
 
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
@@ -40,8 +40,7 @@ def make_area(store: Store, **overrides: object) -> dict[str, object]:
         "kind": "grooming",
         "capacity": 2,
     }
-    values.update(overrides)
-    return create_service_area(store, **values)  # type: ignore[arg-type]
+    return create_service_area(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def make_package(store: Store, **overrides: object) -> dict[str, object]:
@@ -53,8 +52,7 @@ def make_package(store: Store, **overrides: object) -> dict[str, object]:
         "sessions_total": 5,
         "validity_days": 90,
     }
-    values.update(overrides)
-    return create_service_package(store, **values)  # type: ignore[arg-type]
+    return create_service_package(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def another_dog(store: Store, clinic: dict[str, int], name: str, weight: int | None = 6000) -> int:
@@ -69,14 +67,12 @@ def buy(store: Store, animal_id: int, **overrides: object) -> dict[str, object]:
         "package_code": "GROOM5",
         "purchased_on": "2026-02-01",
     }
-    values.update(overrides)
-    return buy_package(store, **values)  # type: ignore[arg-type]
+    return buy_package(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def book(store: Store, animal_id: int, area_id: int, **overrides: object) -> dict[str, object]:
     values: dict[str, object] = {"actor": ACTOR, "animal_id": animal_id, "area_id": area_id, **SLOT}
-    values.update(overrides)
-    return book_service(store, **values)  # type: ignore[arg-type]
+    return book_service(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def advance(
