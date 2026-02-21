@@ -5,6 +5,69 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-22
+
+### Added
+
+- Pharmacy dispensing (schema 38): `prescriptions` authorise one
+  animal to receive one catalogued medicine at one branch - dose
+  instructions, a quantity per fill, repeats authorised and an
+  optional daily quantity and chronic medication schedule link - so
+  the total that may ever be dispensed is
+  `quantity * (repeats + 1)`, derived beside the dispensed and
+  remaining quantities and repeats remaining. `expired` is derived
+  from the expiry date, never stored; dispensing the last of the
+  authorised total completes the prescription, and a deceased animal
+  refuses a new prescription.
+- Dispensing against a prescription draws the branch's stock FEFO
+  through the shared stock-decrement core (expired batches refused,
+  all-or-nothing usable check, controlled-drug witness distinct from
+  the actor, closed sign-off periods honoured) in the same
+  transaction as the `dispensing_events` row and its
+  `dispensing_event_batches` lot/expiry snapshot lines, so the stock
+  decrement and the pharmacy record commit together. A fill may not
+  exceed the per-fill quantity or the authorised total remaining,
+  and an expired, cancelled or completed prescription refuses.
+- Deterministic dispensing labels (animal, owner, medicine, dose,
+  warnings, batch lots and expiries, repeats remaining after the
+  fill) printed by `pharmacy dispense` and reproduced exactly for
+  any past fill by `pharmacy label`; `--no-label-printed` records a
+  fill whose label was not printed.
+- Refill requests: a client's ask over a named channel
+  (`phone|in_person|email|portal`), at most one pending per
+  prescription, approved or refused (with a reason) by a
+  veterinarian; approval does not itself dispense, and a fill links
+  the approved request it fulfils. `pharmacy refill-due` lists
+  active prescriptions running out within a window, judged by the
+  last fill's supply at the daily quantity, the issue date before
+  any fill, or the prescription expiry, flagging an adherence gap
+  when a linked schedule's last 30 days fall below 80% taken.
+- `pharmacy prescribe/list/show/cancel/dispense/events/label/
+  refill-request/refill-list/refill-approve/refill-refuse/
+  refill-due/branch-summary/medicine-summary/prescriber-summary`
+  commands (prescribe, cancel and refill decisions are
+  veterinarian-only in strict mode, dispensing veterinarian-or-nurse;
+  refill requests are open to any registered actor). Summaries count
+  prescriptions issued and fills dispensed over an optional period,
+  zeroes included per branch and medicine.
+- Pharmacy quality checks (`prescription_expired_active`,
+  `dispensing_without_label`,
+  `controlled_dispensing_without_witness`,
+  `prescription_over_dispensed`), unexpired active prescriptions
+  block branch deactivation, and prescriptions, dispensing events,
+  batch lines and refill requests export for the record and count in
+  `health`.
+
+### Changed
+
+- Shared helpers replace per-domain copies: `stock.dispense_fefo`
+  is the one FEFO stock-decrement path for manual and pharmacy
+  dispensing; `common.insert_audited` for the insert-then-audit pair;
+  typed controlled sign-off results replace `dict[str, Any]`; shared
+  pharmacy result bases, summary SQL fragments and quality-check
+  join fragments; and a shared `merged` test-helper overrides helper.
+  Duplication ceilings ratchet to 22.98/26/0.
+
 ## [0.43.0] - 2026-12-22
 
 ### Added
