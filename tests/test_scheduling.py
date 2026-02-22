@@ -1,4 +1,5 @@
 import pytest
+from tests.conftest import merged
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff
@@ -24,8 +25,7 @@ def book(store: Store, clinic: dict[str, int], **overrides: object) -> dict:
         "duration_minutes": 30,
         "reason": "annual check",
     }
-    values.update(overrides)
-    return book_appointment(store, **values)  # type: ignore[arg-type]
+    return book_appointment(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def test_booking_computes_end_and_names(store: Store, clinic: dict[str, int]) -> None:

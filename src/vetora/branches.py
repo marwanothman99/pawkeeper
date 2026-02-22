@@ -17,8 +17,8 @@ keeps "where did this happen" answerable from the room alone.
 
 A branch is ``active`` or ``inactive``. Deactivation refuses while
 future appointments, active boarding stays, open admissions,
-open referrals (in either direction), open purchase orders or
-future home visits still depend on the site,
+open referrals (in either direction), open purchase orders, future
+home visits or unexpired active prescriptions still depend on the site,
 and the main branch cannot be deactivated at all, because it is the
 default every branch-less command resolves to. Reactivation is always
 allowed. The timezone is recorded for display and planning; instants
@@ -253,7 +253,11 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " AS pending_triage,"
         " (SELECT COUNT(*) FROM monitoring_charts"
         "   WHERE branch_id = ? AND status = 'active')"
-        " AS active_monitoring",
+        " AS active_monitoring,"
+        " (SELECT COUNT(*) FROM prescriptions"
+        "   WHERE branch_id = ? AND status = 'active'"
+        "   AND expires_on >= substr(?, 1, 10))"
+        " AS active_prescriptions",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
@@ -261,7 +265,8 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         + (branch_id, branch_id)
         + (branch_id,)
         + (branch_id, now)
-        + (branch_id,) * 3,
+        + (branch_id,) * 3
+        + (branch_id, now),
     ).fetchone()
     labels = (
         ("appointments", "future appointment(s)"),
@@ -278,6 +283,7 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         ("open_imaging", "open imaging study(ies)"),
         ("pending_triage", "undispositioned triage assessment(s)"),
         ("active_monitoring", "active monitoring chart(s)"),
+        ("active_prescriptions", "active prescription(s)"),
     )
     blockers = [f"{counts[key]} {label}" for key, label in labels if int(counts[key])]
     return blockers

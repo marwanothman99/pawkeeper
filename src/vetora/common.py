@@ -174,6 +174,32 @@ def audit_now(
     store.audit(actor, action, entity, entity_id, detail, now_iso())
 
 
+def insert_audited(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...],
+    *,
+    actor: str,
+    action: str,
+    entity: str,
+    detail: str,
+    conflict: str | None = None,
+) -> int:
+    """Insert one row and audit its creation, in one place.
+
+    The insert-then-audit pair every plain creator ends with, inside
+    the caller's transaction so the record and its audit entry commit
+    together; ``conflict`` names the uniqueness clash, when the insert
+    can clash, exactly as ``insert_or_conflict`` does.
+    """
+    if conflict is None:
+        record_id = insert_row(store, sql, params)
+    else:
+        record_id = insert_or_conflict(store, sql, params, conflict=conflict)
+    audit_now(store, actor, action, entity, record_id, detail)
+    return record_id
+
+
 def fetch_bool_dicts(
     store: Store, sql: str, params: tuple[Any, ...] = (), *fields: str
 ) -> list[dict[str, Any]]:

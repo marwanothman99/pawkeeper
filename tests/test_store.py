@@ -88,6 +88,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations_late import LATE_MIGRATIONS
     from vetora.migrations_network import NETWORK_MIGRATIONS
     from vetora.migrations_payroll import PAYROLL_MIGRATIONS
+    from vetora.migrations_pharmacy import PHARMACY_MIGRATIONS
     from vetora.migrations_procurement import PROCUREMENT_MIGRATIONS
     from vetora.migrations_services import SERVICES_MIGRATIONS
     from vetora.migrations_surgery import SURGERY_MIGRATIONS
@@ -117,13 +118,14 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
         END_OF_LIFE_MIGRATIONS,
         IMAGING_MIGRATIONS,
         TRIAGE_MIGRATIONS,
+        PHARMACY_MIGRATIONS,
     )
     expected = 1
     for era in eras:
         versions = [version for version, _ in era]
         assert versions == list(range(expected, expected + len(era)))
         expected += len(era)
-    assert expected - 1 == MIGRATIONS[-1][0] == 37
+    assert expected - 1 == MIGRATIONS[-1][0] == 38
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
 

@@ -14,6 +14,7 @@ from tests.conftest import (
     create_second_animal,
     database_at_schema,
     err_cli_as,
+    merged,
     ok_json_as,
     quality_findings,
     raw_sql,
@@ -77,8 +78,7 @@ def assess(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, 
         "pain_score": 6,
         "mentation": "dull",
     }
-    values.update(overrides)
-    return dict(triage.assess_triage(store, **values))
+    return dict(triage.assess_triage(store, **merged(values, overrides)))
 
 
 def admit(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -97,8 +97,7 @@ def admit(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, A
         "reason": "collapsed",
         "admitted_at": "2026-01-05T09:30:00Z",
     }
-    values.update(overrides)
-    return dict(admit_animal(store, **values))
+    return dict(admit_animal(store, **merged(values, overrides)))
 
 
 def start_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -109,8 +108,7 @@ def start_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[
         "interval_minutes": 30,
         "started_at": "2026-01-05T09:30:00Z",
     }
-    values.update(overrides)
-    return dict(critical_care.start_chart(store, **values))
+    return dict(critical_care.start_chart(store, **merged(values, overrides)))
 
 
 def observe(
@@ -124,8 +122,7 @@ def observe(
         "heart_rate": 120,
         "pain_score": 3,
     }
-    values.update(overrides)
-    return dict(critical_care_observations.record_observation(store, **values))
+    return dict(critical_care_observations.record_observation(store, **merged(values, overrides)))
 
 
 def disposition(store: Store, assessment_id: int, value: str, **kw: Any) -> dict[str, Any]:
@@ -659,7 +656,7 @@ def test_export_health_and_migration_37(
     row = assess(store, clinic, disposition="treat_and_discharge")
     chart = start_chart(store, clinic)
     observe(store, clinic, chart["id"])
-    assert store.schema_version == 37 and row["disposition_at"] == ASSESSED
+    assert store.schema_version == 38 and row["disposition_at"] == ASSESSED
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["triage_assessments"] == 1
@@ -671,7 +668,7 @@ def test_export_health_and_migration_37(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 36))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 37
+        assert upgraded.schema_version == 38
         assert {
             "triage_assessments",
             "monitoring_charts",

@@ -133,6 +133,58 @@ def fefo_allocations(batches: list[sqlite3.Row], quantity: int) -> list[tuple[sq
     return allocations
 
 
+def dispense_fefo(
+    store: Store,
+    *,
+    medicine: Medicine,
+    site: Branch,
+    quantity: int,
+    today: date,
+    actor: str,
+    witness: str | None,
+    animal_id: int,
+    reason: str,
+    visit_id: int | None = None,
+    surgery_case_id: int | None = None,
+) -> list[DispensedMovement]:
+    """Draw ``quantity`` FEFO from one branch inside the caller's transaction.
+
+    The one stock-decrement path for dispensing: manual dispensing and
+    pharmacy dispensing against a prescription both land here, so the
+    expired-batch refusal, the all-or-nothing usable-stock check, the
+    controlled witness already validated by the caller and the
+    closed-period guard inside ``apply_movement`` cannot drift between
+    them. The caller owns the transaction and any record the movements
+    belong to, so the decrement and that record commit together.
+    """
+    batches = fefo_batches(store, medicine_id=medicine["id"], branch_id=site["id"], today=today)
+    usable = sum(int(row["quantity_on_hand"]) for row in batches)
+    if usable < quantity:
+        raise InvalidStateError(
+            f"only {usable} usable {medicine['unit']} of {medicine['sku']}"
+            f" in stock at branch {site['code']}; cannot dispense {quantity}"
+        )
+    return [
+        {
+            **apply_movement(
+                store,
+                batch_id=int(row["id"]),
+                kind="dispense",
+                delta=-take,
+                reason=reason,
+                actor=actor,
+                witness=witness,
+                animal_id=animal_id,
+                visit_id=visit_id,
+                surgery_case_id=surgery_case_id,
+            ),
+            "lot": row["lot"],
+            "expires_on": row["expires_on"],
+        }
+        for row, take in fefo_allocations(batches, quantity)
+    ]
+
+
 def _site_medicine_witness(
     store: Store, branch: str | int | None, sku: str, actor: str, witness: str | None
 ) -> tuple[Branch, Medicine, str | None]:
@@ -223,32 +275,19 @@ def dispense(
             site = resolve_branch(store, visit_branch_id, require_active=True)
         else:
             site = resolve_branch(store, None, require_active=True)
-        batches = fefo_batches(store, medicine_id=medicine["id"], branch_id=site["id"], today=today)
-        usable = sum(int(row["quantity_on_hand"]) for row in batches)
-        if usable < quantity:
-            raise InvalidStateError(
-                f"only {usable} usable {medicine['unit']} of {medicine['sku']}"
-                f" in stock at branch {site['code']}; cannot dispense {quantity}"
-            )
-        movements: list[DispensedMovement] = [
-            {
-                **apply_movement(
-                    store,
-                    batch_id=int(row["id"]),
-                    kind="dispense",
-                    delta=-take,
-                    reason=clean_reason,
-                    actor=actor,
-                    witness=clean_witness,
-                    animal_id=animal_id,
-                    visit_id=visit_id,
-                    surgery_case_id=surgery_case_id,
-                ),
-                "lot": row["lot"],
-                "expires_on": row["expires_on"],
-            }
-            for row, take in fefo_allocations(batches, quantity)
-        ]
+        movements = dispense_fefo(
+            store,
+            medicine=medicine,
+            site=site,
+            quantity=quantity,
+            today=today,
+            actor=actor,
+            witness=clean_witness,
+            animal_id=animal_id,
+            reason=clean_reason,
+            visit_id=visit_id,
+            surgery_case_id=surgery_case_id,
+        )
         audit_now(
             store, actor, "dispense", "medicine", int(medicine["id"]), f"{site['code']} {quantity}"
         )
