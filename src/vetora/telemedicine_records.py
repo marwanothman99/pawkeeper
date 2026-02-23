@@ -29,6 +29,7 @@ from vetora.common import (
     fetch_dicts,
     insert_row,
     now_iso,
+    require_consent_move,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.store import Store
@@ -57,23 +58,6 @@ _CONSENT_SELECT = (
     " FROM tele_consents c JOIN owners o ON o.id = c.owner_id"
 )
 _NOTE_SELECT = "SELECT id, consult_id, author, kind, body, created_at FROM tele_notes"
-
-
-def _check_consent_move(consult_id: int, consent_type: str, current: str | None, new: str) -> None:
-    if new == current:
-        raise InvalidStateError(
-            f"tele consult {consult_id} {consent_type} consent is already {new}"
-        )
-    if new == "revoked" and current != "granted":
-        raise InvalidStateError(
-            f"tele consult {consult_id} {consent_type} consent is"
-            f" {current or 'not recorded'}; only a granted consent can be revoked"
-        )
-    if new == "declined" and current == "granted":
-        raise InvalidStateError(
-            f"tele consult {consult_id} {consent_type} consent is granted;"
-            " revoke it rather than declining after the fact"
-        )
 
 
 def record_consent(
@@ -107,7 +91,7 @@ def record_consent(
                 f" its owner is {consult['owner_id']}"
             )
         current = latest_consent_statuses(store, consult_id).get(consent_type)
-        _check_consent_move(consult_id, consent_type, current, status)
+        require_consent_move(f"tele consult {consult_id} {consent_type}", current, status)
         consent_id = insert_row(
             store,
             "INSERT INTO tele_consents (consult_id, owner_id, consent_type, status,"

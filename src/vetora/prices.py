@@ -13,7 +13,7 @@ from vetora.common import (
     insert_or_conflict,
     now_iso,
 )
-from vetora.errors import InvalidStateError
+from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.results_finance import PriceItem, price_item_from_row
 from vetora.store import Store
@@ -62,6 +62,46 @@ def require_active_price_item(store: Store, code: str) -> PriceItem:
     if not item["active"]:
         raise InvalidStateError(f"price code {item['code']} is inactive")
     return item
+
+
+def active_price_code(store: Store, code: str | None) -> str | None:
+    """The cleaned code of an optional price link, or ``None``.
+
+    The optional-price-code shape care plans, anaesthesia plans,
+    dental treatments, service packages and surgery procedures each
+    repeated: no code stays no code, a named code must be active.
+    """
+    return require_active_price_item(store, code)["code"] if code else None
+
+
+def resolve_charge_line(
+    store: Store,
+    *,
+    description: str | None,
+    price_code: str | None,
+    unit_price: str | None,
+) -> tuple[str | None, str, int]:
+    """Resolve one charge line to ``(price_code, description, cents)``.
+
+    The line-pricing rule invoice lines and estimate lines share: a
+    price code snapshots the list price (and the list name when no
+    description is given) and refuses a second unit price beside it;
+    without a code the caller must name both description and unit
+    price. Money stays integer cents, parsed exactly.
+    """
+    if price_code is not None:
+        item = require_active_price_item(store, price_code)
+        if unit_price is not None:
+            raise ValidationError("give a price code or a unit price, not both")
+        return (
+            item["code"],
+            require_text(description or item["name"], field="description", max_length=500),
+            item["unit_cents"],
+        )
+    if description is None or unit_price is None:
+        raise ValidationError("a line needs a price code, or description and unit price")
+    cents = require_non_negative(parse_cents(unit_price, field="unit price"), field="unit price")
+    return None, require_text(description, field="description", max_length=500), cents
 
 
 def list_price_items(store: Store, *, active_only: bool = False) -> list[PriceItem]:

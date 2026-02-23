@@ -25,7 +25,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.registry import get_animal
 from vetora.results import (
     CarePlan,
@@ -87,10 +87,7 @@ def create_care_plan(
     clean_notes = optional_text(notes, field="notes", max_length=1000)
     with store.transaction():
         get_animal(store, animal_id)
-        clean_code = None
-        if price_code is not None:
-            item = require_active_price_item(store, price_code)
-            clean_code = item["code"]
+        clean_code = active_price_code(store, price_code)
         plan_id = insert_row(
             store,
             "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"

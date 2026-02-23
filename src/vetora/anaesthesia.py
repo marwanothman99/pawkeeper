@@ -23,7 +23,7 @@ from vetora.common import (
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.results_surgery import AnaesthesiaDrug, drug_from_row
 from vetora.stock import dispense
 from vetora.store import Store
@@ -92,7 +92,7 @@ def plan_drug(
             if concentration is not None
             else None
         )
-        clean_price = require_active_price_item(store, price_code)["code"] if price_code else None
+        clean_price = active_price_code(store, price_code)
         drug_id = insert_row(
             store,
             "INSERT INTO anaesthesia_drugs (case_id, medicine_id, dose_mg_per_kg,"

@@ -15,7 +15,7 @@ from vetora.common import (
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.results_surgery import SurgeryProcedure, procedure_from_row
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
 from vetora.store import Store
@@ -45,7 +45,7 @@ def create_procedure(
             f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
         )
     with store.transaction():
-        clean_price = require_active_price_item(store, price_code)["code"] if price_code else None
+        clean_price = active_price_code(store, price_code)
         procedure_id = insert_or_conflict(
             store,
             "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"

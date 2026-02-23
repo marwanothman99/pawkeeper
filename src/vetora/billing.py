@@ -26,7 +26,7 @@ from vetora.common import (
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
-from vetora.prices import require_active_price_item
+from vetora.prices import resolve_charge_line
 from vetora.registry import get_animal, get_owner
 from vetora.results_finance import (
     Invoice,
@@ -211,23 +211,9 @@ def add_invoice_line(
         raise ValidationError("quantity must be positive")
     with store.transaction():
         _require_draft(store, invoice_id)
-        clean_code = None
-        if price_code is not None:
-            item = require_active_price_item(store, price_code)
-            clean_code = item["code"]
-            cents = item["unit_cents"]
-            clean_description = require_text(
-                description or item["name"], field="description", max_length=500
-            )
-            if unit_price is not None:
-                raise ValidationError("give a price code or a unit price, not both")
-        else:
-            if description is None or unit_price is None:
-                raise ValidationError("a line needs a price code, or description and unit price")
-            clean_description = require_text(description, field="description", max_length=500)
-            cents = require_non_negative(
-                parse_cents(unit_price, field="unit price"), field="unit price"
-            )
+        clean_code, clean_description, cents = resolve_charge_line(
+            store, description=description, price_code=price_code, unit_price=unit_price
+        )
         line_id = insert_row(
             store,
             "INSERT INTO invoice_lines (invoice_id, price_code, description, quantity,"

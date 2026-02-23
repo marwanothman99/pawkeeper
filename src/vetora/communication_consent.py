@@ -28,6 +28,7 @@ from typing import Any
 from vetora.common import (
     fetch_bool_dicts,
     insert_row,
+    require_consent_move,
 )
 from vetora.communications import (
     PREFERRED_CHANNELS,
@@ -35,7 +36,6 @@ from vetora.communications import (
     get_owner_preferences,
     quiet_hours_end,
 )
-from vetora.errors import InvalidStateError
 from vetora.registry import get_owner
 from vetora.store import Store
 from vetora.validation import (
@@ -88,18 +88,7 @@ def record_communication_consent(
     with store.transaction():
         get_owner(store, owner_id)
         current = latest_consent_status(store, owner_id, purpose)
-        if status == current:
-            raise InvalidStateError(f"owner {owner_id} {purpose} consent is already {status}")
-        if status == "revoked" and current != "granted":
-            raise InvalidStateError(
-                f"owner {owner_id} {purpose} consent is {current or 'not recorded'};"
-                " only a granted consent can be revoked"
-            )
-        if status == "declined" and current == "granted":
-            raise InvalidStateError(
-                f"owner {owner_id} {purpose} consent is granted;"
-                " revoke it rather than declining after the fact"
-            )
+        require_consent_move(f"owner {owner_id} {purpose}", current, status)
         consent_id = insert_row(
             store,
             "INSERT INTO communication_consents (owner_id, purpose, status, method,"

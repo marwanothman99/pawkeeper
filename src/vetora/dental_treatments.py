@@ -25,7 +25,7 @@ from vetora.common import (
 )
 from vetora.dental import get_dental_chart, require_tooth_code
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_dental import (
     DentalTreatment,
@@ -83,9 +83,7 @@ def plan_dental_treatment(
         get_animal(store, animal_id)
         if chart_id is not None:
             require_same_animal(get_dental_chart(store, chart_id), animal_id, label="dental chart")
-        clean_price = (
-            require_active_price_item(store, price_code)["code"] if price_code is not None else None
-        )
+        clean_price = active_price_code(store, price_code)
         treatment_id = insert_or_conflict(
             store,
             "INSERT INTO dental_treatments (animal_id, chart_id, tooth_code,"

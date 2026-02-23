@@ -20,7 +20,7 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.results_services import (
     ServiceArea,
     ServicePackage,
@@ -129,9 +129,7 @@ def create_service_package(
     require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
     require_bounded_int(validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS)
     with store.transaction():
-        clean_price = None
-        if price_code is not None:
-            clean_price = require_active_price_item(store, price_code)["code"]
+        clean_price = active_price_code(store, price_code)
         package_id = insert_or_conflict(
             store,
             "INSERT INTO service_packages (code, name, kind, sessions_total,"
