@@ -241,4 +241,78 @@ CHECKS: tuple[CheckSpec, ...] = (
             " AND :branch_id IS NULL ORDER BY id"
         ),
     ),
+    CheckSpec(
+        code="estimate_sent_expired",
+        severity="warning",
+        entity="estimate",
+        description="Sent estimates past their validity still open",
+        branch_scoped=True,
+        sql=(
+            "SELECT id AS entity_id,"
+            " 'sent estimate valid until ' || valid_until"
+            " || ' is still open' AS detail, branch_id"
+            " FROM estimates WHERE status = 'sent' AND valid_until < :today"
+            " AND (:branch_id IS NULL OR branch_id = :branch_id) ORDER BY id"
+        ),
+    ),
+    CheckSpec(
+        code="estimate_accepted_without_consent",
+        severity="error",
+        entity="estimate",
+        description="Accepted estimates with no recorded client consent",
+        branch_scoped=True,
+        sql=(
+            "SELECT e.id AS entity_id,"
+            " 'accepted estimate has no consent record' AS detail,"
+            " e.branch_id AS branch_id FROM estimates e"
+            " WHERE e.status = 'accepted' AND NOT EXISTS"
+            " (SELECT 1 FROM estimate_consents c WHERE c.estimate_id = e.id)"
+            " AND (:branch_id IS NULL OR e.branch_id = :branch_id)"
+            " ORDER BY e.id"
+        ),
+    ),
+    CheckSpec(
+        code="estimate_accepted_not_converted",
+        severity="info",
+        entity="estimate",
+        description="Accepted estimates not converted to an invoice within 14 days",
+        branch_scoped=True,
+        sql=(
+            "SELECT id AS entity_id,"
+            " 'accepted ' || decided_at || ' not yet invoiced' AS detail,"
+            " branch_id FROM estimates WHERE status = 'accepted'"
+            " AND converted_invoice_id IS NULL"
+            " AND decided_at IS NOT NULL AND decided_at < :estimate_before"
+            " AND (:branch_id IS NULL OR branch_id = :branch_id) ORDER BY id"
+        ),
+    ),
+    CheckSpec(
+        code="estimate_deposit_overpaid",
+        severity="error",
+        entity="estimate",
+        description="Deposit paid beyond the deposit due",
+        branch_scoped=True,
+        sql=(
+            "SELECT id AS entity_id,"
+            " 'deposit paid ' || deposit_paid_cents || 'c of due '"
+            " || deposit_due_cents || 'c' AS detail, branch_id"
+            " FROM estimate_totals WHERE deposit_paid_cents > deposit_due_cents"
+            " AND (:branch_id IS NULL OR branch_id = :branch_id) ORDER BY id"
+        ),
+    ),
+    CheckSpec(
+        code="estimate_discount_exceeds_subtotal",
+        severity="error",
+        entity="estimate",
+        description="Sent estimates whose discount exceeds the subtotal",
+        branch_scoped=True,
+        sql=(
+            "SELECT id AS entity_id,"
+            " 'discount ' || discount_cents || 'c exceeds subtotal '"
+            " || subtotal_cents || 'c' AS detail, branch_id"
+            " FROM estimate_totals WHERE status != 'draft'"
+            " AND discount_cents > subtotal_cents"
+            " AND (:branch_id IS NULL OR branch_id = :branch_id) ORDER BY id"
+        ),
+    ),
 )

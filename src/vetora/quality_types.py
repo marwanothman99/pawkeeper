@@ -33,6 +33,7 @@ TREATMENT_PLANNED_STALE_DAYS = 30
 LAB_ORDER_STALE_DAYS = 14
 IMAGING_REPORT_STALE_DAYS = 2
 INVOICE_DRAFT_STALE_DAYS = 30
+ESTIMATE_CONVERSION_STALE_DAYS = 14
 WEIGHT_STALE_DAYS = 365
 DEFAULT_CLAIM_AGEING_DAYS = 30
 
@@ -67,6 +68,9 @@ class QualityContext:
                 self.as_of - timedelta(days=IMAGING_REPORT_STALE_DAYS)
             ),
             "draft_before": format_instant(self.as_of - timedelta(days=INVOICE_DRAFT_STALE_DAYS)),
+            "estimate_before": format_instant(
+                self.as_of - timedelta(days=ESTIMATE_CONVERSION_STALE_DAYS)
+            ),
             "weight_before": format_instant(self.as_of - timedelta(days=WEIGHT_STALE_DAYS)),
             "claim_before": format_instant(self.as_of - timedelta(days=self.claim_ageing_days)),
             # Triage reassessment targets by category - 1, bound as
