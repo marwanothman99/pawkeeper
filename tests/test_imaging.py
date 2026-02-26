@@ -387,7 +387,7 @@ def test_export_health_and_migration_36(
     study = performed(store, clinic)
     measure(store, clinic, int(study["id"]), label="heart width", value=42.5)
     report(store, clinic, int(study["id"]))
-    assert store.schema_version == 38
+    assert store.schema_version == 39
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["imaging_studies"] == 1
@@ -399,7 +399,7 @@ def test_export_health_and_migration_36(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 35))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {
             "imaging_studies",
             "imaging_reports",
