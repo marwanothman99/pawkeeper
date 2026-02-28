@@ -100,7 +100,8 @@ standard library.
    preventive-wellness, inpatient-hospitalisation, reproduction,
    behaviour, home-visit, end-of-life, surgery, insurance, branch,
    inventory/stock, laboratory, diagnostic-imaging,
-   emergency-triage/critical-care and pharmacy-dispensing domains
+   emergency-triage/critical-care, pharmacy-dispensing and
+   treatment-estimate/client-consent domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -112,7 +113,7 @@ standard library.
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
    `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35,
    `migrations_imaging.py` 36, `migrations_triage.py` 37,
-   `migrations_pharmacy.py` 38);
+   `migrations_pharmacy.py` 38, `migrations_estimates.py` 39);
    shared
    helpers live in
    `common.py` and CLI surfaces per area in `cli_*.py` modules.
@@ -172,7 +173,9 @@ turnaround and the modality/branch summaries),
 (`TriageAssessment`, `MonitoringChart`, `MonitoringObservation`,
 the overdue lists, trend and summaries), `results_pharmacy.py` the
 pharmacy shapes (`Prescription`, `DispensingEvent`, `RefillRequest`,
-the refill-due list, label and summaries) and
+the refill-due list, label and summaries), `results_estimates.py`
+the estimate shapes (`Estimate`, `EstimateLine`, `EstimateConsent`,
+the expiring list, variance and acceptance summaries) and
 `results_surgery.py` the surgery shapes (`SurgeryProcedure`,
 `SurgeryCase` with its derived checklist shape)
 `results_insurance.py` the insurance shapes (`Insurer`,
