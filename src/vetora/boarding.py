@@ -22,7 +22,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     fetch_results,
     insert_or_conflict,
     insert_row,
@@ -218,26 +218,19 @@ def list_stays(
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _STAY_SELECT + " WHERE (? IS NULL OR b.kennel_id = ?)"
-        " AND (? IS NULL OR b.status = ?)"
-        " AND (? IS NULL OR k.branch_id = ?)"
-        " AND (? IS NULL OR (b.starts_at < ? AND b.ends_at > ?))"
-        " ORDER BY b.starts_at, b.id",
-        (
-            kennel_id,
-            kennel_id,
-            status,
-            status,
-            branch_id,
-            branch_id,
-            day_start,
-            day_end,
-            day_start,
-        ),
-        boarding_stay_from_row,
-        limit,
+        _STAY_SELECT,
+        {
+            "kennel_id": ("b.kennel_id = :kennel_id", kennel_id),
+            "status": ("b.status = :status", status),
+            "branch_id": ("k.branch_id = :branch_id", branch_id),
+            "day_end": ("b.starts_at < :day_end AND b.ends_at > :day_start", day_end),
+        },
+        order="b.starts_at, b.id",
+        convert=boarding_stay_from_row,
+        limit=limit,
+        params={"day_start": day_start},
     )
 
 

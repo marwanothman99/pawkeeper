@@ -14,9 +14,9 @@ capped at the deposit due the totals view derives.
 
 from __future__ import annotations
 
-from vetora.common import insert_audited, now_iso, require_transition
+from vetora.common import now_iso, require_transition
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.estimates import get_estimate
+from vetora.estimates import get_estimate, insert_estimate
 from vetora.estimates_lines import estimate_consent
 from vetora.results_estimates import Estimate
 from vetora.store import Store
@@ -40,7 +40,6 @@ TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 def _move(
     store: Store,
-    *,
     actor: str,
     estimate: Estimate,
     new_status: str,
@@ -80,12 +79,12 @@ def send_estimate(
             raise ValidationError("deposit due must not exceed the estimate total")
         _move(
             store,
-            actor=actor,
-            estimate=estimate,
-            new_status="sent",
-            update_sql="UPDATE estimates SET status = 'sent', sent_at = ? WHERE id = ?",
-            update_params=(stamp, estimate_id),
-            detail=f"total {estimate['total']} valid until {estimate['valid_until']}",
+            actor,
+            estimate,
+            "sent",
+            "UPDATE estimates SET status = 'sent', sent_at = ? WHERE id = ?",
+            (stamp, estimate_id),
+            f"total {estimate['total']} valid until {estimate['valid_until']}",
         )
     return get_estimate(store, estimate_id)
 
@@ -111,23 +110,18 @@ def accept_estimate(
             )
         _move(
             store,
-            actor=actor,
-            estimate=estimate,
-            new_status="accepted",
-            update_sql=("UPDATE estimates SET status = 'accepted', decided_at = ? WHERE id = ?"),
-            update_params=(stamp, estimate_id),
-            detail=f"consent by {consent['accepted_by']} via {consent['channel']}",
+            actor,
+            estimate,
+            "accepted",
+            ("UPDATE estimates SET status = 'accepted', decided_at = ? WHERE id = ?"),
+            (stamp, estimate_id),
+            f"consent by {consent['accepted_by']} via {consent['channel']}",
         )
     return get_estimate(store, estimate_id)
 
 
 def decline_estimate(
-    store: Store,
-    *,
-    actor: str,
-    estimate_id: int,
-    reason: str,
-    decided_at: str | None = None,
+    store: Store, *, actor: str, estimate_id: int, reason: str, decided_at: str | None = None
 ) -> Estimate:
     actor = require_actor(actor)
     clean_reason = require_text(reason, field="reason", max_length=500)
@@ -142,15 +136,15 @@ def decline_estimate(
             )
         _move(
             store,
-            actor=actor,
-            estimate=estimate,
-            new_status="declined",
-            update_sql=(
+            actor,
+            estimate,
+            "declined",
+            (
                 "UPDATE estimates SET status = 'declined', decided_at = ?,"
                 " decline_reason = ? WHERE id = ?"
             ),
-            update_params=(stamp, clean_reason, estimate_id),
-            detail=clean_reason,
+            (stamp, clean_reason, estimate_id),
+            clean_reason,
         )
     return get_estimate(store, estimate_id)
 
@@ -160,9 +154,9 @@ def revise_estimate(
     *,
     actor: str,
     estimate_id: int,
+    notes: str | None = None,
     title: str | None = None,
     valid_until: str | None = None,
-    notes: str | None = None,
 ) -> Estimate:
     """Supersede a draft or sent estimate with a new draft copy.
 
@@ -194,28 +188,18 @@ def revise_estimate(
             if notes is not None
             else estimate["notes"]
         )
-        new_id = insert_audited(
+        new_id = insert_estimate(
             store,
-            "INSERT INTO estimates (animal_id, branch_id, title, valid_until,"
-            " discount_cents, tax_rate_bps, deposit_cents,"
-            " deposit_percent_bps, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                estimate["animal_id"],
-                estimate["branch_id"],
-                clean_title,
-                valid,
-                estimate["discount_cents"],
-                estimate["tax_rate_bps"],
-                estimate["deposit_cents"],
-                estimate["deposit_percent_bps"],
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
             actor=actor,
-            action="create",
-            entity="estimate",
+            animal_id=estimate["animal_id"],
+            branch_id=estimate["branch_id"],
+            title=clean_title,
+            valid_until=valid,
+            discount_cents=estimate["discount_cents"],
+            tax_rate_bps=estimate["tax_rate_bps"],
+            deposit_cents=estimate["deposit_cents"],
+            deposit_percent_bps=estimate["deposit_percent_bps"],
+            notes=clean_notes,
             detail=f"revision of estimate {estimate_id}",
         )
         store.connection.execute(
@@ -227,13 +211,11 @@ def revise_estimate(
         )
         _move(
             store,
-            actor=actor,
-            estimate=estimate,
-            new_status="superseded",
-            update_sql=(
-                "UPDATE estimates SET status = 'superseded', superseded_by_id = ?" " WHERE id = ?"
-            ),
-            update_params=(new_id, estimate_id),
-            detail=f"superseded by estimate {new_id}",
+            actor,
+            estimate,
+            "superseded",
+            ("UPDATE estimates SET status = 'superseded', superseded_by_id = ?" " WHERE id = ?"),
+            (new_id, estimate_id),
+            f"superseded by estimate {new_id}",
         )
     return get_estimate(store, new_id)

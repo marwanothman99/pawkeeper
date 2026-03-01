@@ -26,10 +26,7 @@ from vetora.common import fetch_filtered, insert_audited, now_iso, result_getter
 from vetora.errors import ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.registry import get_animal, require_living_animal
-from vetora.results_estimates import (
-    Estimate,
-    estimate_from_row,
-)
+from vetora.results_estimates import Estimate, estimate_from_row
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -72,11 +69,7 @@ get_estimate = result_getter(ESTIMATE_SELECT, "t", "estimate", estimate_from_row
 
 
 def _terms(
-    *,
-    discount: str,
-    tax_rate_bps: int,
-    deposit: str | None,
-    deposit_percent_bps: int | None,
+    *, discount: str, tax_rate_bps: int, deposit: str | None, deposit_percent_bps: int | None
 ) -> tuple[int, int, int | None, int | None]:
     """The money terms an estimate and its revision share, validated."""
     discount_cents = require_non_negative(parse_cents(discount, field="discount"), field="discount")
@@ -90,15 +83,54 @@ def _terms(
     )
     percent = (
         require_bounded_int(
-            deposit_percent_bps,
-            field="deposit percent basis points",
-            minimum=0,
-            maximum=10000,
+            deposit_percent_bps, field="deposit percent basis points", minimum=0, maximum=10000
         )
         if deposit_percent_bps is not None
         else None
     )
     return discount_cents, tax, deposit_cents, percent
+
+
+def insert_estimate(
+    store: Store,
+    *,
+    actor: str,
+    animal_id: int,
+    branch_id: int,
+    title: str,
+    valid_until: str,
+    discount_cents: int,
+    tax_rate_bps: int,
+    deposit_cents: int | None,
+    deposit_percent_bps: int | None,
+    notes: str | None,
+    detail: str,
+) -> int:
+    """Insert one draft estimate and audit it; creation and revision share it."""
+    return insert_audited(
+        store,
+        "INSERT INTO estimates (animal_id, branch_id, title, valid_until,"
+        " discount_cents, tax_rate_bps, deposit_cents,"
+        " deposit_percent_bps, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            branch_id,
+            title,
+            valid_until,
+            discount_cents,
+            tax_rate_bps,
+            deposit_cents,
+            deposit_percent_bps,
+            notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        action="create",
+        entity="estimate",
+        detail=detail,
+    )
 
 
 def create_estimate(
@@ -131,28 +163,18 @@ def create_estimate(
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="estimate")
         site = resolve_branch(store, branch, require_active=True)
-        estimate_id = insert_audited(
+        estimate_id = insert_estimate(
             store,
-            "INSERT INTO estimates (animal_id, branch_id, title, valid_until,"
-            " discount_cents, tax_rate_bps, deposit_cents,"
-            " deposit_percent_bps, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                site["id"],
-                clean_title,
-                valid.isoformat(),
-                discount_cents,
-                tax,
-                deposit_cents,
-                percent,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
             actor=actor,
-            action="create",
-            entity="estimate",
+            animal_id=animal_id,
+            branch_id=site["id"],
+            title=clean_title,
+            valid_until=valid.isoformat(),
+            discount_cents=discount_cents,
+            tax_rate_bps=tax,
+            deposit_cents=deposit_cents,
+            deposit_percent_bps=percent,
+            notes=clean_notes,
             detail=f"{site['code']} {clean_title}",
         )
     return get_estimate(store, estimate_id)

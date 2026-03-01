@@ -12,6 +12,7 @@ from __future__ import annotations
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
+    fetch_filtered,
     fetch_limited,
     fetch_result,
     fetch_results,
@@ -123,15 +124,17 @@ def list_lab_orders(
 ) -> list[LabOrder]:
     require_choice(status, LAB_STATUSES, field="status", include_value=False)
     require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (? IS NULL OR o.animal_id = ?)"
-        " AND (? IS NULL OR o.status = ?)"
-        " AND (? IS NULL OR o.priority = ?)"
-        " ORDER BY CASE o.priority WHEN 'urgent' THEN 0 ELSE 1 END, o.ordered_at, o.id",
-        (animal_id, animal_id, status, status, priority, priority),
-        order_from_row,
-        limit,
+        _SELECT,
+        {
+            "animal_id": ("o.animal_id = :animal_id", animal_id),
+            "status": ("o.status = :status", status),
+            "priority": ("o.priority = :priority", priority),
+        },
+        order="CASE o.priority WHEN 'urgent' THEN 0 ELSE 1 END, o.ordered_at, o.id",
+        convert=order_from_row,
+        limit=limit,
     )
 
 

@@ -16,7 +16,7 @@ from vetora.boarding import get_stay
 from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_results,
     fetch_row,
     insert_or_conflict,
@@ -142,13 +142,16 @@ def list_invoices(
     store: Store, *, owner_id: int | None = None, status: str | None = None, limit: int = 100
 ) -> list[Invoice]:
     require_choice(status, INVOICE_STATUSES, field="status")
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _INVOICE_SELECT + " WHERE (? IS NULL OR i.owner_id = ?)"
-        " AND (? IS NULL OR t.status = ?) ORDER BY i.id DESC",
-        (owner_id, owner_id, status, status),
-        invoice_from_row,
-        limit,
+        _INVOICE_SELECT,
+        {
+            "owner_id": ("i.owner_id = :owner_id", owner_id),
+            "status": ("t.status = :status", status),
+        },
+        order="i.id DESC",
+        convert=invoice_from_row,
+        limit=limit,
     )
 
 

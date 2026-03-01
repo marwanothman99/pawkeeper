@@ -16,7 +16,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     apply_transition,
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_result,
     fetch_results,
     insert_row,
@@ -127,15 +127,17 @@ def list_care_plans(
         if due_on_or_before
         else None
     )
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
-        " AND (? IS NULL OR p.status = ?)"
-        " AND (? IS NULL OR p.next_due_on <= ?)"
-        " ORDER BY p.next_due_on, p.id",
-        (animal_id, animal_id, status, status, cutoff, cutoff),
-        care_plan_from_row,
-        limit,
+        _SELECT,
+        {
+            "animal_id": ("p.animal_id = :animal_id", animal_id),
+            "status": ("p.status = :status", status),
+            "cutoff": ("p.next_due_on <= :cutoff", cutoff),
+        },
+        order="p.next_due_on, p.id",
+        convert=care_plan_from_row,
+        limit=limit,
     )
 
 

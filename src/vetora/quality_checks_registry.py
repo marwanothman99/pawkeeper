@@ -10,7 +10,7 @@ the unique constraint already covers the same-branch case.
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec
+from vetora.quality_types import CheckSpec, branch_check
 
 CHECKS: tuple[CheckSpec, ...] = (
     CheckSpec(
@@ -145,49 +145,43 @@ CHECKS: tuple[CheckSpec, ...] = (
             " ORDER BY id"
         ),
     ),
-    CheckSpec(
-        code="staff_at_inactive_branch",
-        severity="warning",
-        entity="staff",
-        description="Active staff whose home branch is inactive",
-        branch_scoped=True,
-        sql=(
-            "SELECT s.id AS entity_id,"
-            " 'home branch ' || br.code || ' is inactive' AS detail,"
-            " s.branch_id AS branch_id FROM staff s"
-            " JOIN branches br ON br.id = s.branch_id"
-            " WHERE s.active = 1 AND br.status = 'inactive'"
-            " AND (:branch_id IS NULL OR s.branch_id = :branch_id) ORDER BY s.id"
-        ),
+    branch_check(
+        "staff_at_inactive_branch",
+        "warning",
+        "staff",
+        "Active staff whose home branch is inactive",
+        "SELECT s.id AS entity_id,"
+        " 'home branch ' || br.code || ' is inactive' AS detail,"
+        " s.branch_id AS branch_id FROM staff s"
+        " JOIN branches br ON br.id = s.branch_id"
+        " WHERE s.active = 1 AND br.status = 'inactive'",
+        branch_column="s.branch_id",
+        order="s.id",
     ),
-    CheckSpec(
-        code="room_at_inactive_branch",
-        severity="warning",
-        entity="room",
-        description="Rooms belonging to an inactive branch",
-        branch_scoped=True,
-        sql=(
-            "SELECT r.id AS entity_id,"
-            " 'room at inactive branch ' || br.code AS detail,"
-            " r.branch_id AS branch_id FROM rooms r"
-            " JOIN branches br ON br.id = r.branch_id"
-            " WHERE br.status = 'inactive'"
-            " AND (:branch_id IS NULL OR r.branch_id = :branch_id) ORDER BY r.id"
-        ),
+    branch_check(
+        "room_at_inactive_branch",
+        "warning",
+        "room",
+        "Rooms belonging to an inactive branch",
+        "SELECT r.id AS entity_id,"
+        " 'room at inactive branch ' || br.code AS detail,"
+        " r.branch_id AS branch_id FROM rooms r"
+        " JOIN branches br ON br.id = r.branch_id"
+        " WHERE br.status = 'inactive'",
+        branch_column="r.branch_id",
+        order="r.id",
     ),
-    CheckSpec(
-        code="kennel_at_inactive_branch",
-        severity="warning",
-        entity="kennel",
-        description="Kennels belonging to an inactive branch",
-        branch_scoped=True,
-        sql=(
-            "SELECT k.id AS entity_id,"
-            " 'kennel at inactive branch ' || br.code AS detail,"
-            " k.branch_id AS branch_id FROM kennels k"
-            " JOIN branches br ON br.id = k.branch_id"
-            " WHERE br.status = 'inactive'"
-            " AND (:branch_id IS NULL OR k.branch_id = :branch_id) ORDER BY k.id"
-        ),
+    branch_check(
+        "kennel_at_inactive_branch",
+        "warning",
+        "kennel",
+        "Kennels belonging to an inactive branch",
+        "SELECT k.id AS entity_id,"
+        " 'kennel at inactive branch ' || br.code AS detail,"
+        " k.branch_id AS branch_id FROM kennels k"
+        " JOIN branches br ON br.id = k.branch_id"
+        " WHERE br.status = 'inactive'",
+        branch_column="k.branch_id",
+        order="k.id",
     ),
 )

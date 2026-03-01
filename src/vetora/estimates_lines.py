@@ -114,15 +114,7 @@ def add_estimate_line(
             "INSERT INTO estimate_lines (estimate_id, price_code, medicine_id,"
             " description, quantity, unit_cents, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                estimate_id,
-                clean_code,
-                medicine_id,
-                clean_description,
-                count,
-                cents,
-                now_iso(),
-            ),
+            (estimate_id, clean_code, medicine_id, clean_description, count, cents, now_iso()),
             actor=actor,
             action="add_line",
             entity="estimate",
@@ -139,8 +131,7 @@ def remove_estimate_line(
     with store.transaction():
         require_draft(store, estimate_id)
         cursor = store.connection.execute(
-            "DELETE FROM estimate_lines WHERE id = ? AND estimate_id = ?",
-            (line_id, estimate_id),
+            "DELETE FROM estimate_lines WHERE id = ? AND estimate_id = ?", (line_id, estimate_id)
         )
         if cursor.rowcount == 0:
             raise NotFoundError(f"estimate {estimate_id} has no line {line_id}")

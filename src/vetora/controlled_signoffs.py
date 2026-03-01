@@ -13,7 +13,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_limited, fetch_result, insert_or_conflict, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_filtered,
+    fetch_result,
+    insert_or_conflict,
+    now_iso,
+)
 from vetora.controlled_audit import require_controlled_medicine
 from vetora.controlled_cases import add_note_row, insert_investigation
 from vetora.errors import InvalidStateError, ValidationError
@@ -152,13 +158,13 @@ def list_signoffs(
 ) -> list[ControlledSignoff]:
     branch_id = branch_filter_id(store, branch)
     clean_sku = str(require_controlled_medicine(store, sku)["sku"]) if sku else None
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        SIGNOFF_SELECT + " WHERE (? IS NULL OR s.branch_id = ?) AND (? IS NULL OR m.sku = ?)"
-        " ORDER BY s.period_end DESC, s.id DESC",
-        (branch_id, branch_id, clean_sku, clean_sku),
-        signoff_from_row,
-        limit,
+        SIGNOFF_SELECT,
+        {"branch_id": ("s.branch_id = :branch_id", branch_id), "sku": ("m.sku = :sku", clean_sku)},
+        order="s.period_end DESC, s.id DESC",
+        convert=signoff_from_row,
+        limit=limit,
     )
 
 

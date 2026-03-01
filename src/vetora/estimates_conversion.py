@@ -23,12 +23,7 @@ from vetora.money import format_cents, parse_cents
 from vetora.payments import PAYMENT_METHODS
 from vetora.results_estimates import Estimate, EstimateConversion
 from vetora.store import Store
-from vetora.validation import (
-    optional_text,
-    past_instant_or_now,
-    require_actor,
-    require_choice,
-)
+from vetora.validation import optional_text, past_instant_or_now, require_actor, require_choice
 
 
 def convert_estimate(
@@ -118,11 +113,6 @@ def record_estimate_deposit(
             (cents, method, clean_reference, stamp, estimate_id),
         )
         audit_now(
-            store,
-            actor,
-            "deposit",
-            "estimate",
-            estimate_id,
-            f"{format_cents(cents)} via {method}",
+            store, actor, "deposit", "estimate", estimate_id, f"{format_cents(cents)} via {method}"
         )
     return get_estimate(store, estimate_id)

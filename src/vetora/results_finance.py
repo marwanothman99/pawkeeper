@@ -25,14 +25,11 @@ class PriceItem(CreatedResult, ActiveResult):
     unit_price: str
 
 
-class Invoice(AuditedResult, OwnerRefResult):
-    id: int
-    visit_id: int | None
-    appointment_id: int | None
-    boarding_stay_id: int | None
-    surgery_case_id: int | None
-    status: str
+class MoneyTotalsResult(TypedDict):
+    """The discount/tax/subtotal/total keys invoices and estimates share."""
+
     discount_cents: int
+    discount: str
     tax_rate_bps: int
     subtotal_cents: int
     subtotal: str
@@ -40,6 +37,15 @@ class Invoice(AuditedResult, OwnerRefResult):
     tax: str
     total_cents: int
     total: str
+
+
+class Invoice(AuditedResult, OwnerRefResult, MoneyTotalsResult):
+    id: int
+    visit_id: int | None
+    appointment_id: int | None
+    boarding_stay_id: int | None
+    surgery_case_id: int | None
+    status: str
     paid_cents: int
     paid: str
     credited_cents: int
@@ -116,6 +122,7 @@ def invoice_from_row(row: sqlite3.Row) -> Invoice:
         Invoice,
         add_formatted_cents(
             dict(row),
+            "discount_cents",
             "subtotal_cents",
             "tax_cents",
             "total_cents",

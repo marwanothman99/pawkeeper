@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from vetora.common import (
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_result,
     fetch_results,
     insert_or_conflict,
@@ -231,13 +231,17 @@ def list_policies(
     limit: int = 200,
 ) -> list[Policy]:
     require_choice(status, POLICY_STATUSES, field="status")
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _POLICY_SELECT + " WHERE (? IS NULL OR p.animal_id = ?) AND (? IS NULL OR p.insurer_id = ?)"
-        " AND (? IS NULL OR p.status = ?) ORDER BY p.ends_on, p.id",
-        (animal_id, animal_id, insurer_id, insurer_id, status, status),
-        policy_from_row,
-        limit,
+        _POLICY_SELECT,
+        {
+            "animal_id": ("p.animal_id = :animal_id", animal_id),
+            "insurer_id": ("p.insurer_id = :insurer_id", insurer_id),
+            "status": ("p.status = :status", status),
+        },
+        order="p.ends_on, p.id",
+        convert=policy_from_row,
+        limit=limit,
     )
 
 

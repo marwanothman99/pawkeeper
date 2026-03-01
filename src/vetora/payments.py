@@ -84,6 +84,40 @@ def _require_money_invoice(store: Store, invoice_id: int, *, actor: str, movemen
     return invoice
 
 
+def _insert_movement(
+    store: Store,
+    *,
+    actor: str,
+    invoice_id: int,
+    sql: str,
+    params: tuple[object, ...],
+    noun: str,
+    conflict_noun: str,
+    reference: str | None,
+    audit_action: str,
+    detail: str,
+) -> int:
+    """Insert one money movement and audit it, in one place.
+
+    Payments, credits and refunds share the insert-or-conflict on
+    their reference and the audit entry naming the movement; only
+    the table, the wording and the detail differ. ``detail`` carries
+    a ``{id}`` placeholder for the new movement's id.
+    """
+    movement_id = insert_or_conflict(
+        store,
+        sql,
+        params,
+        conflict=(
+            f"{noun} reference {reference} already exists"
+            if reference
+            else f"{conflict_noun} conflicts with an existing record"
+        ),
+    )
+    audit_now(store, actor, audit_action, "invoice", invoice_id, detail.format(id=movement_id))
+    return movement_id
+
+
 def record_payment(
     store: Store,
     *,
@@ -105,24 +139,18 @@ def record_payment(
             raise ValidationError(
                 f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
             )
-        payment_id = insert_or_conflict(
+        payment_id = _insert_movement(
             store,
-            "INSERT INTO payments (invoice_id, amount_cents, method, reference,"
+            actor=actor,
+            invoice_id=invoice_id,
+            sql="INSERT INTO payments (invoice_id, amount_cents, method, reference,"
             " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
-            conflict=(
-                f"payment reference {clean_reference} already exists"
-                if clean_reference
-                else "payment conflicts with an existing record"
-            ),
-        )
-        audit_now(
-            store,
-            actor,
-            "payment",
-            "invoice",
-            invoice_id,
-            f"payment {payment_id}: {format_cents(cents)}",
+            params=(invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
+            noun="payment",
+            conflict_noun="payment",
+            reference=clean_reference,
+            audit_action="payment",
+            detail=f"payment {{id}}: {format_cents(cents)}",
         )
     return {**get_invoice(store, invoice_id), "payment_id": payment_id}
 
@@ -153,24 +181,18 @@ def issue_credit_note(
                 f"credit {format_cents(cents)} exceeds the creditable"
                 f" {format_cents(creditable)}"
             )
-        credit_id = insert_or_conflict(
+        _insert_movement(
             store,
-            "INSERT INTO credit_notes (invoice_id, amount_cents, reason, reference,"
+            actor=actor,
+            invoice_id=invoice_id,
+            sql="INSERT INTO credit_notes (invoice_id, amount_cents, reason, reference,"
             " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (invoice_id, cents, clean_reason, clean_reference, actor, now_iso()),
-            conflict=(
-                f"credit reference {clean_reference} already exists"
-                if clean_reference
-                else "credit note conflicts with an existing record"
-            ),
-        )
-        audit_now(
-            store,
-            actor,
-            "credit_note",
-            "invoice",
-            invoice_id,
-            f"credit {credit_id}: {format_cents(cents)} {clean_reason}",
+            params=(invoice_id, cents, clean_reason, clean_reference, actor, now_iso()),
+            noun="credit",
+            conflict_noun="credit note",
+            reference=clean_reference,
+            audit_action="credit_note",
+            detail=f"credit {{id}}: {format_cents(cents)} {clean_reason}",
         )
     return get_invoice(store, invoice_id)
 
@@ -209,23 +231,17 @@ def record_refund(
                 f"refund {format_cents(cents)} exceeds the refundable"
                 f" {format_cents(max(excess, 0))}"
             )
-        refund_id = insert_or_conflict(
+        _insert_movement(
             store,
-            "INSERT INTO refunds (invoice_id, amount_cents, method, reference,"
+            actor=actor,
+            invoice_id=invoice_id,
+            sql="INSERT INTO refunds (invoice_id, amount_cents, method, reference,"
             " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
-            conflict=(
-                f"refund reference {clean_reference} already exists"
-                if clean_reference
-                else "refund conflicts with an existing record"
-            ),
-        )
-        audit_now(
-            store,
-            actor,
-            "refund",
-            "invoice",
-            invoice_id,
-            f"refund {refund_id}: {format_cents(cents)}",
+            params=(invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
+            noun="refund",
+            conflict_noun="refund",
+            reference=clean_reference,
+            audit_action="refund",
+            detail=f"refund {{id}}: {format_cents(cents)}",
         )
     return get_invoice(store, invoice_id)

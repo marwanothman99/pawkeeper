@@ -83,17 +83,7 @@ def record_estimate_consent(
             "INSERT INTO estimate_consents (estimate_id, accepted_by, channel,"
             " recorded_by, recorded_at, consent_text_version, consent_text,"
             " consent_hash, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                estimate_id,
-                client,
-                channel,
-                actor,
-                stamp,
-                version,
-                text,
-                digest,
-                clean_notes,
-            ),
+            (estimate_id, client, channel, actor, stamp, version, text, digest, clean_notes),
             actor=actor,
             action="consent",
             entity="estimate",
