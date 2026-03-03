@@ -17,40 +17,37 @@ from typing import TypedDict, cast
 
 from vetora.common import row_converter
 from vetora.money import add_formatted_cents, format_cents
-from vetora.results import (
-    AnimalRefResult,
-    AuditedResult,
-    BranchResult,
-    NotesResult,
-    OwnerRefResult,
-)
+from vetora.results import AnimalRefResult, AuditedResult, BranchResult, NotesResult, OwnerRefResult
+from vetora.results_finance import MoneyTotalsResult
 
 
-class Estimate(AnimalRefResult, OwnerRefResult, BranchResult, AuditedResult, NotesResult):
-    id: int
-    species: str
-    title: str
-    status: str
-    effective_status: str
-    valid_until: str
-    discount_cents: int
-    discount: str
-    tax_rate_bps: int
-    subtotal_cents: int
-    subtotal: str
-    tax_cents: int
-    tax: str
-    total_cents: int
-    total: str
-    line_count: int
-    deposit_cents: int | None
-    deposit_percent_bps: int | None
+class _DepositMoney(TypedDict):
     deposit_due_cents: int
     deposit_due: str
     deposit_paid_cents: int
     deposit_paid: str
     deposit_balance_cents: int
     deposit_balance: str
+
+
+class Estimate(
+    AnimalRefResult,
+    OwnerRefResult,
+    BranchResult,
+    AuditedResult,
+    NotesResult,
+    MoneyTotalsResult,
+    _DepositMoney,
+):
+    id: int
+    species: str
+    title: str
+    status: str
+    effective_status: str
+    valid_until: str
+    line_count: int
+    deposit_cents: int | None
+    deposit_percent_bps: int | None
     deposit_status: str
     deposit_method: str | None
     deposit_reference: str | None
@@ -95,6 +92,11 @@ class EstimateDetail(TypedDict):
     estimate: Estimate
     lines: list[EstimateLine]
     consent: EstimateConsent | None
+
+
+class EstimateDocument(TypedDict):
+    estimate_id: int
+    document: str
 
 
 class EstimateConversion(TypedDict):
@@ -150,20 +152,29 @@ class CreatorAcceptance(_AcceptanceCounts):
     created_by: str
 
 
+class EstimatePipelineRow(_DepositMoney):
+    effective_status: str
+    estimates: int
+    converted: int
+    estimated_total_cents: int
+    estimated_total: str
+    oldest_created_at: str | None
+    newest_created_at: str | None
+
+
+_ESTIMATE_MONEY_KEYS = (
+    "discount_cents",
+    "subtotal_cents",
+    "tax_cents",
+    "total_cents",
+    "deposit_due_cents",
+    "deposit_paid_cents",
+    "deposit_balance_cents",
+)
+
+
 def estimate_from_row(row: sqlite3.Row) -> Estimate:
-    return cast(
-        Estimate,
-        add_formatted_cents(
-            dict(row),
-            "discount_cents",
-            "subtotal_cents",
-            "tax_cents",
-            "total_cents",
-            "deposit_due_cents",
-            "deposit_paid_cents",
-            "deposit_balance_cents",
-        ),
-    )
+    return cast(Estimate, add_formatted_cents(dict(row), *_ESTIMATE_MONEY_KEYS))
 
 
 def estimate_line_from_row(row: sqlite3.Row) -> EstimateLine:
@@ -180,13 +191,7 @@ def expiring_estimate_from_row(row: sqlite3.Row) -> ExpiringEstimate:
 def variance_from_row(row: sqlite3.Row) -> EstimateVariance:
     result = add_formatted_cents(
         dict(row),
-        "discount_cents",
-        "subtotal_cents",
-        "tax_cents",
-        "total_cents",
-        "deposit_due_cents",
-        "deposit_paid_cents",
-        "deposit_balance_cents",
+        *_ESTIMATE_MONEY_KEYS,
         "invoiced_subtotal_cents",
         "invoiced_tax_cents",
         "invoiced_total_cents",
@@ -225,3 +230,16 @@ def creator_acceptance_from_row(row: sqlite3.Row) -> CreatorAcceptance:
 
 
 estimate_consent_from_row = row_converter(EstimateConsent)
+
+
+def pipeline_row_from_row(row: sqlite3.Row) -> EstimatePipelineRow:
+    return cast(
+        EstimatePipelineRow,
+        add_formatted_cents(
+            dict(row),
+            "estimated_total_cents",
+            "deposit_due_cents",
+            "deposit_paid_cents",
+            "deposit_balance_cents",
+        ),
+    )

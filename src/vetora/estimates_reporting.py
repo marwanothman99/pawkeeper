@@ -18,11 +18,13 @@ from vetora.estimates import ESTIMATE_SELECT
 from vetora.results_estimates import (
     BranchAcceptance,
     CreatorAcceptance,
+    EstimatePipelineRow,
     EstimateVariance,
     ExpiringEstimate,
     branch_acceptance_from_row,
     creator_acceptance_from_row,
     expiring_estimate_from_row,
+    pipeline_row_from_row,
     variance_from_row,
 )
 from vetora.store import Store
@@ -32,9 +34,9 @@ from vetora.validation import optional_period_bounds, parse_as_of, require_bound
 def expiring_soon(
     store: Store,
     *,
-    as_of: str | None = None,
-    within_days: int = 7,
     branch: str | int | None = None,
+    within_days: int = 7,
+    as_of: str | None = None,
     limit: int = 200,
 ) -> list[ExpiringEstimate]:
     """Sent estimates whose validity ends within the window, soonest first."""
@@ -116,10 +118,7 @@ def creator_acceptance(
 
 
 def estimate_variance(
-    store: Store,
-    *,
-    branch: str | int | None = None,
-    limit: int = 200,
+    store: Store, *, branch: str | int | None = None, limit: int = 200
 ) -> list[EstimateVariance]:
     """Converted estimates beside their invoice actuals, newest first."""
     return fetch_limited(
@@ -138,4 +137,48 @@ def estimate_variance(
         {"branch": branch_filter_id(store, branch)},
         variance_from_row,
         limit,
+    )
+
+
+# Every effective status in lifecycle order, expired derived last
+# among the open states; the pipeline reports zeroes for the rest.
+_PIPELINE_STATUSES = ("draft", "sent", "expired", "accepted", "declined", "superseded")
+
+
+def estimate_pipeline(
+    store: Store, *, branch: str | int | None = None
+) -> list[EstimatePipelineRow]:
+    """Estimate counts and money by effective status, zeroes included.
+
+    The pipeline is the practice's forward book: what is drafted,
+    what is out with clients (sent, or expired unanswered), what was
+    accepted and how much of it has converted, with the deposit
+    money still owed beside each stage. Effective status derives
+    ``expired`` exactly as the estimate itself presents it, so the
+    stages always reconcile with ``list --status``.
+    """
+    return fetch_results(
+        store,
+        "WITH stages(effective_status) AS (VALUES "  # noqa: S608 - closed literals
+        + ", ".join(f"('{status}')" for status in _PIPELINE_STATUSES)
+        + ") SELECT stages.effective_status,"
+        " COUNT(t.id) AS estimates,"
+        " COALESCE(SUM(t.converted_invoice_id IS NOT NULL), 0) AS converted,"
+        " COALESCE(SUM(t.total_cents), 0) AS estimated_total_cents,"
+        " COALESCE(SUM(t.deposit_due_cents), 0) AS deposit_due_cents,"
+        " COALESCE(SUM(t.deposit_paid_cents), 0) AS deposit_paid_cents,"
+        " COALESCE(SUM(t.deposit_balance_cents), 0) AS deposit_balance_cents,"
+        " MIN(t.created_at) AS oldest_created_at,"
+        " MAX(t.created_at) AS newest_created_at"
+        " FROM stages LEFT JOIN estimate_totals t"
+        " ON t.effective_status = stages.effective_status"
+        " AND (:branch IS NULL OR t.branch_id = :branch)"
+        " GROUP BY stages.effective_status"
+        " ORDER BY CASE stages.effective_status"
+        + "".join(
+            f" WHEN '{status}' THEN {index}" for index, status in enumerate(_PIPELINE_STATUSES)
+        )
+        + " END",
+        {"branch": branch_filter_id(store, branch)},
+        convert=pipeline_row_from_row,
     )

@@ -21,6 +21,7 @@ from vetora.cli_dispatch import (
 from vetora.estimates import CONSENT_CHANNELS, EFFECTIVE_STATUSES, create_estimate, list_estimates
 from vetora.estimates_consent import record_estimate_consent
 from vetora.estimates_conversion import convert_estimate, record_estimate_deposit
+from vetora.estimates_document import estimate_document
 from vetora.estimates_lifecycle import (
     accept_estimate,
     decline_estimate,
@@ -36,6 +37,7 @@ from vetora.estimates_lines import (
 from vetora.estimates_reporting import (
     branch_acceptance,
     creator_acceptance,
+    estimate_pipeline,
     estimate_variance,
     expiring_soon,
 )
@@ -49,16 +51,11 @@ def _add_terms(parser: argparse.ArgumentParser, *, creating: bool = False) -> No
         "--discount", default="0" if creating else None, help="discount amount, e.g. 10.00"
     )
     parser.add_argument(
-        "--tax-rate-bps",
-        type=int,
-        default=0 if creating else None,
-        help="tax rate in basis points",
+        "--tax-rate-bps", type=int, default=0 if creating else None, help="tax rate in basis points"
     )
     parser.add_argument("--deposit", help="fixed deposit amount, e.g. 100.00")
     parser.add_argument(
-        "--deposit-percent-bps",
-        type=int,
-        help="deposit as basis points of the total (2500 = 25%)",
+        "--deposit-percent-bps", type=int, help="deposit as basis points of the total (2500 = 25%)"
     )
 
 
@@ -84,6 +81,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         estimate,
         (
             "show",
+            "document",
             "add-line",
             "remove-line",
             "update",
@@ -145,6 +143,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     variance.add_argument("--branch", help="branch code")
     add_limit_argument(variance)
 
+    pipeline = estimate.add_parser("pipeline", help="counts and money by effective status")
+    pipeline.add_argument("--branch", help="branch code")
+
     for name, help_text in (
         ("branch-summary", "acceptance rate per branch"),
         ("creator-summary", "acceptance rate per creator"),
@@ -174,6 +175,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
         False,
     ),
     ("estimate", "show"): (estimate_detail, ("estimate_id",), False),
+    ("estimate", "document"): (estimate_document, ("estimate_id",), False),
     ("estimate", "add-line"): (
         add_estimate_line,
         ("estimate_id", "description", "price_code", "medicine_sku", "quantity", "unit_price"),
@@ -224,6 +226,7 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("estimate", "expiring"): (expiring_soon, ("as_of", "within_days", "branch", "limit"), False),
     ("estimate", "variance"): (estimate_variance, ("branch", "limit"), False),
+    ("estimate", "pipeline"): (estimate_pipeline, ("branch",), False),
     ("estimate", "branch-summary"): (branch_acceptance, ("from_date", "to_date"), False),
     ("estimate", "creator-summary"): (creator_acceptance, ("from_date", "to_date"), False),
 }
