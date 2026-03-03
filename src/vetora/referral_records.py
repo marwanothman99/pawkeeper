@@ -8,18 +8,25 @@ expired. The send gate that reads the document count lives in
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from vetora.common import (
     audit_now,
-    fetch_dict,
-    fetch_dicts,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     insert_row,
     now_iso,
 )
 from vetora.errors import InvalidStateError
 from vetora.referrals import DOCUMENT_KINDS, FINAL_STATUSES, get_referral
+from vetora.results_referrals import (
+    ReferralDocument,
+    ReferralNote,
+    referral_document_from_row,
+    referral_note_from_row,
+)
 from vetora.store import Store
 from vetora.validation import require_actor, require_choice, require_text
 
@@ -29,12 +36,16 @@ _DOCUMENT_SELECT = (
 _NOTE_SELECT = "SELECT id, referral_id, author, body, created_at FROM referral_notes"
 
 
+_Child = TypeVar("_Child")
+
+
 def _insert_child(
     store: Store,
     *,
     actor: str,
     referral_id: int,
     select: str,
+    convert: Callable[[Any], _Child],
     insert_sql: str,
     params: tuple[Any, ...],
     action: str,
@@ -43,7 +54,7 @@ def _insert_child(
     closed_what: str,
     noun: str,
     conflict: str | None = None,
-) -> dict[str, Any]:
+) -> _Child:
     """The document/note shape: guard the timeline, insert, audit, read back."""
     with store.transaction():
         referral = get_referral(store, referral_id)
@@ -56,17 +67,18 @@ def _insert_child(
         else:
             child_id = insert_row(store, insert_sql, params)
         audit_now(store, actor, action, "referral", referral_id, detail)
-    return fetch_dict(
+    return fetch_result(
         store,
         select + " WHERE id = ?",
         (child_id,),
         missing=f"referral {noun} {child_id} does not exist",
+        convert=convert,
     )
 
 
 def add_referral_document(
     store: Store, *, actor: str, referral_id: int, kind: str, reference: str
-) -> dict[str, Any]:
+) -> ReferralDocument:
     actor = require_actor(actor)
     require_choice(kind, DOCUMENT_KINDS, field="document kind")
     clean_reference = require_text(reference, field="reference", max_length=500)
@@ -75,6 +87,7 @@ def add_referral_document(
         actor=actor,
         referral_id=referral_id,
         select=_DOCUMENT_SELECT,
+        convert=referral_document_from_row,
         insert_sql="INSERT INTO referral_documents (referral_id, kind, reference,"
         " recorded_by, created_at) VALUES (?, ?, ?, ?, ?)",
         params=(referral_id, kind, clean_reference, actor, now_iso()),
@@ -87,7 +100,7 @@ def add_referral_document(
     )
 
 
-def add_referral_note(store: Store, *, actor: str, referral_id: int, body: str) -> dict[str, Any]:
+def add_referral_note(store: Store, *, actor: str, referral_id: int, body: str) -> ReferralNote:
     actor = require_actor(actor)
     clean_body = require_text(body, field="body", max_length=2000)
     return _insert_child(
@@ -95,6 +108,7 @@ def add_referral_note(store: Store, *, actor: str, referral_id: int, body: str) 
         actor=actor,
         referral_id=referral_id,
         select=_NOTE_SELECT,
+        convert=referral_note_from_row,
         insert_sql="INSERT INTO referral_notes (referral_id, author, body, created_at)"
         " VALUES (?, ?, ?, ?)",
         params=(referral_id, actor, clean_body, now_iso()),
@@ -106,14 +120,18 @@ def add_referral_note(store: Store, *, actor: str, referral_id: int, body: str) 
     )
 
 
-def _list_children(store: Store, referral_id: int, select: str) -> list[dict[str, Any]]:
+def _list_children(
+    store: Store, referral_id: int, select: str, convert: Callable[[Any], _Child]
+) -> list[_Child]:
     get_referral(store, referral_id)
-    return fetch_dicts(store, select + " WHERE referral_id = ? ORDER BY id", (referral_id,))
+    return fetch_results(
+        store, select + " WHERE referral_id = ? ORDER BY id", (referral_id,), convert=convert
+    )
 
 
-def list_referral_documents(store: Store, referral_id: int) -> list[dict[str, Any]]:
-    return _list_children(store, referral_id, _DOCUMENT_SELECT)
+def list_referral_documents(store: Store, referral_id: int) -> list[ReferralDocument]:
+    return _list_children(store, referral_id, _DOCUMENT_SELECT, referral_document_from_row)
 
 
-def list_referral_notes(store: Store, referral_id: int) -> list[dict[str, Any]]:
-    return _list_children(store, referral_id, _NOTE_SELECT)
+def list_referral_notes(store: Store, referral_id: int) -> list[ReferralNote]:
+    return _list_children(store, referral_id, _NOTE_SELECT, referral_note_from_row)

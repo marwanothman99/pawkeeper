@@ -26,19 +26,12 @@ clears.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_now,
-    fetch_filtered,
-    insert_row,
-    now_iso,
-    result_getter,
-    row_dict,
-)
+from vetora.common import audit_now, fetch_filtered, insert_row, now_iso, result_getter
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.resource_conflicts import refuse_resource_conflicts
+from vetora.results_telemedicine import TeleConsult, tele_consult_from_row
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -77,13 +70,6 @@ _SELECT = (
     " JOIN owners o ON o.id = a.owner_id JOIN staff s ON s.id = t.veterinarian_id"
     " LEFT JOIN branches b ON b.id = t.branch_id"
 )
-_BOOL_FIELDS = ("recording_requested", "consent_revoked", "follow_up_required")
-
-
-def _present(row: dict[str, Any]) -> dict[str, Any]:
-    for field in _BOOL_FIELDS:
-        row[field] = bool(row[field])
-    return row
 
 
 def book_tele_consult(
@@ -99,7 +85,7 @@ def book_tele_consult(
     branch: str | int | None = None,
     meeting_ref: str | None = None,
     recording_requested: bool = False,
-) -> dict[str, Any]:
+) -> TeleConsult:
     actor = require_actor(actor)
     require_choice(channel, CHANNELS, field="channel")
     clean_reason = require_text(reason, field="reason", max_length=300)
@@ -114,9 +100,7 @@ def book_tele_consult(
         require_living_animal(store, animal_id, what="tele consult")
         require_active_veterinarian(store, veterinarian_id)
         branch_id = (
-            int(resolve_branch(store, branch, require_active=True)["id"])
-            if branch is not None
-            else None
+            resolve_branch(store, branch, require_active=True)["id"] if branch is not None else None
         )
         # No room is occupied; -1 can never match a real room id, so
         # only the veterinarian and animal arms of the check can fire.
@@ -152,12 +136,7 @@ def book_tele_consult(
     return get_tele_consult(store, consult_id)
 
 
-get_tele_consult = result_getter(
-    _SELECT,
-    "t",
-    "tele consult",
-    lambda row: _present(row_dict(row)),
-)
+get_tele_consult = result_getter(_SELECT, "t", "tele consult", tele_consult_from_row)
 
 
 def list_tele_consults(
@@ -169,10 +148,10 @@ def list_tele_consults(
     channel: str | None = None,
     branch: str | int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[TeleConsult]:
     require_choice(status, STATUSES, field="status")
     require_choice(channel, CHANNELS, field="channel")
-    rows = fetch_filtered(
+    return fetch_filtered(
         store,
         _SELECT,
         {
@@ -183,10 +162,9 @@ def list_tele_consults(
             "branch": ("t.branch_id = :branch", branch_filter_id(store, branch)),
         },
         order="t.starts_at, t.id",
-        convert=row_dict,
+        convert=tele_consult_from_row,
         limit=limit,
     )
-    return [_present(row) for row in rows]
 
 
 def latest_consent_statuses(store: Store, consult_id: int) -> dict[str, str]:
@@ -198,21 +176,21 @@ def latest_consent_statuses(store: Store, consult_id: int) -> dict[str, str]:
     return {str(row[0]): str(row[1]) for row in rows}
 
 
-def consent_gate_satisfied(consult: dict[str, Any], latest: dict[str, str]) -> bool:
+def consent_gate_satisfied(consult: TeleConsult, latest: dict[str, str]) -> bool:
     if latest.get("treatment") != "granted":
         return False
     return not consult["recording_requested"] or latest.get("recording") == "granted"
 
 
-def refresh_consent_state(store: Store, consult: dict[str, Any]) -> str:
+def refresh_consent_state(store: Store, consult: TeleConsult) -> str:
     """Re-place a consult after a consent row lands; returns its status.
 
     Before the consult starts the gate decides ``ready`` versus
     ``consent_pending``; mid-consult it only sets or clears the
     wrap-up flag. Terminal consults never move.
     """
-    status = str(consult["status"])
-    satisfied = consent_gate_satisfied(consult, latest_consent_statuses(store, int(consult["id"])))
+    status = consult["status"]
+    satisfied = consent_gate_satisfied(consult, latest_consent_statuses(store, consult["id"]))
     if status in ("scheduled", "consent_pending", "ready"):
         new_status = "ready" if satisfied else "consent_pending"
         if new_status != status:

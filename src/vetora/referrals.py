@@ -17,21 +17,20 @@ in ``vetora.referral_lifecycle``; documents/notes in ``referral_records``.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    fetch_dicts,
-    fetch_filtered,
-    insert_row,
-    now_iso,
-    result_getter,
-    row_dict,
-)
+from vetora.common import fetch_filtered, fetch_results, insert_row, now_iso, result_getter
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results import StaffMember
 from vetora.results_branches import Branch
+from vetora.results_referrals import (
+    AwaitingReferrals,
+    Referral,
+    awaiting_referral_from_row,
+    referral_destination_from_row,
+    referral_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -96,7 +95,7 @@ def create_referral(
     external_specialist: str | None = None,
     receiving_vet_id: int | None = None,
     expires_on: str | None = None,
-) -> dict[str, Any]:
+) -> Referral:
     actor = require_actor(actor)
     require_choice(urgency, URGENCIES, field="urgency")
     clean_specialty = require_text(specialty, field="specialty", max_length=120)
@@ -193,7 +192,7 @@ def _check_receiving_vet(
         )
 
 
-get_referral = result_getter(_SELECT, "r", "referral", row_dict)
+get_referral = result_getter(_SELECT, "r", "referral", referral_from_row)
 
 
 def list_referrals(
@@ -205,7 +204,7 @@ def list_referrals(
     from_branch: str | int | None = None,
     to_branch: str | int | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[Referral]:
     require_choice(status, STATUSES, field="status")
     require_choice(urgency, URGENCIES, field="urgency")
     return fetch_filtered(
@@ -222,7 +221,7 @@ def list_referrals(
             ),
         },
         order="r.id DESC",
-        convert=row_dict,
+        convert=referral_from_row,
         limit=limit,
     )
 
@@ -234,7 +233,7 @@ def awaiting_referrals(
     to_branch: str | int | None = None,
     as_of: str | None = None,
     limit: int = 200,
-) -> dict[str, Any]:
+) -> AwaitingReferrals:
     """Sent referrals still awaiting a response, worst first.
 
     Emergency before urgent before routine, then longest waiting.
@@ -264,25 +263,27 @@ def awaiting_referrals(
     ):
         by_urgency[str(row["urgency"])] = int(row["total"])
         overdue_by_urgency[str(row["urgency"])] = int(row["overdue"] or 0)
-    destinations = fetch_dicts(
+    destinations = fetch_results(
         store,
         "SELECT COALESCE(tb.code, r.external_specialist) AS destination,"  # noqa: S608
-        " COUNT(*) AS referrals, SUM(r.expires_on < :day) AS overdue"
+        " COUNT(*) AS referrals, COALESCE(SUM(r.expires_on < :day), 0) AS overdue"
         " FROM referrals r LEFT JOIN branches tb ON tb.id = r.to_branch_id"
         + where
         + " GROUP BY destination ORDER BY referrals DESC, destination",
         {**filters, "day": day.isoformat()},
+        convert=referral_destination_from_row,
     )
-    rows = fetch_dicts(
+    rows = fetch_results(
         store,
         _SELECT + where + " ORDER BY CASE r.urgency WHEN 'emergency' THEN 0 WHEN 'urgent' THEN 1"
         " ELSE 2 END, r.sent_at, r.id LIMIT :limit",
         {**filters, "limit": limit},
+        convert=awaiting_referral_from_row,
     )
     for row in rows:
         sent_day = parse_date(str(row["sent_at"])[:10], field="sent at")
         row["days_waiting"] = (day - sent_day).days
-        row["overdue"] = str(row["expires_on"]) < day.isoformat()
+        row["overdue"] = row["expires_on"] < day.isoformat()
     return {
         "as_of": day.isoformat(),
         "awaiting": sum(by_urgency.values()),

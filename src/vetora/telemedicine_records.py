@@ -21,17 +21,22 @@ only plain notes may be added.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.common import (
     audit_now,
-    fetch_dict,
-    fetch_dicts,
+    fetch_result,
+    fetch_results,
     insert_row,
     now_iso,
     require_consent_move,
 )
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results_telemedicine import (
+    RecordedTeleConsent,
+    TeleConsent,
+    TeleNote,
+    tele_consent_from_row,
+    tele_note_from_row,
+)
 from vetora.store import Store
 from vetora.telemedicine import (
     TERMINAL_STATUSES,
@@ -71,7 +76,7 @@ def record_consent(
     owner_id: int | None = None,
     notes: str | None = None,
     at: str | None = None,
-) -> dict[str, Any]:
+) -> RecordedTeleConsent:
     actor = require_actor(actor)
     require_choice(consent_type, CONSENT_TYPES, field="consent type")
     require_choice(status, CONSENT_STATUSES, field="consent status")
@@ -116,32 +121,36 @@ def record_consent(
             consult_id,
             f"{consent_type} {status} ({method})",
         )
-    result = fetch_dict(
+    result = fetch_result(
         store,
         _CONSENT_SELECT + " WHERE c.id = ?",
         (consent_id,),
         missing=f"tele consent {consent_id} does not exist",
+        convert=tele_consent_from_row,
     )
-    result["current"] = True
-    result["consult_status"] = get_tele_consult(store, consult_id)["status"]
-    return result
+    return {
+        **result,
+        "current": True,
+        "consult_status": get_tele_consult(store, consult_id)["status"],
+    }
 
 
-def list_consents(store: Store, consult_id: int) -> list[dict[str, Any]]:
+def list_consents(store: Store, consult_id: int) -> list[TeleConsent]:
     """The full consent history, oldest first, latest per type flagged."""
     get_tele_consult(store, consult_id)
-    rows = fetch_dicts(
-        store, _CONSENT_SELECT + " WHERE c.consult_id = ? ORDER BY c.id", (consult_id,)
+    rows = fetch_results(
+        store,
+        _CONSENT_SELECT + " WHERE c.consult_id = ? ORDER BY c.id",
+        (consult_id,),
+        convert=tele_consent_from_row,
     )
-    latest_id: dict[str, int] = {}
+    latest_id = {row["consent_type"]: row["id"] for row in rows}
     for row in rows:
-        latest_id[str(row["consent_type"])] = int(row["id"])
-    for row in rows:
-        row["current"] = latest_id[str(row["consent_type"])] == row["id"]
+        row["current"] = latest_id[row["consent_type"]] == row["id"]
     return rows
 
 
-def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str) -> dict[str, Any]:
+def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str) -> TeleNote:
     actor = require_actor(actor)
     require_choice(kind, NOTE_KINDS, field="note kind")
     clean_body = require_text(body, field="body", max_length=2000)
@@ -168,14 +177,20 @@ def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str)
             (consult_id, actor, kind, clean_body, now_iso()),
         )
         audit_now(store, actor, "note", "tele_consult", consult_id, kind)
-    return fetch_dict(
+    return fetch_result(
         store,
         _NOTE_SELECT + " WHERE id = ?",
         (note_id,),
         missing=f"tele note {note_id} does not exist",
+        convert=tele_note_from_row,
     )
 
 
-def list_notes(store: Store, consult_id: int) -> list[dict[str, Any]]:
+def list_notes(store: Store, consult_id: int) -> list[TeleNote]:
     get_tele_consult(store, consult_id)
-    return fetch_dicts(store, _NOTE_SELECT + " WHERE consult_id = ? ORDER BY id", (consult_id,))
+    return fetch_results(
+        store,
+        _NOTE_SELECT + " WHERE consult_id = ? ORDER BY id",
+        (consult_id,),
+        convert=tele_note_from_row,
+    )

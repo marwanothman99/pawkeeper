@@ -23,13 +23,8 @@ defer rather than block, so the decision reports
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
 
-from vetora.common import (
-    fetch_bool_dicts,
-    insert_row,
-    require_consent_move,
-)
+from vetora.common import fetch_results, insert_row, require_consent_move
 from vetora.communications import (
     PREFERRED_CHANNELS,
     PURPOSES,
@@ -37,6 +32,12 @@ from vetora.communications import (
     quiet_hours_end,
 )
 from vetora.registry import get_owner
+from vetora.results_communications import (
+    CommunicationConsent,
+    ContactDecision,
+    OwnerPreferences,
+    communication_consent_from_row,
+)
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
@@ -78,7 +79,7 @@ def record_communication_consent(
     method: str,
     notes: str | None = None,
     at: str | None = None,
-) -> dict[str, Any]:
+) -> CommunicationConsent:
     actor = require_actor(actor)
     require_choice(purpose, PURPOSES, field="purpose")
     require_choice(status, CONSENT_STATUSES, field="consent status")
@@ -103,19 +104,19 @@ def record_communication_consent(
 
 def list_communication_consents(
     store: Store, owner_id: int, *, purpose: str | None = None
-) -> list[dict[str, Any]]:
+) -> list[CommunicationConsent]:
     get_owner(store, owner_id)
     require_choice(purpose, PURPOSES, field="purpose")
-    return fetch_bool_dicts(
+    return fetch_results(
         store,
         _CONSENT_SELECT + " WHERE c.owner_id = ? AND (? IS NULL OR c.purpose = ?) ORDER BY c.id",
         (owner_id, purpose, purpose),
-        "current",
+        convert=communication_consent_from_row,
     )
 
 
 def _block_reason(
-    preferences: dict[str, Any], purpose: str, channel: str, consent: str | None
+    preferences: OwnerPreferences, purpose: str, channel: str, consent: str | None
 ) -> str | None:
     if channel == "none":
         return "channel_none"
@@ -129,9 +130,10 @@ def _block_reason(
         return None
     if consent in ("declined", "revoked"):
         return f"{purpose}_consent_{consent}"
-    toggle = {"appointment": "appointment_reminders", "lab": "lab_notifications"}.get(purpose)
-    if toggle is not None and not preferences[toggle]:
-        return f"{toggle}_off"
+    if purpose == "appointment" and not preferences["appointment_reminders"]:
+        return "appointment_reminders_off"
+    if purpose == "lab" and not preferences["lab_notifications"]:
+        return "lab_notifications_off"
     return None
 
 
@@ -142,7 +144,7 @@ def can_contact(
     purpose: str,
     channel: str,
     at: str | None = None,
-) -> dict[str, Any]:
+) -> ContactDecision:
     """The outbound decision: allowed, and if so, deliverable when."""
     require_choice(purpose, PURPOSES, field="purpose")
     require_choice(channel, PREFERRED_CHANNELS, field="channel")
