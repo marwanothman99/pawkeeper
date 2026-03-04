@@ -10,7 +10,8 @@ from tests.conftest import ok_json_as as ok_json
 from tests.conftest import run_cli_as as cli
 
 
-def seed_clinic(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def seed_clinic(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    db = tmp_path / "clinic.db"
     ok(db, "reception", "init")
     ok(db, "reception", "owner", "add", "--name", "Ada", "--email", "ada@example.com")
     ok(db, "reception", "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
@@ -28,6 +29,7 @@ def seed_clinic(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     )
     ok(db, "manager", "invoice", "issue", "1")
     capsys.readouterr()
+    return db
 
 
 def add_policy(db: Path) -> None:
@@ -65,8 +67,7 @@ def add_policy(db: Path) -> None:
 def test_insurance_flow_text_json_and_exits(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed_clinic(db, capsys)
+    db = seed_clinic(tmp_path, capsys)
     add_policy(db)
     created = ok_json(
         db,
@@ -150,8 +151,7 @@ def test_insurance_flow_text_json_and_exits(
 def test_strict_mode_roles_for_insurance(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed_clinic(db, capsys)
+    db = seed_clinic(tmp_path, capsys)
     ok(db, "root", "actor", "add", "--name", "root", "--role", "admin")
     ok(db, "root", "actor", "add", "--name", "reception", "--role", "receptionist")
     ok(db, "root", "settings", "strict-actor", "--on")
@@ -170,8 +170,7 @@ def test_strict_mode_roles_for_insurance(
 def test_insurer_and_policy_admin_commands(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed_clinic(db, capsys)
+    db = seed_clinic(tmp_path, capsys)
     add_policy(db)
     capsys.readouterr()
     ok(db, "reception", "insurer", "show", "1")

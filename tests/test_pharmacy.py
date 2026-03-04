@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from tests.conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     create_second_animal,
@@ -18,8 +19,8 @@ from tests.conftest import (
     ok_json_as,
     quality_findings,
     raw_sql,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 
@@ -97,19 +98,18 @@ def seed_medicine(
 
 
 def prescribe(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "prescriber_id": clinic["veterinarian_id"],
-        "sku": "AMOX",
-        "dose_instructions": "1 tablet twice daily with food",
-        "quantity_prescribed": 14,
-        "repeats_authorised": 2,
-        "quantity_per_day": 2,
-        "issued_at": ISSUED,
-        "expires_on": "2027-05-01",
-        "warnings": "Give with food",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        prescriber_id=clinic["veterinarian_id"],
+        sku="AMOX",
+        dose_instructions="1 tablet twice daily with food",
+        quantity_prescribed=14,
+        repeats_authorised=2,
+        quantity_per_day=2,
+        issued_at=ISSUED,
+        expires_on="2027-05-01",
+        warnings="Give with food",
+    )
     return dict(create_prescription(store, **merged(values, overrides)))
 
 
@@ -126,12 +126,11 @@ def prescribed(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[s
 def dispense(
     store: Store, clinic: dict[str, int], prescription_id: int, **overrides: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "prescription_id": prescription_id,
-        "dispensed_by": clinic["nurse_id"],
-        "dispensed_at": "2026-05-01T10:00:00Z",
-    }
+    values = actor_values(
+        prescription_id=prescription_id,
+        dispensed_by=clinic["nurse_id"],
+        dispensed_at="2026-05-01T10:00:00Z",
+    )
     return dict(dispense_prescription(store, **merged(values, overrides)))
 
 
@@ -380,26 +379,24 @@ def test_cancel_prescription(store: Store, clinic: dict[str, int]) -> None:
 
 
 def request(store: Store, prescription_id: int, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "prescription_id": prescription_id,
-        "requested_by": "Ada Lovelace",
-        "channel": "phone",
-        "requested_at": "2026-05-08T09:00:00Z",
-    }
+    values = actor_values(
+        prescription_id=prescription_id,
+        requested_by="Ada Lovelace",
+        channel="phone",
+        requested_at="2026-05-08T09:00:00Z",
+    )
     return dict(request_refill(store, **merged(values, overrides)))
 
 
 def decide(
     store: Store, clinic: dict[str, int], request_id: int, status: str, **overrides: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "refill_request_id": request_id,
-        "decided_by": clinic["veterinarian_id"],
-        "new_status": status,
-        "decided_at": "2026-05-08T10:00:00Z",
-    }
+    values = actor_values(
+        refill_request_id=request_id,
+        decided_by=clinic["veterinarian_id"],
+        new_status=status,
+        decided_at="2026-05-08T10:00:00Z",
+    )
     return dict(decide_refill_request(store, **merged(values, overrides)))
 
 
@@ -632,8 +629,7 @@ def test_export_health_and_migration_38(
 
 
 def test_pharmacy_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(command: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *shlex.split(command))

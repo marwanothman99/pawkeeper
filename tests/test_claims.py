@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, issued_invoice
 from tests.test_insurance import make_policy
 
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
+from vetora.billing import add_invoice_line, create_invoice
 from vetora.claim_lifecycle import (
     add_document,
     close_claim,
@@ -21,22 +21,6 @@ from vetora.registry import create_owner
 from vetora.store import Store
 
 MANAGER = "manager"
-
-
-def issued_invoice(
-    store: Store, owner_id: int, lines: list[tuple[str, str]], *, creator: str = ACTOR
-) -> int:
-    invoice = create_invoice(store, actor=creator, owner_id=owner_id)
-    for description, price in lines:
-        add_invoice_line(
-            store,
-            actor=creator,
-            invoice_id=int(invoice["id"]),
-            description=description,
-            unit_price=price,
-        )
-    issue_invoice(store, actor=MANAGER, invoice_id=int(invoice["id"]))
-    return int(invoice["id"])
 
 
 def draft_claim(

@@ -9,13 +9,14 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     create_inactive_veterinarian,
     create_second_animal,
     database_at_schema,
     err_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.chronic import (
@@ -84,31 +85,29 @@ def make_condition(store: Store, clinic: dict[str, int], **overrides: Any) -> di
 
 
 def make_reading(store: Store, condition_id: int, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "condition_id": condition_id,
-        "metric": "glucose",
-        "value_milli": 8000,
-        "unit": "mmol/L",
-        "recorded_by": "owner",
-        "recorded_at": "2026-02-10T08:00:00Z",
-        "source": "home",
+    values = actor_values(
+        condition_id=condition_id,
+        metric="glucose",
+        value_milli=8000,
+        unit="mmol/L",
+        recorded_by="owner",
+        recorded_at="2026-02-10T08:00:00Z",
+        source="home",
         **overrides,
-    }
+    )
     return dict(record_reading(store, **values))
 
 
 def make_schedule(store: Store, clinic: dict[str, int], condition_id: int, **kw: Any) -> dict:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "condition_id": condition_id,
-        "drug_name": "insulin",
-        "dose_text": "2 units",
-        "frequency_per_day": 2,
-        "starts_on": "2026-02-01",
-        "prescribed_by": clinic["veterinarian_id"],
+    values = actor_values(
+        condition_id=condition_id,
+        drug_name="insulin",
+        dose_text="2 units",
+        frequency_per_day=2,
+        starts_on="2026-02-01",
+        prescribed_by=clinic["veterinarian_id"],
         **kw,
-    }
+    )
     return dict(create_schedule(store, **values))
 
 
@@ -413,15 +412,14 @@ def test_flare_episodes(store: Store, clinic: dict[str, int]) -> None:
     )
 
     def flare(**kw: Any) -> dict[str, Any]:
-        values: dict[str, Any] = {
-            "actor": ACTOR,
-            "condition_id": 1,
-            "started_on": "2026-02-10",
-            "severity": "moderate",
-            "signs": "cluster seizures",
-            "recorded_by": "owner",
+        values = actor_values(
+            condition_id=1,
+            started_on="2026-02-10",
+            severity="moderate",
+            signs="cluster seizures",
+            recorded_by="owner",
             **kw,
-        }
+        )
         return dict(start_flare(store, **values))
 
     episode = flare()
@@ -545,8 +543,7 @@ def test_summary_detail_keys_export_and_health(
 
 
 def test_chronic_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(*argv: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *argv)

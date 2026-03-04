@@ -10,6 +10,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     create_second_animal,
@@ -17,8 +18,8 @@ from conftest import (
     err_cli_as,
     ok_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.branches import create_branch, deactivate_branch
@@ -59,65 +60,60 @@ ADMITTED = "2026-02-27T09:00:00Z"
 
 
 def make_cage(store: Store, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "name": "Ward 1",
-        "kind": "standard",
-        "capacity": 2,
+    values = actor_values(
+        name="Ward 1",
+        kind="standard",
+        capacity=2,
         **overrides,
-    }
+    )
     return dict(create_ward_cage(store, **values))
 
 
 def admit(store: Store, clinic: dict[str, int], cage_id: int, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "cage_id": cage_id,
-        "attending_vet_id": clinic["veterinarian_id"],
-        "reason": "vomiting",
-        "admitted_at": ADMITTED,
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        cage_id=cage_id,
+        attending_vet_id=clinic["veterinarian_id"],
+        reason="vomiting",
+        admitted_at=ADMITTED,
         **overrides,
-    }
+    )
     return dict(admit_animal(store, **values))
 
 
 def observe(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "admission_id": admission_id,
-        "recorded_by": clinic["nurse_id"],
-        "recorded_at": "2026-02-27T10:00:00Z",
-        "temperature_c": "38.5",
-        "heart_rate": 110,
-        "pain_score": 4,
+    values = actor_values(
+        admission_id=admission_id,
+        recorded_by=clinic["nurse_id"],
+        recorded_at="2026-02-27T10:00:00Z",
+        temperature_c="38.5",
+        heart_rate=110,
+        pain_score=4,
         **kw,
-    }
+    )
     return dict(record_observation(store, **values))
 
 
 def fluid(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "admission_id": admission_id,
-        "fluid_type": "lactated_ringers",
-        "rate_ml_per_hour": 50,
-        "ordered_by": clinic["veterinarian_id"],
-        "starts_at": "2026-02-27T09:30:00Z",
+    values = actor_values(
+        admission_id=admission_id,
+        fluid_type="lactated_ringers",
+        rate_ml_per_hour=50,
+        ordered_by=clinic["veterinarian_id"],
+        starts_at="2026-02-27T09:30:00Z",
         **kw,
-    }
+    )
     return dict(start_fluid_order(store, **values))
 
 
 def discharge(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "admission_id": admission_id,
-        "summary": "Recovered, eating well",
-        "discharged_by": clinic["veterinarian_id"],
-        "at": "2026-02-28T09:00:00Z",
+    values = actor_values(
+        admission_id=admission_id,
+        summary="Recovered, eating well",
+        discharged_by=clinic["veterinarian_id"],
+        at="2026-02-28T09:00:00Z",
         **kw,
-    }
+    )
     return dict(discharge_admission(store, **values))
 
 
@@ -137,13 +133,12 @@ def north_vet(store: Store) -> dict[str, Any]:
 
 
 def stop(store: Store, clinic: dict[str, int], order_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "fluid_order_id": order_id,
-        "stopped_by": clinic["nurse_id"],
-        "at": "2026-02-27T13:30:00Z",
+    values = actor_values(
+        fluid_order_id=order_id,
+        stopped_by=clinic["nurse_id"],
+        at="2026-02-27T13:30:00Z",
         **kw,
-    }
+    )
     return dict(stop_fluid_order(store, **values))
 
 
@@ -534,8 +529,7 @@ def test_result_shapes_health_and_transfer(
 def test_cli_hospital_json_and_exit_codes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db, animal_weight_grams=8200)
+    db = seeded_cli_db(tmp_path, animal_weight_grams=8200)
     ok_cli_as(
         db, ACTOR, "ward-cage", "add", "--name", "Ward 1", "--kind", "standard", "--capacity", "2"
     )

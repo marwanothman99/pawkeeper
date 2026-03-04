@@ -11,6 +11,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     database_at_schema,
     err_cli_as,
@@ -57,13 +58,12 @@ FUTURE = "2099-12-01"
 
 
 def supplier(store: Store, code: str = "ACME", **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "code": code,
-        "name": f"{code} Ltd",
-        "lead_time_days": 3,
+    values = actor_values(
+        code=code,
+        name=f"{code} Ltd",
+        lead_time_days=3,
         **overrides,
-    }
+    )
     return create_supplier(store, **values)
 
 

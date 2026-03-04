@@ -10,13 +10,14 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     database_at_schema,
     err_cli_as,
     ok_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.breeding import (
@@ -87,14 +88,13 @@ def pair(
 
 
 def heat(store: Store, clinic: dict[str, int], animal_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": animal_id,
-        "started_on": "2026-01-01",
-        "ended_on": "2026-01-20",
-        "recorded_by": clinic["nurse_id"],
+    values = actor_values(
+        animal_id=animal_id,
+        started_on="2026-01-01",
+        ended_on="2026-01-20",
+        recorded_by=clinic["nurse_id"],
         **kw,
-    }
+    )
     return dict(record_heat_cycle(store, **values))
 
 
@@ -105,42 +105,39 @@ def mating(
     male_id: int | None,
     **kw: Any,
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "female_id": female_id,
-        "male_id": male_id,
-        "method": "natural",
-        "mated_on": "2026-01-12",
-        "performed_by": clinic["nurse_id"],
+    values = actor_values(
+        female_id=female_id,
+        male_id=male_id,
+        method="natural",
+        mated_on="2026-01-12",
+        performed_by=clinic["nurse_id"],
         **kw,
-    }
+    )
     return dict(record_mating(store, **values))
 
 
 def check(store: Store, clinic: dict[str, int], animal_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": animal_id,
-        "checked_on": "2026-02-10",
-        "method": "ultrasound",
-        "result": "pregnant",
-        "checked_by": clinic["veterinarian_id"],
+    values = actor_values(
+        animal_id=animal_id,
+        checked_on="2026-02-10",
+        method="ultrasound",
+        result="pregnant",
+        checked_by=clinic["veterinarian_id"],
         **kw,
-    }
+    )
     return dict(record_pregnancy_check(store, **values))
 
 
 def litter(store: Store, clinic: dict[str, int], mother_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "mother_id": mother_id,
-        "born_on": "2026-03-16",
-        "total_born": 4,
-        "born_alive": 3,
-        "stillborn": 1,
-        "attended_by": clinic["nurse_id"],
+    values = actor_values(
+        mother_id=mother_id,
+        born_on="2026-03-16",
+        total_born=4,
+        born_alive=3,
+        stillborn=1,
+        attended_by=clinic["nurse_id"],
         **kw,
-    }
+    )
     return dict(record_litter(store, **values))
 
 
@@ -505,8 +502,7 @@ def test_result_key_pins_export_and_health(
 
 
 def test_breeding_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     for name, sex, born in (("Bella", "female", "2023-01-01"), ("Rex", "male", "2022-01-01")):
         ok_cli_as(
             db,

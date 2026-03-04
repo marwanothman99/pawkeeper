@@ -9,6 +9,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     book_clinic_appointment,
     create_inactive_veterinarian,
@@ -17,8 +18,8 @@ from conftest import (
     err_cli_as,
     ok_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.branches import create_branch, deactivate_branch
@@ -44,16 +45,15 @@ from vetora.store import Store
 
 
 def visit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "staff_id": clinic["veterinarian_id"],
-        "scheduled_start": "2026-05-01T10:00:00Z",
-        "scheduled_end": "2026-05-01T11:00:00Z",
-        "reason": "wound check",
-        "visit_address": "1 Rose Lane",
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        staff_id=clinic["veterinarian_id"],
+        scheduled_start="2026-05-01T10:00:00Z",
+        scheduled_end="2026-05-01T11:00:00Z",
+        reason="wound check",
+        visit_address="1 Rose Lane",
         **kw,
-    }
+    )
     return dict(schedule_home_visit(store, **values))
 
 
@@ -411,8 +411,7 @@ def cli_add_argv(start: str, end: str, reason: str, *extra: str) -> tuple[str, .
 
 
 def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     ok_cli_as(
         db,
         ACTOR,

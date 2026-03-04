@@ -1,5 +1,5 @@
 import pytest
-from tests.conftest import merged
+from tests.conftest import actor_values, merged
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff
@@ -16,15 +16,14 @@ START = "2026-01-05T10:00:00Z"
 
 
 def book(store: Store, clinic: dict[str, int], **overrides: object) -> dict:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "veterinarian_id": clinic["veterinarian_id"],
-        "room_id": clinic["room_id"],
-        "starts_at": START,
-        "duration_minutes": 30,
-        "reason": "annual check",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        room_id=clinic["room_id"],
+        starts_at=START,
+        duration_minutes=30,
+        reason="annual check",
+    )
     return book_appointment(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 

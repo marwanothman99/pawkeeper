@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, actor_values
 
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.insurance import (
@@ -36,21 +36,20 @@ def make_policy(store: Store, clinic: dict[str, int], **overrides: object) -> di
         name=str(overrides.pop("insurer_name", "PetCover")),
         email="claims@petcover.example",
     )
-    terms: dict[str, object] = {
-        "actor": ACTOR,
-        "insurer_id": insurer["id"],
-        "animal_id": clinic["animal_id"],
-        "policy_number": "PC-100",
-        "coverage_percent": 80,
-        "annual_limit": "5000.00",
-        "deductible": "100.00",
-        "excess": "25.00",
-        "copay_percent": 10,
-        "starts_on": "2026-01-01",
-        "ends_on": "2026-12-31",
-        "exclusion_codes": ("e11",),
-        "exclusion_texts": ("dental",),
-    }
+    terms = actor_values(
+        insurer_id=insurer["id"],
+        animal_id=clinic["animal_id"],
+        policy_number="PC-100",
+        coverage_percent=80,
+        annual_limit="5000.00",
+        deductible="100.00",
+        excess="25.00",
+        copay_percent=10,
+        starts_on="2026-01-01",
+        ends_on="2026-12-31",
+        exclusion_codes=("e11",),
+        exclusion_texts=("dental",),
+    )
     terms.update(overrides)
     return create_policy(store, **terms)  # type: ignore[arg-type]
 

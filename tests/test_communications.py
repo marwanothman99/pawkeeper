@@ -15,7 +15,7 @@ from conftest import (
     database_at_schema,
     ok_json_as,
     run_cli_as,
-    seed_cli_clinic,
+    seeded_cli_db,
     table_names,
 )
 from vetora.communication_consent import (
@@ -348,8 +348,7 @@ def test_transfer_health_and_migration_24(
 
 
 def test_communications_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     shown = ok_json_as(db, ACTOR, capsys, "preference", "show", "--owner-id", "1")
     assert isinstance(shown, dict) and shown["is_default"] is True
     ok_json_as(

@@ -22,6 +22,13 @@ def run_cli(db: Path, *argv: str) -> int:
     return main(["--db", str(db), "--actor", "reception", *argv])
 
 
+def owner_db(tmp_path: Path) -> Path:
+    """A fresh clinic database with owner 1 (Ada) already added."""
+    db = tmp_path / "clinic.db"
+    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    return db
+
+
 def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "clinic.db"
     assert run_cli(db, "init") == 0
@@ -115,8 +122,7 @@ def test_database_file_is_private(tmp_path: Path) -> None:
 
 
 def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     run_cli(db, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
     run_cli(
         db,
@@ -180,8 +186,7 @@ def test_clinical_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
 
 
 def test_billing_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     ok_cli(
         db, "price", "add", "--code", "CONSULT", "--name", "Consultation", "--unit-price", "45.00"
     )
@@ -223,8 +228,7 @@ def test_billing_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_boarding_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     run_cli(
         db,
         "animal",
@@ -267,8 +271,7 @@ def test_boarding_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
 
 
 def test_inventory_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     run_cli(db, "animal", "add", "--owner-id", "1", "--name", "Biscuit", "--species", "dog")
     assert (
         run_cli(
@@ -325,8 +328,7 @@ def test_inventory_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixtur
 
 
 def test_transfer_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     capsys.readouterr()
     owners = tmp_path / "owners.csv"
     assert run_cli(db, "export", "owners", "--format", "csv", "--out", str(owners)) == 0
@@ -349,8 +351,7 @@ def test_transfer_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
 
 
 def test_reporting_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    run_cli(db, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
+    db = owner_db(tmp_path)
     capsys.readouterr()
     assert run_cli(db, "--json", "report", "summary", "--date", "2026-01-05") == 0
     summary = json.loads(capsys.readouterr().out)

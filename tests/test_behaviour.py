@@ -10,6 +10,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     database_at_schema,
@@ -17,8 +18,8 @@ from conftest import (
     ok_cli_as,
     ok_json_as,
     raw_sql,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.behaviour import (
@@ -62,60 +63,56 @@ from vetora.store import Store
 
 
 def assess(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "assessed_by": clinic["nurse_id"],
-        "assessed_on": "2026-01-10",
-        "context": "clinic",
-        "fear_score": 4,
-        "aggression_score": 2,
-        "anxiety_score": 3,
-        "sociability_score": 2,
-        "handling_score": 3,
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        assessed_by=clinic["nurse_id"],
+        assessed_on="2026-01-10",
+        context="clinic",
+        fear_score=4,
+        aggression_score=2,
+        anxiety_score=3,
+        sociability_score=2,
+        handling_score=3,
         **kw,
-    }
+    )
     return dict(record_assessment(store, **values))
 
 
 def plan(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "trainer_id": clinic["nurse_id"],
-        "goal": "calm handling",
-        "method": "desensitisation",
-        "starts_on": "2026-01-05",
-        "review_on": "2026-02-05",
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        trainer_id=clinic["nurse_id"],
+        goal="calm handling",
+        method="desensitisation",
+        starts_on="2026-01-05",
+        review_on="2026-02-05",
         **kw,
-    }
+    )
     return dict(create_training_plan(store, **values))
 
 
 def session(store: Store, clinic: dict[str, int], plan_id: int, **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "plan_id": plan_id,
-        "session_on": "2026-01-06",
-        "duration_minutes": 30,
-        "exercises": "paw handling",
-        "score": 5,
-        "trainer_id": clinic["nurse_id"],
+    values = actor_values(
+        plan_id=plan_id,
+        session_on="2026-01-06",
+        duration_minutes=30,
+        exercises="paw handling",
+        score=5,
+        trainer_id=clinic["nurse_id"],
         **kw,
-    }
+    )
     return dict(log_training_session(store, **values))
 
 
 def incident(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "occurred_at": "2026-01-10T10:00:00Z",
-        "kind": "lunge",
-        "severity": 2,
-        "reported_by": clinic["nurse_id"],
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        occurred_at="2026-01-10T10:00:00Z",
+        kind="lunge",
+        severity=2,
+        reported_by=clinic["nurse_id"],
         **kw,
-    }
+    )
     return dict(report_incident(store, **values))
 
 
@@ -453,8 +450,7 @@ def test_result_key_pins_export_and_health(
 
 
 def test_behaviour_cli_json_and_exit_codes(tmp_path: Path, capsys: Any) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     ok_cli_as(
         db,
         ACTOR,

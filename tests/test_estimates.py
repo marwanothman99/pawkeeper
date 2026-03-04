@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from tests.conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     database_at_schema,
     err_cli_as,
@@ -17,8 +18,8 @@ from tests.conftest import (
     ok_json_as,
     quality_findings,
     raw_sql,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 
@@ -29,6 +30,7 @@ from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.estimates import create_estimate, get_estimate, list_estimates
 from vetora.estimates_consent import record_estimate_consent
 from vetora.estimates_conversion import convert_estimate, record_estimate_deposit
+from vetora.estimates_document import estimate_document
 from vetora.estimates_lifecycle import (
     accept_estimate,
     decline_estimate,
@@ -44,6 +46,7 @@ from vetora.estimates_lines import (
 from vetora.estimates_reporting import (
     branch_acceptance,
     creator_acceptance,
+    estimate_pipeline,
     estimate_variance,
     expiring_soon,
 )
@@ -58,34 +61,19 @@ VALID = "2027-06-30"
 
 
 def draft(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "title": "Dental surgery",
-        "valid_until": VALID,
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        title="Dental surgery",
+        valid_until=VALID,
+    )
     return dict(create_estimate(store, **merged(values, overrides)))
 
 
 def priced(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
     """A draft totalling 386.10: 351.00 of lines plus 10% tax."""
     row = draft(store, clinic, tax_rate_bps=1000, **overrides)
-    add_estimate_line(
-        store,
-        actor=ACTOR,
-        estimate_id=row["id"],
-        description="Anaesthesia",
-        quantity=1,
-        unit_price="200.00",
-    )
-    add_estimate_line(
-        store,
-        actor=ACTOR,
-        estimate_id=row["id"],
-        description="Extraction",
-        quantity=2,
-        unit_price="75.50",
-    )
+    add_line(store, row["id"], description="Anaesthesia", unit_price="200.00")
+    add_line(store, row["id"], description="Extraction", quantity=2, unit_price="75.50")
     return dict(get_estimate(store, row["id"]))
 
 
@@ -96,19 +84,46 @@ def sent(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, An
 
 def consented(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
     row = sent(store, clinic, **overrides)
-    record_estimate_consent(
-        store,
-        actor=ACTOR,
-        estimate_id=row["id"],
-        accepted_by="Ada Lovelace",
-        channel="in_person",
-    )
+    consent(store, row["id"], accepted_by="Ada Lovelace", channel="in_person")
     return row
 
 
 def accepted(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
     row = consented(store, clinic, **overrides)
     return dict(accept_estimate(store, actor=ACTOR, estimate_id=row["id"]))
+
+
+def consent(store: Store, estimate_id: int, **overrides: Any) -> dict[str, Any]:
+    values = actor_values(
+        estimate_id=estimate_id,
+        accepted_by="Ada",
+        channel="phone",
+    )
+    return dict(record_estimate_consent(store, **merged(values, overrides)))
+
+
+def deposit(store: Store, estimate_id: int, amount: str, **overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "actor": "cashier",
+        "estimate_id": estimate_id,
+        "amount": amount,
+        "method": "cash",
+    }
+    return dict(record_estimate_deposit(store, **merged(values, overrides)))
+
+
+def decline(store: Store, estimate_id: int, reason: str = "cost", **overrides: Any) -> Any:
+    values: dict[str, Any] = {"actor": ACTOR, "estimate_id": estimate_id, "reason": reason}
+    return decline_estimate(store, **merged(values, overrides))
+
+
+def add_line(store: Store, estimate_id: int, **overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {"actor": ACTOR, "estimate_id": estimate_id}
+    return dict(add_estimate_line(store, **merged(values, overrides)))
+
+
+def north_branch(store: Store) -> None:
+    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
 
 
 def expire_raw(store: Store, estimate_id: int) -> None:
@@ -147,20 +162,11 @@ def test_discount_fixed_deposit_and_price_and_medicine_lines(
     create_price_item(store, actor=ACTOR, code="CONSULT", name="Consultation", unit_price="50.00")
     create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
     row = draft(store, clinic, discount="10.00", tax_rate_bps=2000, deposit="30.00")
-    priced_line = add_estimate_line(
-        store, actor=ACTOR, estimate_id=row["id"], price_code="consult", quantity=2
-    )
+    priced_line = add_line(store, row["id"], price_code="consult", quantity=2)
     assert priced_line["price_code"] == "CONSULT"
     assert priced_line["description"] == "Consultation"
     assert priced_line["unit_price"] == "50.00"
-    medicine_line = add_estimate_line(
-        store,
-        actor=ACTOR,
-        estimate_id=row["id"],
-        medicine_sku="AMOX",
-        quantity=14,
-        unit_price="0.50",
-    )
+    medicine_line = add_line(store, row["id"], medicine_sku="AMOX", quantity=14, unit_price="0.50")
     assert medicine_line["medicine_sku"] == "AMOX"
     assert medicine_line["description"] == "Amoxicillin"
     estimate = get_estimate(store, row["id"])
@@ -186,7 +192,7 @@ def test_create_validation(store: Store, clinic: dict[str, int]) -> None:
         draft(store, clinic, title="  ")
     with pytest.raises(NotFoundError, match="animal 999"):
         draft(store, clinic, animal_id=999)
-    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
+    north_branch(store)
     deactivate_branch(store, actor=ACTOR, ref="NORTH")
     with pytest.raises(InvalidStateError, match="branch NORTH is inactive"):
         draft(store, clinic, branch="NORTH")
@@ -236,29 +242,25 @@ def test_draft_update_and_line_removal(store: Store, clinic: dict[str, int]) -> 
 def test_line_validation(store: Store, clinic: dict[str, int]) -> None:
     row = draft(store, clinic)
     with pytest.raises(ValidationError, match="price code or a medicine sku"):
-        add_estimate_line(
+        add_line(
             store,
-            actor=ACTOR,
-            estimate_id=row["id"],
+            row["id"],
             price_code="X",
             medicine_sku="AMOX",
             unit_price="1.00",
         )
     with pytest.raises(ValidationError, match="description and unit price"):
-        add_estimate_line(store, actor=ACTOR, estimate_id=row["id"], description="Only this")
+        add_line(store, row["id"], description="Only this")
     with pytest.raises(ValidationError, match="quantity must be between"):
-        add_estimate_line(
+        add_line(
             store,
-            actor=ACTOR,
-            estimate_id=row["id"],
+            row["id"],
             description="X",
             unit_price="1.00",
             quantity=0,
         )
     with pytest.raises(NotFoundError, match="medicine NOPE"):
-        add_estimate_line(
-            store, actor=ACTOR, estimate_id=row["id"], medicine_sku="NOPE", unit_price="1.00"
-        )
+        add_line(store, row["id"], medicine_sku="NOPE", unit_price="1.00")
 
 
 def test_send_guards_and_immutability(store: Store, clinic: dict[str, int]) -> None:
@@ -274,9 +276,7 @@ def test_send_guards_and_immutability(store: Store, clinic: dict[str, int]) -> N
     row = sent(store, clinic)
     assert row["status"] == "sent" and row["sent_at"] is not None
     with pytest.raises(InvalidStateError, match="only drafts can change"):
-        add_estimate_line(
-            store, actor=ACTOR, estimate_id=row["id"], description="Late", unit_price="1.00"
-        )
+        add_line(store, row["id"], description="Late", unit_price="1.00")
     with pytest.raises(InvalidStateError, match="only drafts can change"):
         update_estimate(store, actor=ACTOR, estimate_id=row["id"], title="Changed")
     with pytest.raises(InvalidStateError, match="cannot become sent"):
@@ -285,52 +285,32 @@ def test_send_guards_and_immutability(store: Store, clinic: dict[str, int]) -> N
 
 def test_consent_recording(store: Store, clinic: dict[str, int]) -> None:
     row = sent(store, clinic)
-    consent = record_estimate_consent(
-        store,
-        actor=ACTOR,
-        estimate_id=row["id"],
-        accepted_by="Ada Lovelace",
-        channel="portal",
-        notes="Signed in the portal",
+    recorded_consent = consent(
+        store, row["id"], accepted_by="Ada Lovelace", channel="portal", notes="Signed in the portal"
     )
-    assert consent["consent_text_version"] == "estimate-consent-v1"
-    assert "386.10" in consent["consent_text"]
-    assert (
-        consent["consent_hash"]
-        == hashlib.sha256(consent["consent_text"].encode("utf-8")).hexdigest()
-    )
+    assert recorded_consent["consent_text_version"] == "estimate-consent-v1"
+    assert "386.10" in recorded_consent["consent_text"]
+    digest = hashlib.sha256(recorded_consent["consent_text"].encode("utf-8")).hexdigest()
+    assert recorded_consent["consent_hash"] == digest
     with pytest.raises(InvalidStateError, match="already has a recorded consent"):
-        record_estimate_consent(
-            store, actor=ACTOR, estimate_id=row["id"], accepted_by="Ada", channel="phone"
-        )
+        consent(store, row["id"])
     custom = sent(store, clinic)
-    recorded = record_estimate_consent(
-        store,
-        actor=ACTOR,
-        estimate_id=custom["id"],
-        accepted_by="Ada",
-        channel="email",
-        consent_text="I agree to the dental estimate.",
+    recorded = consent(
+        store, custom["id"], channel="email", consent_text="I agree to the dental estimate."
     )
     assert recorded["consent_text_version"] == "custom"
     draft_row = priced(store, clinic)
     with pytest.raises(InvalidStateError, match="consent is recorded against a sent"):
-        record_estimate_consent(
-            store, actor=ACTOR, estimate_id=draft_row["id"], accepted_by="Ada", channel="phone"
-        )
+        consent(store, draft_row["id"])
     with pytest.raises(ValidationError, match="channel must be one of"):
-        record_estimate_consent(
-            store, actor=ACTOR, estimate_id=custom["id"], accepted_by="Ada", channel="fax"
-        )
+        consent(store, custom["id"], channel="fax")
 
 
 def test_accept_requires_consent_and_validity(store: Store, clinic: dict[str, int]) -> None:
     row = sent(store, clinic)
     with pytest.raises(InvalidStateError, match="no recorded client consent"):
         accept_estimate(store, actor=ACTOR, estimate_id=row["id"])
-    record_estimate_consent(
-        store, actor=ACTOR, estimate_id=row["id"], accepted_by="Ada", channel="phone"
-    )
+    consent(store, row["id"])
     expire_raw(store, row["id"])
     with pytest.raises(InvalidStateError, match="expired on"):
         accept_estimate(store, actor=ACTOR, estimate_id=row["id"])
@@ -338,30 +318,26 @@ def test_accept_requires_consent_and_validity(store: Store, clinic: dict[str, in
     done = accept_estimate(store, actor=ACTOR, estimate_id=row["id"])
     assert done["status"] == "accepted" and done["decided_at"] is not None
     with pytest.raises(InvalidStateError, match="final"):
-        decline_estimate(store, actor=ACTOR, estimate_id=row["id"], reason="changed mind")
+        decline(store, row["id"], "changed mind")
 
 
 def test_consent_after_validity_refused(store: Store, clinic: dict[str, int]) -> None:
     row = sent(store, clinic)
     expire_raw(store, row["id"])
     with pytest.raises(InvalidStateError, match="consent after validity"):
-        record_estimate_consent(
-            store, actor=ACTOR, estimate_id=row["id"], accepted_by="Ada", channel="phone"
-        )
+        consent(store, row["id"])
 
 
 def test_decline_requires_reason_and_no_consent(store: Store, clinic: dict[str, int]) -> None:
     row = sent(store, clinic)
     with pytest.raises(ValidationError, match="reason must not be blank"):
-        decline_estimate(store, actor=ACTOR, estimate_id=row["id"], reason=" ")
-    declined = decline_estimate(
-        store, actor=ACTOR, estimate_id=row["id"], reason="Too expensive this month"
-    )
+        decline(store, row["id"], " ")
+    declined = decline(store, row["id"], "Too expensive this month")
     assert declined["status"] == "declined"
     assert declined["decline_reason"] == "Too expensive this month"
     consented_row = consented(store, clinic)
     with pytest.raises(InvalidStateError, match="already has a recorded consent"):
-        decline_estimate(store, actor=ACTOR, estimate_id=consented_row["id"], reason="no")
+        decline(store, consented_row["id"], "no")
 
 
 def test_revise_supersedes_and_copies_lines(store: Store, clinic: dict[str, int]) -> None:
@@ -378,9 +354,7 @@ def test_revise_supersedes_and_copies_lines(store: Store, clinic: dict[str, int]
     old = get_estimate(store, row["id"])
     assert old["status"] == "superseded" and old["superseded_by_id"] == revision["id"]
     # The revision is a draft again: lines can change before re-sending.
-    add_estimate_line(
-        store, actor=ACTOR, estimate_id=revision["id"], description="Polish", unit_price="20.00"
-    )
+    add_line(store, revision["id"], description="Polish", unit_price="20.00")
     assert get_estimate(store, revision["id"])["subtotal"] == "371.00"
     done = accepted(store, clinic)
     with pytest.raises(InvalidStateError, match="cannot become superseded"):
@@ -399,47 +373,28 @@ def test_revise_expired_needs_new_validity(store: Store, clinic: dict[str, int])
 
 def test_deposit_recording(store: Store, clinic: dict[str, int]) -> None:
     row = sent(store, clinic, deposit="100.00")
-    partial = record_estimate_deposit(
-        store,
-        actor="cashier",
-        estimate_id=row["id"],
-        amount="40.00",
-        method="card",
-        reference="txn-1",
-    )
+    partial = deposit(store, row["id"], "40.00", method="card", reference="txn-1")
     assert partial["deposit_status"] == "partially_paid"
     assert partial["deposit_balance"] == "60.00"
     with pytest.raises(ValidationError, match="exceeds the deposit balance"):
-        record_estimate_deposit(
-            store, actor="cashier", estimate_id=row["id"], amount="60.01", method="cash"
-        )
-    full = record_estimate_deposit(
-        store, actor="cashier", estimate_id=row["id"], amount="60.00", method="cash"
-    )
+        deposit(store, row["id"], "60.01", method="cash")
+    full = deposit(store, row["id"], "60.00", method="cash")
     assert full["deposit_status"] == "paid" and full["deposit_paid"] == "100.00"
     with pytest.raises(InvalidStateError, match="cannot be superseded"):
         revise_estimate(store, actor=ACTOR, estimate_id=row["id"])
     no_deposit = sent(store, clinic)
     with pytest.raises(InvalidStateError, match="requires no deposit"):
-        record_estimate_deposit(
-            store, actor="cashier", estimate_id=no_deposit["id"], amount="1.00", method="cash"
-        )
+        deposit(store, no_deposit["id"], "1.00", method="cash")
     draft_row = priced(store, clinic, deposit="10.00")
     with pytest.raises(InvalidStateError, match="deposits are taken on sent"):
-        record_estimate_deposit(
-            store, actor="cashier", estimate_id=draft_row["id"], amount="1.00", method="cash"
-        )
+        deposit(store, draft_row["id"], "1.00", method="cash")
     with pytest.raises(ValidationError, match="method must be one of"):
-        record_estimate_deposit(
-            store, actor="cashier", estimate_id=row["id"], amount="1.00", method="cheque"
-        )
+        deposit(store, row["id"], "1.00", method="cheque")
 
 
 def test_convert_to_invoice_and_variance(store: Store, clinic: dict[str, int]) -> None:
     row = accepted(store, clinic, deposit="100.00")
-    record_estimate_deposit(
-        store, actor="cashier", estimate_id=row["id"], amount="100.00", method="card"
-    )
+    deposit(store, row["id"], "100.00", method="card")
     result = convert_estimate(store, actor=ACTOR, estimate_id=row["id"])
     invoice = get_invoice(store, result["invoice_id"])
     assert invoice["status"] == "draft"
@@ -473,7 +428,7 @@ def test_convert_to_invoice_and_variance(store: Store, clinic: dict[str, int]) -
 
 
 def test_list_filters_and_expiring(store: Store, clinic: dict[str, int]) -> None:
-    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
+    north_branch(store)
     north = sent(store, clinic, branch="NORTH", valid_until="2027-01-10")
     sent(store, clinic, valid_until="2027-03-01")
     draft(store, clinic)
@@ -493,10 +448,10 @@ def test_list_filters_and_expiring(store: Store, clinic: dict[str, int]) -> None
 
 
 def test_acceptance_summaries_with_zero_rows(store: Store, clinic: dict[str, int]) -> None:
-    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
+    north_branch(store)
     accepted(store, clinic)
     declined_row = sent(store, clinic)
-    decline_estimate(store, actor=ACTOR, estimate_id=declined_row["id"], reason="cost")
+    decline(store, declined_row["id"], "cost")
     draft(store, clinic)
     branches = {row["branch_code"]: row for row in branch_acceptance(store)}
     assert branches["MAIN"]["estimates"] == 3
@@ -539,11 +494,11 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
 
 
 def test_branch_deactivation_blocked_by_open_estimate(store: Store, clinic: dict[str, int]) -> None:
-    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
+    north_branch(store)
     row = sent(store, clinic, branch="NORTH")
     with pytest.raises(InvalidStateError, match="open estimate"):
         deactivate_branch(store, actor=ACTOR, ref="NORTH")
-    decline_estimate(store, actor=ACTOR, estimate_id=row["id"], reason="moved")
+    decline(store, row["id"], "moved")
     assert deactivate_branch(store, actor=ACTOR, ref="NORTH")["status"] == "inactive"
 
 
@@ -567,8 +522,7 @@ def test_export_health_and_migration_39(
 
 
 def test_estimate_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(command: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *shlex.split(command))
@@ -581,6 +535,7 @@ def test_estimate_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     run("estimate add-line 1 --description Anaesthesia --unit-price 200.00")
     run("estimate add-line 1 --description Extraction --quantity 2 --unit-price 75.50")
     assert run("estimate show 1")["estimate"]["total"] == "386.10"
+    assert "Total: 386.10" in run("estimate document 1")["document"]
     assert run("estimate send 1")["status"] == "sent"
     consent = run("estimate consent 1 --accepted-by Ada --channel in_person")
     assert consent["consent_text_version"] == "estimate-consent-v1"
@@ -591,6 +546,7 @@ def test_estimate_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
     assert converted["invoice_id"] == 1
     assert run("invoice show 1")["invoice"]["total"] == "386.10"
     assert run("estimate variance")[0]["variance"] == "0.00"
+    assert run("estimate pipeline")[3]["effective_status"] == "accepted"
     assert run("estimate branch-summary")[0]["acceptance_rate_percent"] == 100.0
     assert run("estimate creator-summary")[0]["created_by"] == ACTOR
     assert len(run("estimate list --status accepted")) == 1
@@ -610,3 +566,80 @@ def test_estimate_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
         "2020-01-01",
     )
     assert code == 2 and "past" in err
+
+
+def test_document_renders_client_copy(store: Store, clinic: dict[str, int]) -> None:
+    row = accepted(store, clinic, deposit_percent_bps=2500)
+    deposit(store, row["id"], "96.53", method="card", reference="txn-9")
+    convert_estimate(store, actor=ACTOR, estimate_id=row["id"])
+    rendered = estimate_document(store, row["id"])
+    assert set(rendered) == {"estimate_id", "document"}
+    text = rendered["document"]
+    assert text.startswith(f"ESTIMATE {row['id']} - Dental surgery\n")
+    assert "1 x Anaesthesia [-] @ 200.00 = 200.00" in text
+    assert "2 x Extraction [-] @ 75.50 = 151.00" in text
+    assert "Subtotal: 351.00" in text and "Tax (1000 bps): 35.10" in text
+    assert "Total: 386.10" in text
+    assert "Deposit due: 96.53  Paid: 96.53  Balance: 0.00 (paid)" in text
+    assert "via card ref txn-9" in text
+    assert "Client consent: Ada Lovelace via in_person" in text
+    assert "estimate-consent-v1, sha256 " in text
+    assert "Converted to invoice: 1 at " in text
+    assert estimate_document(store, row["id"]) == rendered
+    bare = draft(store, clinic, title="Checkup")
+    bare_text = estimate_document(store, bare["id"])["document"]
+    assert "(no lines yet)" in bare_text
+    assert "Client consent: not recorded" in bare_text
+    assert "Deposit due: 0.00" in bare_text and "(none_required)" in bare_text
+    gone = sent(store, clinic)
+    decline(store, gone["id"], "too dear")
+    assert "Declined: too dear" in estimate_document(store, gone["id"])["document"]
+    old = sent(store, clinic)
+    revised = revise_estimate(store, actor=ACTOR, estimate_id=old["id"])
+    assert (
+        f"Superseded by estimate: {revised['id']}"
+        in estimate_document(store, old["id"])["document"]
+    )
+    with pytest.raises(NotFoundError):
+        estimate_document(store, 9999)
+
+
+def test_pipeline_counts_by_effective_status(store: Store, clinic: dict[str, int]) -> None:
+    empty = estimate_pipeline(store)
+    assert [row["effective_status"] for row in empty] == [
+        "draft",
+        "sent",
+        "expired",
+        "accepted",
+        "declined",
+        "superseded",
+    ]
+    assert all(row["estimates"] == 0 and row["estimated_total"] == "0.00" for row in empty)
+    assert all(row["oldest_created_at"] is None for row in empty)
+    priced(store, clinic)
+    live = sent(store, clinic, deposit_percent_bps=2500)
+    stale = sent(store, clinic)
+    expire_raw(store, stale["id"])
+    done = accepted(store, clinic, deposit_percent_bps=2500)
+    deposit(store, done["id"], "96.53")
+    convert_estimate(store, actor=ACTOR, estimate_id=done["id"])
+    refused = sent(store, clinic)
+    decline(store, refused["id"], "cost")
+    revise_estimate(store, actor=ACTOR, estimate_id=live["id"])
+    rows = {row["effective_status"]: row for row in estimate_pipeline(store)}
+    assert rows["draft"]["estimates"] == 2  # the priced draft and the revision
+    assert rows["sent"]["estimates"] == 0
+    assert rows["expired"]["estimates"] == 1
+    assert rows["accepted"]["estimates"] == 1 and rows["accepted"]["converted"] == 1
+    assert rows["accepted"]["estimated_total"] == "386.10"
+    assert rows["accepted"]["deposit_paid"] == "96.53"
+    assert rows["accepted"]["deposit_balance"] == "0.00"
+    assert rows["declined"]["estimates"] == 1
+    assert rows["superseded"]["estimates"] == 1
+    assert rows["superseded"]["deposit_due"] == "96.53"
+    assert rows["draft"]["oldest_created_at"] is not None
+    north_branch(store)
+    north = estimate_pipeline(store, branch="NORTH")
+    assert all(row["estimates"] == 0 for row in north)
+    with pytest.raises(NotFoundError):
+        estimate_pipeline(store, branch="NOWHERE")
