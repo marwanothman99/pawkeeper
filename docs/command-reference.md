@@ -304,7 +304,13 @@ mode `report` is veterinarian-only and `communicate`
 veterinarian-or-nurse (admin aside); the other mutations are open
 to any registered actor and the lists/summaries are reads. Open
 studies block branch deactivation. Studies, reports and
-measurements export for the record only.
+measurements export for the record only. `document` renders the deterministic
+client-facing text - lines, totals, deposit state and the consent
+snapshot with its hash - from the stored rows, so the copy a client
+consented to reproduces exactly. `pipeline` counts estimates and
+their money by effective status (draft, sent, expired, accepted,
+declined, superseded - zeroes included), with converted counts and
+deposit balances per stage, optionally for one branch.
 
 ## triage / critical-care
 
@@ -1599,6 +1605,7 @@ vetora estimate list [--animal-id ID] [--owner-id ID] [--branch CODE]
                      [--status draft|sent|accepted|declined|superseded|expired]
                      [--created-by NAME] [--limit N]
 vetora estimate show ID
+vetora estimate document ID
 vetora estimate add-line ID [--description TEXT] [--price-code CODE]
                             [--medicine-sku SKU] [--quantity N]
                             [--unit-price AMOUNT]
@@ -1623,6 +1630,7 @@ vetora estimate deposit ID --amount AMOUNT
 vetora estimate expiring [--as-of YYYY-MM-DD] [--within-days N]
                          [--branch CODE] [--limit N]
 vetora estimate variance [--branch CODE] [--limit N]
+vetora estimate pipeline [--branch CODE]
 vetora estimate branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 vetora estimate creator-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```

@@ -1499,7 +1499,9 @@ Deposits are recorded against the estimate, capped at the deposit
 due, and `variance` pairs each converted estimate with its invoice
 actuals so estimate-versus-actual drift is visible. `expiring` lists
 sent estimates nearing validity, and the branch/creator summaries
-report acceptance rates with zeroes included.
+report acceptance rates with zeroes included. `document` prints the
+deterministic client-facing rendering - lines, totals, deposit and
+the consent snapshot with its hash - exactly as shown.
 
 ```bash
 vetora --db clinic.db --actor reception estimate create \
@@ -1510,6 +1512,7 @@ vetora --db clinic.db --actor reception estimate add-line 1 \
 vetora --db clinic.db --actor reception estimate add-line 1 \
   --description Extraction --quantity 2 --unit-price 75.50
 vetora --db clinic.db estimate show 1
+vetora --db clinic.db estimate document 1
 vetora --db clinic.db --actor reception estimate send 1
 vetora --db clinic.db --actor reception estimate consent 1 \
   --accepted-by Ada --channel in_person
@@ -1518,6 +1521,7 @@ vetora --db clinic.db --actor cashier estimate deposit 1 \
   --amount 96.53 --method card --reference txn-9
 vetora --db clinic.db --actor reception estimate convert 1
 vetora --db clinic.db estimate variance
+vetora --db clinic.db estimate pipeline
 vetora --db clinic.db estimate expiring --within-days 14
 vetora --db clinic.db estimate branch-summary
 vetora --db clinic.db estimate creator-summary

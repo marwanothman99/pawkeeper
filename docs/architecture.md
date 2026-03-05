@@ -175,8 +175,13 @@ the overdue lists, trend and summaries), `results_pharmacy.py` the
 pharmacy shapes (`Prescription`, `DispensingEvent`, `RefillRequest`,
 the refill-due list, label and summaries), `results_estimates.py`
 the estimate shapes (`Estimate`, `EstimateLine`, `EstimateConsent`,
-the expiring list, variance and acceptance summaries) and
-`results_surgery.py` the surgery shapes (`SurgeryProcedure`,
+the expiring list, variance, acceptance summaries and printable
+document), `results_communications.py` the communications shapes
+(`OwnerPreferences`, `CommunicationConsent`, `ContactDecision`),
+`results_telemedicine.py` the telemedicine shapes (`TeleConsult`,
+`TeleConsent`, `TeleNote`), `results_referrals.py` the referral
+shapes (`Referral`, `ReferralDocument`, `ReferralNote`, the awaiting
+list) and `results_surgery.py` the surgery shapes (`SurgeryProcedure`,
 `SurgeryCase` with its derived checklist shape)
 `results_insurance.py` the insurance shapes (`Insurer`,
 `Policy`, `PolicyExclusion`, `PolicyDetail` and their composites)
