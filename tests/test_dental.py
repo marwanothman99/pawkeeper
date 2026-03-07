@@ -57,11 +57,11 @@ from vetora.surgery_lifecycle import discharge_case
 
 def make_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
     chart_values = actor_values(
+        overrides,
         animal_id=clinic["animal_id"],
         examined_by=clinic["veterinarian_id"],
         examined_on="2026-02-01",
         overall_grade=2,
-        _overrides=overrides,
     )
     return dict(create_dental_chart(store, **chart_values))
 
@@ -83,10 +83,10 @@ def chart_finding(
 
 def make_treatment(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
     treatment_values = actor_values(
+        overrides,
         animal_id=clinic["animal_id"],
         procedure="scale",
         planned_on="2026-02-10",
-        _overrides=overrides,
     )
     return dict(plan_dental_treatment(store, **treatment_values))
 

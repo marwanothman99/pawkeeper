@@ -61,58 +61,58 @@ ADMITTED = "2026-02-27T09:00:00Z"
 
 def make_cage(store: Store, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         name="Ward 1",
         kind="standard",
         capacity=2,
-        _overrides=overrides,
     )
     return dict(create_ward_cage(store, **values))
 
 
 def admit(store: Store, clinic: dict[str, int], cage_id: int, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         animal_id=clinic["animal_id"],
         cage_id=cage_id,
         attending_vet_id=clinic["veterinarian_id"],
         reason="vomiting",
         admitted_at=ADMITTED,
-        _overrides=overrides,
     )
     return dict(admit_animal(store, **values))
 
 
 def observe(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         admission_id=admission_id,
         recorded_by=clinic["nurse_id"],
         recorded_at="2026-02-27T10:00:00Z",
         temperature_c="38.5",
         heart_rate=110,
         pain_score=4,
-        _overrides=kw,
     )
     return dict(record_observation(store, **values))
 
 
 def fluid(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         admission_id=admission_id,
         fluid_type="lactated_ringers",
         rate_ml_per_hour=50,
         ordered_by=clinic["veterinarian_id"],
         starts_at="2026-02-27T09:30:00Z",
-        _overrides=kw,
     )
     return dict(start_fluid_order(store, **values))
 
 
 def discharge(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         admission_id=admission_id,
         summary="Recovered, eating well",
         discharged_by=clinic["veterinarian_id"],
         at="2026-02-28T09:00:00Z",
-        _overrides=kw,
     )
     return dict(discharge_admission(store, **values))
 
@@ -134,10 +134,10 @@ def north_vet(store: Store) -> dict[str, Any]:
 
 def stop(store: Store, clinic: dict[str, int], order_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         fluid_order_id=order_id,
         stopped_by=clinic["nurse_id"],
         at="2026-02-27T13:30:00Z",
-        _overrides=kw,
     )
     return dict(stop_fluid_order(store, **values))
 

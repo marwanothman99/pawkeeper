@@ -266,6 +266,13 @@ def seed_cli_clinic(db: Path, *, animal_weight_grams: int | None = None) -> None
     ok_cli_as(db, ACTOR, *STAFF_ADD)
 
 
+def initialized_cli_db(tmp_path: Path, *, actor: str = ACTOR) -> Path:
+    """A fresh clinic database path, initialised through the real CLI."""
+    db = tmp_path / "clinic.db"
+    ok_cli_as(db, actor, "init")
+    return db
+
+
 def seeded_cli_db(tmp_path: Path, *, animal_weight_grams: int | None = None) -> Path:
     """A fresh clinic database path, seeded through the real CLI."""
     db = tmp_path / "clinic.db"

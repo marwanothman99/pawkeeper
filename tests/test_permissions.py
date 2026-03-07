@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, STAFF_ADD
+from tests.conftest import ACTOR, STAFF_ADD, initialized_cli_db
 from tests.conftest import run_cli_as as cli
 
 from vetora.errors import InvalidStateError, PermissionDeniedError
@@ -22,8 +22,7 @@ from vetora.store import Store
 def test_strict_mode_requires_registered_actor_with_role(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    assert cli(db, "root", "init") == 0
+    db = initialized_cli_db(tmp_path, actor="root")
     # Bootstrap: first actor can be registered before strict mode exists.
     assert cli(db, "root", "actor", "add", "--name", "root", "--role", "admin") == 0
     assert cli(db, "root", "actor", "add", "--name", "reception", "--role", "receptionist") == 0
@@ -85,8 +84,7 @@ def test_actor_registration_validation(store: Store, clinic: dict[str, int]) -> 
 
 
 def test_actor_and_settings_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    assert cli(db, "root", "init") == 0
+    db = initialized_cli_db(tmp_path, actor="root")
     assert cli(db, "root", "actor", "add", "--name", "root", "--role", "admin") == 0
     assert cli(db, "root", "actor", "add", "--name", "temp", "--role", "nurse") == 0
     assert cli(db, "root", "actor", "list") == 0

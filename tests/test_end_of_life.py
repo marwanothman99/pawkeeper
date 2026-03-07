@@ -66,6 +66,7 @@ from vetora.waitlist import add_waitlist_entry
 
 def death(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=clinic["animal_id"],
         attending_staff_id=clinic["veterinarian_id"],
         consent_reference="CONSENT-1",
@@ -73,7 +74,6 @@ def death(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         consent_at="2026-05-01T09:00:00Z",
         performed_at="2026-05-01T10:00:00Z",
         reason_category="terminal_illness",
-        _overrides=kw,
     )
     return dict(record_euthanasia(store, **values))
 
@@ -89,11 +89,11 @@ def death_id_for(store: Store, euthanasia_record_id: int) -> int:
 
 def arrange(store: Store, record_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         death_record_id=death_id_for(store, record_id) if record_id != 99 else 99,
         arrangement_type="individual_cremation",
         provider_name="Peaceful Paws",
         arranged_at="2026-05-01T11:00:00Z",
-        _overrides=kw,
     )
     return dict(arrange_body_care(store, **values))
 
@@ -110,11 +110,11 @@ def send_condolence(
     store: Store, clinic: dict[str, int], record_id: int, **kw: Any
 ) -> dict[str, Any]:
     values = actor_values(
+        kw,
         death_record_id=death_id_for(store, record_id),
         channel="email",
         sent_by=clinic["nurse_id"],
         sent_at="2026-05-04T09:00:00Z",
-        _overrides=kw,
     )
     return dict(record_condolence(store, **values))
 

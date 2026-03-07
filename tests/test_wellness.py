@@ -66,22 +66,22 @@ from vetora.wellness_reporting import compliance_report
 
 def make_protocol(store: Store, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         code="DOG-ADULT",
         name="Adult dog screen",
         species="dog",
         life_stage="adult",
         interval_days=365,
-        _overrides=overrides,
     )
     return dict(create_protocol(store, **values))
 
 
 def add_item(store: Store, protocol_id: int, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         protocol_id=protocol_id,
         kind="exam",
         label="Full exam",
-        _overrides=overrides,
     )
     return dict(add_protocol_item(store, **values))
 
@@ -90,11 +90,11 @@ def make_animal(
     store: Store, clinic: dict[str, int], *, name: str = "Rex", **overrides: Any
 ) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         owner_id=clinic["owner_id"],
         name=name,
         species="dog",
         birth_date="2022-01-01",
-        _overrides=overrides,
     )
     return dict(create_animal(store, **values))
 
@@ -103,11 +103,11 @@ def enrol(
     store: Store, clinic: dict[str, int], animal_id: int, protocol_id: int, **kw: Any
 ) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=animal_id,
         protocol_id=protocol_id,
         enrolled_by=clinic["veterinarian_id"],
         enrolled_on="2026-01-01",
-        _overrides=kw,
     )
     return dict(enrol_animal(store, **values))
 
@@ -124,12 +124,12 @@ def screened(store: Store, clinic: dict[str, int]) -> tuple[int, int, int, int]:
 
 def treat(store: Store, clinic: dict[str, int], animal_id: int, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         animal_id=animal_id,
         product="SpotOn",
         kind="flea",
         administered_by=clinic["nurse_id"],
         administered_on="2026-01-01",
-        _overrides=overrides,
     )
     return dict(record_treatment(store, **values))
 
@@ -138,12 +138,12 @@ def check(
     store: Store, clinic: dict[str, int], enrolment_id: int, items: list[dict], **kw: Any
 ) -> dict[str, Any]:
     values = actor_values(
+        kw,
         enrolment_id=enrolment_id,
         checked_by=clinic["veterinarian_id"],
         overall_status="pass",
         items=items,
         checked_on="2026-01-01",
-        _overrides=kw,
     )
     return dict(record_check(store, **values))
 

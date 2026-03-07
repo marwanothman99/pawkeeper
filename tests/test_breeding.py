@@ -89,11 +89,11 @@ def pair(
 
 def heat(store: Store, clinic: dict[str, int], animal_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=animal_id,
         started_on="2026-01-01",
         ended_on="2026-01-20",
         recorded_by=clinic["nurse_id"],
-        _overrides=kw,
     )
     return dict(record_heat_cycle(store, **values))
 
@@ -106,37 +106,37 @@ def mating(
     **kw: Any,
 ) -> dict[str, Any]:
     values = actor_values(
+        kw,
         female_id=female_id,
         male_id=male_id,
         method="natural",
         mated_on="2026-01-12",
         performed_by=clinic["nurse_id"],
-        _overrides=kw,
     )
     return dict(record_mating(store, **values))
 
 
 def check(store: Store, clinic: dict[str, int], animal_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=animal_id,
         checked_on="2026-02-10",
         method="ultrasound",
         result="pregnant",
         checked_by=clinic["veterinarian_id"],
-        _overrides=kw,
     )
     return dict(record_pregnancy_check(store, **values))
 
 
 def litter(store: Store, clinic: dict[str, int], mother_id: int, **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         mother_id=mother_id,
         born_on="2026-03-16",
         total_born=4,
         born_alive=3,
         stillborn=1,
         attended_by=clinic["nurse_id"],
-        _overrides=kw,
     )
     return dict(record_litter(store, **values))
 

@@ -86,6 +86,7 @@ def make_condition(store: Store, clinic: dict[str, int], **overrides: Any) -> di
 
 def make_reading(store: Store, condition_id: int, **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         condition_id=condition_id,
         metric="glucose",
         value_milli=8000,
@@ -93,20 +94,19 @@ def make_reading(store: Store, condition_id: int, **overrides: Any) -> dict[str,
         recorded_by="owner",
         recorded_at="2026-02-10T08:00:00Z",
         source="home",
-        _overrides=overrides,
     )
     return dict(record_reading(store, **values))
 
 
 def make_schedule(store: Store, clinic: dict[str, int], condition_id: int, **kw: Any) -> dict:
     values = actor_values(
+        kw,
         condition_id=condition_id,
         drug_name="insulin",
         dose_text="2 units",
         frequency_per_day=2,
         starts_on="2026-02-01",
         prescribed_by=clinic["veterinarian_id"],
-        _overrides=kw,
     )
     return dict(create_schedule(store, **values))
 
@@ -413,12 +413,12 @@ def test_flare_episodes(store: Store, clinic: dict[str, int]) -> None:
 
     def flare(**kw: Any) -> dict[str, Any]:
         values = actor_values(
+            kw,
             condition_id=1,
             started_on="2026-02-10",
             severity="moderate",
             signs="cluster seizures",
             recorded_by="owner",
-            _overrides=kw,
         )
         return dict(start_flare(store, **values))
 

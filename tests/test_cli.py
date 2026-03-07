@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from tests.conftest import STAFF_ADD
+from tests.conftest import STAFF_ADD, initialized_cli_db
 
 from vetora.cli import main
 
@@ -30,8 +30,7 @@ def owner_db(tmp_path: Path) -> Path:
 
 
 def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    assert run_cli(db, "init") == 0
+    db = initialized_cli_db(tmp_path)
     assert "schema_version=" in capsys.readouterr().out
 
     owner = run_json(db, capsys, "owner", "add", "--name", "Ada", "--email", "ada@example.com")
@@ -84,8 +83,7 @@ def test_end_to_end_booking_flow(tmp_path: Path, capsys: pytest.CaptureFixture[s
 
 
 def test_unusable_input_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
+    db = initialized_cli_db(tmp_path)
     capsys.readouterr()
     code = main(
         [
@@ -107,8 +105,7 @@ def test_unusable_input_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[st
 
 
 def test_missing_actor_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
+    db = initialized_cli_db(tmp_path)
     capsys.readouterr()
     code = main(["--db", str(db), "owner", "add", "--name", "Ada", "--email", "ada@example.com"])
     assert code == 2
@@ -116,8 +113,7 @@ def test_missing_actor_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str
 
 
 def test_database_file_is_private(tmp_path: Path) -> None:
-    db = tmp_path / "clinic.db"
-    assert run_cli(db, "init") == 0
+    db = initialized_cli_db(tmp_path)
     assert db.stat().st_mode & 0o777 == 0o600
 
 

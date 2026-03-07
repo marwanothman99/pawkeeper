@@ -15,9 +15,9 @@ from conftest import (
     assert_export_only,
     database_at_schema,
     err_cli_as,
+    initialized_cli_db,
     ok_json_as,
     raw_sql,
-    run_cli_as,
     table_names,
 )
 from vetora.audit import list_audit_log
@@ -59,10 +59,10 @@ FUTURE = "2099-12-01"
 
 def supplier(store: Store, code: str = "ACME", **overrides: Any) -> dict[str, Any]:
     values = actor_values(
+        overrides,
         code=code,
         name=f"{code} Ltd",
         lead_time_days=3,
-        _overrides=overrides,
     )
     return create_supplier(store, **values)
 
@@ -505,8 +505,7 @@ def test_health_transfer_and_upgrade(store: Store, tmp_path: Path) -> None:
 
 
 def test_procurement_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    assert run_cli_as(db, ACTOR, "init") == 0
+    db = initialized_cli_db(tmp_path)
     capsys.readouterr()
     made = ok_json_as(
         db,

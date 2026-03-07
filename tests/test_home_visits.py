@@ -46,13 +46,13 @@ from vetora.store import Store
 
 def visit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=clinic["animal_id"],
         staff_id=clinic["veterinarian_id"],
         scheduled_start="2026-05-01T10:00:00Z",
         scheduled_end="2026-05-01T11:00:00Z",
         reason="wound check",
         visit_address="1 Rose Lane",
-        _overrides=kw,
     )
     return dict(schedule_home_visit(store, **values))
 

@@ -34,11 +34,11 @@ from vetora.store import Store
 
 def natural(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
     values = actor_values(
+        kw,
         animal_id=clinic["animal_id"],
         manner="natural",
         died_at="2026-05-01T10:00:00Z",
         recorded_by=clinic["nurse_id"],
-        _overrides=kw,
     )
     return dict(record_death(store, **values))
 
@@ -48,12 +48,12 @@ def admit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         store, actor=ACTOR, kind="standard", name=f"Ward {kw.get('animal_id', 1)}", capacity=2
     )
     values = actor_values(
+        kw,
         animal_id=clinic["animal_id"],
         cage_id=cage["id"],
         attending_vet_id=clinic["veterinarian_id"],
         reason="vomiting",
         admitted_at="2026-05-01T08:00:00Z",
-        _overrides=kw,
     )
     return dict(admit_animal(store, **values))
 
