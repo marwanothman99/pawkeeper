@@ -52,7 +52,7 @@ def visit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         scheduled_end="2026-05-01T11:00:00Z",
         reason="wound check",
         visit_address="1 Rose Lane",
-        **kw,
+        _overrides=kw,
     )
     return dict(schedule_home_visit(store, **values))
 

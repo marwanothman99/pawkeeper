@@ -71,7 +71,7 @@ def make_protocol(store: Store, **overrides: Any) -> dict[str, Any]:
         species="dog",
         life_stage="adult",
         interval_days=365,
-        **overrides,
+        _overrides=overrides,
     )
     return dict(create_protocol(store, **values))
 
@@ -81,7 +81,7 @@ def add_item(store: Store, protocol_id: int, **overrides: Any) -> dict[str, Any]
         protocol_id=protocol_id,
         kind="exam",
         label="Full exam",
-        **overrides,
+        _overrides=overrides,
     )
     return dict(add_protocol_item(store, **values))
 
@@ -94,7 +94,7 @@ def make_animal(
         name=name,
         species="dog",
         birth_date="2022-01-01",
-        **overrides,
+        _overrides=overrides,
     )
     return dict(create_animal(store, **values))
 
@@ -107,7 +107,7 @@ def enrol(
         protocol_id=protocol_id,
         enrolled_by=clinic["veterinarian_id"],
         enrolled_on="2026-01-01",
-        **kw,
+        _overrides=kw,
     )
     return dict(enrol_animal(store, **values))
 
@@ -129,7 +129,7 @@ def treat(store: Store, clinic: dict[str, int], animal_id: int, **overrides: Any
         kind="flea",
         administered_by=clinic["nurse_id"],
         administered_on="2026-01-01",
-        **overrides,
+        _overrides=overrides,
     )
     return dict(record_treatment(store, **values))
 
@@ -143,7 +143,7 @@ def check(
         overall_status="pass",
         items=items,
         checked_on="2026-01-01",
-        **kw,
+        _overrides=kw,
     )
     return dict(record_check(store, **values))
 

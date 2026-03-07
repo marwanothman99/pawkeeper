@@ -93,7 +93,7 @@ def make_reading(store: Store, condition_id: int, **overrides: Any) -> dict[str,
         recorded_by="owner",
         recorded_at="2026-02-10T08:00:00Z",
         source="home",
-        **overrides,
+        _overrides=overrides,
     )
     return dict(record_reading(store, **values))
 
@@ -106,7 +106,7 @@ def make_schedule(store: Store, clinic: dict[str, int], condition_id: int, **kw:
         frequency_per_day=2,
         starts_on="2026-02-01",
         prescribed_by=clinic["veterinarian_id"],
-        **kw,
+        _overrides=kw,
     )
     return dict(create_schedule(store, **values))
 
@@ -418,7 +418,7 @@ def test_flare_episodes(store: Store, clinic: dict[str, int]) -> None:
             severity="moderate",
             signs="cluster seizures",
             recorded_by="owner",
-            **kw,
+            _overrides=kw,
         )
         return dict(start_flare(store, **values))
 

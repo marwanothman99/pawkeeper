@@ -43,9 +43,14 @@ def merged(values: dict[str, object], overrides: dict[str, object]) -> dict[str,
     return {**values, **overrides}
 
 
-def actor_values(**extra: object) -> dict[str, object]:
-    """A test helper's default arguments, acted by the fixture actor."""
-    return {"actor": ACTOR, **extra}
+def actor_values(_overrides: dict[str, object] | None = None, **extra: object) -> dict[str, object]:
+    """A test helper's default arguments, acted by the fixture actor.
+
+    ``_overrides`` wins over the defaults, as ``{**defaults,
+    **overrides}`` did, without duplicate-keyword errors when an
+    override replaces a default.
+    """
+    return {"actor": ACTOR, **extra, **(_overrides or {})}
 
 
 @pytest.fixture()

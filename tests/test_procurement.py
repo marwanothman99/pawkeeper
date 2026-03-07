@@ -62,7 +62,7 @@ def supplier(store: Store, code: str = "ACME", **overrides: Any) -> dict[str, An
         code=code,
         name=f"{code} Ltd",
         lead_time_days=3,
-        **overrides,
+        _overrides=overrides,
     )
     return create_supplier(store, **values)
 

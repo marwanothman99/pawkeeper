@@ -38,7 +38,7 @@ def natural(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         manner="natural",
         died_at="2026-05-01T10:00:00Z",
         recorded_by=clinic["nurse_id"],
-        **kw,
+        _overrides=kw,
     )
     return dict(record_death(store, **values))
 
@@ -53,7 +53,7 @@ def admit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         attending_vet_id=clinic["veterinarian_id"],
         reason="vomiting",
         admitted_at="2026-05-01T08:00:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(admit_animal(store, **values))
 

@@ -64,7 +64,7 @@ def make_cage(store: Store, **overrides: Any) -> dict[str, Any]:
         name="Ward 1",
         kind="standard",
         capacity=2,
-        **overrides,
+        _overrides=overrides,
     )
     return dict(create_ward_cage(store, **values))
 
@@ -76,7 +76,7 @@ def admit(store: Store, clinic: dict[str, int], cage_id: int, **overrides: Any) 
         attending_vet_id=clinic["veterinarian_id"],
         reason="vomiting",
         admitted_at=ADMITTED,
-        **overrides,
+        _overrides=overrides,
     )
     return dict(admit_animal(store, **values))
 
@@ -89,7 +89,7 @@ def observe(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) 
         temperature_c="38.5",
         heart_rate=110,
         pain_score=4,
-        **kw,
+        _overrides=kw,
     )
     return dict(record_observation(store, **values))
 
@@ -101,7 +101,7 @@ def fluid(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) ->
         rate_ml_per_hour=50,
         ordered_by=clinic["veterinarian_id"],
         starts_at="2026-02-27T09:30:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(start_fluid_order(store, **values))
 
@@ -112,7 +112,7 @@ def discharge(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any
         summary="Recovered, eating well",
         discharged_by=clinic["veterinarian_id"],
         at="2026-02-28T09:00:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(discharge_admission(store, **values))
 
@@ -137,7 +137,7 @@ def stop(store: Store, clinic: dict[str, int], order_id: int, **kw: Any) -> dict
         fluid_order_id=order_id,
         stopped_by=clinic["nurse_id"],
         at="2026-02-27T13:30:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(stop_fluid_order(store, **values))
 

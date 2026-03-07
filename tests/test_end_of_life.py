@@ -73,7 +73,7 @@ def death(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
         consent_at="2026-05-01T09:00:00Z",
         performed_at="2026-05-01T10:00:00Z",
         reason_category="terminal_illness",
-        **kw,
+        _overrides=kw,
     )
     return dict(record_euthanasia(store, **values))
 
@@ -93,7 +93,7 @@ def arrange(store: Store, record_id: int, **kw: Any) -> dict[str, Any]:
         arrangement_type="individual_cremation",
         provider_name="Peaceful Paws",
         arranged_at="2026-05-01T11:00:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(arrange_body_care(store, **values))
 
@@ -114,7 +114,7 @@ def send_condolence(
         channel="email",
         sent_by=clinic["nurse_id"],
         sent_at="2026-05-04T09:00:00Z",
-        **kw,
+        _overrides=kw,
     )
     return dict(record_condolence(store, **values))
 
