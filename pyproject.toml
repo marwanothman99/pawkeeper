@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "vetora"
-version = "0.44.0"
+version = "0.45.0"
 description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
 license = { text = "MIT" }
