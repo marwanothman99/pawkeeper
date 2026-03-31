@@ -8,7 +8,9 @@ import pytest
 from tests.conftest import ACTOR
 
 from vetora.cli import main
+from vetora.audit import list_audit_log
 from vetora.errors import InvalidStateError
+from vetora.results_operations import AuditEntry, Reminder, ReminderGeneration
 from vetora.reminders import generate_reminders, list_reminders, mark_reminder
 from vetora.scheduling import book_appointment
 from vetora.store import Store
@@ -26,10 +28,13 @@ def test_generate_collects_appointments_once(store: Store, clinic: dict[str, int
         reason="check",
     )
     first = generate_reminders(store, actor=ACTOR, on_date="2026-01-05", within_days=7)
+    assert set(first) == set(ReminderGeneration.__annotations__)
     assert first["created"] == 1
     second = generate_reminders(store, actor=ACTOR, on_date="2026-01-05", within_days=7)
     assert second == {"created": 0, "already_existing": 1, "on": "2026-01-05", "within_days": 7}
     pending = list_reminders(store)
+    assert set(pending[0]) == set(Reminder.__annotations__)
+    assert set(list_audit_log(store)[0]) == set(AuditEntry.__annotations__)
     assert pending[0]["kind"] == "appointment"
     assert pending[0]["owner_email"] == "ada@example.com"
     failed = mark_reminder(
