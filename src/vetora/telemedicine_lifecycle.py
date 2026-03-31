@@ -13,10 +13,9 @@ silently dropped.
 
 from __future__ import annotations
 
-from typing import Any
-
 from vetora.common import audit_status, now_iso, require_transition
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results_telemedicine import TeleConsult
 from vetora.store import Store
 from vetora.telemedicine import (
     STATUSES,
@@ -83,7 +82,7 @@ def transition_tele_consult(
     reason: str | None = None,
     follow_up_required: bool = False,
     meeting_ref: str | None = None,
-) -> dict[str, Any]:
+) -> TeleConsult:
     actor = require_actor(actor)
     require_choice(new_status, STATUSES, field="status")
     clean_outcome, clean_reason, clean_ref = _check_transition_inputs(

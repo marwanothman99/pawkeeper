@@ -10,6 +10,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     create_second_animal,
@@ -17,7 +18,7 @@ from conftest import (
     ok_cli_as,
     ok_json_as,
     run_cli_as,
-    seed_cli_clinic,
+    seeded_cli_db,
     table_names,
 )
 from vetora.branches import create_branch, deactivate_branch
@@ -62,16 +63,15 @@ def east(store: Store) -> dict[str, int]:
 
 
 def make(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "referring_vet_id": clinic["veterinarian_id"],
-        "specialty": "cardiology",
-        "urgency": "routine",
-        "reason": "heart murmur",
-        "clinical_summary": "Grade 3 murmur, bright, eating well",
-        "to_branch": "EAST",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        referring_vet_id=clinic["veterinarian_id"],
+        specialty="cardiology",
+        urgency="routine",
+        reason="heart murmur",
+        clinical_summary="Grade 3 murmur, bright, eating well",
+        to_branch="EAST",
+    )
     return create_referral(store, **{**values, **overrides})
 
 
@@ -101,15 +101,14 @@ def accepted(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str
 def east_appointment(
     store: Store, clinic: dict[str, int], east: dict[str, int], **overrides: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "veterinarian_id": east["vet_id"],
-        "room_id": east["room_id"],
-        "starts_at": "2026-01-07T10:00:00Z",
-        "duration_minutes": 30,
-        "reason": "cardiology referral",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        veterinarian_id=east["vet_id"],
+        room_id=east["room_id"],
+        starts_at="2026-01-07T10:00:00Z",
+        duration_minutes=30,
+        reason="cardiology referral",
+    )
     return book_appointment(store, **{**values, **overrides})
 
 
@@ -524,14 +523,13 @@ def test_migration_23_upgrades_a_schema_22_database(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     database_at_schema(path, 22).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {"referrals", "referral_documents", "referral_notes"} <= table_names(upgraded)
         assert health_report(upgraded)["counts"]["referrals"] == 0
 
 
 def test_referral_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     ok_cli_as(db, "manager", "branch", "add", "--code", "EAST", "--name", "Eastgate")
     ok_cli_as(
         db,

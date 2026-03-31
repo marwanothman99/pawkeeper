@@ -11,7 +11,7 @@ rows they claim against.
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec
+from vetora.quality_types import CheckSpec, branch_check, unscoped_check
 
 CHECKS: tuple[CheckSpec, ...] = (
     CheckSpec(
@@ -47,18 +47,16 @@ CHECKS: tuple[CheckSpec, ...] = (
             " ORDER BY entity_id"
         ),
     ),
-    CheckSpec(
-        code="invoice_discount_exceeds_subtotal",
-        severity="error",
-        entity="invoice",
-        description="Discount larger than the invoice subtotal",
-        sql=(
-            "SELECT id AS entity_id,"
-            " 'discount ' || discount_cents || 'c exceeds subtotal '"
-            " || subtotal_cents || 'c' AS detail, NULL AS branch_id"
-            " FROM invoice_totals WHERE discount_cents > subtotal_cents"
-            " AND :branch_id IS NULL ORDER BY id"
-        ),
+    unscoped_check(
+        "invoice_discount_exceeds_subtotal",
+        "error",
+        "invoice",
+        "Discount larger than the invoice subtotal",
+        "SELECT id AS entity_id,"
+        " 'discount ' || discount_cents || 'c exceeds subtotal '"
+        " || subtotal_cents || 'c' AS detail, NULL AS branch_id"
+        " FROM invoice_totals WHERE discount_cents > subtotal_cents",
+        order="id",
     ),
     CheckSpec(
         code="invoice_balance_negative",
@@ -89,31 +87,27 @@ CHECKS: tuple[CheckSpec, ...] = (
             " ORDER BY id"
         ),
     ),
-    CheckSpec(
-        code="invoice_draft_stale",
-        severity="info",
-        entity="invoice",
-        description="Draft invoices untouched for more than 30 days",
-        sql=(
-            "SELECT id AS entity_id,"
-            " 'draft since ' || created_at AS detail, NULL AS branch_id"
-            " FROM invoices WHERE status = 'draft' AND created_at < :draft_before"
-            " AND :branch_id IS NULL ORDER BY id"
-        ),
+    unscoped_check(
+        "invoice_draft_stale",
+        "info",
+        "invoice",
+        "Draft invoices untouched for more than 30 days",
+        "SELECT id AS entity_id,"
+        " 'draft since ' || created_at AS detail, NULL AS branch_id"
+        " FROM invoices WHERE status = 'draft' AND created_at < :draft_before",
+        order="id",
     ),
-    CheckSpec(
-        code="invoice_line_dangling_price_code",
-        severity="warning",
-        entity="invoice_line",
-        description="Invoice lines priced with a code missing from the price list",
-        sql=(
-            "SELECT l.id AS entity_id,"
-            " 'price code ' || l.price_code || ' is not on the price list' AS detail,"
-            " NULL AS branch_id FROM invoice_lines l"
-            " WHERE l.price_code IS NOT NULL AND NOT EXISTS"
-            " (SELECT 1 FROM price_items p WHERE p.code = l.price_code)"
-            " AND :branch_id IS NULL ORDER BY l.id"
-        ),
+    unscoped_check(
+        "invoice_line_dangling_price_code",
+        "warning",
+        "invoice_line",
+        "Invoice lines priced with a code missing from the price list",
+        "SELECT l.id AS entity_id,"
+        " 'price code ' || l.price_code || ' is not on the price list' AS detail,"
+        " NULL AS branch_id FROM invoice_lines l"
+        " WHERE l.price_code IS NOT NULL AND NOT EXISTS"
+        " (SELECT 1 FROM price_items p WHERE p.code = l.price_code)",
+        order="l.id",
     ),
     CheckSpec(
         code="claim_line_invoice_mismatch",
@@ -129,20 +123,18 @@ CHECKS: tuple[CheckSpec, ...] = (
             " WHERE cl.invoice_id != il.invoice_id AND :branch_id IS NULL ORDER BY cl.id"
         ),
     ),
-    CheckSpec(
-        code="claim_line_amount_exceeds_line",
-        severity="error",
-        entity="claim_line",
-        description="Claimed amount larger than the invoice line it claims",
-        sql=(
-            "SELECT cl.id AS entity_id,"
-            " 'claims ' || cl.amount_cents || 'c of a '"
-            " || (il.quantity * il.unit_cents) || 'c line' AS detail,"
-            " NULL AS branch_id FROM claim_lines cl"
-            " JOIN invoice_lines il ON il.id = cl.invoice_line_id"
-            " WHERE cl.amount_cents > il.quantity * il.unit_cents"
-            " AND :branch_id IS NULL ORDER BY cl.id"
-        ),
+    unscoped_check(
+        "claim_line_amount_exceeds_line",
+        "error",
+        "claim_line",
+        "Claimed amount larger than the invoice line it claims",
+        "SELECT cl.id AS entity_id,"
+        " 'claims ' || cl.amount_cents || 'c of a '"
+        " || (il.quantity * il.unit_cents) || 'c line' AS detail,"
+        " NULL AS branch_id FROM claim_lines cl"
+        " JOIN invoice_lines il ON il.id = cl.invoice_line_id"
+        " WHERE cl.amount_cents > il.quantity * il.unit_cents",
+        order="cl.id",
     ),
     CheckSpec(
         code="claim_policy_animal_mismatch",
@@ -158,31 +150,29 @@ CHECKS: tuple[CheckSpec, ...] = (
             " WHERE v.animal_id != p.animal_id AND :branch_id IS NULL ORDER BY c.id"
         ),
     ),
-    CheckSpec(
-        code="claim_totals_mismatch",
-        severity="error",
-        entity="claim",
-        description="Claim totals disagree with its lines or each other",
-        sql=(
-            "SELECT c.id AS entity_id,"
-            " 'claimed ' || c.claimed_cents || 'c but lines sum to '"
-            " || COALESCE(SUM(cl.amount_cents), 0) || 'c' AS detail,"
-            " NULL AS branch_id FROM claims c"
-            " LEFT JOIN claim_lines cl ON cl.claim_id = c.id"
-            " WHERE :branch_id IS NULL"
-            " GROUP BY c.id, c.claimed_cents"
-            " HAVING c.claimed_cents != COALESCE(SUM(cl.amount_cents), 0)"
-            " UNION ALL"
-            " SELECT id, 'eligible ' || eligible_cents || 'c exceeds claimed '"
-            " || claimed_cents || 'c', NULL FROM claims"
-            " WHERE eligible_cents > claimed_cents AND :branch_id IS NULL"
-            " UNION ALL"
-            " SELECT id, 'approved ' || approved_cents || 'c exceeds eligible '"
-            " || eligible_cents || 'c', NULL FROM claims"
-            " WHERE approved_cents IS NOT NULL AND approved_cents > eligible_cents"
-            " AND status IN ('approved', 'partially_approved', 'paid', 'closed')"
-            " AND :branch_id IS NULL ORDER BY entity_id"
-        ),
+    unscoped_check(
+        "claim_totals_mismatch",
+        "error",
+        "claim",
+        "Claim totals disagree with its lines or each other",
+        "SELECT c.id AS entity_id,"
+        " 'claimed ' || c.claimed_cents || 'c but lines sum to '"
+        " || COALESCE(SUM(cl.amount_cents), 0) || 'c' AS detail,"
+        " NULL AS branch_id FROM claims c"
+        " LEFT JOIN claim_lines cl ON cl.claim_id = c.id"
+        " WHERE :branch_id IS NULL"
+        " GROUP BY c.id, c.claimed_cents"
+        " HAVING c.claimed_cents != COALESCE(SUM(cl.amount_cents), 0)"
+        " UNION ALL"
+        " SELECT id, 'eligible ' || eligible_cents || 'c exceeds claimed '"
+        " || claimed_cents || 'c', NULL FROM claims"
+        " WHERE eligible_cents > claimed_cents AND :branch_id IS NULL"
+        " UNION ALL"
+        " SELECT id, 'approved ' || approved_cents || 'c exceeds eligible '"
+        " || eligible_cents || 'c', NULL FROM claims"
+        " WHERE approved_cents IS NOT NULL AND approved_cents > eligible_cents"
+        " AND status IN ('approved', 'partially_approved', 'paid', 'closed')",
+        order="entity_id",
     ),
     CheckSpec(
         code="claim_payout_invoice_mismatch",
@@ -213,32 +203,76 @@ CHECKS: tuple[CheckSpec, ...] = (
             " HAVING SUM(cp.amount_cents) > c.approved_cents ORDER BY c.id"
         ),
     ),
-    CheckSpec(
-        code="claim_submitted_ageing",
-        severity="warning",
-        entity="claim",
-        description="Submitted claims awaiting a decision past the ageing threshold",
-        sql=(
-            "SELECT id AS entity_id,"
-            " 'submitted ' || submitted_at || ' still ' || status AS detail,"
-            " NULL AS branch_id FROM claims"
-            " WHERE status IN ('submitted', 'under_review')"
-            " AND submitted_at IS NOT NULL AND submitted_at < :claim_before"
-            " AND :branch_id IS NULL ORDER BY id"
-        ),
+    unscoped_check(
+        "claim_submitted_ageing",
+        "warning",
+        "claim",
+        "Submitted claims awaiting a decision past the ageing threshold",
+        "SELECT id AS entity_id,"
+        " 'submitted ' || submitted_at || ' still ' || status AS detail,"
+        " NULL AS branch_id FROM claims"
+        " WHERE status IN ('submitted', 'under_review')"
+        " AND submitted_at IS NOT NULL AND submitted_at < :claim_before",
+        order="id",
     ),
-    CheckSpec(
-        code="policy_active_past_end",
-        severity="warning",
-        entity="policy",
-        description="Policies still active after their end date",
+    unscoped_check(
+        "policy_active_past_end",
+        "warning",
+        "policy",
+        "Policies still active after their end date",
+        "SELECT id AS entity_id,"
+        " 'policy ' || policy_number || ' ended ' || ends_on"
+        " || ' but is still active' AS detail, NULL AS branch_id"
+        " FROM policies WHERE status = 'active' AND ends_on < :today",
+        order="id",
         repairable=True,
-        sql=(
-            "SELECT id AS entity_id,"
-            " 'policy ' || policy_number || ' ended ' || ends_on"
-            " || ' but is still active' AS detail, NULL AS branch_id"
-            " FROM policies WHERE status = 'active' AND ends_on < :today"
-            " AND :branch_id IS NULL ORDER BY id"
-        ),
+    ),
+    branch_check(
+        "estimate_sent_expired",
+        "warning",
+        "estimate",
+        "Sent estimates past their validity still open",
+        "SELECT id AS entity_id, 'sent estimate valid until ' || valid_until"
+        " || ' is still open' AS detail, branch_id FROM estimates"
+        " WHERE status = 'sent' AND valid_until < :today",
+    ),
+    branch_check(
+        "estimate_accepted_without_consent",
+        "error",
+        "estimate",
+        "Accepted estimates with no recorded client consent",
+        "SELECT e.id AS entity_id, 'accepted estimate has no consent record'"
+        " AS detail, e.branch_id AS branch_id FROM estimates e"
+        " WHERE e.status = 'accepted' AND NOT EXISTS"
+        " (SELECT 1 FROM estimate_consents c WHERE c.estimate_id = e.id)",
+    ),
+    branch_check(
+        "estimate_accepted_not_converted",
+        "info",
+        "estimate",
+        "Accepted estimates not converted to an invoice within 14 days",
+        "SELECT id AS entity_id, 'accepted ' || decided_at || ' not yet invoiced'"
+        " AS detail, branch_id FROM estimates WHERE status = 'accepted'"
+        " AND converted_invoice_id IS NULL AND decided_at IS NOT NULL"
+        " AND decided_at < :estimate_before",
+    ),
+    branch_check(
+        "estimate_deposit_overpaid",
+        "error",
+        "estimate",
+        "Deposit paid beyond the deposit due",
+        "SELECT id AS entity_id, 'deposit paid ' || deposit_paid_cents"
+        " || 'c of due ' || deposit_due_cents || 'c' AS detail, branch_id"
+        " FROM estimate_totals WHERE deposit_paid_cents > deposit_due_cents",
+    ),
+    branch_check(
+        "estimate_discount_exceeds_subtotal",
+        "error",
+        "estimate",
+        "Sent estimates whose discount exceeds the subtotal",
+        "SELECT id AS entity_id, 'discount ' || discount_cents"
+        " || 'c exceeds subtotal ' || subtotal_cents || 'c' AS detail,"
+        " branch_id FROM estimate_totals WHERE status != 'draft'"
+        " AND discount_cents > subtotal_cents",
     ),
 )

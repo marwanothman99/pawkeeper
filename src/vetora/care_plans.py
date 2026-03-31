@@ -16,7 +16,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     apply_transition,
     audit_now,
-    fetch_limited,
+    fetch_filtered,
     fetch_result,
     fetch_results,
     insert_row,
@@ -25,7 +25,7 @@ from vetora.common import (
     result_getter,
 )
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.prices import require_active_price_item
+from vetora.prices import active_price_code
 from vetora.registry import get_animal
 from vetora.results import (
     CarePlan,
@@ -87,10 +87,7 @@ def create_care_plan(
     clean_notes = optional_text(notes, field="notes", max_length=1000)
     with store.transaction():
         get_animal(store, animal_id)
-        clean_code = None
-        if price_code is not None:
-            item = require_active_price_item(store, price_code)
-            clean_code = item["code"]
+        clean_code = active_price_code(store, price_code)
         plan_id = insert_row(
             store,
             "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"
@@ -130,15 +127,17 @@ def list_care_plans(
         if due_on_or_before
         else None
     )
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (? IS NULL OR p.animal_id = ?)"
-        " AND (? IS NULL OR p.status = ?)"
-        " AND (? IS NULL OR p.next_due_on <= ?)"
-        " ORDER BY p.next_due_on, p.id",
-        (animal_id, animal_id, status, status, cutoff, cutoff),
-        care_plan_from_row,
-        limit,
+        _SELECT,
+        {
+            "animal_id": ("p.animal_id = :animal_id", animal_id),
+            "status": ("p.status = :status", status),
+            "cutoff": ("p.next_due_on <= :cutoff", cutoff),
+        },
+        order="p.next_due_on, p.id",
+        convert=care_plan_from_row,
+        limit=limit,
     )
 
 

@@ -381,6 +381,19 @@ ENTITY_QUERIES: dict[str, str] = {
     " channel, requested_at, quantity_requested, status, decided_by,"
     " decided_at, decision_reason, dispensing_event_id, notes,"
     " created_by, created_at FROM refill_requests ORDER BY id",
+    "estimates": "SELECT id, animal_id, branch_id, title, status,"
+    " valid_until, discount_cents, tax_rate_bps, deposit_cents,"
+    " deposit_percent_bps, deposit_paid_cents, deposit_method,"
+    " deposit_reference, deposit_paid_at, sent_at, decided_at,"
+    " decline_reason, superseded_by_id, converted_invoice_id,"
+    " converted_at, notes, created_by, created_at"
+    " FROM estimates ORDER BY id",
+    "estimate_lines": "SELECT id, estimate_id, price_code, medicine_id,"
+    " description, quantity, unit_cents, created_at"
+    " FROM estimate_lines ORDER BY id",
+    "estimate_consents": "SELECT id, estimate_id, accepted_by, channel,"
+    " recorded_by, recorded_at, consent_text_version, consent_text,"
+    " consent_hash, notes FROM estimate_consents ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

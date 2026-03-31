@@ -304,7 +304,13 @@ mode `report` is veterinarian-only and `communicate`
 veterinarian-or-nurse (admin aside); the other mutations are open
 to any registered actor and the lists/summaries are reads. Open
 studies block branch deactivation. Studies, reports and
-measurements export for the record only.
+measurements export for the record only. `document` renders the deterministic
+client-facing text - lines, totals, deposit state and the consent
+snapshot with its hash - from the stored rows, so the copy a client
+consented to reproduces exactly. `pipeline` counts estimates and
+their money by effective status (draft, sent, expired, accepted,
+declined, superseded - zeroes included), with converted counts and
+deposit balances per stage, optionally for one branch.
 
 ## triage / critical-care
 
@@ -1586,6 +1592,84 @@ aside); `refill-request` is open to any registered actor and the
 lists/summaries are reads. Unexpired active prescriptions block
 branch deactivation. Prescriptions, dispensing events, batch lines
 and refill requests export for the record only.
+
+## estimate
+
+```text
+vetora estimate create --animal-id ID --title TEXT
+                       --valid-until YYYY-MM-DD [--branch CODE]
+                       [--discount AMOUNT] [--tax-rate-bps N]
+                       [--deposit AMOUNT | --deposit-percent-bps N]
+                       [--notes TEXT]
+vetora estimate list [--animal-id ID] [--owner-id ID] [--branch CODE]
+                     [--status draft|sent|accepted|declined|superseded|expired]
+                     [--created-by NAME] [--limit N]
+vetora estimate show ID
+vetora estimate document ID
+vetora estimate add-line ID [--description TEXT] [--price-code CODE]
+                            [--medicine-sku SKU] [--quantity N]
+                            [--unit-price AMOUNT]
+vetora estimate remove-line ID --line-id ID
+vetora estimate update ID [--title TEXT] [--valid-until YYYY-MM-DD]
+                          [--discount AMOUNT] [--tax-rate-bps N]
+                          [--deposit AMOUNT | --deposit-percent-bps N]
+                          [--clear-deposit] [--notes TEXT]
+vetora estimate send ID [--sent-at ISO8601]
+vetora estimate consent ID --accepted-by TEXT
+                           --channel in_person|phone|email|portal
+                           [--recorded-at ISO8601] [--consent-text TEXT]
+                           [--consent-text-version TEXT] [--notes TEXT]
+vetora estimate accept ID [--decided-at ISO8601]
+vetora estimate decline ID --reason TEXT [--decided-at ISO8601]
+vetora estimate revise ID [--title TEXT] [--valid-until YYYY-MM-DD]
+                          [--notes TEXT]
+vetora estimate convert ID [--converted-at ISO8601]
+vetora estimate deposit ID --amount AMOUNT
+                           --method cash|card|transfer|other
+                           [--reference TEXT] [--paid-at ISO8601]
+vetora estimate expiring [--as-of YYYY-MM-DD] [--within-days N]
+                         [--branch CODE] [--limit N]
+vetora estimate variance [--branch CODE] [--limit N]
+vetora estimate pipeline [--branch CODE]
+vetora estimate branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora estimate creator-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+```
+
+An estimate prices one animal's proposed treatment at one branch;
+the client is derived from the animal. Money is integer cents with
+the invoice conventions: a discount and a tax rate in basis points
+on the subtotal, totals derived in SQL by the `estimate_totals`
+view. A deposit is a fixed amount or a percentage of the total in
+basis points, never both, and deposit payments are recorded against
+the estimate itself (capped at the deposit due) because no invoice
+exists yet to pay against; they do not move onto the invoice at
+conversion, and `variance` names them beside the invoice actuals.
+Lines price like invoice lines (a price code snapshots the list
+price, or description plus unit price) or reference a medicine by
+SKU, whose name defaults the description while the unit price is
+still named. Lines and terms change only in draft (`add-line`,
+`remove-line`, `update`); `send` freezes them, and `revise`
+supersedes a draft or sent estimate with a new draft copy - the
+original keeps its history and points at its replacement. A sent
+estimate past `--valid-until` reads `expired` (derived, never
+stored). `consent` records the client's agreement - who, which
+channel, and the exact consent text (standard wording naming the
+estimate, animal, total and validity, or `--consent-text`) with its
+version and SHA-256 hash, one per estimate and only within
+validity. `accept` requires that consent and a decision date within
+validity; `decline` requires a reason and refuses once consent is
+recorded. `convert` creates the draft invoice through the billing
+path, copying every line at its estimated price in one transaction,
+exactly once. `expiring` lists sent estimates ending within
+`--within-days` (default 7) of `--as-of`; the summaries report
+decided counts and acceptance rate (accepted over decided, `null`
+when nothing is decided) per branch and per creator over an
+optional creation period, zeroes included. A deceased animal
+refuses a new estimate, and open estimates block branch
+deactivation. In strict mode `deposit` is cashier-or-manager
+(admin aside); the other mutations are open to any registered actor
+and the lists/reports are reads. Estimates, lines and consents
+export for the record only.
 
 ## supplier
 

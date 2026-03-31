@@ -14,6 +14,7 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
+    fetch_filtered,
     fetch_limited,
     fetch_results,
     result_getter,
@@ -196,12 +197,13 @@ def require_living_animal(store: Store, animal_id: int, *, what: str) -> None:
 def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100) -> list[Animal]:
     if owner_id is not None:
         require_positive_id(owner_id, field="owner id")
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _ANIMAL_SELECT + " WHERE (? IS NULL OR a.owner_id = ?) ORDER BY a.name, a.id",
-        (owner_id, owner_id),
-        animal_from_row,
-        limit,
+        _ANIMAL_SELECT,
+        {"owner_id": ("a.owner_id = :owner_id", owner_id)},
+        order="a.name, a.id",
+        convert=animal_from_row,
+        limit=limit,
     )
 
 

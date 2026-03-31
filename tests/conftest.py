@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.cli import main as cli_main
 from vetora.clinical import open_visit
 from vetora.errors import ValidationError
@@ -40,6 +41,16 @@ STAFF_ADD = (
 def merged(values: dict[str, object], overrides: dict[str, object]) -> dict[str, object]:
     """A test helper's default arguments with its overrides applied."""
     return {**values, **overrides}
+
+
+def actor_values(_overrides: dict[str, object] | None = None, **extra: object) -> dict[str, object]:
+    """A test helper's default arguments, acted by the fixture actor.
+
+    ``_overrides`` wins over the defaults, as ``{**defaults,
+    **overrides}`` did, without duplicate-keyword errors when an
+    override replaces a default.
+    """
+    return {"actor": ACTOR, **extra, **(_overrides or {})}
 
 
 @pytest.fixture()
@@ -84,6 +95,23 @@ def clinic(store: Store) -> dict[str, int]:
         "nurse_id": nurse["id"],
         "room_id": room["id"],
     }
+
+
+def issued_invoice(
+    store: Store, owner_id: int, lines: list[tuple[str, str]], *, creator: str = ACTOR
+) -> int:
+    """An issued invoice for an owner, one line per (description, price)."""
+    invoice = create_invoice(store, actor=creator, owner_id=owner_id)
+    for description, price in lines:
+        add_invoice_line(
+            store,
+            actor=creator,
+            invoice_id=invoice["id"],
+            description=description,
+            unit_price=price,
+        )
+    issue_invoice(store, actor="manager", invoice_id=invoice["id"])
+    return invoice["id"]
 
 
 def book_clinic_appointment(
@@ -236,6 +264,20 @@ def seed_cli_clinic(db: Path, *, animal_weight_grams: int | None = None) -> None
         animal += ["--weight-grams", str(animal_weight_grams)]
     ok_cli_as(db, ACTOR, *animal)
     ok_cli_as(db, ACTOR, *STAFF_ADD)
+
+
+def initialized_cli_db(tmp_path: Path, *, actor: str = ACTOR) -> Path:
+    """A fresh clinic database path, initialised through the real CLI."""
+    db = tmp_path / "clinic.db"
+    ok_cli_as(db, actor, "init")
+    return db
+
+
+def seeded_cli_db(tmp_path: Path, *, animal_weight_grams: int | None = None) -> Path:
+    """A fresh clinic database path, seeded through the real CLI."""
+    db = tmp_path / "clinic.db"
+    seed_cli_clinic(db, animal_weight_grams=animal_weight_grams)
+    return db
 
 
 def database_at_schema(path: Path, version: int) -> sqlite3.Connection:

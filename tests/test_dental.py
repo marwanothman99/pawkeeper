@@ -9,6 +9,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     advance_surgery,
     assert_export_only,
     complete_surgery_checklist,
@@ -18,8 +19,8 @@ from conftest import (
     err_cli_as,
     ok_json_as,
     schedule_surgery_case,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.clinical import open_visit
@@ -55,14 +56,13 @@ from vetora.surgery_lifecycle import discharge_case
 
 
 def make_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    chart_values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "examined_by": clinic["veterinarian_id"],
-        "examined_on": "2026-02-01",
-        "overall_grade": 2,
-        **overrides,
-    }
+    chart_values = actor_values(
+        overrides,
+        animal_id=clinic["animal_id"],
+        examined_by=clinic["veterinarian_id"],
+        examined_on="2026-02-01",
+        overall_grade=2,
+    )
     return dict(create_dental_chart(store, **chart_values))
 
 
@@ -82,13 +82,12 @@ def chart_finding(
 
 
 def make_treatment(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    treatment_values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "procedure": "scale",
-        "planned_on": "2026-02-10",
-        **overrides,
-    }
+    treatment_values = actor_values(
+        overrides,
+        animal_id=clinic["animal_id"],
+        procedure="scale",
+        planned_on="2026-02-10",
+    )
     return dict(plan_dental_treatment(store, **treatment_values))
 
 
@@ -359,8 +358,7 @@ def test_result_keys_export_and_health(
 
 
 def test_dental_cli_json_and_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(*argv: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *argv)
@@ -453,7 +451,7 @@ def test_migration_27_upgrades_a_schema_26_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 26)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {"dental_charts", "dental_treatments", "tooth_findings"} <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
         assert owner[0] == "Ada"

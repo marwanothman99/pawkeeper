@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from vetora.common import bool_fields, fetch_dicts, now_iso
 from vetora.errors import ValidationError
 from vetora.registry import get_owner
+from vetora.results_communications import OwnerPreferences
 from vetora.store import Store
 from vetora.validation import require_actor, require_choice
 
@@ -45,23 +46,29 @@ _PREFERENCE_SELECT = (
 )
 
 
-def get_owner_preferences(store: Store, owner_id: int) -> dict[str, Any]:
+def get_owner_preferences(store: Store, owner_id: int) -> OwnerPreferences:
     owner = get_owner(store, owner_id)
     rows = fetch_dicts(store, _PREFERENCE_SELECT + " WHERE owner_id = ?", (owner_id,))
     if not rows:
-        return {
-            "owner_id": owner_id,
+        return cast(
+            OwnerPreferences,
+            {
+                "owner_id": owner_id,
+                "owner_name": owner["full_name"],
+                **DEFAULT_PREFERENCES,
+                "updated_by": None,
+                "updated_at": None,
+                "is_default": True,
+            },
+        )
+    return cast(
+        OwnerPreferences,
+        {
+            **bool_fields(rows[0], *_BOOL_FIELDS),
             "owner_name": owner["full_name"],
-            **DEFAULT_PREFERENCES,
-            "updated_by": None,
-            "updated_at": None,
-            "is_default": True,
-        }
-    return {
-        **bool_fields(rows[0], *_BOOL_FIELDS),
-        "owner_name": owner["full_name"],
-        "is_default": False,
-    }
+            "is_default": False,
+        },
+    )
 
 
 def _quiet_minutes(value: str, *, field: str) -> int:
@@ -72,7 +79,7 @@ def _quiet_minutes(value: str, *, field: str) -> int:
 
 
 def _merged_quiet(
-    current: dict[str, Any], start: str | None, end: str | None, clear: bool
+    current: OwnerPreferences, start: str | None, end: str | None, clear: bool
 ) -> tuple[str | None, str | None]:
     if clear:
         if start is not None or end is not None:
@@ -102,7 +109,7 @@ def set_owner_preferences(
     quiet_hours_start: str | None = None,
     quiet_hours_end: str | None = None,
     clear_quiet_hours: bool = False,
-) -> dict[str, Any]:
+) -> OwnerPreferences:
     """Merge the stated fields over the current (or default) row."""
     actor = require_actor(actor)
     require_choice(preferred_channel, PREFERRED_CHANNELS, field="preferred channel")
@@ -119,8 +126,8 @@ def set_owner_preferences(
     with store.transaction():
         current = get_owner_preferences(store, owner_id)
         quiet = _merged_quiet(current, quiet_hours_start, quiet_hours_end, clear_quiet_hours)
-        merged = {
-            **{field: current[field] for field in DEFAULT_PREFERENCES},
+        merged: dict[str, Any] = {
+            **{field: cast(dict[str, Any], current)[field] for field in DEFAULT_PREFERENCES},
             **{k: v for k, v in toggles.items() if v is not None},
             "quiet_hours_start": quiet[0],
             "quiet_hours_end": quiet[1],
@@ -163,17 +170,17 @@ def set_owner_preferences(
     return get_owner_preferences(store, owner_id)
 
 
-def _quiet_window(preferences: dict[str, Any]) -> tuple[int, int] | None:
+def _quiet_window(preferences: OwnerPreferences) -> tuple[int, int] | None:
     start, end = preferences["quiet_hours_start"], preferences["quiet_hours_end"]
     if start is None or end is None:
         return None
     return (
-        _quiet_minutes(str(start), field="quiet hours start"),
-        _quiet_minutes(str(end), field="quiet hours end"),
+        _quiet_minutes(start, field="quiet hours start"),
+        _quiet_minutes(end, field="quiet hours end"),
     )
 
 
-def in_quiet_hours(preferences: dict[str, Any], moment: datetime) -> bool:
+def in_quiet_hours(preferences: OwnerPreferences, moment: datetime) -> bool:
     """Half-open UTC window; start after end means it runs overnight."""
     window = _quiet_window(preferences)
     if window is None:
@@ -185,7 +192,7 @@ def in_quiet_hours(preferences: dict[str, Any], moment: datetime) -> bool:
     return minute >= start or minute < end
 
 
-def quiet_hours_end(preferences: dict[str, Any], moment: datetime) -> datetime | None:
+def quiet_hours_end(preferences: OwnerPreferences, moment: datetime) -> datetime | None:
     window = _quiet_window(preferences)
     if window is None or not in_quiet_hours(preferences, moment):
         return None

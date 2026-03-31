@@ -9,23 +9,21 @@ key can guard.
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec
+from vetora.quality_types import CheckSpec, branch_check
 
 CHECKS: tuple[CheckSpec, ...] = (
-    CheckSpec(
-        code="boarding_past_checkout_active",
-        severity="warning",
-        entity="boarding_stay",
-        description="Boarding stays still active after their checkout time",
-        branch_scoped=True,
-        sql=(
-            "SELECT b.id AS entity_id,"
-            " 'stay ' || b.status || ' past checkout ' || b.ends_at AS detail,"
-            " k.branch_id AS branch_id FROM boarding_stays b"
-            " JOIN kennels k ON k.id = b.kennel_id"
-            " WHERE b.status IN ('reserved', 'checked_in') AND b.ends_at < :now"
-            " AND (:branch_id IS NULL OR k.branch_id = :branch_id) ORDER BY b.id"
-        ),
+    branch_check(
+        "boarding_past_checkout_active",
+        "warning",
+        "boarding_stay",
+        "Boarding stays still active after their checkout time",
+        "SELECT b.id AS entity_id,"
+        " 'stay ' || b.status || ' past checkout ' || b.ends_at AS detail,"
+        " k.branch_id AS branch_id FROM boarding_stays b"
+        " JOIN kennels k ON k.id = b.kennel_id"
+        " WHERE b.status IN ('reserved', 'checked_in') AND b.ends_at < :now",
+        branch_column="k.branch_id",
+        order="b.id",
     ),
     CheckSpec(
         code="boarding_kennel_over_capacity",
@@ -49,19 +47,17 @@ CHECKS: tuple[CheckSpec, ...] = (
             " ORDER BY b.id"
         ),
     ),
-    CheckSpec(
-        code="rota_shift_published_past",
-        severity="info",
-        entity="shift",
-        description="Published shifts in the past never marked completed",
-        branch_scoped=True,
-        sql=(
-            "SELECT id AS entity_id,"
-            " 'published shift ended ' || ends_at || ' not completed' AS detail,"
-            " branch_id FROM shifts"
-            " WHERE status = 'published' AND ends_at < :now"
-            " AND (:branch_id IS NULL OR branch_id = :branch_id) ORDER BY id"
-        ),
+    branch_check(
+        "rota_shift_published_past",
+        "info",
+        "shift",
+        "Published shifts in the past never marked completed",
+        "SELECT id AS entity_id,"
+        " 'published shift ended ' || ends_at || ' not completed' AS detail,"
+        " branch_id FROM shifts"
+        " WHERE status = 'published' AND ends_at < :now",
+        branch_column="branch_id",
+        order="id",
     ),
     CheckSpec(
         code="shift_overlap_same_staff",

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, book_clinic_appointment, merged
+from tests.conftest import ACTOR, actor_values, book_clinic_appointment, merged
 
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.scheduling import change_status, reschedule_appointment
@@ -23,13 +23,12 @@ def book(store: Store, clinic: dict[str, int], starts_at: str) -> dict[str, obje
 
 def entry_for(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:
     """A waiting entry for the fixture animal, 09:00-12:00 unless overridden."""
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "earliest_at": "2026-01-05T09:00:00Z",
-        "latest_at": "2026-01-05T12:00:00Z",
-        "reason": "check",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        earliest_at="2026-01-05T09:00:00Z",
+        latest_at="2026-01-05T12:00:00Z",
+        reason="check",
+    )
     return add_waitlist_entry(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 

@@ -8,6 +8,7 @@ import string
 from pathlib import Path
 
 import pytest
+from tests.conftest import initialized_cli_db
 
 from vetora.cli import main
 from vetora.errors import ValidationError
@@ -57,8 +58,7 @@ def test_email_validation_never_crashes_on_garbage() -> None:
 def test_cli_garbage_input_exits_2_without_traceback(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    assert main(["--db", str(db), "init"]) == 0
+    db = initialized_cli_db(tmp_path)
     capsys.readouterr()
     rng = random.Random(SEED + 4)  # noqa: S311 - seeded test data
     for _ in range(60):

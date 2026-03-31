@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, merged, ok_json_as, raw_sql, run_cli_as
+from tests.conftest import ACTOR, actor_values, merged, ok_json_as, raw_sql, run_cli_as
 
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
@@ -34,24 +34,22 @@ SLOT = {"starts_at": "2026-02-02T09:00:00Z", "ends_at": "2026-02-02T10:00:00Z"}
 
 
 def make_area(store: Store, **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "name": "Salon",
-        "kind": "grooming",
-        "capacity": 2,
-    }
+    values = actor_values(
+        name="Salon",
+        kind="grooming",
+        capacity=2,
+    )
     return create_service_area(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def make_package(store: Store, **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "code": "GROOM5",
-        "name": "Five grooms",
-        "kind": "grooming",
-        "sessions_total": 5,
-        "validity_days": 90,
-    }
+    values = actor_values(
+        code="GROOM5",
+        name="Five grooms",
+        kind="grooming",
+        sessions_total=5,
+        validity_days=90,
+    )
     return create_service_package(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
@@ -61,12 +59,11 @@ def another_dog(store: Store, clinic: dict[str, int], name: str, weight: int | N
 
 
 def buy(store: Store, animal_id: int, **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": animal_id,
-        "package_code": "GROOM5",
-        "purchased_on": "2026-02-01",
-    }
+    values = actor_values(
+        animal_id=animal_id,
+        package_code="GROOM5",
+        purchased_on="2026-02-01",
+    )
     return buy_package(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 

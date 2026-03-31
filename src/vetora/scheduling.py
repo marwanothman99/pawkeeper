@@ -25,7 +25,7 @@ from vetora.branches import branch_filter_id, require_same_branch, resolve_branc
 from vetora.common import (
     audit_now,
     audit_status,
-    fetch_limited,
+    fetch_filtered,
     insert_row,
     require_transition,
     result_getter,
@@ -160,26 +160,19 @@ def list_appointments(
         day_start = format_instant(start)
         day_end = format_instant(start + timedelta(days=1))
     branch_id = branch_filter_id(store, branch)
-    return fetch_limited(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (? IS NULL OR ap.status = ?)"
-        " AND (? IS NULL OR ap.veterinarian_id = ?)"
-        " AND (? IS NULL OR r.branch_id = ?)"
-        " AND (? IS NULL OR (ap.starts_at >= ? AND ap.starts_at < ?))"
-        " ORDER BY ap.starts_at, ap.id",
-        (
-            status,
-            status,
-            veterinarian_id,
-            veterinarian_id,
-            branch_id,
-            branch_id,
-            day_start,
-            day_start,
-            day_end,
-        ),
-        appointment_from_row,
-        limit,
+        _SELECT,
+        {
+            "status": ("ap.status = :status", status),
+            "veterinarian_id": ("ap.veterinarian_id = :veterinarian_id", veterinarian_id),
+            "branch_id": ("r.branch_id = :branch_id", branch_id),
+            "day_start": ("ap.starts_at >= :day_start AND ap.starts_at < :day_end", day_start),
+        },
+        order="ap.starts_at, ap.id",
+        convert=appointment_from_row,
+        limit=limit,
+        params={"day_end": day_end},
     )
 
 

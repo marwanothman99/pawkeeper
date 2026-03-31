@@ -5,6 +5,67 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-22
+
+### Added
+
+- Treatment estimates and client consent (schema 39): an estimate
+  prices one animal's proposed treatment at one branch (the client
+  is derived from the animal), valid until a named date, carrying
+  the invoice money conventions - integer cents, a discount and a
+  tax rate in basis points - with subtotal, tax, total and deposit
+  due (a fixed amount or a percentage of the total, never both)
+  derived in SQL by the `estimate_totals` view, never stored.
+  Lines price from the price list, a named unit price, or a
+  catalogued medicine by SKU. Lines and terms are editable only in
+  draft; `send` freezes them and a sent estimate past validity
+  reads `expired` (derived, never stored). Changing a sent estimate
+  means `revise`, which supersedes it with a new draft copy and
+  keeps what the client was shown.
+- Client consent is recorded once per estimate, only while sent and
+  within validity: who accepted, over which channel
+  (`in_person|phone|email|portal`), and the exact consent text
+  snapshotted with its version and SHA-256 hash. `accept` requires
+  that consent and a decision date within validity; `decline`
+  requires a reason and refuses once consent is recorded.
+  `convert` creates the draft invoice through the billing path,
+  copying every line at its estimated price in one transaction,
+  exactly once, so the invoice total equals the estimate total.
+- Deposit payments are recorded against the estimate itself,
+  capped at the deposit due, with due/paid/balance/status derived;
+  they do not move onto the invoice at conversion, and `variance`
+  pairs each converted estimate with its invoice actuals (deposit
+  paid named beside them). `expiring` lists sent estimates nearing
+  validity, `pipeline` counts estimates and money by effective
+  status with zeroes included, and the branch/creator summaries
+  report acceptance rates (accepted over decided, `null` when
+  nothing is decided) with zeroes included. `document` renders the
+  deterministic client-facing text - lines, totals, deposit state
+  and the consent snapshot with its hash. A deceased animal
+  refuses a new estimate, open estimates block branch
+  deactivation, and in strict mode `deposit` is cashier-or-manager.
+  Estimates, lines and consents export for the record only, health
+  counts them, and quality checks flag sent estimates past
+  validity, accepted estimates without consent or long
+  unconverted, overpaid deposits and discounts beyond the
+  subtotal.
+
+### Changed
+
+- Consolidation: shared consent-move guard and charge-line pricing
+  with communications/telemedicine and billing; a shared estimate
+  insert for creation and revision; shared money-totals and
+  deposit result bases; one money-movement insert for payments,
+  credits and refunds; list functions on the shared filtered-fetch
+  helper; branch-scoped and unscoped quality-check builders
+  appending the branch clause and ordering once; typed
+  `TypedDict` results for communications, telemedicine and
+  referrals, deleting their `dict[str, Any]` shapes; and shared
+  test helpers for seeded/initialised CLI databases, actor
+  defaults with overrides, and issued invoices. Invoice results
+  now also carry the formatted `discount` twin beside
+  `discount_cents`, like every other money key.
+
 ## [0.44.0] - 2026-12-22
 
 ### Added

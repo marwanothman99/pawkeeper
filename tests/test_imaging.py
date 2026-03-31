@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from tests.conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     database_at_schema,
@@ -42,16 +43,15 @@ REQUESTED = "2026-01-05T09:00:00Z"
 
 
 def request(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "modality": "radiography",
-        "body_region": "thorax",
-        "indication": "persistent cough",
-        "requested_by": clinic["veterinarian_id"],
-        "requested_at": REQUESTED,
-        "fee": "120.00",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        modality="radiography",
+        body_region="thorax",
+        indication="persistent cough",
+        requested_by=clinic["veterinarian_id"],
+        requested_at=REQUESTED,
+        fee="120.00",
+    )
     return imaging.request_study(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
@@ -69,39 +69,36 @@ def performed(store: Store, clinic: dict[str, int], **overrides: object) -> dict
 def report(
     store: Store, clinic: dict[str, int], study_id: int, **overrides: object
 ) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "study_id": study_id,
-        "reporter_id": clinic["veterinarian_id"],
-        "findings": "soft tissue mass, left caudal lobe",
-        "impression": "neoplasia cannot be excluded",
-        "reported_at": "2026-01-05T15:00:00Z",
-    }
+    values = actor_values(
+        study_id=study_id,
+        reporter_id=clinic["veterinarian_id"],
+        findings="soft tissue mass, left caudal lobe",
+        impression="neoplasia cannot be excluded",
+        reported_at="2026-01-05T15:00:00Z",
+    )
     return imaging_reports.report_study(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def measure(
     store: Store, clinic: dict[str, int], study_id: int, **overrides: object
 ) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "study_id": study_id,
-        "label": "mass diameter",
-        "value": 31.5,
-        "unit": "mm",
-        "recorded_by": clinic["nurse_id"],
-        "recorded_at": "2026-01-05T11:30:00Z",
-    }
+    values = actor_values(
+        study_id=study_id,
+        label="mass diameter",
+        value=31.5,
+        unit="mm",
+        recorded_by=clinic["nurse_id"],
+        recorded_at="2026-01-05T11:30:00Z",
+    )
     return imaging_reports.add_measurement(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
 def communicate(store: Store, study_id: int, **overrides: object) -> dict[str, object]:
-    values: dict[str, object] = {
-        "actor": ACTOR,
-        "study_id": study_id,
-        "communicated_to": "Ada Lovelace",
-        "communicated_at": "2026-01-05T16:00:00Z",
-    }
+    values = actor_values(
+        study_id=study_id,
+        communicated_to="Ada Lovelace",
+        communicated_at="2026-01-05T16:00:00Z",
+    )
     return imaging_reports.communicate_critical(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
@@ -387,7 +384,7 @@ def test_export_health_and_migration_36(
     study = performed(store, clinic)
     measure(store, clinic, int(study["id"]), label="heart width", value=42.5)
     report(store, clinic, int(study["id"]))
-    assert store.schema_version == 38
+    assert store.schema_version == 39
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["imaging_studies"] == 1
@@ -399,7 +396,7 @@ def test_export_health_and_migration_36(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 35))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {
             "imaging_studies",
             "imaging_reports",
@@ -413,10 +410,9 @@ def test_export_health_and_migration_36(
 
 
 def test_imaging_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    from tests.conftest import seed_cli_clinic
+    from tests.conftest import seeded_cli_db
 
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(*argv: str) -> object:
         return ok_json_as(db, ACTOR, capsys, *argv)

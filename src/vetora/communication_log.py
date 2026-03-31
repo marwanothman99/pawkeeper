@@ -15,23 +15,22 @@ from typing import Any
 
 from vetora.common import (
     audit_status,
-    fetch_dicts,
+    fetch_filtered,
     insert_row,
     require_transition,
     result_getter,
-    row_dict,
 )
 from vetora.communication_consent import can_contact
 from vetora.communications import CHANNELS, PURPOSES
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_owner
+from vetora.results_reporting import Communication, communication_from_row
 from vetora.store import Store
 from vetora.validation import (
     instant_or_now,
     optional_text,
     require_actor,
     require_choice,
-    require_limit,
     require_positive_id,
     require_text,
 )
@@ -88,7 +87,7 @@ def _clean_message(
 
 def _create(
     store: Store, *, actor: str, direction: str, status: str, gated: bool, **fields: Any
-) -> dict[str, Any]:
+) -> Communication:
     """The queue/record-inbound shape; only outbound is consent-gated."""
     actor = require_actor(actor)
     at = fields.pop("at", None)
@@ -147,7 +146,7 @@ def _create(
     return get_communication(store, message_id)
 
 
-def queue_communication(store: Store, **fields: Any) -> dict[str, Any]:
+def queue_communication(store: Store, **fields: Any) -> Communication:
     """Queue an outbound message, refusing when consent blocks it.
 
     Keyword fields: actor, owner_id, channel, purpose, body, and
@@ -156,7 +155,7 @@ def queue_communication(store: Store, **fields: Any) -> dict[str, Any]:
     return _create(store, direction="outbound", status="queued", gated=True, **fields)
 
 
-def record_inbound_communication(store: Store, **fields: Any) -> dict[str, Any]:
+def record_inbound_communication(store: Store, **fields: Any) -> Communication:
     """Record an inbound message; always allowed, lands ``received``.
 
     Takes the same keyword fields as :func:`queue_communication`.
@@ -164,7 +163,7 @@ def record_inbound_communication(store: Store, **fields: Any) -> dict[str, Any]:
     return _create(store, direction="inbound", status="received", gated=False, **fields)
 
 
-get_communication = result_getter(SELECT, "m", "communication", row_dict)
+get_communication = result_getter(SELECT, "m", "communication", communication_from_row)
 
 
 def list_communications(
@@ -177,30 +176,25 @@ def list_communications(
     purpose: str | None = None,
     status: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[Communication]:
     require_choice(channel, CHANNELS, field="channel")
     require_choice(direction, DIRECTIONS, field="direction")
     require_choice(purpose, PURPOSES, field="purpose")
     require_choice(status, STATUSES, field="status")
-    require_limit(limit)
-    return fetch_dicts(
+    return fetch_filtered(
         store,
-        SELECT + " WHERE (:owner IS NULL OR m.owner_id = :owner)"
-        " AND (:animal IS NULL OR m.animal_id = :animal)"
-        " AND (:channel IS NULL OR m.channel = :channel)"
-        " AND (:direction IS NULL OR m.direction = :direction)"
-        " AND (:purpose IS NULL OR m.purpose = :purpose)"
-        " AND (:status IS NULL OR m.status = :status)"
-        " ORDER BY m.id DESC LIMIT :limit",
+        SELECT,
         {
-            "owner": owner_id,
-            "animal": animal_id,
-            "channel": channel,
-            "direction": direction,
-            "purpose": purpose,
-            "status": status,
-            "limit": limit,
+            "owner": ("m.owner_id = :owner", owner_id),
+            "animal": ("m.animal_id = :animal", animal_id),
+            "channel": ("m.channel = :channel", channel),
+            "direction": ("m.direction = :direction", direction),
+            "purpose": ("m.purpose = :purpose", purpose),
+            "status": ("m.status = :status", status),
         },
+        order="m.id DESC",
+        convert=communication_from_row,
+        limit=limit,
     )
 
 
@@ -212,7 +206,7 @@ def _move(
     new_status: str,
     at: str | None,
     failure_reason: str | None = None,
-) -> dict[str, Any]:
+) -> Communication:
     actor = require_actor(actor)
     clean_failure = optional_text(failure_reason, field="failure reason", max_length=500)
     if new_status == "failed" and clean_failure is None:
@@ -223,20 +217,24 @@ def _move(
     with store.transaction():
         message = get_communication(store, communication_id)
         require_transition(
-            _TRANSITIONS, f"communication {communication_id}", str(message["status"]), new_status
+            _TRANSITIONS, f"communication {communication_id}", message["status"], new_status
         )
-        if stamp < str(message["created_at"]):
+        if stamp < message["created_at"]:
             raise ValidationError("status time must not be before the communication was created")
         if (
             new_status == "sent"
             and message["scheduled_after"] is not None
-            and stamp < str(message["scheduled_after"])
+            and stamp < message["scheduled_after"]
         ):
             raise InvalidStateError(
                 f"communication {communication_id} is in quiet hours until"
                 f" {message['scheduled_after']}; it cannot be sent before then"
             )
-        if new_status == "delivered" and stamp < str(message["sent_at"]):
+        if (
+            new_status == "delivered"
+            and message["sent_at"] is not None
+            and stamp < message["sent_at"]
+        ):
             raise ValidationError("delivered at must not be before the communication was sent")
         store.connection.execute(
             "UPDATE communications SET status = ?,"
@@ -255,21 +253,19 @@ def _move(
                 communication_id,
             ),
         )
-        audit_status(
-            store, actor, "communication", communication_id, str(message["status"]), new_status
-        )
+        audit_status(store, actor, "communication", communication_id, message["status"], new_status)
     return get_communication(store, communication_id)
 
 
 def mark_communication_sent(
     store: Store, *, actor: str, communication_id: int, at: str | None = None
-) -> dict[str, Any]:
+) -> Communication:
     return _move(store, actor=actor, communication_id=communication_id, new_status="sent", at=at)
 
 
 def mark_communication_delivered(
     store: Store, *, actor: str, communication_id: int, at: str | None = None
-) -> dict[str, Any]:
+) -> Communication:
     return _move(
         store, actor=actor, communication_id=communication_id, new_status="delivered", at=at
     )
@@ -282,7 +278,7 @@ def mark_communication_failed(
     communication_id: int,
     failure_reason: str,
     at: str | None = None,
-) -> dict[str, Any]:
+) -> Communication:
     return _move(
         store,
         actor=actor,

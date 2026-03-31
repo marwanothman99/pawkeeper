@@ -9,6 +9,7 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     book_clinic_appointment,
     create_inactive_veterinarian,
@@ -17,8 +18,8 @@ from conftest import (
     err_cli_as,
     ok_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.branches import create_branch, deactivate_branch
@@ -44,16 +45,15 @@ from vetora.store import Store
 
 
 def visit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "staff_id": clinic["veterinarian_id"],
-        "scheduled_start": "2026-05-01T10:00:00Z",
-        "scheduled_end": "2026-05-01T11:00:00Z",
-        "reason": "wound check",
-        "visit_address": "1 Rose Lane",
-        **kw,
-    }
+    values = actor_values(
+        kw,
+        animal_id=clinic["animal_id"],
+        staff_id=clinic["veterinarian_id"],
+        scheduled_start="2026-05-01T10:00:00Z",
+        scheduled_end="2026-05-01T11:00:00Z",
+        reason="wound check",
+        visit_address="1 Rose Lane",
+    )
     return dict(schedule_home_visit(store, **values))
 
 
@@ -411,8 +411,7 @@ def cli_add_argv(start: str, end: str, reason: str, *extra: str) -> tuple[str, .
 
 
 def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     ok_cli_as(
         db,
         ACTOR,
@@ -481,7 +480,7 @@ def test_cli_home_visit_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str])
 
 def test_export_health_and_migration(store: Store, clinic: dict[str, int], tmp_path: Path) -> None:
     complete(store, clinic)
-    assert store.schema_version == 38
+    assert store.schema_version == 39
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["home_visits"] == 1
@@ -490,7 +489,7 @@ def test_export_health_and_migration(store: Store, clinic: dict[str, int], tmp_p
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 32))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {"home_visits", "home_visit_outcomes"} <= table_names(upgraded)
         assert (
             upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()[0]

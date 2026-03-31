@@ -33,6 +33,7 @@ TREATMENT_PLANNED_STALE_DAYS = 30
 LAB_ORDER_STALE_DAYS = 14
 IMAGING_REPORT_STALE_DAYS = 2
 INVOICE_DRAFT_STALE_DAYS = 30
+ESTIMATE_CONVERSION_STALE_DAYS = 14
 WEIGHT_STALE_DAYS = 365
 DEFAULT_CLAIM_AGEING_DAYS = 30
 
@@ -67,6 +68,9 @@ class QualityContext:
                 self.as_of - timedelta(days=IMAGING_REPORT_STALE_DAYS)
             ),
             "draft_before": format_instant(self.as_of - timedelta(days=INVOICE_DRAFT_STALE_DAYS)),
+            "estimate_before": format_instant(
+                self.as_of - timedelta(days=ESTIMATE_CONVERSION_STALE_DAYS)
+            ),
             "weight_before": format_instant(self.as_of - timedelta(days=WEIGHT_STALE_DAYS)),
             "claim_before": format_instant(self.as_of - timedelta(days=self.claim_ageing_days)),
             # Triage reassessment targets by category - 1, bound as
@@ -95,3 +99,82 @@ class CheckSpec:
     probe: Probe | None = None
     branch_scoped: bool = False
     repairable: bool = False
+
+
+def _sql_check(
+    code: str,
+    severity: str,
+    entity: str,
+    description: str,
+    suffix: str,
+    *,
+    branch_scoped: bool,
+    repairable: bool = False,
+) -> CheckSpec:
+    return CheckSpec(
+        code=code,
+        severity=severity,
+        entity=entity,
+        description=description,
+        branch_scoped=branch_scoped,
+        repairable=repairable,
+        sql=suffix,
+    )
+
+
+def branch_check(
+    code: str,
+    severity: str,
+    entity: str,
+    description: str,
+    sql: str,
+    *,
+    branch_column: str = "branch_id",
+    order: str = "entity_id",
+) -> CheckSpec:
+    """One branch-scoped check; the branch filter is appended here.
+
+    The finding carries its branch, so the
+    ``(:branch_id IS NULL OR <branch_column> = :branch_id)`` clause
+    and the ordering are written once; each check supplies only its
+    code, severity, entity, description and the SELECT up to its
+    WHERE conditions. ``branch_column`` and ``order`` are closed
+    literals naming the check's own table alias.
+    """
+    return _sql_check(
+        code,
+        severity,
+        entity,
+        description,
+        sql + f" AND (:branch_id IS NULL OR {branch_column} = :branch_id)" f" ORDER BY {order}",
+        branch_scoped=True,
+    )
+
+
+def unscoped_check(
+    code: str,
+    severity: str,
+    entity: str,
+    description: str,
+    sql: str,
+    *,
+    order: str = "entity_id",
+    repairable: bool = False,
+) -> CheckSpec:
+    """One check no branch owns; the branch exclusion is appended here.
+
+    Unscoped findings carry ``branch_id`` NULL and are skipped under
+    a branch filter rather than misattributed, so the
+    ``AND :branch_id IS NULL`` clause and the ordering are written
+    once; each check supplies only its SELECT up to its WHERE
+    conditions.
+    """
+    return _sql_check(
+        code,
+        severity,
+        entity,
+        description,
+        sql + f" AND :branch_id IS NULL ORDER BY {order}",
+        branch_scoped=False,
+        repairable=repairable,
+    )

@@ -1480,6 +1480,53 @@ vetora --db clinic.db pharmacy medicine-summary
 vetora --db clinic.db pharmacy prescriber-summary
 ```
 
+## Treatment estimates and client consent
+
+An estimate is a priced proposal for one animal's treatment at one
+branch, valid until a named date, carrying the same discount and tax
+rate (basis points) an invoice carries - so acceptance converts to a
+draft invoice at exactly the estimated total. Lines price from the
+price list, a named unit price, or a catalogued medicine; totals and
+the deposit due (a fixed amount or a percentage of the total) are
+derived in SQL, never stored. Lines and terms are editable only in
+draft: once sent, changing them means `revise`, which supersedes the
+sent estimate with a new draft and keeps what the client was shown.
+Acceptance requires a recorded client consent - who accepted, over
+which channel, and the exact consent text snapshotted with its
+version and hash - and must land within validity; declining requires
+a reason, and a sent estimate past validity reads `expired`.
+Deposits are recorded against the estimate, capped at the deposit
+due, and `variance` pairs each converted estimate with its invoice
+actuals so estimate-versus-actual drift is visible. `expiring` lists
+sent estimates nearing validity, and the branch/creator summaries
+report acceptance rates with zeroes included. `document` prints the
+deterministic client-facing rendering - lines, totals, deposit and
+the consent snapshot with its hash - exactly as shown.
+
+```bash
+vetora --db clinic.db --actor reception estimate create \
+  --animal-id 1 --title "Dental surgery" --valid-until 2027-06-30 \
+  --tax-rate-bps 1000 --deposit-percent-bps 2500
+vetora --db clinic.db --actor reception estimate add-line 1 \
+  --description Anaesthesia --unit-price 200.00
+vetora --db clinic.db --actor reception estimate add-line 1 \
+  --description Extraction --quantity 2 --unit-price 75.50
+vetora --db clinic.db estimate show 1
+vetora --db clinic.db estimate document 1
+vetora --db clinic.db --actor reception estimate send 1
+vetora --db clinic.db --actor reception estimate consent 1 \
+  --accepted-by Ada --channel in_person
+vetora --db clinic.db --actor reception estimate accept 1
+vetora --db clinic.db --actor cashier estimate deposit 1 \
+  --amount 96.53 --method card --reference txn-9
+vetora --db clinic.db --actor reception estimate convert 1
+vetora --db clinic.db estimate variance
+vetora --db clinic.db estimate pipeline
+vetora --db clinic.db estimate expiring --within-days 14
+vetora --db clinic.db estimate branch-summary
+vetora --db clinic.db estimate creator-summary
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

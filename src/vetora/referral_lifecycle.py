@@ -17,11 +17,11 @@ referral); completion requires an outcome and cannot predate it.
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from vetora.common import audit_status, now_iso, require_transition
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.referrals import STATUSES, get_referral
+from vetora.results_referrals import ExpiredReferrals, Referral
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
@@ -97,7 +97,7 @@ def transition_referral(
     reason: str | None = None,
     outcome: str | None = None,
     appointment_id: int | None = None,
-) -> dict[str, Any]:
+) -> Referral:
     actor = require_actor(actor)
     require_choice(new_status, STATUSES, field="status")
     if new_status in ("draft", "expired"):
@@ -155,7 +155,7 @@ def transition_referral(
 
 def _guard_transition(
     store: Store,
-    referral: dict[str, Any],
+    referral: Referral,
     new_status: str,
     *,
     actor: str,
@@ -195,7 +195,7 @@ def _guard_transition(
         )
 
 
-def _check_schedule_link(store: Store, referral: dict[str, Any], appointment_id: int) -> None:
+def _check_schedule_link(store: Store, referral: Referral, appointment_id: int) -> None:
     appointment = get_appointment(store, appointment_id)
     if appointment["animal_id"] != referral["animal_id"]:
         raise ValidationError("appointment is for a different animal than the referral")
@@ -228,7 +228,7 @@ def _record_status(
     audit_status(store, actor, "referral", referral_id, current, new_status)
 
 
-def expire_referrals(store: Store, *, actor: str, on: str | None = None) -> dict[str, Any]:
+def expire_referrals(store: Store, *, actor: str, on: str | None = None) -> ExpiredReferrals:
     """Sweep sent referrals past their response window into ``expired``.
 
     Only the awaiting-response state expires: drafts are the sender's

@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from tests.conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_second_animal,
     database_at_schema,
@@ -18,8 +19,8 @@ from tests.conftest import (
     ok_json_as,
     quality_findings,
     raw_sql,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 
@@ -63,21 +64,20 @@ NO_VITALS: dict[str, Any] = {
 
 
 def assess(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "assessed_by": clinic["nurse_id"],
-        "presenting_complaint": "collapsed at home",
-        "category": 2,
-        "assessed_at": ASSESSED,
-        "heart_rate": 170,
-        "respiratory_rate": 36,
-        "temperature_c": "39.6",
-        "mucous_membrane": "pale",
-        "crt_seconds": "2.5",
-        "pain_score": 6,
-        "mentation": "dull",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        assessed_by=clinic["nurse_id"],
+        presenting_complaint="collapsed at home",
+        category=2,
+        assessed_at=ASSESSED,
+        heart_rate=170,
+        respiratory_rate=36,
+        temperature_c="39.6",
+        mucous_membrane="pale",
+        crt_seconds="2.5",
+        pain_score=6,
+        mentation="dull",
+    )
     return dict(triage.assess_triage(store, **merged(values, overrides)))
 
 
@@ -89,39 +89,36 @@ def admit(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, A
         kind="standard",
         capacity=2,
     )
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "cage_id": cage["id"],
-        "attending_vet_id": clinic["veterinarian_id"],
-        "reason": "collapsed",
-        "admitted_at": "2026-01-05T09:30:00Z",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        cage_id=cage["id"],
+        attending_vet_id=clinic["veterinarian_id"],
+        reason="collapsed",
+        admitted_at="2026-01-05T09:30:00Z",
+    )
     return dict(admit_animal(store, **merged(values, overrides)))
 
 
 def start_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "started_by": clinic["nurse_id"],
-        "interval_minutes": 30,
-        "started_at": "2026-01-05T09:30:00Z",
-    }
+    values = actor_values(
+        animal_id=clinic["animal_id"],
+        started_by=clinic["nurse_id"],
+        interval_minutes=30,
+        started_at="2026-01-05T09:30:00Z",
+    )
     return dict(critical_care.start_chart(store, **merged(values, overrides)))
 
 
 def observe(
     store: Store, clinic: dict[str, int], chart_id: int, **overrides: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "chart_id": chart_id,
-        "observer_id": clinic["nurse_id"],
-        "observed_at": "2026-01-05T09:30:00Z",
-        "heart_rate": 120,
-        "pain_score": 3,
-    }
+    values = actor_values(
+        chart_id=chart_id,
+        observer_id=clinic["nurse_id"],
+        observed_at="2026-01-05T09:30:00Z",
+        heart_rate=120,
+        pain_score=3,
+    )
     return dict(critical_care_observations.record_observation(store, **merged(values, overrides)))
 
 
@@ -656,7 +653,7 @@ def test_export_health_and_migration_37(
     row = assess(store, clinic, disposition="treat_and_discharge")
     chart = start_chart(store, clinic)
     observe(store, clinic, chart["id"])
-    assert store.schema_version == 38 and row["disposition_at"] == ASSESSED
+    assert store.schema_version == 39 and row["disposition_at"] == ASSESSED
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["triage_assessments"] == 1
@@ -668,7 +665,7 @@ def test_export_health_and_migration_37(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 36))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {
             "triage_assessments",
             "monitoring_charts",
@@ -677,8 +674,7 @@ def test_export_health_and_migration_37(
 
 
 def test_triage_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(command: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *shlex.split(command))

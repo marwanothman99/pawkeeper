@@ -9,14 +9,15 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     book_clinic_appointment,
     create_second_animal,
     database_at_schema,
     err_cli_as,
     ok_json_as,
     quality_findings,
-    seed_cli_clinic,
     seed_legacy_rows,
+    seeded_cli_db,
 )
 from vetora.body_care import arrange_body_care, list_body_care
 from vetora.condolences import condolence_due, record_condolence
@@ -32,14 +33,13 @@ from vetora.store import Store
 
 
 def natural(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "manner": "natural",
-        "died_at": "2026-05-01T10:00:00Z",
-        "recorded_by": clinic["nurse_id"],
-        **kw,
-    }
+    values = actor_values(
+        kw,
+        animal_id=clinic["animal_id"],
+        manner="natural",
+        died_at="2026-05-01T10:00:00Z",
+        recorded_by=clinic["nurse_id"],
+    )
     return dict(record_death(store, **values))
 
 
@@ -47,15 +47,14 @@ def admit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:
     cage = create_ward_cage(
         store, actor=ACTOR, kind="standard", name=f"Ward {kw.get('animal_id', 1)}", capacity=2
     )
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "cage_id": cage["id"],
-        "attending_vet_id": clinic["veterinarian_id"],
-        "reason": "vomiting",
-        "admitted_at": "2026-05-01T08:00:00Z",
-        **kw,
-    }
+    values = actor_values(
+        kw,
+        animal_id=clinic["animal_id"],
+        cage_id=cage["id"],
+        attending_vet_id=clinic["veterinarian_id"],
+        reason="vomiting",
+        admitted_at="2026-05-01T08:00:00Z",
+    )
     return dict(admit_animal(store, **values))
 
 
@@ -272,7 +271,7 @@ def test_migration_35_backfills_euthanasia_deaths(tmp_path: Path) -> None:
     ]
     seed_legacy_rows(connection, rows)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         deaths = list_death_records(upgraded)
         assert len(deaths) == 1
         assert deaths[0]["manner"] == "euthanasia" and deaths[0]["euthanasia_record_id"] == 7
@@ -288,8 +287,7 @@ def test_migration_35_backfills_euthanasia_deaths(tmp_path: Path) -> None:
 
 
 def test_cli_death_commands(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def run(*argv: str) -> Any:
         return ok_json_as(db, ACTOR, capsys, *argv)

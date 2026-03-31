@@ -11,14 +11,15 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     database_at_schema,
     err_cli_as,
     ok_cli_as,
     ok_json_as,
-    seed_cli_clinic,
     seed_legacy_owner,
+    seeded_cli_db,
     table_names,
 )
 from vetora.branches import create_branch
@@ -64,54 +65,50 @@ from vetora.wellness_reporting import compliance_report
 
 
 def make_protocol(store: Store, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "code": "DOG-ADULT",
-        "name": "Adult dog screen",
-        "species": "dog",
-        "life_stage": "adult",
-        "interval_days": 365,
-        **overrides,
-    }
+    values = actor_values(
+        overrides,
+        code="DOG-ADULT",
+        name="Adult dog screen",
+        species="dog",
+        life_stage="adult",
+        interval_days=365,
+    )
     return dict(create_protocol(store, **values))
 
 
 def add_item(store: Store, protocol_id: int, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "protocol_id": protocol_id,
-        "kind": "exam",
-        "label": "Full exam",
-        **overrides,
-    }
+    values = actor_values(
+        overrides,
+        protocol_id=protocol_id,
+        kind="exam",
+        label="Full exam",
+    )
     return dict(add_protocol_item(store, **values))
 
 
 def make_animal(
     store: Store, clinic: dict[str, int], *, name: str = "Rex", **overrides: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "owner_id": clinic["owner_id"],
-        "name": name,
-        "species": "dog",
-        "birth_date": "2022-01-01",
-        **overrides,
-    }
+    values = actor_values(
+        overrides,
+        owner_id=clinic["owner_id"],
+        name=name,
+        species="dog",
+        birth_date="2022-01-01",
+    )
     return dict(create_animal(store, **values))
 
 
 def enrol(
     store: Store, clinic: dict[str, int], animal_id: int, protocol_id: int, **kw: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": animal_id,
-        "protocol_id": protocol_id,
-        "enrolled_by": clinic["veterinarian_id"],
-        "enrolled_on": "2026-01-01",
-        **kw,
-    }
+    values = actor_values(
+        kw,
+        animal_id=animal_id,
+        protocol_id=protocol_id,
+        enrolled_by=clinic["veterinarian_id"],
+        enrolled_on="2026-01-01",
+    )
     return dict(enrol_animal(store, **values))
 
 
@@ -126,30 +123,28 @@ def screened(store: Store, clinic: dict[str, int]) -> tuple[int, int, int, int]:
 
 
 def treat(store: Store, clinic: dict[str, int], animal_id: int, **overrides: Any) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": animal_id,
-        "product": "SpotOn",
-        "kind": "flea",
-        "administered_by": clinic["nurse_id"],
-        "administered_on": "2026-01-01",
-        **overrides,
-    }
+    values = actor_values(
+        overrides,
+        animal_id=animal_id,
+        product="SpotOn",
+        kind="flea",
+        administered_by=clinic["nurse_id"],
+        administered_on="2026-01-01",
+    )
     return dict(record_treatment(store, **values))
 
 
 def check(
     store: Store, clinic: dict[str, int], enrolment_id: int, items: list[dict], **kw: Any
 ) -> dict[str, Any]:
-    values: dict[str, Any] = {
-        "actor": ACTOR,
-        "enrolment_id": enrolment_id,
-        "checked_by": clinic["veterinarian_id"],
-        "overall_status": "pass",
-        "items": items,
-        "checked_on": "2026-01-01",
-        **kw,
-    }
+    values = actor_values(
+        kw,
+        enrolment_id=enrolment_id,
+        checked_by=clinic["veterinarian_id"],
+        overall_status="pass",
+        items=items,
+        checked_on="2026-01-01",
+    )
     return dict(record_check(store, **values))
 
 
@@ -504,8 +499,7 @@ def test_result_shapes_health_and_transfer(
 def test_cli_wellness_json_and_exit_codes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
     ok_cli_as(
         db,
         ACTOR,
@@ -603,7 +597,7 @@ def test_migration_29_upgrades_a_schema_28_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 28)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         wellness_tables = set(
             "screening_protocols protocol_items wellness_enrolments"
             " wellness_checks wellness_check_items parasite_treatments".split()

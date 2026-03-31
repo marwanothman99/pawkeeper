@@ -32,7 +32,8 @@ SCHEDULE = (
 )
 
 
-def seed(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def seed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Path:
+    db = tmp_path / "clinic.db"
     steps = [
         ("reception", "init"),
         ("reception", "owner add --name Ada --email ada@example.com"),
@@ -57,13 +58,13 @@ def seed(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     for actor, argv in steps:
         ok(db, actor, *shlex.split(argv))
     capsys.readouterr()
+    return db
 
 
 def test_surgery_end_to_end_text_json_and_exit_codes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed(db, capsys)
+    db = seed(tmp_path, capsys)
     case = ok_json(db, "reception", capsys, *SCHEDULE)
     assert isinstance(case, dict) and case["status"] == "scheduled"
     assert case["checklist_missing"] == ["fasting", "consent", "bloodwork"]
@@ -160,8 +161,7 @@ def test_surgery_end_to_end_text_json_and_exit_codes(
 def test_surgery_reporting_transfer_health_and_reminders(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed(db, capsys)
+    db = seed(tmp_path, capsys)
     ok(db, "reception", *SCHEDULE)
     report = ok_json(
         db, "reception", capsys, "report", "surgery", "--from", "2026-02-01", "--to", "2026-02-01"
@@ -220,8 +220,7 @@ def test_surgery_reporting_transfer_health_and_reminders(
 def test_strict_roles_for_procedure_and_administer(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "clinic.db"
-    seed(db, capsys)
+    db = seed(tmp_path, capsys)
     for name, role in (
         ("root", "admin"),
         ("reception", "receptionist"),
@@ -248,7 +247,7 @@ def test_upgrade_from_schema_17_preserves_live_data(tmp_path: Path) -> None:
     stamp = "2026-01-01T00:00:00Z"
     seed_legacy_invoice_reminder(connection, stamp)
     with Store(path) as store:
-        assert store.schema_version == 38
+        assert store.schema_version == 39
         invoice = store.connection.execute(
             "SELECT status, surgery_case_id FROM invoices WHERE id = 1"
         ).fetchone()

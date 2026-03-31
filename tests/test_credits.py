@@ -3,13 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, issued_invoice
 
-from vetora.billing import (
-    add_invoice_line,
-    create_invoice,
-    issue_invoice,
-)
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.invoice_drafts import invoice_from_boarding
@@ -20,21 +15,8 @@ ISSUER = "manager"
 CASHIER = "cashier"
 
 
-def issued_invoice(store: Store, clinic: dict[str, int], amount: str = "100.00") -> int:
-    invoice = create_invoice(store, actor=ACTOR, owner_id=clinic["owner_id"])
-    add_invoice_line(
-        store,
-        actor=ACTOR,
-        invoice_id=int(invoice["id"]),
-        description="consult",
-        unit_price=amount,
-    )
-    issue_invoice(store, actor=ISSUER, invoice_id=int(invoice["id"]))
-    return int(invoice["id"])
-
-
 def test_credit_reduces_balance_and_refuses_excess(store: Store, clinic: dict[str, int]) -> None:
-    invoice_id = issued_invoice(store, clinic)
+    invoice_id = issued_invoice(store, clinic["owner_id"], [("consult", "100.00")])
     with pytest.raises(InvalidStateError, match="creator cannot credit"):
         issue_credit_note(
             store, actor=ACTOR, invoice_id=invoice_id, amount="10.00", reason="goodwill"
@@ -57,7 +39,7 @@ def test_credit_reduces_balance_and_refuses_excess(store: Store, clinic: dict[st
 
 
 def test_refund_only_against_creditable_excess(store: Store, clinic: dict[str, int]) -> None:
-    invoice_id = issued_invoice(store, clinic)
+    invoice_id = issued_invoice(store, clinic["owner_id"], [("consult", "100.00")])
     record_payment(store, actor=CASHIER, invoice_id=invoice_id, amount="100.00", method="card")
     with pytest.raises(ValidationError, match="exceeds the refundable 0.00"):
         record_refund(store, actor=CASHIER, invoice_id=invoice_id, amount="10.00", method="card")

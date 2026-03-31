@@ -74,6 +74,29 @@ def require_transition(
         )
 
 
+def require_consent_move(label: str, current: str | None, new_status: str) -> None:
+    """Refuse a consent move the granted/declined/revoked machine forbids.
+
+    The one guard behind communication consent and tele-consult
+    consent: re-recording the held position refuses, only a granted
+    consent can be revoked, and a granted consent is withdrawn by
+    revoking it rather than declining after the fact. ``label`` names
+    the consent ("owner 3 marketing", "tele consult 2 treatment") so
+    each domain's message stays its own.
+    """
+    if new_status == current:
+        raise InvalidStateError(f"{label} consent is already {new_status}")
+    if new_status == "revoked" and current != "granted":
+        raise InvalidStateError(
+            f"{label} consent is {current or 'not recorded'};"
+            " only a granted consent can be revoked"
+        )
+    if new_status == "declined" and current == "granted":
+        raise InvalidStateError(
+            f"{label} consent is granted;" " revoke it rather than declining after the fact"
+        )
+
+
 def audit_status(
     store: Store, actor: str, entity: str, entity_id: int, current: str, new_status: str
 ) -> None:

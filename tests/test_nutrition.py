@@ -9,13 +9,14 @@ import pytest
 
 from conftest import (
     ACTOR,
+    actor_values,
     assert_export_only,
     create_inactive_veterinarian,
     create_second_animal,
     ok_cli_as,
     ok_json_as,
     run_cli_as,
-    seed_cli_clinic,
+    seeded_cli_db,
 )
 from vetora.clinical import open_visit
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
@@ -38,19 +39,18 @@ from vetora.store import Store
 
 
 def make_plan(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    defaults: dict[str, Any] = {
-        "actor": ACTOR,
-        "animal_id": clinic["animal_id"],
-        "veterinarian_id": clinic["veterinarian_id"],
-        "goal": "lose",
-        "start_weight_grams": 10000,
-        "target_weight_grams": 8000,
-        "daily_kcal": 400,
-        "food_name": "Weight control",
-        "grams_per_day": 120,
-        "starts_on": "2026-01-01",
-        "review_on": "2026-01-15",
-    }
+    defaults = actor_values(
+        animal_id=clinic["animal_id"],
+        veterinarian_id=clinic["veterinarian_id"],
+        goal="lose",
+        start_weight_grams=10000,
+        target_weight_grams=8000,
+        daily_kcal=400,
+        food_name="Weight control",
+        grams_per_day=120,
+        starts_on="2026-01-01",
+        review_on="2026-01-15",
+    )
     return create_nutrition_plan(store, **{**defaults, **overrides})
 
 
@@ -271,13 +271,12 @@ def test_achieved_gating(store: Store, clinic: dict[str, int]) -> None:
 
 
 def review(store: Store, clinic: dict[str, int], plan_id: int, **overrides: Any) -> Any:
-    defaults: dict[str, Any] = {
-        "actor": ACTOR,
-        "plan_id": plan_id,
-        "reviewer_id": clinic["veterinarian_id"],
-        "reviewed_on": "2026-01-15",
-        "decision": "continue",
-    }
+    defaults = actor_values(
+        plan_id=plan_id,
+        reviewer_id=clinic["veterinarian_id"],
+        reviewed_on="2026-01-15",
+        decision="continue",
+    )
     return review_nutrition_plan(store, **{**defaults, **overrides})
 
 
@@ -387,8 +386,7 @@ def test_transfer_export_only_and_health_counts(
 
 
 def test_nutrition_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db, animal_weight_grams=10000)
+    db = seeded_cli_db(tmp_path, animal_weight_grams=10000)
     plan_add = (
         "nutrition-plan",
         "add",

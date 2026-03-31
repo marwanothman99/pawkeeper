@@ -17,7 +17,7 @@ from conftest import (
     ok_cli_as,
     ok_json_as,
     run_cli_as,
-    seed_cli_clinic,
+    seeded_cli_db,
     table_names,
 )
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
@@ -32,7 +32,7 @@ START = "2026-03-02T10:00:00Z"
 
 
 def make_consult(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    defaults: dict[str, Any] = {
+    defaults = {
         "actor": ACTOR,
         "animal_id": clinic["animal_id"],
         "veterinarian_id": clinic["veterinarian_id"],
@@ -357,14 +357,13 @@ def test_migration_22_upgrades_a_schema_21_database(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
     database_at_schema(path, 21).close()
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 38
+        assert upgraded.schema_version == 39
         assert {"tele_consults", "tele_consents", "tele_notes"} <= table_names(upgraded)
         assert health_report(upgraded)["counts"]["tele_consults"] == 0
 
 
 def test_telemedicine_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "clinic.db"
-    seed_cli_clinic(db)
+    db = seeded_cli_db(tmp_path)
 
     def book_argv(duration: str, reason: str, *extra: str) -> tuple[str, ...]:
         return (
