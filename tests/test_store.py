@@ -127,7 +127,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
         versions = [version for version, _ in era]
         assert versions == list(range(expected, expected + len(era)))
         expected += len(era)
-    assert expected - 1 == MIGRATIONS[-1][0] == 39
+    assert expected - 1 == MIGRATIONS[-1][0] == 40
     with Store(tmp_path / "fresh.db") as store:
         assert store.schema_version == MIGRATIONS[-1][0]
 

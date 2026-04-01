@@ -243,6 +243,28 @@ def parse_temperature_tenths(value: str) -> int:
     return tenths
 
 
+_SIGNED_TENTHS = re.compile(r"^-?\d+(\.\d)?$")
+
+
+def parse_signed_tenths(value: str, *, field: str) -> int:
+    """A signed one-decimal value as exact tenths, range-checked.
+
+    Storage temperatures run below zero (a freezer at -18.0), so the
+    unsigned physiological parser cannot serve; exponents, a second
+    decimal place and values outside -100.0..100.0 are refused rather
+    than rounded.
+    """
+    cleaned = value.strip()
+    if not _SIGNED_TENTHS.match(cleaned):
+        raise ValidationError(
+            f"{field} must be a plain decimal with at most one place, got {value!r}"
+        )
+    tenths = int(Decimal(cleaned) * 10)
+    if not -1000 <= tenths <= 1000:
+        raise ValidationError(f"{field} must be between -100.0 and 100.0, got {value}")
+    return tenths
+
+
 def require_capacity_weight(
     capacity: int, max_weight_grams: int | None, *, maximum: int = 500
 ) -> None:
