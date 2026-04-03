@@ -203,7 +203,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_report_commands(equipment)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
+_MAIN_SPECS: dict[tuple[str, str], Spec] = {
     ("equipment", "add"): (
         create_equipment_asset,
         (
@@ -326,4 +326,5 @@ _SPECS: dict[tuple[str, str], Spec] = {
         False,
     ),
 }
-handle = table_handler({**_SPECS, **REPORT_SPECS})
+_SPECS: dict[tuple[str, str], Spec] = {**_MAIN_SPECS, **REPORT_SPECS}
+handle = table_handler(_SPECS)
