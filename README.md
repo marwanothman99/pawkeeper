@@ -1527,6 +1527,69 @@ vetora --db clinic.db estimate branch-summary
 vetora --db clinic.db estimate creator-summary
 ```
 
+## Equipment and facilities maintenance
+
+Every machine a branch relies on - anaesthesia, imaging, lab,
+surgical, sterilisation, monitoring and other kit - is registered
+as an asset with its manufacturer, model, network-unique serial
+number, acquisition and warranty dates, room and location.
+Cold-chain assets carry a storage range that temperature logs are
+judged against, each log snapshotting the range in force so an
+excursion stays an excursion. Maintenance is scheduled per asset
+and task (service, calibration, safety test, cleaning); the next
+due date derives from the last done date, the interval and any
+override on the latest record, never stored. A failed record - or
+a critical fault - takes the asset out of service until a passing
+record returns it; resolving the fault alone does not. `overdue`,
+`due`, `calibration-due` (imaging and lab) and `warranty-expiring`
+list what needs attention, and the asset, fault and cost summaries
+report per branch and category with zeroes included, fault ageing
+buckets included. In-service assets block branch deactivation.
+
+```bash
+vetora --db clinic.db --actor manager equipment add \
+  --name "Anaesthetic machine" --category anaesthesia \
+  --acquired-on 2025-01-15 --serial-number SN-001 \
+  --manufacturer Acme --model A1 --warranty-until 2027-01-15
+vetora --db clinic.db --actor manager equipment schedule-add \
+  --asset-id 1 --task-type safety_test --interval-days 180 \
+  --last-done-on 2025-06-01
+vetora --db clinic.db equipment overdue --as-of 2026-01-01
+vetora --db clinic.db --actor manager equipment record-add \
+  --asset-id 1 --schedule-id 1 --result fail \
+  --external-provider SafeCo --performed-at 2025-12-20T10:00:00Z \
+  --cost 150.00
+vetora --db clinic.db equipment show 1
+vetora --db clinic.db --actor manager equipment record-add \
+  --asset-id 1 --schedule-id 1 --result pass \
+  --external-provider SafeCo --performed-at 2025-12-22T10:00:00Z \
+  --certificate-reference CERT-1 --next-due-override 2026-06-30
+vetora --db clinic.db --actor reception equipment fault-report \
+  --asset-id 1 --reported-by-staff-id 1 --severity critical \
+  --description "Gas leak" --reported-at 2026-01-06T09:00:00Z
+vetora --db clinic.db --actor reception equipment fault-resolve 1 \
+  --resolved-by-staff-id 1 --resolution "Seal replaced" \
+  --resolved-at 2026-01-06T12:00:00Z
+vetora --db clinic.db --actor manager equipment record-add \
+  --asset-id 1 --task-type service --result pass \
+  --performed-by-staff-id 1 --performed-at 2026-01-06T13:00:00Z
+vetora --db clinic.db --actor manager equipment add \
+  --name "Vaccine fridge" --category other \
+  --acquired-on 2025-02-01 --serial-number SN-Fridge \
+  --storage-min-c 2.0 --storage-max-c 8.0
+vetora --db clinic.db --actor reception equipment temp-log \
+  --asset-id 2 --recorded-by-staff-id 1 --temperature-c 9.5 \
+  --recorded-at 2026-01-07T08:00:00Z
+vetora --db clinic.db equipment excursions
+vetora --db clinic.db equipment temp-summary
+vetora --db clinic.db equipment due --as-of 2026-06-01
+vetora --db clinic.db equipment calibration-due --as-of 2026-06-01
+vetora --db clinic.db equipment warranty-expiring --as-of 2026-12-01
+vetora --db clinic.db equipment asset-summary --as-of 2026-01-08
+vetora --db clinic.db equipment fault-summary --as-of 2026-01-08
+vetora --db clinic.db equipment cost-summary
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:
