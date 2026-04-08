@@ -12,23 +12,11 @@ retired asset accrues no overdue work.
 from __future__ import annotations
 
 from vetora.common import audit_now
-from vetora.equipment import get_equipment_asset
+from vetora.equipment import get_equipment_asset, set_asset_status
 from vetora.errors import InvalidStateError
 from vetora.results_equipment import EquipmentAsset
 from vetora.store import Store
 from vetora.validation import past_instant_or_now, require_actor, require_text
-
-
-def _set_status(
-    store: Store, actor: str, asset: EquipmentAsset, status: str, reason: str | None
-) -> None:
-    store.connection.execute(
-        "UPDATE equipment_assets SET status = ?, status_reason = ? WHERE id = ?",
-        (status, reason, asset["id"]),
-    )
-    audit_now(
-        store, actor, "status", "equipment_asset", asset["id"], f"{asset['status']} -> {status}"
-    )
 
 
 def take_out_of_service(store: Store, *, actor: str, asset_id: int, reason: str) -> EquipmentAsset:
@@ -41,7 +29,9 @@ def take_out_of_service(store: Store, *, actor: str, asset_id: int, reason: str)
             raise InvalidStateError(
                 f"equipment asset {asset_id} is {asset['status']}, not in_service"
             )
-        _set_status(store, actor, asset, "out_of_service", clean_reason)
+        set_asset_status(
+            store, actor=actor, asset=asset, status="out_of_service", reason=clean_reason
+        )
     return get_equipment_asset(store, asset_id)
 
 
@@ -76,7 +66,7 @@ def return_to_service(store: Store, *, actor: str, asset_id: int) -> EquipmentAs
                 f"equipment asset {asset_id} last failed maintenance;"
                 " record a passing maintenance act first"
             )
-        _set_status(store, actor, asset, "in_service", None)
+        set_asset_status(store, actor=actor, asset=asset, status="in_service", reason=None)
     return get_equipment_asset(store, asset_id)
 
 

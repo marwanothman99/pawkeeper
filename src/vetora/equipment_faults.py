@@ -14,12 +14,13 @@ critical fault needs a passing maintenance record.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
 from vetora.equipment import (
     FAULT_SEVERITIES,
     FAULT_STATUSES,
     get_equipment_asset,
     require_asset_usable,
+    set_asset_status,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import require_active_staff
@@ -70,30 +71,24 @@ def report_fault(
         if stamp[:10] < asset["acquired_on"]:
             raise ValidationError("reported at must not be before the asset was acquired")
         require_active_staff(store, reported_by_staff_id)
-        fault_id = insert_audited(
+        fault_id = insert_created(
             store,
             "INSERT INTO fault_reports (asset_id, reported_by_staff_id, reported_at,"
             " severity, description, created_by, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (asset_id, reported_by_staff_id, stamp, severity, clean_description, actor, now_iso()),
             actor=actor,
-            action="create",
             entity="fault_report",
             detail=f"{severity} fault on asset {asset_id}",
         )
         if severity == "critical" and asset["status"] == "in_service":
-            store.connection.execute(
-                "UPDATE equipment_assets SET status = 'out_of_service',"
-                " status_reason = ? WHERE id = ?",
-                (f"critical fault {fault_id}", asset_id),
-            )
-            audit_now(
+            set_asset_status(
                 store,
-                actor,
-                "status",
-                "equipment_asset",
-                asset_id,
-                f"in_service -> out_of_service (critical fault {fault_id})",
+                actor=actor,
+                asset=asset,
+                status="out_of_service",
+                reason=f"critical fault {fault_id}",
+                detail=f"critical fault {fault_id}",
             )
     return get_fault_report(store, fault_id)
 

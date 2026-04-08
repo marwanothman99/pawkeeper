@@ -11,7 +11,7 @@ handlers stay parse -> call -> format.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from vetora.store import Store
@@ -20,6 +20,21 @@ Spec = (
     tuple[Callable[..., Any], tuple[str, ...], bool]
     | tuple[Callable[..., Any], tuple[str, ...], bool, dict[str, Any]]
 )
+
+
+def spec_table(
+    command: str,
+    rows: Iterable[tuple[str, Callable[..., Any], tuple[str, ...], bool]],
+) -> dict[tuple[str, str], Spec]:
+    """A dispatch table for one command group, from verb rows.
+
+    Each row is the verb, its domain function, the dests it takes
+    and whether it mutates; the ``(command, verb)`` key every entry
+    repeated is built here, so a large group reads as a table.
+    """
+    return {
+        (command, verb): (function, fields, mutation) for verb, function, fields, mutation in rows
+    }
 
 
 def dispatch_spec(
@@ -151,6 +166,11 @@ def add_group(
     """One command group whose leaves all carry ``action``."""
     group = commands.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
     return cast("argparse._SubParsersAction[Any]", group)
+
+
+def add_branch_argument(parser: argparse.ArgumentParser, *, help_text: str = "branch code") -> None:
+    """The shared ``--branch`` code argument list/report commands carry."""
+    parser.add_argument("--branch", help=help_text)
 
 
 def add_limit_argument(parser: argparse.ArgumentParser, default: int = 200) -> None:

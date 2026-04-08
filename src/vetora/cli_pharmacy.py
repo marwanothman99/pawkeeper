@@ -9,6 +9,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_as_of_argument,
+    add_branch_argument,
     add_date_argument,
     add_group,
     add_id_verbs,
@@ -47,7 +48,7 @@ from vetora.pharmacy_reporting import (
 
 
 def _add_branch_sku(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--branch", help="branch code")
+    add_branch_argument(parser)
     parser.add_argument("--sku", help="medicine sku")
 
 
@@ -131,7 +132,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     due = pharmacy.add_parser("refill-due", help="prescriptions running out soon")
     add_as_of_argument(due)
     due.add_argument("--within-days", type=int, default=7)
-    due.add_argument("--branch", help="branch code")
+    add_branch_argument(due)
     add_limit_argument(due)
 
     for name, help_text in (

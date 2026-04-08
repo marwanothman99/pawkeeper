@@ -7,12 +7,14 @@ from typing import Any
 
 from vetora.cli_dispatch import (
     Spec,
+    add_branch_argument,
     add_date_argument,
     add_group,
     add_instant_argument,
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.cli_equipment_reports import REPORT_SPECS, add_report_commands
@@ -63,10 +65,6 @@ def _asset_verbs(group: argparse._SubParsersAction[Any], verbs: tuple[str, ...])
     return parsers
 
 
-def _branch(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--branch", help="branch code")
-
-
 def _asset_filter(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
     parser.add_argument("--asset-id", type=int, required=required)
 
@@ -77,7 +75,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--name", required=True)
     add.add_argument("--category", choices=ASSET_CATEGORIES, required=True)
     add_date_argument(add, "--acquired-on", required=True)
-    _branch(add)
+    add_branch_argument(add)
     add.add_argument("--room-id", type=int)
     add.add_argument("--manufacturer")
     add.add_argument("--model")
@@ -89,7 +87,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--notes")
 
     listing = equipment.add_parser("list", help="list equipment assets")
-    _branch(listing)
+    add_branch_argument(listing)
     listing.add_argument("--category", choices=ASSET_CATEGORIES)
     add_status_argument(listing, ASSET_STATUSES)
     listing.add_argument("--room-id", type=int)
@@ -127,7 +125,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     schedule_list = equipment.add_parser("schedule-list", help="list maintenance schedules")
     _asset_filter(schedule_list)
-    _branch(schedule_list)
+    add_branch_argument(schedule_list)
     schedule_list.add_argument("--task-type", choices=TASK_TYPES)
     schedule_list.add_argument("--active-only", action="store_true")
     add_limit_argument(schedule_list)
@@ -152,7 +150,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     record_list = equipment.add_parser("record-list", help="list maintenance records")
     _asset_filter(record_list)
-    _branch(record_list)
+    add_branch_argument(record_list)
     record_list.add_argument("--task-type", choices=TASK_TYPES)
     record_list.add_argument("--result", choices=RECORD_RESULTS)
     record_list.add_argument("--schedule-id", type=int)
@@ -168,7 +166,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     fault_list = equipment.add_parser("fault-list", help="list fault reports")
     _asset_filter(fault_list)
-    _branch(fault_list)
+    add_branch_argument(fault_list)
     add_status_argument(fault_list, FAULT_STATUSES)
     fault_list.add_argument("--severity", choices=FAULT_SEVERITIES)
     add_limit_argument(fault_list)
@@ -194,7 +192,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     ):
         parser = equipment.add_parser(name, help=help_text)
         _asset_filter(parser)
-        _branch(parser)
+        add_branch_argument(parser)
         if name == "temp-list":
             parser.add_argument("--excursions-only", action="store_true")
         add_period_arguments(parser)
@@ -203,128 +201,144 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_report_commands(equipment)
 
 
-_MAIN_SPECS: dict[tuple[str, str], Spec] = {
-    ("equipment", "add"): (
-        create_equipment_asset,
+_MAIN_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "equipment",
+    (
         (
-            "name",
-            "category",
-            "acquired_on",
-            "branch",
-            "room_id",
-            "manufacturer",
-            "model",
-            "serial_number",
-            "warranty_until",
-            "location",
-            "storage_min_c",
-            "storage_max_c",
-            "notes",
+            "add",
+            create_equipment_asset,
+            (
+                "name",
+                "category",
+                "acquired_on",
+                "branch",
+                "room_id",
+                "manufacturer",
+                "model",
+                "serial_number",
+                "warranty_until",
+                "location",
+                "storage_min_c",
+                "storage_max_c",
+                "notes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("equipment", "list"): (
-        list_equipment_assets,
-        ("branch", "category", "status", "room_id", "search", "limit"),
-        False,
-    ),
-    ("equipment", "show"): (equipment_detail, ("asset_id",), False),
-    ("equipment", "update"): (
-        update_equipment_asset,
         (
-            "asset_id",
-            "name",
-            "manufacturer",
-            "model",
-            "serial_number",
-            "warranty_until",
-            "clear_warranty",
-            "room_id",
-            "clear_room",
-            "location",
-            "storage_min_c",
-            "storage_max_c",
-            "clear_storage_range",
-            "notes",
+            "list",
+            list_equipment_assets,
+            ("branch", "category", "status", "room_id", "search", "limit"),
+            False,
         ),
-        True,
-    ),
-    ("equipment", "out-of-service"): (take_out_of_service, ("asset_id", "reason"), True),
-    ("equipment", "return-to-service"): (return_to_service, ("asset_id",), True),
-    ("equipment", "retire"): (retire_equipment_asset, ("asset_id", "reason", "retired_at"), True),
-    ("equipment", "schedule-add"): (
-        create_maintenance_schedule,
-        ("asset_id", "task_type", "interval_days", "first_due_on", "last_done_on", "notes"),
-        True,
-    ),
-    ("equipment", "schedule-list"): (
-        list_maintenance_schedules,
-        ("asset_id", "branch", "task_type", "active_only", "limit"),
-        False,
-    ),
-    ("equipment", "schedule-deactivate"): (deactivate_maintenance_schedule, ("schedule_id",), True),
-    ("equipment", "record-add"): (
-        record_maintenance,
+        ("show", equipment_detail, ("asset_id",), False),
         (
-            "asset_id",
-            "result",
-            "task_type",
-            "schedule_id",
-            "performed_by_staff_id",
-            "external_provider",
-            "performed_at",
-            "cost",
-            "certificate_reference",
-            "next_due_override",
-            "notes",
+            "update",
+            update_equipment_asset,
+            (
+                "asset_id",
+                "name",
+                "manufacturer",
+                "model",
+                "serial_number",
+                "warranty_until",
+                "clear_warranty",
+                "room_id",
+                "clear_room",
+                "location",
+                "storage_min_c",
+                "storage_max_c",
+                "clear_storage_range",
+                "notes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("equipment", "record-list"): (
-        list_maintenance_records,
+        ("out-of-service", take_out_of_service, ("asset_id", "reason"), True),
+        ("return-to-service", return_to_service, ("asset_id",), True),
+        ("retire", retire_equipment_asset, ("asset_id", "reason", "retired_at"), True),
         (
-            "asset_id",
-            "branch",
-            "task_type",
-            "result",
-            "schedule_id",
-            "from_date",
-            "to_date",
-            "limit",
+            "schedule-add",
+            create_maintenance_schedule,
+            ("asset_id", "task_type", "interval_days", "first_due_on", "last_done_on", "notes"),
+            True,
         ),
-        False,
+        (
+            "schedule-list",
+            list_maintenance_schedules,
+            ("asset_id", "branch", "task_type", "active_only", "limit"),
+            False,
+        ),
+        ("schedule-deactivate", deactivate_maintenance_schedule, ("schedule_id",), True),
+        (
+            "record-add",
+            record_maintenance,
+            (
+                "asset_id",
+                "result",
+                "task_type",
+                "schedule_id",
+                "performed_by_staff_id",
+                "external_provider",
+                "performed_at",
+                "cost",
+                "certificate_reference",
+                "next_due_override",
+                "notes",
+            ),
+            True,
+        ),
+        (
+            "record-list",
+            list_maintenance_records,
+            (
+                "asset_id",
+                "branch",
+                "task_type",
+                "result",
+                "schedule_id",
+                "from_date",
+                "to_date",
+                "limit",
+            ),
+            False,
+        ),
+        (
+            "fault-report",
+            report_fault,
+            ("asset_id", "reported_by_staff_id", "severity", "description", "reported_at"),
+            True,
+        ),
+        (
+            "fault-list",
+            list_fault_reports,
+            ("asset_id", "branch", "status", "severity", "limit"),
+            False,
+        ),
+        ("fault-start", start_fault, ("fault_id",), True),
+        (
+            "fault-resolve",
+            resolve_fault,
+            ("fault_id", "resolved_by_staff_id", "resolution", "resolved_at"),
+            True,
+        ),
+        (
+            "temp-log",
+            record_temperature,
+            ("asset_id", "recorded_by_staff_id", "temperature_c", "recorded_at", "notes"),
+            True,
+        ),
+        (
+            "temp-list",
+            list_temperature_logs,
+            ("asset_id", "branch", "excursions_only", "from_date", "to_date", "limit"),
+            False,
+        ),
+        (
+            "excursions",
+            temperature_excursions,
+            ("asset_id", "branch", "from_date", "to_date", "limit"),
+            False,
+        ),
     ),
-    ("equipment", "fault-report"): (
-        report_fault,
-        ("asset_id", "reported_by_staff_id", "severity", "description", "reported_at"),
-        True,
-    ),
-    ("equipment", "fault-list"): (
-        list_fault_reports,
-        ("asset_id", "branch", "status", "severity", "limit"),
-        False,
-    ),
-    ("equipment", "fault-start"): (start_fault, ("fault_id",), True),
-    ("equipment", "fault-resolve"): (
-        resolve_fault,
-        ("fault_id", "resolved_by_staff_id", "resolution", "resolved_at"),
-        True,
-    ),
-    ("equipment", "temp-log"): (
-        record_temperature,
-        ("asset_id", "recorded_by_staff_id", "temperature_c", "recorded_at", "notes"),
-        True,
-    ),
-    ("equipment", "temp-list"): (
-        list_temperature_logs,
-        ("asset_id", "branch", "excursions_only", "from_date", "to_date", "limit"),
-        False,
-    ),
-    ("equipment", "excursions"): (
-        temperature_excursions,
-        ("asset_id", "branch", "from_date", "to_date", "limit"),
-        False,
-    ),
-}
+)
 _SPECS: dict[tuple[str, str], Spec] = {**_MAIN_SPECS, **REPORT_SPECS}
 handle = table_handler(_SPECS)

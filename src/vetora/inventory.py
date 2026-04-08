@@ -13,7 +13,7 @@ from the actor on every movement.
 from __future__ import annotations
 
 from vetora.branches import resolve_branch
-from vetora.common import fetch_row, insert_audited, insert_row, now_iso
+from vetora.common import fetch_row, insert_created, insert_row, now_iso
 from vetora.errors import ValidationError
 from vetora.results_inventory import Medicine, StockCountLine, medicine_from_row
 from vetora.store import Store
@@ -37,13 +37,12 @@ def create_medicine(
     if reorder_level < 0:
         raise ValidationError("reorder level must not be negative")
     with store.transaction():
-        insert_audited(
+        insert_created(
             store,
             "INSERT INTO medicines (sku, name, unit, controlled, reorder_level, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
             (clean_sku, clean_name, clean_unit, 1 if controlled else 0, reorder_level, now_iso()),
             actor=actor,
-            action="create",
             entity="medicine",
             detail=clean_sku,
             conflict=f"medicine sku {clean_sku} already exists",

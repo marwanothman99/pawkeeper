@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 from tests.conftest import ACTOR
 
-from vetora.cli import main
 from vetora.audit import list_audit_log
+from vetora.cli import main
 from vetora.errors import InvalidStateError
-from vetora.results_operations import AuditEntry, Reminder, ReminderGeneration
 from vetora.reminders import generate_reminders, list_reminders, mark_reminder
+from vetora.results_operations import AuditEntry, Reminder, ReminderGeneration
 from vetora.scheduling import book_appointment
 from vetora.store import Store
 

@@ -22,7 +22,7 @@ given a new estimate.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, now_iso, result_getter
 from vetora.errors import ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.registry import get_animal, require_living_animal
@@ -107,7 +107,7 @@ def insert_estimate(
     detail: str,
 ) -> int:
     """Insert one draft estimate and audit it; creation and revision share it."""
-    return insert_audited(
+    return insert_created(
         store,
         "INSERT INTO estimates (animal_id, branch_id, title, valid_until,"
         " discount_cents, tax_rate_bps, deposit_cents,"
@@ -127,7 +127,6 @@ def insert_estimate(
             now_iso(),
         ),
         actor=actor,
-        action="create",
         entity="estimate",
         detail=detail,
     )

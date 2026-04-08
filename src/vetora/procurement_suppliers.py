@@ -12,19 +12,18 @@ name an active supplier.
 from __future__ import annotations
 
 import re
-from typing import Any
 
 from vetora.common import (
     audit_now,
-    bool_fields,
-    fetch_bool_dicts,
-    fetch_dict,
+    fetch_result,
+    fetch_results,
     insert_or_conflict,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.results_inventory import Medicine
+from vetora.results_procurement import Supplier, supplier_from_row
 from vetora.store import Store
 from vetora.validation import (
     optional_phone,
@@ -60,7 +59,7 @@ def create_supplier(
     phone: str | None = None,
     lead_time_days: int | None = 0,
     active: bool | None = None,
-) -> dict[str, Any]:
+) -> Supplier:
     actor = require_actor(actor)
     clean_code = _clean_supplier_code(code)
     lead = require_bounded_int(
@@ -90,34 +89,34 @@ def create_supplier(
     return get_supplier(store, clean_code)
 
 
-def get_supplier(store: Store, code: str) -> dict[str, Any]:
+def get_supplier(store: Store, code: str) -> Supplier:
     clean_code = _clean_supplier_code(code)
-    row = fetch_dict(
+    return fetch_result(
         store,
         _SUPPLIER_SELECT + " WHERE code = ?",
         (clean_code,),
         missing=f"supplier {clean_code} does not exist",
+        convert=supplier_from_row,
     )
-    return bool_fields(row, "active")
 
 
-def require_active_supplier(store: Store, code: str) -> dict[str, Any]:
+def require_active_supplier(store: Store, code: str) -> Supplier:
     supplier = get_supplier(store, code)
     if not supplier["active"]:
         raise InvalidStateError(f"supplier {supplier['code']} is inactive")
     return supplier
 
 
-def list_suppliers(store: Store, *, active_only: bool = False) -> list[dict[str, Any]]:
-    return fetch_bool_dicts(
+def list_suppliers(store: Store, *, active_only: bool = False) -> list[Supplier]:
+    return fetch_results(
         store,
         _SUPPLIER_SELECT + " WHERE (? = 0 OR active = 1) ORDER BY code",
         (1 if active_only else 0,),
-        "active",
+        convert=supplier_from_row,
     )
 
 
-def deactivate_supplier(store: Store, *, actor: str, code: str) -> dict[str, Any]:
+def deactivate_supplier(store: Store, *, actor: str, code: str) -> Supplier:
     actor = require_actor(actor)
     with store.transaction():
         supplier = get_supplier(store, code)
@@ -136,9 +135,7 @@ def deactivate_supplier(store: Store, *, actor: str, code: str) -> dict[str, Any
                 " finish or cancel them before deactivating"
             )
         store.connection.execute("UPDATE suppliers SET active = 0 WHERE id = ?", (supplier["id"],))
-        audit_now(
-            store, actor, "deactivate", "supplier", int(supplier["id"]), str(supplier["code"])
-        )
+        audit_now(store, actor, "deactivate", "supplier", supplier["id"], supplier["code"])
     return get_supplier(store, code)
 
 
@@ -161,7 +158,7 @@ def set_medicine_supplier(
             actor,
             "set_supplier",
             "medicine",
-            int(medicine["id"]),
-            str(chosen["code"]) if chosen else "cleared",
+            medicine["id"],
+            chosen["code"] if chosen else "cleared",
         )
     return get_medicine(store, sku)

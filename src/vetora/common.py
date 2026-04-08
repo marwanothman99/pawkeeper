@@ -223,6 +223,61 @@ def insert_audited(
     return record_id
 
 
+def insert_created(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...],
+    *,
+    actor: str,
+    entity: str,
+    detail: str,
+    conflict: str | None = None,
+) -> int:
+    """Insert one row and audit its creation; the ``create`` action.
+
+    Most audited inserts are creations, so the action every caller
+    repeated is fixed here; the few non-create audited inserts keep
+    ``insert_audited`` with their own action.
+    """
+    return insert_audited(
+        store,
+        sql,
+        params,
+        actor=actor,
+        action="create",
+        entity=entity,
+        detail=detail,
+        conflict=conflict,
+    )
+
+
+def fetch_branch_summary(
+    store: Store,
+    counts: str,
+    join: str,
+    params: dict[str, Any],
+    convert: Callable[[sqlite3.Row], _Result],
+) -> list[_Result]:
+    """A per-branch summary with zeroes included, in one place.
+
+    The branch head, the left join that keeps quiet branches at
+    zero and the grouping/ordering every branch summary repeated;
+    ``counts`` and ``join`` are closed literals from the caller,
+    with period bounds in the join's ON clause so a branch with no
+    matching rows still reads as zero.
+    """
+    return fetch_results(
+        store,
+        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
+        + counts
+        + " FROM branches br"
+        + join
+        + " GROUP BY br.id ORDER BY br.code",
+        params,
+        convert=convert,
+    )
+
+
 def fetch_bool_dicts(
     store: Store, sql: str, params: tuple[Any, ...] = (), *fields: str
 ) -> list[dict[str, Any]]:

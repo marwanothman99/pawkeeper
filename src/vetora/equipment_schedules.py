@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
 from vetora.equipment import TASK_TYPES, get_equipment_asset, require_asset_usable
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_equipment import MaintenanceSchedule, schedule_from_row
@@ -55,6 +55,7 @@ def create_maintenance_schedule(
     actor = require_actor(actor)
     require_choice(task_type, TASK_TYPES, field="task type")
     interval = require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
     if first_due_on is not None and last_done_on is not None:
         raise ValidationError(
             "give a first due date or a last done date, not both;"
@@ -78,7 +79,7 @@ def create_maintenance_schedule(
                 raise ValidationError("first due on must not be before the asset was acquired")
         else:
             first_due = acquired + timedelta(days=interval)
-        schedule_id = insert_audited(
+        schedule_id = insert_created(
             store,
             "INSERT INTO maintenance_schedules (asset_id, task_type, interval_days,"
             " first_due_on, last_done_on, notes, created_by, created_at)"
@@ -89,12 +90,11 @@ def create_maintenance_schedule(
                 interval,
                 first_due.isoformat(),
                 last_done.isoformat() if last_done else None,
-                optional_text(notes, field="notes", max_length=1000),
+                clean_notes,
                 actor,
                 now_iso(),
             ),
             actor=actor,
-            action="create",
             entity="maintenance_schedule",
             detail=f"{task_type} every {interval} days for asset {asset_id}",
             conflict=(f"equipment asset {asset_id} already has an active {task_type} schedule"),

@@ -9,6 +9,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_as_of_argument,
+    add_branch_argument,
     add_date_argument,
     add_group,
     add_id_verbs,
@@ -72,7 +73,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = estimate.add_parser("list", help="list estimates, newest first")
     add_animal_argument(listing)
     listing.add_argument("--owner-id", type=int)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     add_status_argument(listing, EFFECTIVE_STATUSES)
     listing.add_argument("--created-by")
     add_limit_argument(listing)
@@ -136,15 +137,15 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     expiring = estimate.add_parser("expiring", help="sent estimates expiring soon")
     add_as_of_argument(expiring)
     expiring.add_argument("--within-days", type=int, default=7)
-    expiring.add_argument("--branch", help="branch code")
+    add_branch_argument(expiring)
     add_limit_argument(expiring)
 
     variance = estimate.add_parser("variance", help="estimate versus invoiced actuals")
-    variance.add_argument("--branch", help="branch code")
+    add_branch_argument(variance)
     add_limit_argument(variance)
 
     pipeline = estimate.add_parser("pipeline", help="counts and money by effective status")
-    pipeline.add_argument("--branch", help="branch code")
+    add_branch_argument(pipeline)
 
     for name, help_text in (
         ("branch-summary", "acceptance rate per branch"),

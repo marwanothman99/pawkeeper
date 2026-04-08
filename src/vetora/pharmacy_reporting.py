@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_overdue, fetch_results
+from vetora.common import fetch_branch_summary, fetch_overdue, fetch_results
 from vetora.pharmacy import PRESCRIPTION_SELECT, get_prescription
 from vetora.pharmacy_dispensing import list_dispensing_events
 from vetora.pharmacy_refills import list_refill_requests
@@ -146,11 +146,11 @@ def branch_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[PharmacyBranchSummary]:
     """Prescriptions and fills per branch, zeroes included."""
-    return _period_summary(
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_branch_summary(
         store,
         # Summary fragments are closed literals; bounds bind as parameters.
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
-        " COUNT(DISTINCT p.id) AS prescriptions,"
+        " COUNT(DISTINCT p.id) AS prescriptions,"  # noqa: S608
         + _ACTIVE
         + _FILL_TOTALS
         + " COUNT(DISTINCT CASE WHEN m.controlled = 1 THEN e.id END)"
@@ -160,16 +160,13 @@ def branch_summary(
         " (SELECT COUNT(*) FROM refill_requests r"
         " JOIN prescriptions rp ON rp.id = r.prescription_id"
         " WHERE rp.branch_id = br.id AND r.status = 'pending')"
-        " AS pending_refill_requests"
-        " FROM branches br"
+        " AS pending_refill_requests",
         " LEFT JOIN prescriptions p ON p.branch_id = br.id"
         + _ISSUED_IN_PERIOD
         + _FILL_JOIN
-        + _MEDICINE_JOIN
-        + " GROUP BY br.id ORDER BY br.code",
+        + _MEDICINE_JOIN,
+        {"start": start, "end": end},
         branch_summary_from_row,
-        from_date,
-        to_date,
     )
 
 

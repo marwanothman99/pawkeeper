@@ -13,7 +13,7 @@ views, so estimate-versus-actual means the same money on both sides.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import count_columns, fetch_limited, fetch_results
+from vetora.common import count_columns, fetch_branch_summary, fetch_limited, fetch_results
 from vetora.estimates import ESTIMATE_SELECT
 from vetora.results_estimates import (
     BranchAcceptance,
@@ -86,16 +86,12 @@ def branch_acceptance(
 ) -> list[BranchAcceptance]:
     """Acceptance per branch over the period, zeroes included."""
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
-        + _COUNTS
-        + " FROM branches br"
-        " LEFT JOIN estimate_totals t ON t.branch_id = br.id"
-        + _IN_PERIOD
-        + " GROUP BY br.id ORDER BY br.code",
+        _COUNTS,
+        " LEFT JOIN estimate_totals t ON t.branch_id = br.id" + _IN_PERIOD,
         {"start": start, "end": end},
-        convert=branch_acceptance_from_row,
+        branch_acceptance_from_row,
     )
 
 

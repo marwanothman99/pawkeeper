@@ -9,6 +9,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_as_of_argument,
+    add_branch_argument,
     add_group,
     add_id_verbs,
     add_instant_argument,
@@ -71,7 +72,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     request.add_argument("--notes")
     listing = imaging.add_parser("list", help="list imaging studies, urgent first")
     add_animal_argument(listing)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     listing.add_argument("--modality", choices=MODALITIES)
     add_status_argument(listing, STATUSES)
     listing.add_argument("--priority", choices=PRIORITIES)
@@ -112,7 +113,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_as_of_argument(critical)
     add_limit_argument(critical)
     turn = imaging.add_parser("turnaround", help="turnaround minutes per modality")
-    turn.add_argument("--branch", help="branch code")
+    add_branch_argument(turn)
     add_period_arguments(turn)
     modalities = imaging.add_parser(
         "modality-summary", help="studies per modality, zeroes included"

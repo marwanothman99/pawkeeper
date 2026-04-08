@@ -19,12 +19,13 @@ backwards, so backdating an older act cannot resurrect due work.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, now_iso, result_getter
 from vetora.equipment import (
     RECORD_RESULTS,
     TASK_TYPES,
     get_equipment_asset,
     require_asset_usable,
+    set_asset_status,
 )
 from vetora.equipment_schedules import get_maintenance_schedule
 from vetora.errors import ValidationError
@@ -88,6 +89,7 @@ def record_maintenance(
         certificate_reference, field="certificate reference", max_length=160
     )
     stamp = past_instant_or_now(performed_at, field="performed at")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
     override = (
         parse_date(next_due_override, field="next due override") if next_due_override else None
     )
@@ -123,7 +125,7 @@ def record_maintenance(
             raise ValidationError("name a task type, or the schedule this act answers")
         if task in _CERTIFICATE_TASKS and result != "fail" and certificate is None:
             raise ValidationError(f"a {result} {task} must name its certificate reference")
-        record_id = insert_audited(
+        record_id = insert_created(
             store,
             "INSERT INTO maintenance_records (asset_id, schedule_id, task_type,"
             " performed_by_staff_id, external_provider, performed_at, result,"
@@ -140,12 +142,11 @@ def record_maintenance(
                 cost_cents,
                 certificate,
                 override.isoformat() if override else None,
-                optional_text(notes, field="notes", max_length=1000),
+                clean_notes,
                 actor,
                 now_iso(),
             ),
             actor=actor,
-            action="create",
             entity="maintenance_record",
             detail=f"{task} {result} for asset {asset_id}",
         )
@@ -161,18 +162,13 @@ def record_maintenance(
         elif result == "pass" and asset["status"] == "out_of_service":
             new_status = "in_service"
         if new_status is not None:
-            reason = f"{task} failed on {stamp[:10]}" if result == "fail" else None
-            store.connection.execute(
-                "UPDATE equipment_assets SET status = ?, status_reason = ? WHERE id = ?",
-                (new_status, reason, asset_id),
-            )
-            audit_now(
+            set_asset_status(
                 store,
-                actor,
-                "status",
-                "equipment_asset",
-                asset_id,
-                f"{asset['status']} -> {new_status} ({task} {result})",
+                actor=actor,
+                asset=asset,
+                status=new_status,
+                reason=f"{task} failed on {stamp[:10]}" if result == "fail" else None,
+                detail=f"{task} {result}",
             )
     return get_maintenance_record(store, record_id)
 

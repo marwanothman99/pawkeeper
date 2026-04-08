@@ -9,6 +9,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_as_of_argument,
+    add_branch_argument,
     add_date_argument,
     add_group,
     add_instant_argument,
@@ -65,7 +66,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = visit.add_parser("list", help="list home visits, scheduled start first")
     add_animal_argument(listing)
     listing.add_argument("--staff-id", type=int)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     add_status_argument(listing, STATUSES)
     add_limit_argument(listing)
     show = visit.add_parser("show", help="show one home visit and its outcome")

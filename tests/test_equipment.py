@@ -25,6 +25,7 @@ from tests.conftest import (
 
 from vetora.branches import create_branch, deactivate_branch
 from vetora.equipment import (
+    ASSET_CATEGORIES,
     create_equipment_asset,
     get_equipment_asset,
     list_equipment_assets,
@@ -144,6 +145,12 @@ def fault(store: Store, clinic: dict[str, int], asset_id: int, **overrides: Any)
         reported_at="2026-01-05T09:00:00Z",
     )
     return dict(report_fault(store, **merged(values, overrides)))
+
+
+def calibration_schedule(store: Store, asset_id: int) -> dict[str, Any]:
+    return schedule(
+        store, asset_id, task_type="calibration", interval_days=365, last_done_on="2025-02-01"
+    )
 
 
 def north_branch(store: Store) -> None:
@@ -369,7 +376,6 @@ def test_fault_lifecycle_and_critical_guard(store: Store, clinic: dict[str, int]
             resolved_by_staff_id=clinic["veterinarian_id"],
             resolution="again",
         )
-    assert len(quality_findings(store, "equipment_warranty_expired_in_service")) == 1
     critical = fault(
         store,
         clinic,
@@ -527,13 +533,7 @@ def test_due_overdue_calibration_and_warranty(store: Store) -> None:
         serial_number="SN-Xray",
         warranty_until="2026-03-01",
     )
-    schedule(
-        store,
-        xray["id"],
-        task_type="calibration",
-        interval_days=365,
-        last_done_on="2025-02-01",
-    )
+    calibration_schedule(store, xray["id"])
     analyser = asset(
         store,
         name="Analyser",
@@ -588,15 +588,7 @@ def test_summaries_zero_rows_ageing_and_cost(store: Store, clinic: dict[str, int
     assert branches[0]["overdue_schedules"] == 1
     categories = asset_category_summary(store, as_of="2026-02-01")
     assert set(categories[0]) == set(AssetCategorySummary.__annotations__)
-    assert [item["category"] for item in categories] == [
-        "anaesthesia",
-        "imaging",
-        "lab",
-        "surgical",
-        "sterilisation",
-        "monitoring",
-        "other",
-    ]
+    assert [item["category"] for item in categories] == list(ASSET_CATEGORIES)
     assert categories[1]["assets"] == 0
     fault_branches = fault_branch_summary(store, as_of="2026-02-01")
     assert set(fault_branches[0]) == set(FaultBranchSummary.__annotations__)
@@ -624,13 +616,8 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
     machine = asset(store, room_id=clinic["room_id"], warranty_until="2025-06-01")
     schedule(store, machine["id"])  # safety test overdue by 2026-06-01
     xray = asset(store, name="X-ray", category="imaging", serial_number="SN-Xray")
-    schedule(
-        store,
-        xray["id"],
-        task_type="calibration",
-        interval_days=365,
-        last_done_on="2025-02-01",
-    )
+    calibration_schedule(store, xray["id"])
+    assert len(quality_findings(store, "equipment_warranty_expired_in_service")) == 1
     critical = fault(
         store,
         clinic,

@@ -23,7 +23,7 @@ import sqlite3
 from datetime import date
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.results_equipment import EquipmentAsset, asset_from_row
@@ -71,6 +71,35 @@ def require_asset_usable(asset: EquipmentAsset, *, what: str) -> None:
     """A retired asset takes no new maintenance work of any kind."""
     if asset["status"] == "retired":
         raise InvalidStateError(f"equipment asset {asset['id']} is retired; no new {what}")
+
+
+def set_asset_status(
+    store: Store,
+    *,
+    actor: str,
+    asset: EquipmentAsset,
+    status: str,
+    reason: str | None,
+    detail: str = "",
+) -> None:
+    """Write an asset status move and its audit entry, in one place.
+
+    The manual moves, a failed/passing maintenance record and a
+    critical fault all land here, so the stored reason and the
+    audited transition can never disagree about what happened.
+    """
+    store.connection.execute(
+        "UPDATE equipment_assets SET status = ?, status_reason = ? WHERE id = ?",
+        (status, reason, asset["id"]),
+    )
+    audit_now(
+        store,
+        actor,
+        "status",
+        "equipment_asset",
+        asset["id"],
+        f"{asset['status']} -> {status}" + (f" ({detail})" if detail else ""),
+    )
 
 
 def storage_range(
@@ -137,9 +166,10 @@ def create_equipment_asset(
     acquired, warranty = _dates(acquired_on, warranty_until)
     low, high = storage_range(storage_min_c, storage_max_c)
     serial = optional_text(serial_number, field="serial number", max_length=80)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
     with store.transaction():
         branch_id, room = _room_branch(store, branch, room_id)
-        asset_id = insert_audited(
+        asset_id = insert_created(
             store,
             "INSERT INTO equipment_assets (branch_id, room_id, name, category,"
             " manufacturer, model, serial_number, acquired_on, warranty_until,"
@@ -158,12 +188,11 @@ def create_equipment_asset(
                 optional_text(location, field="location", max_length=160),
                 low,
                 high,
-                optional_text(notes, field="notes", max_length=1000),
+                clean_notes,
                 actor,
                 now_iso(),
             ),
             actor=actor,
-            action="create",
             entity="equipment_asset",
             detail=f"{category} {clean_name}",
             conflict=f"an equipment asset with serial number {serial} already exists",

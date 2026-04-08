@@ -25,7 +25,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_status,
     fetch_filtered,
-    insert_audited,
+    insert_created,
     now_iso,
     require_transition,
     result_getter,
@@ -174,7 +174,7 @@ def create_prescription(
             _require_schedule_link(
                 store, schedule_id=schedule_id, animal_id=animal_id, medicine_id=medicine["id"]
             )
-        prescription_id = insert_audited(
+        prescription_id = insert_created(
             store,
             "INSERT INTO prescriptions (animal_id, branch_id, medicine_id,"
             " prescriber_id, schedule_id, dose_instructions, quantity_per_day,"
@@ -199,7 +199,6 @@ def create_prescription(
                 now_iso(),
             ),
             actor=actor,
-            action="create",
             entity="prescription",
             detail=f"{site['code']} {medicine['sku']} x{quantity} repeats {repeats}",
         )

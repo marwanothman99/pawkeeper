@@ -8,6 +8,7 @@ from typing import Any
 from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
+    add_branch_argument,
     add_group,
     add_id_verbs,
     add_instant_argument,
@@ -38,7 +39,7 @@ from vetora.validation import MENTATIONS
 
 def _add_as_of_instant(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--as-of", help="ISO-8601 instant (default now)")
-    parser.add_argument("--branch", help="branch code")
+    add_branch_argument(parser)
     add_limit_argument(parser)
 
 
@@ -73,7 +74,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     assess.add_argument("--cause", help="cause of death (dead on arrival only)")
     listing = triage.add_parser("list", help="list triage assessments, sickest first")
     add_animal_argument(listing)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     listing.add_argument("--category", type=int, help="1 red to 5 blue")
     listing.add_argument("--disposition", choices=DISPOSITIONS)
     listing.add_argument("--pending-only", action="store_true", help="undispositioned only")
@@ -103,7 +104,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     charts = care.add_parser("chart-list", help="list monitoring charts, active first")
     add_animal_argument(charts)
     charts.add_argument("--admission-id", type=int)
-    charts.add_argument("--branch", help="branch code")
+    add_branch_argument(charts)
     add_status_argument(charts, CHART_STATUSES)
     add_limit_argument(charts)
     chart_verbs = add_id_verbs(

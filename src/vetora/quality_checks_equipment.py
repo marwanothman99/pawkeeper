@@ -11,10 +11,10 @@ diary full".
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec, branch_check
+from vetora.quality_types import CheckRow, CheckSpec, check_table
 
-CHECKS: tuple[CheckSpec, ...] = (
-    branch_check(
+_ROWS: tuple[CheckRow, ...] = (
+    (
         "equipment_safety_test_overdue",
         "error",
         "maintenance_schedule",
@@ -25,10 +25,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " FROM maintenance_schedule_due d"
         " WHERE d.active = 1 AND d.asset_status != 'retired'"
         " AND d.task_type = 'safety_test' AND d.next_due_on < :today",
-        branch_column="d.branch_id",
-        order="d.id",
+        "d.branch_id",
+        "d.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_calibration_overdue",
         "warning",
         "maintenance_schedule",
@@ -41,10 +42,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " AND d.task_type = 'calibration'"
         " AND d.category IN ('imaging', 'lab')"
         " AND d.next_due_on < :today",
-        branch_column="d.branch_id",
-        order="d.id",
+        "d.branch_id",
+        "d.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_open_critical_fault",
         "error",
         "fault_report",
@@ -54,10 +56,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " AS detail, a.branch_id AS branch_id FROM fault_reports f"
         " JOIN equipment_assets a ON a.id = f.asset_id"
         " WHERE f.severity = 'critical' AND f.status != 'resolved'",
-        branch_column="a.branch_id",
-        order="f.id",
+        "a.branch_id",
+        "f.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_failed_but_in_service",
         "error",
         "equipment_asset",
@@ -69,10 +72,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " AND (SELECT r.result FROM maintenance_records r"
         "      WHERE r.asset_id = a.id"
         "      ORDER BY r.performed_at DESC, r.id DESC LIMIT 1) = 'fail'",
-        branch_column="a.branch_id",
-        order="a.id",
+        "a.branch_id",
+        "a.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_retired_open_fault",
         "error",
         "fault_report",
@@ -82,10 +86,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " a.branch_id AS branch_id FROM fault_reports f"
         " JOIN equipment_assets a ON a.id = f.asset_id"
         " WHERE a.status = 'retired' AND f.status != 'resolved'",
-        branch_column="a.branch_id",
-        order="f.id",
+        "a.branch_id",
+        "f.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_active_schedule_on_retired",
         "warning",
         "maintenance_schedule",
@@ -95,10 +100,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " AS detail, d.branch_id AS branch_id"
         " FROM maintenance_schedule_due d"
         " WHERE d.active = 1 AND d.asset_status = 'retired'",
-        branch_column="d.branch_id",
-        order="d.id",
+        "d.branch_id",
+        "d.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_temperature_excursion_recent",
         "warning",
         "temperature_log",
@@ -112,10 +118,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " AND t.storage_max_tenths"
         " AND t.recorded_at >= date(:today, '-7 days') || 'T00:00:00Z'"
         " AND t.recorded_at <= :now",
-        branch_column="a.branch_id",
-        order="t.id",
+        "a.branch_id",
+        "t.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_warranty_expired_in_service",
         "info",
         "equipment_asset",
@@ -125,10 +132,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         " a.branch_id AS branch_id FROM equipment_assets a"
         " WHERE a.status = 'in_service' AND a.warranty_until IS NOT NULL"
         " AND a.warranty_until < :today",
-        branch_column="a.branch_id",
-        order="a.id",
+        "a.branch_id",
+        "a.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_out_of_service_room_booked",
         "warning",
         "equipment_asset",
@@ -141,10 +149,11 @@ CHECKS: tuple[CheckSpec, ...] = (
         "             WHERE ap.room_id = a.room_id"
         "             AND ap.status IN ('booked', 'checked_in')"
         "             AND ap.ends_at > :now)",
-        branch_column="a.branch_id",
-        order="a.id",
+        "a.branch_id",
+        "a.id",
+        False,
     ),
-    branch_check(
+    (
         "equipment_record_schedule_mismatch",
         "error",
         "maintenance_record",
@@ -155,7 +164,10 @@ CHECKS: tuple[CheckSpec, ...] = (
         " JOIN equipment_assets a ON a.id = r.asset_id"
         " JOIN maintenance_schedules s ON s.id = r.schedule_id"
         " WHERE s.asset_id != r.asset_id OR s.task_type != r.task_type",
-        branch_column="a.branch_id",
-        order="r.id",
+        "a.branch_id",
+        "r.id",
+        False,
     ),
 )
+
+CHECKS: tuple[CheckSpec, ...] = check_table(_ROWS)

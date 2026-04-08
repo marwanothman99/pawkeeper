@@ -10,7 +10,8 @@ open fault has an age, not yet a downtime.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from vetora.common import count_columns, dimension_rows, fetch_results
 from vetora.equipment import ASSET_CATEGORIES
@@ -30,6 +31,75 @@ from vetora.results_equipment import (
 )
 from vetora.store import Store
 from vetora.validation import optional_period_bounds, parse_as_of
+
+_Result = TypeVar("_Result")
+
+# The two summary dimensions, as closed SQL literals: the SELECT
+# head, the dimension source, how assets join it, the grouping and
+# ordering, and the predicate scoping the asset-count subqueries.
+_DIMENSIONS: dict[str, tuple[str, str, str, str, str, str]] = {
+    "branch": (
+        "br.id AS branch_id, br.code AS branch_code",
+        "branches br",
+        "a.branch_id = br.id",
+        "br.id",
+        "br.code",
+        "fa.branch_id = br.id",
+    ),
+    "category": (
+        "dim.category",
+        f"({dimension_rows(ASSET_CATEGORIES, 'category')}) dim",
+        "a.category = dim.category",
+        "dim.category",
+        "dim.ord",
+        "fa.category = dim.category",
+    ),
+}
+
+
+def _dimension_summary(
+    store: Store,
+    dimension: str,
+    counts: str,
+    extra_join: str,
+    params: dict[str, Any],
+    convert: Callable[..., _Result],
+) -> list[_Result]:
+    """One zero-row summary over a dimension, in one place.
+
+    Assets left-join the dimension so quiet branches/categories
+    read as zero; ``extra_join`` left-joins the counted rows
+    (faults, records) with their period bound in the ON clause, so
+    an asset with no matching rows still counts as zero.
+    """
+    head, source, join, group, order, _predicate = _DIMENSIONS[dimension]
+    return fetch_results(
+        store,
+        f"SELECT {head},"  # noqa: S608 - closed literals above
+        + counts
+        + f" FROM {source} LEFT JOIN equipment_assets a ON {join}"
+        + extra_join
+        + f" GROUP BY {group} ORDER BY {order}",
+        params,
+        convert=convert,
+    )
+
+
+def _asset_summary(
+    store: Store,
+    dimension: str,
+    as_of: str | None,
+    convert: Callable[..., _Result],
+) -> list[_Result]:
+    predicate = _DIMENSIONS[dimension][5]
+    return _dimension_summary(
+        store,
+        dimension,
+        _asset_counts(predicate),
+        "",
+        {"today": parse_as_of(as_of).isoformat()},
+        convert,
+    )
 
 
 def _asset_counts(predicate: str) -> str:
@@ -62,31 +132,12 @@ def _asset_counts(predicate: str) -> str:
 
 def asset_branch_summary(store: Store, *, as_of: str | None = None) -> list[AssetBranchSummary]:
     """Assets, open faults and overdue schedules per branch, zeroes in."""
-    today = parse_as_of(as_of)
-    return fetch_results(
-        store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
-        + _asset_counts("fa.branch_id = br.id")
-        + " FROM branches br LEFT JOIN equipment_assets a ON a.branch_id = br.id"
-        " GROUP BY br.id ORDER BY br.code",
-        {"today": today.isoformat()},
-        convert=asset_branch_summary_from_row,
-    )
+    return _asset_summary(store, "branch", as_of, asset_branch_summary_from_row)
 
 
 def asset_category_summary(store: Store, *, as_of: str | None = None) -> list[AssetCategorySummary]:
     """Assets, open faults and overdue schedules per category, zeroes in."""
-    today = parse_as_of(as_of)
-    return fetch_results(
-        store,
-        "SELECT dim.category,"  # noqa: S608
-        + _asset_counts("fa.category = dim.category")
-        + f" FROM ({dimension_rows(ASSET_CATEGORIES, 'category')}) dim"
-        " LEFT JOIN equipment_assets a ON a.category = dim.category"
-        " GROUP BY dim.category ORDER BY dim.ord",
-        {"today": today.isoformat()},
-        convert=asset_category_summary_from_row,
-    )
+    return _asset_summary(store, "category", as_of, asset_category_summary_from_row)
 
 
 _FAULT_COUNTS = (
@@ -145,17 +196,13 @@ def fault_branch_summary(
     as_of: str | None = None,
 ) -> list[FaultBranchSummary]:
     """Fault counts, severity, ageing and downtime per branch, zeroes in."""
-    return fetch_results(
+    return _dimension_summary(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
-        + _FAULT_COUNTS
-        + " FROM branches br"
-        " LEFT JOIN equipment_assets a ON a.branch_id = br.id"
-        " LEFT JOIN fault_reports f ON f.asset_id = a.id"
-        + _FAULT_PERIOD
-        + " GROUP BY br.id ORDER BY br.code",
+        "branch",
+        _FAULT_COUNTS,
+        " LEFT JOIN fault_reports f ON f.asset_id = a.id" + _FAULT_PERIOD,
         _fault_summary_params(from_date, to_date, as_of),
-        convert=fault_branch_summary_from_row,
+        fault_branch_summary_from_row,
     )
 
 
@@ -167,17 +214,13 @@ def fault_category_summary(
     as_of: str | None = None,
 ) -> list[FaultCategorySummary]:
     """Fault counts, severity, ageing and downtime per category, zeroes in."""
-    return fetch_results(
+    return _dimension_summary(
         store,
-        "SELECT dim.category,"  # noqa: S608
-        + _FAULT_COUNTS
-        + f" FROM ({dimension_rows(ASSET_CATEGORIES, 'category')}) dim"
-        " LEFT JOIN equipment_assets a ON a.category = dim.category"
-        " LEFT JOIN fault_reports f ON f.asset_id = a.id"
-        + _FAULT_PERIOD
-        + " GROUP BY dim.category ORDER BY dim.ord",
+        "category",
+        _FAULT_COUNTS,
+        " LEFT JOIN fault_reports f ON f.asset_id = a.id" + _FAULT_PERIOD,
         _fault_summary_params(from_date, to_date, as_of),
-        convert=fault_category_summary_from_row,
+        fault_category_summary_from_row,
     )
 
 
@@ -201,17 +244,13 @@ def maintenance_cost_branch_summary(
 ) -> list[MaintenanceCostBranchSummary]:
     """Maintenance cost and outcomes per branch over a period, zeroes in."""
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return _dimension_summary(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
-        + _COST_COUNTS
-        + " FROM branches br"
-        " LEFT JOIN equipment_assets a ON a.branch_id = br.id"
-        " LEFT JOIN maintenance_records r ON r.asset_id = a.id"
-        + _COST_PERIOD
-        + " GROUP BY br.id ORDER BY br.code",
+        "branch",
+        _COST_COUNTS,
+        " LEFT JOIN maintenance_records r ON r.asset_id = a.id" + _COST_PERIOD,
         {"start": start, "end": end},
-        convert=cost_branch_summary_from_row,
+        cost_branch_summary_from_row,
     )
 
 
@@ -220,15 +259,11 @@ def maintenance_cost_category_summary(
 ) -> list[MaintenanceCostCategorySummary]:
     """Maintenance cost and outcomes per category over a period, zeroes in."""
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
+    return _dimension_summary(
         store,
-        "SELECT dim.category,"  # noqa: S608
-        + _COST_COUNTS
-        + f" FROM ({dimension_rows(ASSET_CATEGORIES, 'category')}) dim"
-        " LEFT JOIN equipment_assets a ON a.category = dim.category"
-        " LEFT JOIN maintenance_records r ON r.asset_id = a.id"
-        + _COST_PERIOD
-        + " GROUP BY dim.category ORDER BY dim.ord",
+        "category",
+        _COST_COUNTS,
+        " LEFT JOIN maintenance_records r ON r.asset_id = a.id" + _COST_PERIOD,
         {"start": start, "end": end},
-        convert=cost_category_summary_from_row,
+        cost_category_summary_from_row,
     )

@@ -12,7 +12,7 @@ not. Temperatures are exact tenths of a degree, sign included.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_filtered, fetch_results, insert_audited, now_iso, result_getter
+from vetora.common import fetch_filtered, fetch_results, insert_created, now_iso, result_getter
 from vetora.equipment import get_equipment_asset, require_asset_usable
 from vetora.errors import ValidationError
 from vetora.registry import require_active_staff
@@ -77,7 +77,7 @@ def record_temperature(
         if stamp[:10] < asset["acquired_on"]:
             raise ValidationError("recorded at must not be before the asset was acquired")
         require_active_staff(store, recorded_by_staff_id)
-        log_id = insert_audited(
+        log_id = insert_created(
             store,
             "INSERT INTO temperature_logs (asset_id, recorded_by_staff_id, recorded_at,"
             " temperature_tenths, storage_min_tenths, storage_max_tenths, notes,"
@@ -94,7 +94,6 @@ def record_temperature(
                 now_iso(),
             ),
             actor=actor,
-            action="create",
             entity="temperature_log",
             detail=f"asset {asset_id} at {temperature_c} C",
         )
