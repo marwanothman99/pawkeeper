@@ -26,6 +26,7 @@ from vetora.common import (
     audit_status,
     fetch_limited,
     insert_row,
+    mutation,
     now_iso,
     refuse_overweight,
     require_transition,
@@ -42,7 +43,6 @@ from vetora.validation import (
     instant_or_now,
     optional_text,
     parse_instant,
-    require_actor,
     require_choice,
     utc_midnight,
 )
@@ -81,18 +81,17 @@ def book_service(
     package_purchase_id: int | None = None,
     notes: str | None = None,
 ) -> ServiceBooking:
-    actor = require_actor(actor)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    start = parse_instant(starts_at, field="starts at")
-    end = parse_instant(ends_at, field="ends at")
-    if end <= start:
-        raise ValidationError("ends at must be after starts at")
-    seconds = (end - start).total_seconds()
-    if seconds < MIN_BOOKING_MINUTES * 60:
-        raise ValidationError(f"a booking must run at least {MIN_BOOKING_MINUTES} minutes")
-    if seconds > MAX_BOOKING_HOURS * 3600:
-        raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        start = parse_instant(starts_at, field="starts at")
+        end = parse_instant(ends_at, field="ends at")
+        if end <= start:
+            raise ValidationError("ends at must be after starts at")
+        seconds = (end - start).total_seconds()
+        if seconds < MIN_BOOKING_MINUTES * 60:
+            raise ValidationError(f"a booking must run at least {MIN_BOOKING_MINUTES} minutes")
+        if seconds > MAX_BOOKING_HOURS * 3600:
+            raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
         animal = get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="service booking")
         refuse_open_severe_incident(store, animal_id=animal_id, booking="service")
@@ -208,10 +207,9 @@ def list_service_bookings(
 def change_booking_status(
     store: Store, *, actor: str, booking_id: int, new_status: str, at: str | None = None
 ) -> ServiceBooking:
-    actor = require_actor(actor)
-    require_choice(new_status, BOOKING_STATUSES, field="status")
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, BOOKING_STATUSES, field="status")
+        stamp = instant_or_now(at, field="at")
         booking = get_service_booking(store, booking_id)
         require_transition(
             TRANSITIONS, f"service booking {booking_id}", booking["status"], new_status

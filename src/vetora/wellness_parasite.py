@@ -20,6 +20,7 @@ from vetora.common import (
     fetch_limited,
     fetch_overdue,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -33,7 +34,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_past_or_today,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -69,18 +69,17 @@ def record_treatment(
     interval_days: int | None = None,
     batch: str | None = None,
 ) -> ParasiteTreatment:
-    actor = require_actor(actor)
-    clean_product = require_text(product, field="product", max_length=120)
-    require_choice(kind, PARASITE_KINDS, field="parasite kind")
-    given = parse_past_or_today(administered_on, field="administered on")
-    interval = (
-        require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
-        if interval_days is not None
-        else DEFAULT_INTERVAL_DAYS[kind]
-    )
-    clean_batch = optional_text(batch, field="batch", max_length=64)
-    due = given + timedelta(days=interval)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_product = require_text(product, field="product", max_length=120)
+        require_choice(kind, PARASITE_KINDS, field="parasite kind")
+        given = parse_past_or_today(administered_on, field="administered on")
+        interval = (
+            require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
+            if interval_days is not None
+            else DEFAULT_INTERVAL_DAYS[kind]
+        )
+        clean_batch = optional_text(batch, field="batch", max_length=64)
+        due = given + timedelta(days=interval)
         get_animal(store, animal_id)
         require_active_staff(store, administered_by)
         treatment_id = insert_or_conflict(

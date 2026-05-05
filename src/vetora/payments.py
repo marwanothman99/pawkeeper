@@ -14,6 +14,7 @@ from vetora.billing import get_invoice
 from vetora.common import (
     audit_now,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -128,12 +129,11 @@ def record_payment(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> InvoicePayment:
-    actor = require_actor(actor)
-    require_choice(method, ALL_PAYMENT_METHODS, field="method")
-    cents, clean_reference, stamp = _money_input(
-        amount, noun="payment", reference=reference, paid_at=paid_at
-    )
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(method, ALL_PAYMENT_METHODS, field="method")
+        cents, clean_reference, stamp = _money_input(
+            amount, noun="payment", reference=reference, paid_at=paid_at
+        )
         invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="payment")
         if cents > invoice["balance_cents"]:
             raise ValidationError(

@@ -15,6 +15,7 @@ from vetora.common import (
     audit_now,
     insert_row,
     metric_trend,
+    mutation,
     now_iso,
     result_getter,
     row_dict,
@@ -28,7 +29,6 @@ from vetora.validation import (
     instant_or_now,
     parse_instant,
     parse_temperature_tenths,
-    require_actor,
     require_blood_pressure,
     require_choice,
     require_text,
@@ -50,21 +50,20 @@ def record_vitals(
     systolic_bp: int | None = None,
     diastolic_bp: int | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    stamp = format_instant(parse_instant(recorded_at, field="recorded at"))
-    values = {
-        "heart_rate_bpm": heart_rate_bpm,
-        "respiratory_rate": respiratory_rate,
-        "spo2_percent": spo2_percent,
-        "systolic_bp": systolic_bp,
-        "diastolic_bp": diastolic_bp,
-    }
-    require_vitals(values)
-    require_blood_pressure(systolic_bp, diastolic_bp)
-    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-    if all(value is None for value in values.values()) and tenths is None:
-        raise ValidationError("record at least one vital sign")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = format_instant(parse_instant(recorded_at, field="recorded at"))
+        values = {
+            "heart_rate_bpm": heart_rate_bpm,
+            "respiratory_rate": respiratory_rate,
+            "spo2_percent": spo2_percent,
+            "systolic_bp": systolic_bp,
+            "diastolic_bp": diastolic_bp,
+        }
+        require_vitals(**values)
+        require_blood_pressure(systolic_bp, diastolic_bp)
+        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+        if all(value is None for value in values.values()) and tenths is None:
+            raise ValidationError("record at least one vital sign")
         case = get_case(store, case_id)
         if case["status"] not in ADMINISTER_STATUSES:
             raise InvalidStateError(
@@ -136,11 +135,10 @@ def add_complication(
     severity: str = "moderate",
     recorded_at: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    require_choice(severity, SEVERITIES, field="severity")
-    clean = require_text(description, field="description", max_length=1000)
-    stamp = instant_or_now(recorded_at, field="recorded at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(severity, SEVERITIES, field="severity")
+        clean = require_text(description, field="description", max_length=1000)
+        stamp = instant_or_now(recorded_at, field="recorded at")
         case = get_case(store, case_id)
         if case["status"] in ("scheduled", "postponed", "cancelled"):
             raise InvalidStateError(
@@ -169,9 +167,8 @@ _get_complication = result_getter(
 def resolve_complication(
     store: Store, *, actor: str, complication_id: int, resolved_at: str | None = None
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    stamp = instant_or_now(resolved_at, field="resolved at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = instant_or_now(resolved_at, field="resolved at")
         complication = _get_complication(store, complication_id)
         if complication["resolved_at"] is not None:
             raise InvalidStateError(f"complication {complication_id} is already resolved")

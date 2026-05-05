@@ -20,6 +20,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_overdue,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -65,12 +66,11 @@ def enrol_animal(
     enrolled_on: str | None = None,
     next_due_on: str | None = None,
 ) -> WellnessEnrolment:
-    actor = require_actor(actor)
-    enrolled = parse_past_or_today(enrolled_on, field="enrolled on")
-    due = parse_date(next_due_on, field="next due on") if next_due_on else enrolled
-    if due < enrolled:
-        raise ValidationError("next due on must not be before the enrolment")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        enrolled = parse_past_or_today(enrolled_on, field="enrolled on")
+        due = parse_date(next_due_on, field="next due on") if next_due_on else enrolled
+        if due < enrolled:
+            raise ValidationError("next due on must not be before the enrolment")
         animal = get_animal(store, animal_id)
         protocol = get_protocol(store, protocol_id)
         if not protocol["active"]:

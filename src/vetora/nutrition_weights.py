@@ -15,6 +15,7 @@ from vetora.common import (
     fetch_limited,
     fetch_row,
     insert_row,
+    mutation,
     now_iso,
     require_same_animal,
     result_getter,
@@ -26,7 +27,6 @@ from vetora.results_nutrition import WeightEntry, weight_entry_from_row
 from vetora.store import Store
 from vetora.validation import (
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -62,19 +62,18 @@ def record_weight(
     plan_id: int | None = None,
     visit_id: int | None = None,
 ) -> WeightEntry:
-    actor = require_actor(actor)
-    require_choice(source, WEIGHT_SOURCES, field="source")
-    weight = weight_grams_bounded(weight_grams, field="weight grams")
-    if body_condition_score is not None:
-        require_bounded_int(
-            body_condition_score, field="body condition score", minimum=1, maximum=9
-        )
-    recorded = parse_past_date(recorded_on, field="recorded on")
-    if visit_id is not None and source != "visit":
-        raise ValidationError("a visit id only applies to visit-sourced weights")
-    if source == "visit" and visit_id is None:
-        raise ValidationError("visit-sourced weights need a visit id")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(source, WEIGHT_SOURCES, field="source")
+        weight = weight_grams_bounded(weight_grams, field="weight grams")
+        if body_condition_score is not None:
+            require_bounded_int(
+                body_condition_score, field="body condition score", minimum=1, maximum=9
+            )
+        recorded = parse_past_date(recorded_on, field="recorded on")
+        if visit_id is not None and source != "visit":
+            raise ValidationError("a visit id only applies to visit-sourced weights")
+        if source == "visit" and visit_id is None:
+            raise ValidationError("visit-sourced weights need a visit id")
         get_animal(store, animal_id)
         if visit_id is not None:
             visit = fetch_row(

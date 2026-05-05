@@ -19,7 +19,7 @@ backwards, so backdating an older act cannot resurrect due work.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_filtered, insert_created, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
 from vetora.equipment import (
     RECORD_RESULTS,
     TASK_TYPES,
@@ -38,7 +38,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     past_instant_or_now,
-    require_actor,
     require_choice,
 )
 
@@ -76,30 +75,31 @@ def record_maintenance(
     next_due_override: str | None = None,
     notes: str | None = None,
 ) -> MaintenanceRecord:
-    actor = require_actor(actor)
-    require_choice(result, RECORD_RESULTS, field="result")
-    require_choice(task_type, TASK_TYPES, field="task type", include_value=False)
-    provider = optional_text(external_provider, field="external provider", max_length=160)
-    if (performed_by_staff_id is None) == (provider is None):
-        raise ValidationError("name exactly one performer: a staff member or an external provider")
-    cost_cents = require_non_negative(parse_cents(cost, field="cost"), field="cost")
-    if cost_cents > _MAX_COST_CENTS:
-        raise ValidationError("cost must be at most 1000000.00")
-    certificate = optional_text(
-        certificate_reference, field="certificate reference", max_length=160
-    )
-    stamp = past_instant_or_now(performed_at, field="performed at")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    override = (
-        parse_date(next_due_override, field="next due override") if next_due_override else None
-    )
-    if override is not None and result == "fail":
-        raise ValidationError("a failed maintenance act carries no next due override")
-    if override is not None and schedule_id is None:
-        raise ValidationError("a next due override needs the schedule it overrides")
-    if override is not None and override.isoformat() < stamp[:10]:
-        raise ValidationError("next due override must not be before the performed date")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(result, RECORD_RESULTS, field="result")
+        require_choice(task_type, TASK_TYPES, field="task type", include_value=False)
+        provider = optional_text(external_provider, field="external provider", max_length=160)
+        if (performed_by_staff_id is None) == (provider is None):
+            raise ValidationError(
+                "name exactly one performer: a staff member or an external provider"
+            )
+        cost_cents = require_non_negative(parse_cents(cost, field="cost"), field="cost")
+        if cost_cents > _MAX_COST_CENTS:
+            raise ValidationError("cost must be at most 1000000.00")
+        certificate = optional_text(
+            certificate_reference, field="certificate reference", max_length=160
+        )
+        stamp = past_instant_or_now(performed_at, field="performed at")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        override = (
+            parse_date(next_due_override, field="next due override") if next_due_override else None
+        )
+        if override is not None and result == "fail":
+            raise ValidationError("a failed maintenance act carries no next due override")
+        if override is not None and schedule_id is None:
+            raise ValidationError("a next due override needs the schedule it overrides")
+        if override is not None and override.isoformat() < stamp[:10]:
+            raise ValidationError("next due override must not be before the performed date")
         asset = get_equipment_asset(store, asset_id)
         require_asset_usable(asset, what="maintenance records")
         if stamp[:10] < asset["acquired_on"]:

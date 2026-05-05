@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from vetora.common import count_columns, dimension_rows, fetch_results
+from vetora.common import count_columns, dimension_rows, fetch_dimension_summary
 from vetora.equipment import ASSET_CATEGORIES
 from vetora.results_equipment import (
     AssetBranchSummary,
@@ -73,15 +73,14 @@ def _dimension_summary(
     an asset with no matching rows still counts as zero.
     """
     head, source, join, group, order, _predicate = _DIMENSIONS[dimension]
-    return fetch_results(
+    return fetch_dimension_summary(
         store,
-        f"SELECT {head},"  # noqa: S608 - closed literals above
-        + counts
-        + f" FROM {source} LEFT JOIN equipment_assets a ON {join}"
-        + extra_join
-        + f" GROUP BY {group} ORDER BY {order}",
+        f"SELECT {head},",
+        counts,
+        f" FROM {source} LEFT JOIN equipment_assets a ON {join}" + extra_join,
+        f" GROUP BY {group} ORDER BY {order}",
         params,
-        convert=convert,
+        convert,
     )
 
 

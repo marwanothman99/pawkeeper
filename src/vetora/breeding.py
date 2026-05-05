@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_active_staff, require_active_veterinarian
 from vetora.results_breeding import HeatCycle, Mating, heat_cycle_from_row, mating_from_row
@@ -32,7 +32,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_past_date,
-    require_actor,
     require_choice,
 )
 
@@ -126,15 +125,14 @@ def record_heat_cycle(
     ended_on: str | None = None,
     signs: str | None = None,
 ) -> HeatCycle:
-    actor = require_actor(actor)
-    started = parse_past_date(started_on, field="started on")
-    ended = parse_past_date(ended_on, field="ended on") if ended_on else None
-    if ended is not None and ended < started:
-        raise ValidationError("ended on must not be before started on")
-    if ended is not None and (ended - started).days > MAX_HEAT_DAYS:
-        raise ValidationError(f"a heat cycle lasts at most {MAX_HEAT_DAYS} days")
-    clean_signs = optional_text(signs, field="signs", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        started = parse_past_date(started_on, field="started on")
+        ended = parse_past_date(ended_on, field="ended on") if ended_on else None
+        if ended is not None and ended < started:
+            raise ValidationError("ended on must not be before started on")
+        if ended is not None and (ended - started).days > MAX_HEAT_DAYS:
+            raise ValidationError(f"a heat cycle lasts at most {MAX_HEAT_DAYS} days")
+        clean_signs = optional_text(signs, field="signs", max_length=500)
         animal = require_intact_female(store, animal_id, role="animal")
         require_parent_age(animal, started, role="animal", maximum=MAX_MOTHER_AGE_DAYS)
         require_active_staff(store, recorded_by)
@@ -199,24 +197,23 @@ def record_mating(
     external_sire: str | None = None,
     notes: str | None = None,
 ) -> Mating:
-    actor = require_actor(actor)
-    require_choice(method, MATING_METHODS, field="mating method")
-    mated = parse_past_date(mated_on, field="mated on")
-    clean_sire = optional_text(external_sire, field="external sire", max_length=120)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    if (male_id is None) == (clean_sire is None):
-        raise ValidationError(
-            "a mating names exactly one sire: --male-id for a registered"
-            " male or --external-sire for outside semen, never both or neither"
-        )
-    if method == "natural" and male_id is None:
-        raise ValidationError(
-            "natural service needs the registered male present;"
-            " an external sire is recorded with ai, frozen or thawed"
-        )
-    if male_id is not None and male_id == female_id:
-        raise ValidationError("the sire cannot be the female herself")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(method, MATING_METHODS, field="mating method")
+        mated = parse_past_date(mated_on, field="mated on")
+        clean_sire = optional_text(external_sire, field="external sire", max_length=120)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        if (male_id is None) == (clean_sire is None):
+            raise ValidationError(
+                "a mating names exactly one sire: --male-id for a registered"
+                " male or --external-sire for outside semen, never both or neither"
+            )
+        if method == "natural" and male_id is None:
+            raise ValidationError(
+                "natural service needs the registered male present;"
+                " an external sire is recorded with ai, frozen or thawed"
+            )
+        if male_id is not None and male_id == female_id:
+            raise ValidationError("the sire cannot be the female herself")
         female = require_intact_female(store, female_id, role="female")
         require_parent_age(female, mated, role="female", maximum=MAX_MOTHER_AGE_DAYS)
         if male_id is not None:

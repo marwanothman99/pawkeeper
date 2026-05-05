@@ -28,7 +28,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_row, mutation, now_iso, result_getter
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.results_telemedicine import TeleConsult, tele_consult_from_row
@@ -37,7 +37,6 @@ from vetora.validation import (
     format_instant,
     optional_text,
     parse_instant,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -86,16 +85,15 @@ def book_tele_consult(
     meeting_ref: str | None = None,
     recording_requested: bool = False,
 ) -> TeleConsult:
-    actor = require_actor(actor)
-    require_choice(channel, CHANNELS, field="channel")
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    clean_ref = optional_text(meeting_ref, field="meeting ref", max_length=500)
-    minutes = require_bounded_int(
-        duration_minutes, field="duration minutes", minimum=MIN_MINUTES, maximum=MAX_MINUTES
-    )
-    start = parse_instant(starts_at, field="starts at")
-    end = start + timedelta(minutes=minutes)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(channel, CHANNELS, field="channel")
+        clean_reason = require_text(reason, field="reason", max_length=300)
+        clean_ref = optional_text(meeting_ref, field="meeting ref", max_length=500)
+        minutes = require_bounded_int(
+            duration_minutes, field="duration minutes", minimum=MIN_MINUTES, maximum=MAX_MINUTES
+        )
+        start = parse_instant(starts_at, field="starts at")
+        end = start + timedelta(minutes=minutes)
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="tele consult")
         require_active_veterinarian(store, veterinarian_id)

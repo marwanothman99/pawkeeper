@@ -16,6 +16,7 @@ from vetora.common import (
     audit_status,
     fetch_limited,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -28,7 +29,6 @@ from vetora.validation import (
     format_instant,
     parse_instant,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -64,16 +64,15 @@ def start_fluid_order(
     starts_at: str | None = None,
     ends_at: str | None = None,
 ) -> FluidOrder:
-    actor = require_actor(actor)
-    require_choice(fluid_type, FLUID_TYPES, field="fluid type", include_value=False)
-    rate = require_bounded_int(
-        rate_ml_per_hour, field="rate ml per hour", minimum=1, maximum=MAX_RATE_ML_PER_HOUR
-    )
-    stamp = past_instant_or_now(starts_at, field="starts at")
-    end = format_instant(parse_instant(ends_at, field="ends at")) if ends_at else None
-    if end is not None and end <= stamp:
-        raise ValidationError("ends at must be after starts at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(fluid_type, FLUID_TYPES, field="fluid type", include_value=False)
+        rate = require_bounded_int(
+            rate_ml_per_hour, field="rate ml per hour", minimum=1, maximum=MAX_RATE_ML_PER_HOUR
+        )
+        stamp = past_instant_or_now(starts_at, field="starts at")
+        end = format_instant(parse_instant(ends_at, field="ends at")) if ends_at else None
+        if end is not None and end <= stamp:
+            raise ValidationError("ends at must be after starts at")
         admission = require_open_admission(store, admission_id)
         if stamp < admission["admitted_at"]:
             raise ValidationError("starts at must not be before admission")
@@ -113,11 +112,10 @@ def stop_fluid_order(
     at: str | None = None,
     completed: bool = False,
 ) -> FluidOrder:
-    actor = require_actor(actor)
-    if not isinstance(completed, bool):
-        raise ValidationError("completed must be true or false")
-    stamp = past_instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        if not isinstance(completed, bool):
+            raise ValidationError("completed must be true or false")
+        stamp = past_instant_or_now(at, field="at")
         order = get_fluid_order(store, fluid_order_id)
         if order["status"] != "active":
             raise InvalidStateError(f"fluid order {fluid_order_id} is already {order['status']}")

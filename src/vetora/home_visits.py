@@ -30,6 +30,7 @@ from vetora.common import (
     fetch_limited,
     fetch_overdue,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -49,7 +50,6 @@ from vetora.validation import (
     format_instant,
     optional_text,
     parse_instant,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_limit,
@@ -122,23 +122,22 @@ def schedule_home_visit(
     visit_fee: str | None = None,
     notes: str | None = None,
 ) -> HomeVisit:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    clean_address = optional_text(visit_address, field="visit address", max_length=500)
-    clean_address_notes = optional_text(address_notes, field="address notes", max_length=500)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    distance, minutes = validate_travel(travel_distance_metres, travel_minutes)
-    fee_cents = parse_optional_fee_cents(visit_fee, field="visit fee")
-    start = parse_instant(scheduled_start, field="scheduled start")
-    end = parse_instant(scheduled_end, field="scheduled end")
-    if end <= start:
-        raise ValidationError("scheduled end must be after scheduled start")
-    window_minutes = (end - start).total_seconds() / 60
-    if not MIN_WINDOW_MINUTES <= window_minutes <= MAX_WINDOW_MINUTES:
-        raise ValidationError(
-            f"scheduled window must be between {MIN_WINDOW_MINUTES} minutes and 12 hours"
-        )
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="reason", max_length=300)
+        clean_address = optional_text(visit_address, field="visit address", max_length=500)
+        clean_address_notes = optional_text(address_notes, field="address notes", max_length=500)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        distance, minutes = validate_travel(travel_distance_metres, travel_minutes)
+        fee_cents = parse_optional_fee_cents(visit_fee, field="visit fee")
+        start = parse_instant(scheduled_start, field="scheduled start")
+        end = parse_instant(scheduled_end, field="scheduled end")
+        if end <= start:
+            raise ValidationError("scheduled end must be after scheduled start")
+        window_minutes = (end - start).total_seconds() / 60
+        if not MIN_WINDOW_MINUTES <= window_minutes <= MAX_WINDOW_MINUTES:
+            raise ValidationError(
+                f"scheduled window must be between {MIN_WINDOW_MINUTES} minutes and 12 hours"
+            )
         animal = get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="home visit")
         if owner_id is not None and owner_id != animal["owner_id"]:

@@ -16,14 +16,13 @@ over an optional period judged by the request.
 
 from __future__ import annotations
 
-import sqlite3
-from collections.abc import Callable
 from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
 from vetora.common import (
     count_columns,
     dimension_rows,
+    fetch_dimension_summary,
     fetch_limited,
     fetch_overdue,
     fetch_results,
@@ -161,50 +160,22 @@ def turnaround(
     )
 
 
-def _summary(
-    store: Store,
-    *,
-    head: str,
-    join: str,
-    group: str,
-    convert: Callable[[sqlite3.Row], _Summary],
-    from_date: str | None,
-    to_date: str | None,
-) -> list[_Summary]:
-    """One zero-row summary: head counts, status counts, tail counts.
-
-    Head, join and group are closed literals from the two callers;
-    the period filter and report join are the shared shape.
-    """
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(
-        store,
-        head
-        + _STATUS_COUNTS
-        + _TAIL_COUNTS
-        + join
-        + _PERIOD
-        + " LEFT JOIN imaging_reports r ON r.study_id = s.id"
-        + group,
-        {"start": start, "end": end},
-        convert=convert,
-    )
-
-
 def modality_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[ModalityImagingSummary]:
     """Studies per modality, zero rows included, in modality order."""
-    # Modality literals are the closed MODALITIES tuple, never input.
-    return _summary(
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_dimension_summary(
         store,
-        head="SELECT m.modality, COUNT(s.id) AS studies,",
-        join=f" FROM ({dimension_rows(MODALITIES, 'modality')}) m"
-        " LEFT JOIN imaging_studies s ON s.modality = m.modality AND ",
-        group=" GROUP BY m.modality ORDER BY m.ord",
-        convert=modality_summary_from_row,
-        from_date=from_date,
-        to_date=to_date,
+        "SELECT m.modality, COUNT(s.id) AS studies,",
+        _STATUS_COUNTS + _TAIL_COUNTS,
+        f" FROM ({dimension_rows(MODALITIES, 'modality')}) m"
+        " LEFT JOIN imaging_studies s ON s.modality = m.modality AND "
+        + _PERIOD
+        + " LEFT JOIN imaging_reports r ON r.study_id = s.id",
+        " GROUP BY m.modality ORDER BY m.ord",
+        {"start": start, "end": end},
+        modality_summary_from_row,
     )
 
 
@@ -212,13 +183,16 @@ def branch_summary(
     store: Store, *, from_date: str | None = None, to_date: str | None = None
 ) -> list[BranchImagingSummary]:
     """Studies per branch, main branch first, zeroes included."""
-    return _summary(
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_dimension_summary(
         store,
-        head="SELECT b.id AS branch_id, b.code AS branch_code,"
+        "SELECT b.id AS branch_id, b.code AS branch_code,"
         " b.name AS branch_name, COUNT(s.id) AS studies,",
-        join=" FROM branches b" " LEFT JOIN imaging_studies s ON s.branch_id = b.id AND ",
-        group=" GROUP BY b.id ORDER BY b.is_main DESC, b.code, b.id",
-        convert=branch_summary_from_row,
-        from_date=from_date,
-        to_date=to_date,
+        _STATUS_COUNTS + _TAIL_COUNTS,
+        " FROM branches b LEFT JOIN imaging_studies s ON s.branch_id = b.id AND "
+        + _PERIOD
+        + " LEFT JOIN imaging_reports r ON r.study_id = s.id",
+        " GROUP BY b.id ORDER BY b.is_main DESC, b.code, b.id",
+        {"start": start, "end": end},
+        branch_summary_from_row,
     )

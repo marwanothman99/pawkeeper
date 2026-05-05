@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_branch_summary, fetch_overdue, fetch_results
+from vetora.common import fetch_branch_summary, fetch_dimension_summary, fetch_overdue
 from vetora.pharmacy import PRESCRIPTION_SELECT, get_prescription
 from vetora.pharmacy_dispensing import list_dispensing_events
 from vetora.pharmacy_refills import list_refill_requests
@@ -132,14 +132,19 @@ _Summary = TypeVar("_Summary")
 
 def _period_summary(
     store: Store,
-    sql: str,
+    head: str,
+    counts: str,
+    join: str,
+    group: str,
     convert: Callable[[sqlite3.Row], _Summary],
     from_date: str | None,
     to_date: str | None,
 ) -> list[_Summary]:
-    """One period summary: bounds validated and bound in one place."""
+    """One period dimension summary: bounds validated and bound once."""
     start, end = optional_period_bounds(from_date, to_date)
-    return fetch_results(store, sql, {"start": start, "end": end}, convert=convert)
+    return fetch_dimension_summary(
+        store, head, counts, join, group, {"start": start, "end": end}, convert
+    )
 
 
 def branch_summary(
@@ -177,15 +182,14 @@ def medicine_summary(
     return _period_summary(
         store,
         # Summary fragments are closed literals; bounds bind as parameters.
-        "SELECT m.id AS medicine_id, m.sku, m.name AS medicine_name, m.unit,"  # noqa: S608
+        "SELECT m.id AS medicine_id, m.sku, m.name AS medicine_name, m.unit,",
         " m.controlled, COUNT(DISTINCT p.id) AS prescriptions,"
         + _FILL_TOTALS
-        + " COUNT(DISTINCT p.animal_id) AS animals"
-        " FROM medicines m"
-        " LEFT JOIN prescriptions p ON p.medicine_id = m.id"
+        + " COUNT(DISTINCT p.animal_id) AS animals",
+        " FROM medicines m LEFT JOIN prescriptions p ON p.medicine_id = m.id"
         + _ISSUED_IN_PERIOD
-        + _FILL_JOIN
-        + " GROUP BY m.id ORDER BY m.sku",
+        + _FILL_JOIN,
+        " GROUP BY m.id ORDER BY m.sku",
         medicine_summary_from_row,
         from_date,
         to_date,
@@ -199,8 +203,8 @@ def prescriber_summary(
     return _period_summary(
         store,
         # Summary fragments are closed literals; bounds bind as parameters.
-        "SELECT s.id AS prescriber_id, s.full_name AS prescriber_name,"  # noqa: S608
-        " br.code AS branch_code, COUNT(DISTINCT p.id) AS prescriptions,"
+        "SELECT s.id AS prescriber_id, s.full_name AS prescriber_name,",
+        " br.code AS branch_code, COUNT(DISTINCT p.id) AS prescriptions,"  # noqa: S608
         + _ACTIVE
         + " COALESCE(SUM(p.quantity_prescribed * (p.repeats_authorised + 1)), 0)"
         " AS quantity_authorised,"
@@ -208,12 +212,12 @@ def prescriber_summary(
         " JOIN prescriptions ep ON ep.id = e.prescription_id"
         " WHERE ep.prescriber_id = s.id" + _DISPENSED_IN_PERIOD + "), 0) AS quantity_dispensed,"
         " COUNT(DISTINCT CASE WHEN m.controlled = 1 THEN p.id END)"
-        " AS controlled_prescriptions"
+        " AS controlled_prescriptions",
         " FROM staff s JOIN branches br ON br.id = s.branch_id"
         " LEFT JOIN prescriptions p ON p.prescriber_id = s.id"
         + _ISSUED_IN_PERIOD
         + _MEDICINE_JOIN
-        + " WHERE s.role = 'veterinarian'"
+        + " WHERE s.role = 'veterinarian'",
         " GROUP BY s.id ORDER BY s.full_name, s.id",
         prescriber_summary_from_row,
         from_date,

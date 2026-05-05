@@ -34,6 +34,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -49,7 +50,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     period_bounds,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -90,17 +90,16 @@ def create_branch(
     status: str = "active",
     rota_enforced: bool = False,
 ) -> Branch:
-    actor = require_actor(actor)
-    clean_code = _clean_code(code)
-    clean_name = require_text(name, field="branch name", max_length=120)
-    clean_address = optional_text(address, field="address", max_length=300)
-    clean_timezone = require_text(timezone, field="timezone", max_length=64)
-    if not _TIMEZONE.match(clean_timezone):
-        raise ValidationError(
-            f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
-        )
-    require_choice(status, BRANCH_STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = _clean_code(code)
+        clean_name = require_text(name, field="branch name", max_length=120)
+        clean_address = optional_text(address, field="address", max_length=300)
+        clean_timezone = require_text(timezone, field="timezone", max_length=64)
+        if not _TIMEZONE.match(clean_timezone):
+            raise ValidationError(
+                f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
+            )
+        require_choice(status, BRANCH_STATUSES, field="status")
         branch_id = insert_or_conflict(
             store,
             "INSERT INTO branches (code, name, address, timezone, status, is_main, rota_enforced,"
@@ -309,8 +308,7 @@ def _set_status(store: Store, actor: str, branch: Branch, *, status: str) -> Non
 
 
 def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         branch = resolve_branch(store, ref)
         if branch["is_main"]:
             raise InvalidStateError(
@@ -330,8 +328,7 @@ def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
 
 
 def activate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         branch = resolve_branch(store, ref)
         if branch["status"] == "active":
             raise InvalidStateError(f"branch {branch['code']} is already active")

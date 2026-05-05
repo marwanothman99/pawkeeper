@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 
-from vetora.common import insert_audited
+from vetora.common import insert_audited, mutation
 from vetora.errors import InvalidStateError
 from vetora.estimates import CONSENT_CHANNELS, CONSENT_TEXT_VERSION, get_estimate
 from vetora.estimates_lines import estimate_consent
@@ -24,7 +24,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     past_instant_or_now,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -42,12 +41,11 @@ def record_estimate_consent(
     consent_text_version: str | None = None,
     notes: str | None = None,
 ) -> EstimateConsent:
-    actor = require_actor(actor)
-    client = require_text(accepted_by, field="accepted by", max_length=200)
-    require_choice(channel, CONSENT_CHANNELS, field="channel")
-    stamp = past_instant_or_now(recorded_at, field="recorded at")
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        client = require_text(accepted_by, field="accepted by", max_length=200)
+        require_choice(channel, CONSENT_CHANNELS, field="channel")
+        stamp = past_instant_or_now(recorded_at, field="recorded at")
+        clean_notes = optional_text(notes, field="notes", max_length=500)
         estimate = get_estimate(store, estimate_id)
         if estimate["status"] != "sent":
             raise InvalidStateError(

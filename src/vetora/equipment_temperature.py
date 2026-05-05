@@ -12,7 +12,14 @@ not. Temperatures are exact tenths of a degree, sign included.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_filtered, fetch_results, insert_created, now_iso, result_getter
+from vetora.common import (
+    fetch_filtered,
+    fetch_results,
+    insert_created,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.equipment import get_equipment_asset, require_asset_usable
 from vetora.errors import ValidationError
 from vetora.registry import require_active_staff
@@ -28,7 +35,6 @@ from vetora.validation import (
     optional_text,
     parse_signed_tenths,
     past_instant_or_now,
-    require_actor,
 )
 
 TEMPERATURE_SELECT = (
@@ -63,10 +69,9 @@ def record_temperature(
     recorded_at: str | None = None,
     notes: str | None = None,
 ) -> TemperatureLog:
-    actor = require_actor(actor)
-    tenths = parse_signed_tenths(temperature_c, field="temperature c")
-    stamp = past_instant_or_now(recorded_at, field="recorded at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        tenths = parse_signed_tenths(temperature_c, field="temperature c")
+        stamp = past_instant_or_now(recorded_at, field="recorded at")
         asset = get_equipment_asset(store, asset_id)
         require_asset_usable(asset, what="temperature logs")
         if asset["storage_min_tenths"] is None or asset["storage_max_tenths"] is None:

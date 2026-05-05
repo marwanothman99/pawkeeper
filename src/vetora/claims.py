@@ -27,6 +27,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
     row_dict,
@@ -37,7 +38,6 @@ from vetora.money import add_formatted_cents, format_cents, split_cents
 from vetora.store import Store
 from vetora.validation import (
     parse_date,
-    require_actor,
     require_choice,
     require_limit,
     require_positive_id,
@@ -89,19 +89,18 @@ def create_claim(
     diagnosis_code: str | None = None,
     requires_lab: bool = False,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    clean_description = require_text(description, field="description", max_length=500)
-    incident = parse_date(incident_on, field="incident on")
-    clean_code = (
-        require_text(diagnosis_code, field="diagnosis code", max_length=32).upper()
-        if diagnosis_code
-        else None
-    )
-    if not invoice_ids or len(set(invoice_ids)) != len(invoice_ids):
-        raise ValidationError("give each invoice id once, at least one")
-    for invoice_id in invoice_ids:
-        require_positive_id(invoice_id, field="invoice id")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_description = require_text(description, field="description", max_length=500)
+        incident = parse_date(incident_on, field="incident on")
+        clean_code = (
+            require_text(diagnosis_code, field="diagnosis code", max_length=32).upper()
+            if diagnosis_code
+            else None
+        )
+        if not invoice_ids or len(set(invoice_ids)) != len(invoice_ids):
+            raise ValidationError("give each invoice id once, at least one")
+        for invoice_id in invoice_ids:
+            require_positive_id(invoice_id, field="invoice id")
         policy = get_policy(store, policy_id)
         if policy["status"] == "cancelled":
             raise InvalidStateError(f"policy {policy_id} is cancelled; no new claims")

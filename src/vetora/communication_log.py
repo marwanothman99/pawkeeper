@@ -17,6 +17,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_row,
+    mutation,
     require_transition,
     result_getter,
 )
@@ -207,14 +208,13 @@ def _move(
     at: str | None,
     failure_reason: str | None = None,
 ) -> Communication:
-    actor = require_actor(actor)
-    clean_failure = optional_text(failure_reason, field="failure reason", max_length=500)
-    if new_status == "failed" and clean_failure is None:
-        raise ValidationError("marking a communication failed requires a failure reason")
-    if new_status != "failed" and clean_failure is not None:
-        raise ValidationError("a failure reason belongs only to a failed communication")
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_failure = optional_text(failure_reason, field="failure reason", max_length=500)
+        if new_status == "failed" and clean_failure is None:
+            raise ValidationError("marking a communication failed requires a failure reason")
+        if new_status != "failed" and clean_failure is not None:
+            raise ValidationError("a failure reason belongs only to a failed communication")
+        stamp = instant_or_now(at, field="at")
         message = get_communication(store, communication_id)
         require_transition(
             _TRANSITIONS, f"communication {communication_id}", message["status"], new_status

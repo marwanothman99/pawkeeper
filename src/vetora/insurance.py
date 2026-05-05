@@ -19,6 +19,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -68,11 +69,10 @@ def create_insurer(
     email: str | None = None,
     phone: str | None = None,
 ) -> Insurer:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="insurer name", max_length=120)
-    clean_email = require_email(email, field="insurer email") if email else None
-    clean_phone = optional_phone(phone, field="insurer phone")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="insurer name", max_length=120)
+        clean_email = require_email(email, field="insurer email") if email else None
+        clean_phone = optional_phone(phone, field="insurer phone")
         insurer_id = insert_or_conflict(
             store,
             "INSERT INTO insurers (name, email, phone, created_at) VALUES (?, ?, ?, ?)",
@@ -98,8 +98,7 @@ def list_insurers(store: Store, *, include_inactive: bool = False) -> list[Insur
 
 
 def deactivate_insurer(store: Store, *, actor: str, insurer_id: int) -> Insurer:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         insurer = get_insurer(store, insurer_id)
         if not insurer["active"]:
             raise InvalidStateError(f"insurer {insurer_id} is already inactive")
@@ -133,28 +132,27 @@ def create_policy(
     exclusion_codes: tuple[str, ...] = (),
     exclusion_texts: tuple[str, ...] = (),
 ) -> PolicyDetail:
-    actor = require_actor(actor)
-    clean_number = require_text(policy_number, field="policy number", max_length=64)
-    if not 1 <= coverage_percent <= 100:
-        raise ValidationError("coverage percent must be between 1 and 100")
-    if not 0 <= copay_percent <= 99:
-        raise ValidationError("co-pay percent must be between 0 and 99")
-    limit_cents = parse_cents(annual_limit, field="annual limit")
-    if limit_cents <= 0:
-        raise ValidationError("annual limit must be positive")
-    deductible_cents = require_non_negative(
-        parse_cents(deductible, field="deductible"), field="deductible"
-    )
-    excess_cents = require_non_negative(parse_cents(excess, field="excess"), field="excess")
-    start = parse_date(starts_on, field="starts on")
-    end = parse_date(ends_on, field="ends on")
-    if end < start:
-        raise ValidationError("policy ends on must not be before it starts")
-    exclusions = [("diagnosis_code", code) for code in exclusion_codes] + [
-        ("text", text) for text in exclusion_texts
-    ]
-    cleaned = [(_clean_exclusion(kind, pattern), kind) for kind, pattern in exclusions]
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_number = require_text(policy_number, field="policy number", max_length=64)
+        if not 1 <= coverage_percent <= 100:
+            raise ValidationError("coverage percent must be between 1 and 100")
+        if not 0 <= copay_percent <= 99:
+            raise ValidationError("co-pay percent must be between 0 and 99")
+        limit_cents = parse_cents(annual_limit, field="annual limit")
+        if limit_cents <= 0:
+            raise ValidationError("annual limit must be positive")
+        deductible_cents = require_non_negative(
+            parse_cents(deductible, field="deductible"), field="deductible"
+        )
+        excess_cents = require_non_negative(parse_cents(excess, field="excess"), field="excess")
+        start = parse_date(starts_on, field="starts on")
+        end = parse_date(ends_on, field="ends on")
+        if end < start:
+            raise ValidationError("policy ends on must not be before it starts")
+        exclusions = [("diagnosis_code", code) for code in exclusion_codes] + [
+            ("text", text) for text in exclusion_texts
+        ]
+        cleaned = [(_clean_exclusion(kind, pattern), kind) for kind, pattern in exclusions]
         insurer = get_insurer(store, insurer_id)
         if not insurer["active"]:
             raise InvalidStateError(f"insurer {insurer_id} is inactive")
@@ -208,9 +206,8 @@ def _insert_exclusion(store: Store, policy_id: int, kind: str, pattern: str) -> 
 def add_exclusion(
     store: Store, *, actor: str, policy_id: int, kind: str, pattern: str
 ) -> ExclusionAdded:
-    actor = require_actor(actor)
-    cleaned = _clean_exclusion(kind, pattern)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        cleaned = _clean_exclusion(kind, pattern)
         policy = get_policy(store, policy_id)
         if policy["status"] == "cancelled":
             raise InvalidStateError(f"policy {policy_id} is cancelled and cannot change")

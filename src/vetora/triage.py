@@ -27,7 +27,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_now, insert_row, now_iso, result_getter
+from vetora.common import audit_now, insert_row, mutation, now_iso, result_getter
 from vetora.death import insert_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
@@ -40,7 +40,6 @@ from vetora.validation import (
     parse_decimal,
     parse_temperature_tenths,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -124,35 +123,40 @@ def assess_triage(
     cause: str | None = None,
     notes: str | None = None,
 ) -> TriageAssessment:
-    actor = require_actor(actor)
-    require_bounded_int(category, field="category", minimum=1, maximum=5)
-    require_choice(disposition, DISPOSITIONS, field="disposition")
-    require_choice(mucous_membrane, MUCOUS_MEMBRANES, field="mucous membrane")
-    require_choice(mentation, MENTATIONS, field="mentation")
-    require_vitals(
-        {
-            "heart_rate": heart_rate,
-            "respiratory_rate": respiratory_rate,
-            "pain_score": pain_score,
-        }
-    )
-    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-    crt = _crt_tenths(crt_seconds)
-    complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    clean_cause = optional_text(cause, field="cause", max_length=500)
-    if clean_cause is not None and disposition != "dead_on_arrival":
-        raise ValidationError("a cause is recorded only for a dead-on-arrival assessment")
-    if admission_id is not None and disposition != "admit":
-        raise ValidationError("only an admit disposition links an admission")
-    snapshot = (heart_rate, respiratory_rate, tenths, mucous_membrane, crt, pain_score, mentation)
-    if disposition == "dead_on_arrival":
-        if category != 1:
-            raise ValidationError("a dead-on-arrival assessment is category 1 (red)")
-        if any(value is not None for value in snapshot):
-            raise ValidationError("a dead-on-arrival assessment records no vitals snapshot")
-    stamp = past_instant_or_now(assessed_at, field="assessed at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_bounded_int(category, field="category", minimum=1, maximum=5)
+        require_choice(disposition, DISPOSITIONS, field="disposition")
+        require_choice(mucous_membrane, MUCOUS_MEMBRANES, field="mucous membrane")
+        require_choice(mentation, MENTATIONS, field="mentation")
+        require_vitals(
+            heart_rate=heart_rate,
+            respiratory_rate=respiratory_rate,
+            pain_score=pain_score,
+        )
+        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+        crt = _crt_tenths(crt_seconds)
+        complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        clean_cause = optional_text(cause, field="cause", max_length=500)
+        if clean_cause is not None and disposition != "dead_on_arrival":
+            raise ValidationError("a cause is recorded only for a dead-on-arrival assessment")
+        if admission_id is not None and disposition != "admit":
+            raise ValidationError("only an admit disposition links an admission")
+        snapshot = (
+            heart_rate,
+            respiratory_rate,
+            tenths,
+            mucous_membrane,
+            crt,
+            pain_score,
+            mentation,
+        )
+        if disposition == "dead_on_arrival":
+            if category != 1:
+                raise ValidationError("a dead-on-arrival assessment is category 1 (red)")
+            if any(value is not None for value in snapshot):
+                raise ValidationError("a dead-on-arrival assessment records no vitals snapshot")
+        stamp = past_instant_or_now(assessed_at, field="assessed at")
         animal = get_animal(store, animal_id)
         assessor = require_active_staff(store, assessed_by)
         site = resolve_branch(

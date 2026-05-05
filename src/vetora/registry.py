@@ -17,6 +17,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_limited,
     fetch_results,
+    mutation,
     result_getter,
 )
 from vetora.common import insert_or_conflict as _insert
@@ -38,7 +39,6 @@ from vetora.validation import (
     optional_phone,
     optional_text,
     parse_past_date,
-    require_actor,
     require_choice,
     require_email,
     require_positive_id,
@@ -70,12 +70,11 @@ def create_owner(
     phone: str | None = None,
     address: str | None = None,
 ) -> Owner:
-    actor = require_actor(actor)
-    name = require_text(full_name, field="full name")
-    clean_email = require_email(email)
-    clean_phone = optional_phone(phone)
-    clean_address = optional_text(address, field="address")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        name = require_text(full_name, field="full name")
+        clean_email = require_email(email)
+        clean_phone = optional_phone(phone)
+        clean_address = optional_text(address, field="address")
         owner_id = _insert(
             store,
             "INSERT INTO owners (full_name, email, phone, address, created_at)"
@@ -122,16 +121,15 @@ def create_animal(
     microchip: str | None = None,
     weight_grams: int | None = None,
 ) -> Animal:
-    actor = require_actor(actor)
-    require_positive_id(owner_id, field="owner id")
-    clean_name = require_text(name, field="animal name", max_length=80)
-    clean_species = require_text(species, field="species", max_length=60).lower()
-    clean_breed = optional_text(breed, field="breed", max_length=80)
-    require_choice(sex, SEXES, field="sex")
-    clean_birth = _validate_birth_date(birth_date)
-    clean_chip = optional_text(microchip, field="microchip", max_length=32)
-    require_weight_grams(weight_grams)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_positive_id(owner_id, field="owner id")
+        clean_name = require_text(name, field="animal name", max_length=80)
+        clean_species = require_text(species, field="species", max_length=60).lower()
+        clean_breed = optional_text(breed, field="breed", max_length=80)
+        require_choice(sex, SEXES, field="sex")
+        clean_birth = _validate_birth_date(birth_date)
+        clean_chip = optional_text(microchip, field="microchip", max_length=32)
+        require_weight_grams(weight_grams)
         get_owner(store, owner_id)
         animal_id = _insert(
             store,
@@ -217,11 +215,10 @@ def create_staff(
     active: bool | None = None,
     branch: str | int | None = None,
 ) -> StaffMember:
-    actor = require_actor(actor)
-    name = require_text(full_name, field="full name")
-    require_choice(role, STAFF_ROLES, field="role")
-    clean_email = require_email(email)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        name = require_text(full_name, field="full name")
+        require_choice(role, STAFF_ROLES, field="role")
+        clean_email = require_email(email)
         home = resolve_branch(store, branch, require_active=True)
         staff_id = _insert(
             store,
@@ -274,10 +271,9 @@ def list_staff(
 def create_room(
     store: Store, *, actor: str, name: str, kind: str, branch: str | int | None = None
 ) -> Room:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="room name", max_length=80)
-    require_choice(kind, ROOM_KINDS, field="room kind")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="room name", max_length=80)
+        require_choice(kind, ROOM_KINDS, field="room kind")
         site = resolve_branch(store, branch, require_active=True)
         room_id = _insert(
             store,

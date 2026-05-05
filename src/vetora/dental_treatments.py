@@ -18,6 +18,7 @@ from vetora.common import (
     audit_status,
     fetch_limited,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_same_animal,
     require_transition,
@@ -37,7 +38,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_past_or_today,
-    require_actor,
     require_choice,
 )
 
@@ -74,12 +74,11 @@ def plan_dental_treatment(
     price_code: str | None = None,
     notes: str | None = None,
 ) -> DentalTreatment:
-    actor = require_actor(actor)
-    require_choice(procedure, PROCEDURES, field="procedure")
-    planned = parse_date(planned_on, field="planned on")
-    code = require_tooth_code(tooth_code) if tooth_code is not None else None
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(procedure, PROCEDURES, field="procedure")
+        planned = parse_date(planned_on, field="planned on")
+        code = require_tooth_code(tooth_code) if tooth_code is not None else None
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
         get_animal(store, animal_id)
         if chart_id is not None:
             require_same_animal(get_dental_chart(store, chart_id), animal_id, label="dental chart")
@@ -164,9 +163,8 @@ def change_dental_treatment_status(
     performed_by: int | None = None,
     anaesthesia_case_id: int | None = None,
 ) -> DentalTreatment:
-    actor = require_actor(actor)
-    require_choice(new_status, TREATMENT_STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, TREATMENT_STATUSES, field="status")
         treatment = get_dental_treatment(store, treatment_id)
         require_transition(
             TRANSITIONS, f"dental treatment {treatment_id}", treatment["status"], new_status

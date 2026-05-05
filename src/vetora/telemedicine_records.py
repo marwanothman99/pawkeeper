@@ -26,6 +26,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_row,
+    mutation,
     now_iso,
     require_consent_move,
 )
@@ -47,7 +48,6 @@ from vetora.telemedicine import (
 from vetora.validation import (
     instant_or_now,
     optional_text,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -77,13 +77,12 @@ def record_consent(
     notes: str | None = None,
     at: str | None = None,
 ) -> RecordedTeleConsent:
-    actor = require_actor(actor)
-    require_choice(consent_type, CONSENT_TYPES, field="consent type")
-    require_choice(status, CONSENT_STATUSES, field="consent status")
-    require_choice(method, CONSENT_METHODS, field="consent method")
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(consent_type, CONSENT_TYPES, field="consent type")
+        require_choice(status, CONSENT_STATUSES, field="consent status")
+        require_choice(method, CONSENT_METHODS, field="consent method")
+        clean_notes = optional_text(notes, field="notes", max_length=500)
+        stamp = instant_or_now(at, field="at")
         consult = get_tele_consult(store, consult_id)
         if consult["status"] in TERMINAL_STATUSES:
             raise InvalidStateError(
@@ -151,10 +150,9 @@ def list_consents(store: Store, consult_id: int) -> list[TeleConsent]:
 
 
 def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str) -> TeleNote:
-    actor = require_actor(actor)
-    require_choice(kind, NOTE_KINDS, field="note kind")
-    clean_body = require_text(body, field="body", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(kind, NOTE_KINDS, field="note kind")
+        clean_body = require_text(body, field="body", max_length=2000)
         consult = get_tele_consult(store, consult_id)
         if consult["status"] in ("cancelled", "no_show", "failed"):
             raise InvalidStateError(

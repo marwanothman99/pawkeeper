@@ -19,6 +19,7 @@ from vetora.claims import claim_detail, get_claim
 from vetora.common import (
     audit_now,
     insert_or_conflict,
+    mutation,
     now_iso,
     row_dict,
 )
@@ -30,7 +31,6 @@ from vetora.validation import (
     instant_or_now,
     optional_text,
     parse_date,
-    require_actor,
 )
 
 
@@ -44,13 +44,12 @@ def record_payout(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    cents = parse_cents(amount, field="payout amount")
-    if cents <= 0:
-        raise ValidationError("payout amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = instant_or_now(paid_at, field="paid at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        cents = parse_cents(amount, field="payout amount")
+        if cents <= 0:
+            raise ValidationError("payout amount must be positive")
+        clean_reference = optional_text(reference, field="reference", max_length=120)
+        stamp = instant_or_now(paid_at, field="paid at")
         claim = get_claim(store, claim_id)
         if claim["status"] not in ("approved", "partially_approved"):
             raise InvalidStateError(

@@ -18,6 +18,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -60,24 +61,23 @@ def create_supplier(
     lead_time_days: int | None = 0,
     active: bool | None = None,
 ) -> Supplier:
-    actor = require_actor(actor)
-    clean_code = _clean_supplier_code(code)
-    lead = require_bounded_int(
-        0 if lead_time_days is None else lead_time_days,
-        field="lead time days",
-        minimum=0,
-        maximum=365,
-    )
-    values = (
-        clean_code,
-        require_text(name, field="supplier name", max_length=200),
-        require_email(email, field="supplier email") if email else None,
-        optional_phone(phone, field="supplier phone"),
-        lead,
-        0 if active is False else 1,
-        now_iso(),
-    )
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = _clean_supplier_code(code)
+        lead = require_bounded_int(
+            0 if lead_time_days is None else lead_time_days,
+            field="lead time days",
+            minimum=0,
+            maximum=365,
+        )
+        values = (
+            clean_code,
+            require_text(name, field="supplier name", max_length=200),
+            require_email(email, field="supplier email") if email else None,
+            optional_phone(phone, field="supplier phone"),
+            lead,
+            0 if active is False else 1,
+            now_iso(),
+        )
         supplier_id = insert_or_conflict(
             store,
             "INSERT INTO suppliers (code, name, email, phone, lead_time_days, active, created_at)"
@@ -117,8 +117,7 @@ def list_suppliers(store: Store, *, active_only: bool = False) -> list[Supplier]
 
 
 def deactivate_supplier(store: Store, *, actor: str, code: str) -> Supplier:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         supplier = get_supplier(store, code)
         if not supplier["active"]:
             raise InvalidStateError(f"supplier {supplier['code']} is already inactive")

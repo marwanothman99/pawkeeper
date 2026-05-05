@@ -24,6 +24,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_overdue,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -109,28 +110,27 @@ def create_condition(
     next_review_on: str | None = None,
     notes: str | None = None,
 ) -> ChronicCondition:
-    actor = require_actor(actor)
-    require_choice(condition_code, CONDITION_CODES, field="condition code")
-    clean_label = optional_text(label, field="label", max_length=120)
-    if condition_code == "other" and clean_label is None:
-        raise ValidationError("an 'other' condition needs a label naming it")
-    diagnosed = parse_past_date(diagnosed_on, field="diagnosed on")
-    interval = require_bounded_int(
-        review_interval_days, field="review interval days", minimum=1, maximum=3650
-    )
-    review = (
-        parse_date(next_review_on, field="next review on")
-        if next_review_on
-        else diagnosed + timedelta(days=interval)
-    )
-    if review < diagnosed:
-        raise ValidationError("next review on must not be before the diagnosis")
-    metric, unit, low, high = _target(
-        target_metric, target_unit, target_low_milli, target_high_milli
-    )
-    clean_stage = optional_text(stage, field="stage", max_length=60)
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(condition_code, CONDITION_CODES, field="condition code")
+        clean_label = optional_text(label, field="label", max_length=120)
+        if condition_code == "other" and clean_label is None:
+            raise ValidationError("an 'other' condition needs a label naming it")
+        diagnosed = parse_past_date(diagnosed_on, field="diagnosed on")
+        interval = require_bounded_int(
+            review_interval_days, field="review interval days", minimum=1, maximum=3650
+        )
+        review = (
+            parse_date(next_review_on, field="next review on")
+            if next_review_on
+            else diagnosed + timedelta(days=interval)
+        )
+        if review < diagnosed:
+            raise ValidationError("next review on must not be before the diagnosis")
+        metric, unit, low, high = _target(
+            target_metric, target_unit, target_low_milli, target_high_milli
+        )
+        clean_stage = optional_text(stage, field="stage", max_length=60)
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
         get_animal(store, animal_id)
         require_active_veterinarian(store, diagnosed_by)
         condition_id = insert_or_conflict(

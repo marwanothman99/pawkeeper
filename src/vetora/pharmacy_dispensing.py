@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, fetch_result, insert_row, now_iso
+from vetora.common import audit_now, fetch_filtered, fetch_result, insert_row, mutation, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.pharmacy import get_prescription
@@ -44,7 +44,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_positive_id,
 )
@@ -195,17 +194,16 @@ def dispense_prescription(
     refill_request_id: int | None = None,
     notes: str | None = None,
 ) -> DispensingResult:
-    actor = require_actor(actor)
-    if not isinstance(label_printed, bool):
-        raise ValidationError("label printed must be true or false")
-    fill = (
-        require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
-        if quantity is not None
-        else None
-    )
-    stamp = past_instant_or_now(dispensed_at, field="dispensed at")
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        if not isinstance(label_printed, bool):
+            raise ValidationError("label printed must be true or false")
+        fill = (
+            require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
+            if quantity is not None
+            else None
+        )
+        stamp = past_instant_or_now(dispensed_at, field="dispensed at")
+        clean_notes = optional_text(notes, field="notes", max_length=500)
         prescription = get_prescription(store, prescription_id)
         _require_dispenser(store, dispensed_by)
         amount = fill if fill is not None else prescription["quantity_prescribed"]

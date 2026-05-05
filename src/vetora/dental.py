@@ -30,6 +30,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_same_animal,
     result_getter,
@@ -47,7 +48,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -105,13 +105,12 @@ def create_dental_chart(
     visit_id: int | None = None,
     notes: str | None = None,
 ) -> DentalChart:
-    actor = require_actor(actor)
-    grade = require_bounded_int(
-        overall_grade, field="overall grade", minimum=0, maximum=MAX_OVERALL_GRADE
-    )
-    examined = parse_past_date(examined_on, field="examined on")
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        grade = require_bounded_int(
+            overall_grade, field="overall grade", minimum=0, maximum=MAX_OVERALL_GRADE
+        )
+        examined = parse_past_date(examined_on, field="examined on")
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
         get_animal(store, animal_id)
         require_active_veterinarian(store, examined_by)
         if visit_id is not None:
@@ -175,16 +174,15 @@ def add_tooth_finding(
     severity: int = 0,
     note: str | None = None,
 ) -> ToothFinding:
-    actor = require_actor(actor)
-    code = require_tooth_code(tooth_code)
-    require_choice(finding, FINDINGS, field="finding")
-    level = require_bounded_int(severity, field="severity", minimum=0, maximum=MAX_SEVERITY)
-    if finding in UNSEVERED_FINDINGS and level != 0:
-        raise ValidationError(f"a {finding} tooth carries severity 0, got {level}")
-    if finding not in UNSEVERED_FINDINGS and level == 0:
-        raise ValidationError(f"a {finding} finding needs severity 1-{MAX_SEVERITY}")
-    clean_note = optional_text(note, field="note", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        code = require_tooth_code(tooth_code)
+        require_choice(finding, FINDINGS, field="finding")
+        level = require_bounded_int(severity, field="severity", minimum=0, maximum=MAX_SEVERITY)
+        if finding in UNSEVERED_FINDINGS and level != 0:
+            raise ValidationError(f"a {finding} tooth carries severity 0, got {level}")
+        if finding not in UNSEVERED_FINDINGS and level == 0:
+            raise ValidationError(f"a {finding} finding needs severity 1-{MAX_SEVERITY}")
+        clean_note = optional_text(note, field="note", max_length=500)
         chart = get_dental_chart(store, chart_id)
         if level > chart["overall_grade"]:
             raise ValidationError(

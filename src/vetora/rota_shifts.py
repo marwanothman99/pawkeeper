@@ -15,6 +15,7 @@ from vetora.common import (
     audit_now,
     fetch_dicts,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
     row_dict,
@@ -73,10 +74,9 @@ def create_shift(
     branch: str | int | None = None,
     role_on_shift: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    start, end = _clean_shift_times(starts_at, ends_at)
-    require_choice(role_on_shift, STAFF_ROLES, field="role on shift")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        start, end = _clean_shift_times(starts_at, ends_at)
+        require_choice(role_on_shift, STAFF_ROLES, field="role on shift")
         member = get_staff(store, staff_id)
         if not member["active"]:
             raise InvalidStateError(f"staff member {staff_id} is inactive")
@@ -188,9 +188,8 @@ def update_shift(
 
 
 def cancel_shift(store: Store, *, actor: str, shift_id: int, reason: str) -> dict[str, Any]:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="cancel reason", max_length=300)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="cancel reason", max_length=300)
         shift = get_shift(store, shift_id)
         if shift["status"] not in ("planned", "published"):
             raise InvalidStateError(f"shift {shift_id} is {shift['status']} and final")
@@ -253,8 +252,7 @@ def refuse_orphaning_appointments(store: Store, shift: dict[str, Any]) -> None:
 
 
 def complete_shift(store: Store, *, actor: str, shift_id: int) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         shift = get_shift(store, shift_id)
         if shift["status"] != "published":
             raise InvalidStateError(

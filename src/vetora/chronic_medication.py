@@ -21,6 +21,7 @@ from vetora.common import (
     audit_status,
     fetch_limited,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -104,17 +105,16 @@ def create_schedule(
     ends_on: str | None = None,
     medicine_id: int | None = None,
 ) -> MedicationSchedule:
-    actor = require_actor(actor)
-    drug = require_text(drug_name, field="drug name", max_length=120)
-    dose = require_text(dose_text, field="dose", max_length=120)
-    frequency = require_bounded_int(
-        frequency_per_day, field="frequency per day", minimum=1, maximum=6
-    )
-    starts = parse_date(starts_on, field="starts on")
-    ends = parse_date(ends_on, field="ends on") if ends_on else None
-    if ends is not None and ends < starts:
-        raise ValidationError("ends on must not be before starts on")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        drug = require_text(drug_name, field="drug name", max_length=120)
+        dose = require_text(dose_text, field="dose", max_length=120)
+        frequency = require_bounded_int(
+            frequency_per_day, field="frequency per day", minimum=1, maximum=6
+        )
+        starts = parse_date(starts_on, field="starts on")
+        ends = parse_date(ends_on, field="ends on") if ends_on else None
+        if ends is not None and ends < starts:
+            raise ValidationError("ends on must not be before starts on")
         require_open_condition(store, condition_id)
         require_active_veterinarian(store, prescribed_by)
         if medicine_id is not None:

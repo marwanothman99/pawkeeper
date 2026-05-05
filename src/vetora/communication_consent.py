@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from vetora.common import fetch_results, insert_row, require_consent_move
+from vetora.common import fetch_results, insert_row, mutation, require_consent_move
 from vetora.communications import (
     PREFERRED_CHANNELS,
     PURPOSES,
@@ -44,7 +44,6 @@ from vetora.validation import (
     instant_or_now,
     optional_text,
     parse_instant,
-    require_actor,
     require_choice,
 )
 
@@ -80,13 +79,12 @@ def record_communication_consent(
     notes: str | None = None,
     at: str | None = None,
 ) -> CommunicationConsent:
-    actor = require_actor(actor)
-    require_choice(purpose, PURPOSES, field="purpose")
-    require_choice(status, CONSENT_STATUSES, field="consent status")
-    require_choice(method, CONSENT_METHODS, field="consent method")
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(purpose, PURPOSES, field="purpose")
+        require_choice(status, CONSENT_STATUSES, field="consent status")
+        require_choice(method, CONSENT_METHODS, field="consent method")
+        clean_notes = optional_text(notes, field="notes", max_length=500)
+        stamp = instant_or_now(at, field="at")
         get_owner(store, owner_id)
         current = latest_consent_status(store, owner_id, purpose)
         require_consent_move(f"owner {owner_id} {purpose}", current, status)

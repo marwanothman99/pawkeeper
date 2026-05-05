@@ -19,7 +19,14 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_or_conflict, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_filtered,
+    insert_or_conflict,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff, require_living_animal
@@ -28,7 +35,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -73,18 +79,17 @@ def start_chart(
     started_at: str | None = None,
     notes: str | None = None,
 ) -> MonitoringChart:
-    actor = require_actor(actor)
-    require_bounded_int(
-        interval_minutes,
-        field="interval minutes",
-        minimum=MIN_INTERVAL_MINUTES,
-        maximum=MAX_INTERVAL_MINUTES,
-    )
-    if animal_id is None and admission_id is None:
-        raise ValidationError("a monitoring chart needs an animal or an admission")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = past_instant_or_now(started_at, field="started at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_bounded_int(
+            interval_minutes,
+            field="interval minutes",
+            minimum=MIN_INTERVAL_MINUTES,
+            maximum=MAX_INTERVAL_MINUTES,
+        )
+        if animal_id is None and admission_id is None:
+            raise ValidationError("a monitoring chart needs an animal or an admission")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        stamp = past_instant_or_now(started_at, field="started at")
         starter = require_active_staff(store, started_by)
         admission = admission_ward_row(store, admission_id) if admission_id is not None else None
         if admission is not None:
@@ -177,10 +182,9 @@ def close_chart(
     reason: str,
     closed_at: str | None = None,
 ) -> MonitoringChart:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="close reason", max_length=500)
-    stamp = past_instant_or_now(closed_at, field="closed at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="close reason", max_length=500)
+        stamp = past_instant_or_now(closed_at, field="closed at")
         chart = get_chart(store, chart_id)
         if chart["status"] != "active":
             raise InvalidStateError(f"monitoring chart {chart_id} is already closed")

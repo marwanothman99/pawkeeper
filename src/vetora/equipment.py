@@ -23,7 +23,14 @@ import sqlite3
 from datetime import date
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_filtered,
+    insert_created,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.results_equipment import EquipmentAsset, asset_from_row
@@ -160,14 +167,13 @@ def create_equipment_asset(
     storage_max_c: str | None = None,
     notes: str | None = None,
 ) -> EquipmentAsset:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="name", max_length=160)
-    require_choice(category, ASSET_CATEGORIES, field="category")
-    acquired, warranty = _dates(acquired_on, warranty_until)
-    low, high = storage_range(storage_min_c, storage_max_c)
-    serial = optional_text(serial_number, field="serial number", max_length=80)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="name", max_length=160)
+        require_choice(category, ASSET_CATEGORIES, field="category")
+        acquired, warranty = _dates(acquired_on, warranty_until)
+        low, high = storage_range(storage_min_c, storage_max_c)
+        serial = optional_text(serial_number, field="serial number", max_length=80)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         branch_id, room = _room_branch(store, branch, room_id)
         asset_id = insert_created(
             store,

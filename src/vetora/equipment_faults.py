@@ -14,7 +14,14 @@ critical fault needs a passing maintenance record.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_filtered,
+    insert_created,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.equipment import (
     FAULT_SEVERITIES,
     FAULT_STATUSES,
@@ -28,7 +35,6 @@ from vetora.results_equipment import FaultReport, fault_from_row
 from vetora.store import Store
 from vetora.validation import (
     past_instant_or_now,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -61,11 +67,10 @@ def report_fault(
     description: str,
     reported_at: str | None = None,
 ) -> FaultReport:
-    actor = require_actor(actor)
-    require_choice(severity, FAULT_SEVERITIES, field="severity")
-    clean_description = require_text(description, field="description", max_length=1000)
-    stamp = past_instant_or_now(reported_at, field="reported at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(severity, FAULT_SEVERITIES, field="severity")
+        clean_description = require_text(description, field="description", max_length=1000)
+        stamp = past_instant_or_now(reported_at, field="reported at")
         asset = get_equipment_asset(store, asset_id)
         require_asset_usable(asset, what="fault reports")
         if stamp[:10] < asset["acquired_on"]:
@@ -122,8 +127,7 @@ def list_fault_reports(
 
 
 def start_fault(store: Store, *, actor: str, fault_id: int) -> FaultReport:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         fault = get_fault_report(store, fault_id)
         if fault["status"] != "open":
             raise InvalidStateError(f"fault report {fault_id} is {fault['status']}, not open")
@@ -143,10 +147,9 @@ def resolve_fault(
     resolution: str,
     resolved_at: str | None = None,
 ) -> FaultReport:
-    actor = require_actor(actor)
-    clean_resolution = require_text(resolution, field="resolution", max_length=1000)
-    stamp = past_instant_or_now(resolved_at, field="resolved at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_resolution = require_text(resolution, field="resolution", max_length=1000)
+        stamp = past_instant_or_now(resolved_at, field="resolved at")
         fault = get_fault_report(store, fault_id)
         if fault["status"] == "resolved":
             raise InvalidStateError(f"fault report {fault_id} is already resolved")

@@ -32,6 +32,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -128,24 +129,25 @@ def create_protocol(
     interval_days: int,
     active: bool = True,
 ) -> ScreeningProtocol:
-    actor = require_actor(actor)
-    clean_code = require_text(code, field="protocol code", max_length=32).upper()
-    if not _CODE.match(clean_code):
-        raise ValidationError(
-            "protocol code must be 1-32 letters, digits or hyphens,"
-            " starting with a letter or digit"
+    with mutation(store, actor) as actor:
+        clean_code = require_text(code, field="protocol code", max_length=32).upper()
+        if not _CODE.match(clean_code):
+            raise ValidationError(
+                "protocol code must be 1-32 letters, digits or hyphens,"
+                " starting with a letter or digit"
+            )
+        clean_name = require_text(name, field="protocol name", max_length=200)
+        clean_species = require_text(species, field="species", max_length=60).lower()
+        require_choice(life_stage, LIFE_STAGES, field="life stage")
+        if life_stage == "puppy" and clean_species != "dog":
+            raise ValidationError("a puppy protocol is for dogs")
+        if life_stage == "kitten" and clean_species != "cat":
+            raise ValidationError("a kitten protocol is for cats")
+        interval = require_bounded_int(
+            interval_days, field="interval days", minimum=1, maximum=3650
         )
-    clean_name = require_text(name, field="protocol name", max_length=200)
-    clean_species = require_text(species, field="species", max_length=60).lower()
-    require_choice(life_stage, LIFE_STAGES, field="life stage")
-    if life_stage == "puppy" and clean_species != "dog":
-        raise ValidationError("a puppy protocol is for dogs")
-    if life_stage == "kitten" and clean_species != "cat":
-        raise ValidationError("a kitten protocol is for cats")
-    interval = require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
-    if not isinstance(active, bool):
-        raise ValidationError("active must be true or false")
-    with store.transaction():
+        if not isinstance(active, bool):
+            raise ValidationError("active must be true or false")
         protocol_id = insert_or_conflict(
             store,
             "INSERT INTO screening_protocols (code, name, species, life_stage,"
@@ -230,12 +232,11 @@ def add_protocol_item(
     label: str,
     required: bool = True,
 ) -> ProtocolItem:
-    actor = require_actor(actor)
-    require_choice(kind, ITEM_KINDS, field="item kind")
-    clean_label = require_text(label, field="item label", max_length=200)
-    if not isinstance(required, bool):
-        raise ValidationError("required must be true or false")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(kind, ITEM_KINDS, field="item kind")
+        clean_label = require_text(label, field="item label", max_length=200)
+        if not isinstance(required, bool):
+            raise ValidationError("required must be true or false")
         protocol = get_protocol(store, protocol_id)
         item_id = insert_or_conflict(
             store,

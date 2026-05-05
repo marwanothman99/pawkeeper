@@ -128,7 +128,10 @@ standard library.
    `migrations_equipment.py` 40);
    shared
    helpers live in
-   `common.py` and CLI surfaces per area in `cli_*.py` modules.
+   `common.py` (the `mutation` context manager every write opens
+   with - actor validated, then the transaction - the created-row
+   insert, branch/dimension zero-row summaries and the filtered
+   list shape) and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or
@@ -191,7 +194,8 @@ the expiring list, variance, acceptance summaries and printable
 document), `results_equipment.py` the equipment shapes
 (`EquipmentAsset`, `MaintenanceSchedule`, `MaintenanceRecord`,
 `FaultReport`, `TemperatureLog`, the due/warranty lists and the
-branch/category summaries), `results_operations.py` the reminder
+branch/category summaries), `results_procurement.py` the supplier
+shape (`Supplier`), `results_operations.py` the reminder
 and audit shapes (`Reminder`, `ReminderGeneration`, `AuditEntry`),
 `results_communications.py` the communications shapes
 (`OwnerPreferences`, `CommunicationConsent`, `ContactDecision`),

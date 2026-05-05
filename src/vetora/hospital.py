@@ -21,6 +21,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
+    mutation,
     now_iso,
     refuse_overweight,
     result_getter,
@@ -39,7 +40,6 @@ from vetora.validation import (
     parse_date,
     parse_instant,
     past_instant_or_now,
-    require_actor,
     require_capacity_weight,
     require_choice,
     require_text,
@@ -82,15 +82,14 @@ def create_ward_cage(
     active: bool = True,
     branch: str | int | None = None,
 ) -> WardCage:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="cage name", max_length=80)
-    require_choice(kind, CAGE_KINDS, field="cage kind")
-    require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAGE_CAPACITY)
-    if kind == "isolation" and capacity != 1:
-        raise ValidationError("an isolation cage must have capacity 1")
-    if not isinstance(active, bool):
-        raise ValidationError("active must be true or false")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="cage name", max_length=80)
+        require_choice(kind, CAGE_KINDS, field="cage kind")
+        require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAGE_CAPACITY)
+        if kind == "isolation" and capacity != 1:
+            raise ValidationError("an isolation cage must have capacity 1")
+        if not isinstance(active, bool):
+            raise ValidationError("active must be true or false")
         site = resolve_branch(store, branch, require_active=True)
         cage_id = insert_or_conflict(
             store,
@@ -148,18 +147,17 @@ def admit_animal(
     admitted_at: str | None = None,
     estimated_discharge_on: str | None = None,
 ) -> Admission:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="reason", max_length=500)
-    clean_diagnosis = optional_text(diagnosis, field="diagnosis", max_length=500)
-    if not isinstance(contagious, bool):
-        raise ValidationError("contagious must be true or false")
-    stamp = past_instant_or_now(admitted_at, field="admitted at")
-    estimated = None
-    if estimated_discharge_on is not None:
-        estimated = parse_date(estimated_discharge_on, field="estimated discharge on")
-        if estimated < parse_instant(stamp, field="admitted at").date():
-            raise ValidationError("estimated discharge on must not be before admission")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="reason", max_length=500)
+        clean_diagnosis = optional_text(diagnosis, field="diagnosis", max_length=500)
+        if not isinstance(contagious, bool):
+            raise ValidationError("contagious must be true or false")
+        stamp = past_instant_or_now(admitted_at, field="admitted at")
+        estimated = None
+        if estimated_discharge_on is not None:
+            estimated = parse_date(estimated_discharge_on, field="estimated discharge on")
+            if estimated < parse_instant(stamp, field="admitted at").date():
+                raise ValidationError("estimated discharge on must not be before admission")
         animal = get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="admission")
         cage = get_ward_cage(store, cage_id)

@@ -200,25 +200,16 @@ def check_table(rows: tuple[CheckRow, ...]) -> tuple[CheckSpec, ...]:
 
     Every ``quality_checks_*`` module is a table of rows in this
     shape; the construction each row repeated - which builder, the
-    keyword names, the defaults - lives here once.
+    keyword names, the defaults - lives here once. A branch column
+    or an unscoped order routes through the matching builder, which
+    appends its filter and ordering to the row's SQL; anything else
+    is a direct spec whose SQL already carries both.
     """
     checks = []
     for row in rows:
         code, severity, entity, description, sql, branch_column, order, repairable = row[:8]
         probe = row[8] if len(row) > 8 else None
-        if probe is not None:
-            checks.append(
-                CheckSpec(
-                    code=code,
-                    severity=severity,
-                    entity=entity,
-                    description=description,
-                    probe=probe,
-                    branch_scoped=branch_column == "",
-                    repairable=repairable,
-                )
-            )
-        elif branch_column:
+        if probe is None and branch_column:
             checks.append(
                 branch_check(
                     code,
@@ -230,7 +221,7 @@ def check_table(rows: tuple[CheckRow, ...]) -> tuple[CheckSpec, ...]:
                     order=order or "entity_id",
                 )
             )
-        elif order is not None:
+        elif probe is None and order is not None:
             checks.append(
                 unscoped_check(
                     code,
@@ -249,7 +240,8 @@ def check_table(rows: tuple[CheckRow, ...]) -> tuple[CheckSpec, ...]:
                     severity=severity,
                     entity=entity,
                     description=description,
-                    sql=sql,
+                    sql=None if probe is not None else sql,
+                    probe=probe,
                     branch_scoped=branch_column == "",
                     repairable=repairable,
                 )

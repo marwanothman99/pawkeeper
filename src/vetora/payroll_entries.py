@@ -28,6 +28,7 @@ from vetora.common import (
     audit_now,
     fetch_dicts,
     insert_row,
+    mutation,
     now_iso,
 )
 from vetora.errors import ConflictError, NotFoundError, ValidationError
@@ -228,9 +229,8 @@ def add_timesheet_entry(
 def remove_timesheet_entry(
     store: Store, *, actor: str, period_id: int, entry_id: int
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    require_positive_id(entry_id, field="entry id")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_positive_id(entry_id, field="entry id")
         period = fetch_period(store, period_id)
         require_open_period(period, "be removed")
         entry = fetch_entry(store, entry_id)

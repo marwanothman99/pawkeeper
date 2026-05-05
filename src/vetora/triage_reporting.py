@@ -16,7 +16,13 @@ import json
 from typing import cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import count_columns, dimension_rows, fetch_limited, fetch_results, now_iso
+from vetora.common import (
+    count_columns,
+    dimension_rows,
+    fetch_dimension_summary,
+    fetch_limited,
+    now_iso,
+)
 from vetora.results_triage import (
     REASSESSMENT_TARGET_MINUTES,
     OverdueTriageAssessment,
@@ -84,20 +90,21 @@ def category_summary(
             ("dead_on_arrival", "dead_on_arrival"),
         ),
     )
-    return fetch_results(
+    # dimension_rows/count_columns take closed literals only.
+    return fetch_dimension_summary(
         store,
-        # dimension_rows/count_columns take closed literals only.
-        "SELECT d.category AS category, COUNT(t.id) AS assessments,"  # noqa: S608
+        "SELECT d.category AS category,",
+        " COUNT(t.id) AS assessments,"
         " COALESCE(SUM(t.disposition IS NULL AND t.id IS NOT NULL), 0) AS pending,"
         + counts
         + " AVG(CASE WHEN t.disposition_at IS NOT NULL THEN"
         " (julianday(t.disposition_at) - julianday(t.assessed_at)) * 1440 END)"
-        " AS avg_disposition_minutes"
+        " AS avg_disposition_minutes",
         " FROM ("
         + dimension_rows(("1", "2", "3", "4", "5"), "category")
         + ") d LEFT JOIN triage_assessments t ON t.category = CAST(d.category AS INTEGER)"
-        " AND (:start IS NULL OR (t.assessed_at >= :start AND t.assessed_at < :end))"
+        " AND (:start IS NULL OR (t.assessed_at >= :start AND t.assessed_at < :end))",
         " GROUP BY d.category ORDER BY d.ord",
         {"start": start, "end": end},
-        convert=category_summary_from_row,
+        category_summary_from_row,
     )

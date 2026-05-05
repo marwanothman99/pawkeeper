@@ -26,6 +26,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_created,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -42,7 +43,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_positive_id,
@@ -143,26 +143,25 @@ def create_prescription(
     warnings: str | None = None,
     notes: str | None = None,
 ) -> Prescription:
-    actor = require_actor(actor)
-    dose = require_text(dose_instructions, field="dose instructions", max_length=500)
-    quantity = require_bounded_int(
-        quantity_prescribed, field="quantity prescribed", minimum=1, maximum=100000
-    )
-    repeats = require_bounded_int(
-        repeats_authorised, field="repeats authorised", minimum=0, maximum=12
-    )
-    per_day = (
-        require_bounded_int(quantity_per_day, field="quantity per day", minimum=1, maximum=1000)
-        if quantity_per_day is not None
-        else None
-    )
-    issued = past_instant_or_now(issued_at, field="issued at")
-    expires = parse_date(expires_on, field="expires on")
-    if expires.isoformat() < issued[:10]:
-        raise ValidationError("expires on must not be before the prescription is issued")
-    clean_warnings = optional_text(warnings, field="warnings", max_length=500)
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        dose = require_text(dose_instructions, field="dose instructions", max_length=500)
+        quantity = require_bounded_int(
+            quantity_prescribed, field="quantity prescribed", minimum=1, maximum=100000
+        )
+        repeats = require_bounded_int(
+            repeats_authorised, field="repeats authorised", minimum=0, maximum=12
+        )
+        per_day = (
+            require_bounded_int(quantity_per_day, field="quantity per day", minimum=1, maximum=1000)
+            if quantity_per_day is not None
+            else None
+        )
+        issued = past_instant_or_now(issued_at, field="issued at")
+        expires = parse_date(expires_on, field="expires on")
+        if expires.isoformat() < issued[:10]:
+            raise ValidationError("expires on must not be before the prescription is issued")
+        clean_warnings = optional_text(warnings, field="warnings", max_length=500)
+        clean_notes = optional_text(notes, field="notes", max_length=500)
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="prescription")
         prescriber = require_active_veterinarian(store, prescriber_id)
@@ -249,10 +248,9 @@ def cancel_prescription(
     reason: str,
     cancelled_at: str | None = None,
 ) -> Prescription:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    stamp = past_instant_or_now(cancelled_at, field="cancelled at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="reason", max_length=300)
+        stamp = past_instant_or_now(cancelled_at, field="cancelled at")
         prescription = get_prescription(store, prescription_id)
         require_transition(
             TRANSITIONS,

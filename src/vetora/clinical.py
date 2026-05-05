@@ -21,6 +21,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
+    mutation,
     now_iso,
     require_same_animal,
     result_getter,
@@ -43,7 +44,6 @@ from vetora.validation import (
     instant_or_now,
     optional_text,
     parse_instant,
-    require_actor,
     require_choice,
     require_positive_id,
     require_text,
@@ -76,12 +76,11 @@ def open_visit(
     notes: str | None = None,
     weight_grams: int | None = None,
 ) -> Visit:
-    actor = require_actor(actor)
-    complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    start = parse_instant(started_at, field="started at")
-    require_weight_grams(weight_grams)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
+        start = parse_instant(started_at, field="started at")
+        require_weight_grams(weight_grams)
         get_animal(store, animal_id)
         veterinarian = get_staff(store, veterinarian_id)
         if veterinarian["role"] != "veterinarian":
@@ -148,10 +147,9 @@ def _require_open_visit(store: Store, visit_id: int) -> Visit:
 def close_visit(
     store: Store, *, actor: str, visit_id: int, ended_at: str, notes: str | None = None
 ) -> Visit:
-    actor = require_actor(actor)
-    end = parse_instant(ended_at, field="ended at")
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        end = parse_instant(ended_at, field="ended at")
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
         visit = _require_open_visit(store, visit_id)
         if format_instant(end) < visit["started_at"]:
             raise ValidationError("ended at must not be before the visit started")
@@ -182,11 +180,10 @@ def add_diagnosis(
     description: str,
     severity: str = "moderate",
 ) -> Diagnosis:
-    actor = require_actor(actor)
-    clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
-    clean_description = require_text(description, field="description", max_length=500)
-    require_choice(severity, SEVERITIES, field="severity")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
+        clean_description = require_text(description, field="description", max_length=500)
+        require_choice(severity, SEVERITIES, field="severity")
         _require_open_visit(store, visit_id)
         diagnosis_id = insert_or_conflict(
             store,
@@ -200,9 +197,8 @@ def add_diagnosis(
 
 
 def set_diagnosis_status(store: Store, *, actor: str, diagnosis_id: int, status: str) -> Diagnosis:
-    actor = require_actor(actor)
-    require_choice(status, DIAGNOSIS_STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(status, DIAGNOSIS_STATUSES, field="status")
         diagnosis = _get_child(store, "diagnoses", diagnosis_id)
         _require_open_visit(store, diagnosis["visit_id"])
         store.connection.execute(
@@ -223,16 +219,15 @@ def add_treatment(
     price_code: str | None = None,
     recorded_at: str | None = None,
 ) -> Treatment:
-    actor = require_actor(actor)
-    require_choice(kind, TREATMENT_KINDS, field="treatment kind")
-    # Bundle import replays the original authoredOn so a re-export is
-    # semantically identical; interactive use stamps now.
-    stamp = instant_or_now(recorded_at, field="recorded at")
-    clean_description = require_text(description, field="description", max_length=500)
-    clean_price_code = optional_text(price_code, field="price code", max_length=64)
-    if quantity <= 0:
-        raise ValidationError("quantity must be positive")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(kind, TREATMENT_KINDS, field="treatment kind")
+        # Bundle import replays the original authoredOn so a re-export is
+        # semantically identical; interactive use stamps now.
+        stamp = instant_or_now(recorded_at, field="recorded at")
+        clean_description = require_text(description, field="description", max_length=500)
+        clean_price_code = optional_text(price_code, field="price code", max_length=64)
+        if quantity <= 0:
+            raise ValidationError("quantity must be positive")
         _require_open_visit(store, visit_id)
         treatment_id = insert_row(
             store,
@@ -253,9 +248,8 @@ def set_treatment_status(
     performed_by: int | None = None,
     performed_at: str | None = None,
 ) -> Treatment:
-    actor = require_actor(actor)
-    require_choice(status, TREATMENT_STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(status, TREATMENT_STATUSES, field="status")
         treatment = _get_child(store, "treatments", treatment_id)
         _require_open_visit(store, treatment["visit_id"])
         if treatment["status"] != "planned":

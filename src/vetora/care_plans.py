@@ -20,6 +20,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_row,
+    mutation,
     now_iso,
     require_same_animal,
     result_getter,
@@ -76,16 +77,15 @@ def create_care_plan(
     price_code: str | None = None,
     notes: str | None = None,
 ) -> CarePlan:
-    actor = require_actor(actor)
-    require_choice(kind, PLAN_KINDS, field="kind")
-    clean_name = require_text(name, field="name", max_length=200)
-    require_interval_days(interval_days)
-    start = parse_date(starts_on, field="starts on")
-    end = parse_date(ends_on, field="ends on") if ends_on else None
-    if end is not None and end < start:
-        raise ValidationError("ends on must not be before starts on")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(kind, PLAN_KINDS, field="kind")
+        clean_name = require_text(name, field="name", max_length=200)
+        require_interval_days(interval_days)
+        start = parse_date(starts_on, field="starts on")
+        end = parse_date(ends_on, field="ends on") if ends_on else None
+        if end is not None and end < start:
+            raise ValidationError("ends on must not be before starts on")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         get_animal(store, animal_id)
         clean_code = active_price_code(store, price_code)
         plan_id = insert_row(
@@ -235,9 +235,8 @@ def complete_care_plan(
 
 
 def change_care_plan_status(store: Store, *, actor: str, plan_id: int, new_status: str) -> CarePlan:
-    actor = require_actor(actor)
-    require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
         plan = get_care_plan(store, plan_id)
         apply_transition(
             store,

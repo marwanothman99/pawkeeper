@@ -13,11 +13,11 @@ from the actor on every movement.
 from __future__ import annotations
 
 from vetora.branches import resolve_branch
-from vetora.common import fetch_row, insert_created, insert_row, now_iso
+from vetora.common import fetch_row, insert_created, insert_row, mutation, now_iso
 from vetora.errors import ValidationError
 from vetora.results_inventory import Medicine, StockCountLine, medicine_from_row
 from vetora.store import Store
-from vetora.validation import optional_text, require_actor, require_text
+from vetora.validation import optional_text, require_text
 
 
 def create_medicine(
@@ -30,13 +30,12 @@ def create_medicine(
     controlled: bool = False,
     reorder_level: int = 0,
 ) -> Medicine:
-    actor = require_actor(actor)
-    clean_sku = require_text(sku, field="sku", max_length=64).upper()
-    clean_name = require_text(name, field="name", max_length=200)
-    clean_unit = require_text(unit, field="unit", max_length=32)
-    if reorder_level < 0:
-        raise ValidationError("reorder level must not be negative")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_sku = require_text(sku, field="sku", max_length=64).upper()
+        clean_name = require_text(name, field="name", max_length=200)
+        clean_unit = require_text(unit, field="unit", max_length=32)
+        if reorder_level < 0:
+            raise ValidationError("reorder level must not be negative")
         insert_created(
             store,
             "INSERT INTO medicines (sku, name, unit, controlled, reorder_level, created_at)"

@@ -21,6 +21,7 @@ from vetora.common import (
     audit_status,
     fetch_result,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.death import insert_death_record
@@ -111,11 +112,10 @@ def discharge_admission(
     follow_up_on: str | None = None,
     at: str | None = None,
 ) -> Admission:
-    actor = require_actor(actor)
-    clean_summary = require_text(summary, field="summary", max_length=2000)
-    clean_medications = optional_text(medications, field="medications", max_length=1000)
-    follow_up = parse_date(follow_up_on, field="follow up on") if follow_up_on else None
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_summary = require_text(summary, field="summary", max_length=2000)
+        clean_medications = optional_text(medications, field="medications", max_length=1000)
+        follow_up = parse_date(follow_up_on, field="follow up on") if follow_up_on else None
         admission = require_open_admission(store, admission_id)
         stamp = _exit_stamp(admission, at)
         if follow_up is not None and follow_up < parse_instant(stamp, field="at").date():

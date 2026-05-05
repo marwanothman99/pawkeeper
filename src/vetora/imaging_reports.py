@@ -16,6 +16,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -35,7 +36,7 @@ from vetora.results_imaging import (
     report_from_row,
 )
 from vetora.store import Store
-from vetora.validation import optional_text, require_actor, require_text
+from vetora.validation import optional_text, require_text
 
 _REPORT_SELECT = (
     "SELECT r.id, r.study_id, r.reporter_id, st.full_name AS reporter_name,"
@@ -79,11 +80,12 @@ def report_study(
     critical: bool = False,
     reported_at: str | None = None,
 ) -> ImagingReport:
-    actor = require_actor(actor)
-    clean_findings = require_text(findings, field="findings", max_length=2000)
-    clean_impression = require_text(impression, field="impression", max_length=2000)
-    clean_recommendation = optional_text(recommendation, field="recommendation", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_findings = require_text(findings, field="findings", max_length=2000)
+        clean_impression = require_text(impression, field="impression", max_length=2000)
+        clean_recommendation = optional_text(
+            recommendation, field="recommendation", max_length=1000
+        )
         study = require_study_transition(store, study_id, "reported")
         require_active_veterinarian(store, reporter_id)
         stamp = stamp_not_before(
@@ -122,9 +124,8 @@ def communicate_critical(
     communicated_to: str,
     communicated_at: str | None = None,
 ) -> ImagingReport:
-    actor = require_actor(actor)
-    clean_to = require_text(communicated_to, field="communicated to", max_length=200)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_to = require_text(communicated_to, field="communicated to", max_length=200)
         get_study(store, study_id)
         report = _get_report(store, study_id)
         if report is None:
@@ -149,8 +150,7 @@ def communicate_critical(
 
 
 def close_study(store: Store, *, actor: str, study_id: int) -> ImagingStudy:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         study = require_study_transition(store, study_id, "closed")
         if study["critical"] and not study["critical_communicated"]:
             raise InvalidStateError(
@@ -179,12 +179,11 @@ def add_measurement(
     recorded_by: int,
     recorded_at: str | None = None,
 ) -> ImagingMeasurement:
-    actor = require_actor(actor)
-    clean_label = require_text(label, field="label", max_length=120)
-    clean_unit = require_text(unit, field="unit", max_length=32)
-    if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
-        raise ValidationError("measurement value must be a positive finite number")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_label = require_text(label, field="label", max_length=120)
+        clean_unit = require_text(unit, field="unit", max_length=32)
+        if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+            raise ValidationError("measurement value must be a positive finite number")
         study = get_study(store, study_id)
         if study["status"] not in ("performed", "reported"):
             raise InvalidStateError(

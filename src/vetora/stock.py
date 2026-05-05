@@ -19,6 +19,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
     fetch_row,
+    mutation,
     now_iso,
     require_same_animal,
 )
@@ -206,15 +207,14 @@ def receive_stock(
     witness: str | None = None,
     branch: str | int | None = None,
 ) -> StockCommandResult:
-    actor = require_actor(actor)
-    clean_lot = require_text(lot, field="lot", max_length=64)
-    expiry = parse_date(expires_on, field="expires on")
-    if expiry < datetime.now(timezone.utc).date():
-        raise ValidationError("cannot receive stock that is already expired")
-    if quantity <= 0:
-        raise ValidationError("quantity must be positive")
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_lot = require_text(lot, field="lot", max_length=64)
+        expiry = parse_date(expires_on, field="expires on")
+        if expiry < datetime.now(timezone.utc).date():
+            raise ValidationError("cannot receive stock that is already expired")
+        if quantity <= 0:
+            raise ValidationError("quantity must be positive")
+        clean_reason = require_text(reason, field="reason", max_length=300)
         site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
         batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
         movement = apply_movement(

@@ -14,7 +14,14 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, insert_created, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_filtered,
+    insert_created,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.equipment import TASK_TYPES, get_equipment_asset, require_asset_usable
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_equipment import MaintenanceSchedule, schedule_from_row
@@ -22,7 +29,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_date,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_not_future,
@@ -52,16 +58,17 @@ def create_maintenance_schedule(
     last_done_on: str | None = None,
     notes: str | None = None,
 ) -> MaintenanceSchedule:
-    actor = require_actor(actor)
-    require_choice(task_type, TASK_TYPES, field="task type")
-    interval = require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    if first_due_on is not None and last_done_on is not None:
-        raise ValidationError(
-            "give a first due date or a last done date, not both;"
-            " with a last done date the next due derives from it"
+    with mutation(store, actor) as actor:
+        require_choice(task_type, TASK_TYPES, field="task type")
+        interval = require_bounded_int(
+            interval_days, field="interval days", minimum=1, maximum=3650
         )
-    with store.transaction():
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        if first_due_on is not None and last_done_on is not None:
+            raise ValidationError(
+                "give a first due date or a last done date, not both;"
+                " with a last done date the next due derives from it"
+            )
         asset = get_equipment_asset(store, asset_id)
         require_asset_usable(asset, what="maintenance schedules")
         acquired = parse_date(asset["acquired_on"], field="acquired on")
@@ -132,8 +139,7 @@ def list_maintenance_schedules(
 def deactivate_maintenance_schedule(
     store: Store, *, actor: str, schedule_id: int
 ) -> MaintenanceSchedule:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         schedule = get_maintenance_schedule(store, schedule_id)
         if not schedule["active"]:
             raise InvalidStateError(f"maintenance schedule {schedule_id} is already inactive")

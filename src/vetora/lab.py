@@ -17,6 +17,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_same_animal,
     require_transition,
@@ -81,12 +82,11 @@ def order_lab_test(
     priority: str = "routine",
     ordered_at: str | None = None,
 ) -> LabOrder:
-    actor = require_actor(actor)
-    clean_test = require_text(test_name, field="test name", max_length=200)
-    clean_sample = require_text(sample_type, field="sample type", max_length=80)
-    require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-    stamp = instant_or_now(ordered_at, field="ordered at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_test = require_text(test_name, field="test name", max_length=200)
+        clean_sample = require_text(sample_type, field="sample type", max_length=80)
+        require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
+        stamp = instant_or_now(ordered_at, field="ordered at")
         get_animal(store, animal_id)
         get_staff(store, ordered_by)
         if visit_id is not None:
@@ -147,9 +147,8 @@ def _transition(store: Store, order_id: int, new_status: str) -> LabOrder:
 def collect_lab_sample(
     store: Store, *, actor: str, order_id: int, collected_at: str | None = None
 ) -> LabOrder:
-    actor = require_actor(actor)
-    stamp = instant_or_now(collected_at, field="collected at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = instant_or_now(collected_at, field="collected at")
         order = _transition(store, order_id, "collected")
         if stamp < order["ordered_at"]:
             raise ValidationError("collected at must not be before the order")
@@ -162,8 +161,7 @@ def collect_lab_sample(
 
 
 def cancel_lab_order(store: Store, *, actor: str, order_id: int) -> LabOrder:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         _transition(store, order_id, "cancelled")
         store.connection.execute(
             "UPDATE lab_orders SET status = 'cancelled' WHERE id = ?", (order_id,)

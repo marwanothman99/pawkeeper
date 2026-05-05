@@ -30,7 +30,14 @@ from vetora.breeding import (
     get_mating,
     require_parent_age,
 )
-from vetora.common import audit_now, fetch_limited, insert_or_conflict, now_iso, result_getter
+from vetora.common import (
+    audit_now,
+    fetch_limited,
+    insert_or_conflict,
+    mutation,
+    now_iso,
+    result_getter,
+)
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_breeding import Litter, Neonate, litter_from_row, neonate_from_row
@@ -39,7 +46,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -83,18 +89,17 @@ def record_litter(
     mating_id: int | None = None,
     complications: str | None = None,
 ) -> Litter:
-    actor = require_actor(actor)
-    born = parse_past_date(born_on, field="born on")
-    require_bounded_int(total_born, field="total born", minimum=1, maximum=MAX_LITTER_SIZE)
-    require_bounded_int(born_alive, field="born alive", minimum=0, maximum=MAX_LITTER_SIZE)
-    require_bounded_int(stillborn, field="stillborn", minimum=0, maximum=MAX_LITTER_SIZE)
-    if born_alive + stillborn != total_born:
-        raise ValidationError(
-            f"born alive {born_alive} plus stillborn {stillborn} does not"
-            f" equal total born {total_born}"
-        )
-    clean_complications = optional_text(complications, field="complications", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        born = parse_past_date(born_on, field="born on")
+        require_bounded_int(total_born, field="total born", minimum=1, maximum=MAX_LITTER_SIZE)
+        require_bounded_int(born_alive, field="born alive", minimum=0, maximum=MAX_LITTER_SIZE)
+        require_bounded_int(stillborn, field="stillborn", minimum=0, maximum=MAX_LITTER_SIZE)
+        if born_alive + stillborn != total_born:
+            raise ValidationError(
+                f"born alive {born_alive} plus stillborn {stillborn} does not"
+                f" equal total born {total_born}"
+            )
+        clean_complications = optional_text(complications, field="complications", max_length=1000)
         mother = get_animal(store, mother_id)
         if mother["sex"] != "female":
             raise ValidationError(
@@ -179,18 +184,17 @@ def add_neonate(
     birth_weight_grams: int | None = None,
     notes: str | None = None,
 ) -> Neonate:
-    actor = require_actor(actor)
-    require_choice(sex, NEONATE_SEXES, field="sex")
-    require_choice(status, NEONATE_STATUSES, field="neonate status")
-    if birth_weight_grams is not None:
-        require_bounded_int(
-            birth_weight_grams,
-            field="birth weight grams",
-            minimum=1,
-            maximum=MAX_BIRTH_WEIGHT_GRAMS,
-        )
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(sex, NEONATE_SEXES, field="sex")
+        require_choice(status, NEONATE_STATUSES, field="neonate status")
+        if birth_weight_grams is not None:
+            require_bounded_int(
+                birth_weight_grams,
+                field="birth weight grams",
+                minimum=1,
+                maximum=MAX_BIRTH_WEIGHT_GRAMS,
+            )
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         litter = get_litter(store, litter_id)
         if animal_id is not None:
             _require_neonate_animal(store, litter, animal_id, sex)

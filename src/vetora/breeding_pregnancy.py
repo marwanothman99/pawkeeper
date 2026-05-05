@@ -33,6 +33,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -48,7 +49,6 @@ from vetora.validation import (
     parse_as_of,
     parse_date,
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -81,20 +81,19 @@ def record_pregnancy_check(
     estimated_due_on: str | None = None,
     foetus_count: int | None = None,
 ) -> PregnancyCheck:
-    actor = require_actor(actor)
-    require_choice(method, CHECK_METHODS, field="pregnancy check method")
-    require_choice(result, CHECK_RESULTS, field="pregnancy check result")
-    checked = parse_past_date(checked_on, field="checked on")
-    supplied_due = (
-        parse_date(estimated_due_on, field="estimated due on") if estimated_due_on else None
-    )
-    if foetus_count is not None:
-        require_bounded_int(foetus_count, field="foetus count", minimum=1, maximum=MAX_FOETUSES)
-    if result != "pregnant" and (supplied_due is not None or foetus_count is not None):
-        raise ValidationError(
-            "only a pregnant result carries an estimated due date or foetus count"
+    with mutation(store, actor) as actor:
+        require_choice(method, CHECK_METHODS, field="pregnancy check method")
+        require_choice(result, CHECK_RESULTS, field="pregnancy check result")
+        checked = parse_past_date(checked_on, field="checked on")
+        supplied_due = (
+            parse_date(estimated_due_on, field="estimated due on") if estimated_due_on else None
         )
-    with store.transaction():
+        if foetus_count is not None:
+            require_bounded_int(foetus_count, field="foetus count", minimum=1, maximum=MAX_FOETUSES)
+        if result != "pregnant" and (supplied_due is not None or foetus_count is not None):
+            raise ValidationError(
+                "only a pregnant result carries an estimated due date or foetus count"
+            )
         animal = require_intact_female(store, animal_id, role="animal")
         require_active_veterinarian(store, checked_by)
         due = supplied_due

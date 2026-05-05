@@ -198,7 +198,7 @@ VITAL_RANGES: dict[str, tuple[int, int]] = {
 }
 
 
-def require_vitals(values: dict[str, int | None]) -> None:
+def require_vitals(**values: int | None) -> None:
     """Range-check each recorded vital; unrecorded ones pass."""
     for field, value in values.items():
         if value is None:

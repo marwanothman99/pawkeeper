@@ -22,6 +22,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -40,7 +41,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_past_or_today,
-    require_actor,
     require_choice,
 )
 from vetora.wellness import get_protocol, list_protocol_items
@@ -111,11 +111,10 @@ def record_check(
     checked_on: str | None = None,
     notes: str | None = None,
 ) -> WellnessCheckDetail:
-    actor = require_actor(actor)
-    require_choice(overall_status, OVERALL_STATUSES, field="overall status")
-    checked = parse_past_or_today(checked_on, field="checked on")
-    clean_notes = optional_text(notes, field="notes", max_length=2000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(overall_status, OVERALL_STATUSES, field="overall status")
+        checked = parse_past_or_today(checked_on, field="checked on")
+        clean_notes = optional_text(notes, field="notes", max_length=2000)
         enrolment = get_enrolment(store, enrolment_id)
         if enrolment["status"] != "active":
             raise InvalidStateError(
