@@ -219,10 +219,13 @@ def test_asset_update_and_clears(store: Store, clinic: dict[str, int]) -> None:
     assert cleared["storage_max_tenths"] is None and cleared["manufacturer"] is None
     with pytest.raises(ValidationError, match="nothing to update"):
         update_equipment_asset(store, actor=ACTOR, asset_id=row["id"])
-    with pytest.raises(ValidationError, match="or clear it, not both"):
-        update_equipment_asset(
-            store, actor=ACTOR, asset_id=row["id"], warranty_until="2028-01-01", clear_warranty=True
-        )
+    for conflict in (
+        {"warranty_until": "2028-01-01", "clear_warranty": True},
+        {"room_id": clinic["room_id"], "clear_room": True},
+        {"storage_min_c": "1.0", "storage_max_c": "6.0", "clear_storage_range": True},
+    ):
+        with pytest.raises(ValidationError, match="or clear it, not both"):
+            update_equipment_asset(store, actor=ACTOR, asset_id=row["id"], **conflict)
     other = asset(store)
     with pytest.raises(ConflictError, match="serial number SN-001"):
         update_equipment_asset(store, actor=ACTOR, asset_id=row["id"], serial_number="SN-001")
@@ -338,6 +341,8 @@ def test_record_validation(store: Store, clinic: dict[str, int]) -> None:
         {"cost": "1.234"},
         {"performed_at": "2024-01-01T10:00:00Z"},  # before acquisition
         {"task_type": "calibration"},  # pass without certificate
+        {"cost": "1000000.01"},
+        {"schedule_id": plan["id"], "next_due_override": "2026-01-01"},
     ]
     for overrides in cases:
         with pytest.raises(ValidationError):
@@ -820,3 +825,25 @@ def test_equipment_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixtur
         "2999-01-01",
     )
     assert code == 2 and "future" in err
+
+
+def test_before_acquisition_boundaries(store: Store, clinic: dict[str, int]) -> None:
+    row = fridge(store)
+    with pytest.raises(ValidationError, match="first due on"):
+        schedule(
+            store, row["id"], task_type="cleaning", first_due_on="2024-12-31", last_done_on=None
+        )
+    with pytest.raises(ValidationError, match="reported at"):
+        fault(store, clinic, row["id"], reported_at="2024-12-31T09:00:00Z")
+    with pytest.raises(ValidationError, match="recorded at"):
+        record_temperature(
+            store,
+            actor=ACTOR,
+            asset_id=row["id"],
+            recorded_by_staff_id=clinic["nurse_id"],
+            recorded_at="2024-12-31T09:00:00Z",
+            temperature_c="4.0",
+        )
+    with pytest.raises(InvalidStateError, match="not out_of_service"):
+        return_to_service(store, actor=ACTOR, asset_id=row["id"])
+    assert [item["id"] for item in list_equipment_assets(store, room_id=clinic["room_id"])] == []
