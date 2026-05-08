@@ -31,7 +31,8 @@ from vetora.registry import create_animal, create_owner, create_room, create_sta
 from vetora.services import create_service_area, create_service_package
 from vetora.store import Store
 from vetora.surgery_procedures import create_procedure
-from vetora.transfer import EXPORT_FORMATS, read_bounded_text
+from vetora.transfer import EXPORT_FORMATS
+from vetora.transfer_files import read_bounded_text
 from vetora.validation import require_choice
 from vetora.wellness import add_protocol_item, create_protocol
 

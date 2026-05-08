@@ -23,7 +23,7 @@ from vetora.lab import lab_order_detail
 from vetora.registry import get_animal, get_owner
 from vetora.results import Animal, Owner
 from vetora.store import Store
-from vetora.transfer import read_bounded_text, write_private
+from vetora.transfer_files import read_bounded_text, write_private
 
 MAX_MESSAGE_BYTES = 1_000_000
 MESSAGE_TYPES = ("ORU^R01", "ADT^A08")
