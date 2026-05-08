@@ -20,6 +20,7 @@ from vetora.branches import branch_filter_id
 from vetora.errors import ValidationError
 from vetora.quality_checks_care import CHECKS as _CARE
 from vetora.quality_checks_clinical import CHECKS as _CLINICAL
+from vetora.quality_checks_equipment import CHECKS as _EQUIPMENT
 from vetora.quality_checks_finance import CHECKS as _FINANCE
 from vetora.quality_checks_operations import CHECKS as _OPERATIONS
 from vetora.quality_checks_registry import CHECKS as _REGISTRY
@@ -34,7 +35,9 @@ from vetora.quality_types import (
 from vetora.store import Store
 from vetora.validation import format_instant, parse_instant, require_choice
 
-ALL_CHECKS: tuple[CheckSpec, ...] = _REGISTRY + _CLINICAL + _CARE + _FINANCE + _STOCK + _OPERATIONS
+ALL_CHECKS: tuple[CheckSpec, ...] = (
+    _REGISTRY + _CLINICAL + _CARE + _FINANCE + _STOCK + _OPERATIONS + _EQUIPMENT
+)
 _BY_CODE = {spec.code: spec for spec in ALL_CHECKS}
 
 

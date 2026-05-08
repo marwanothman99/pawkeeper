@@ -178,3 +178,72 @@ def unscoped_check(
         branch_scoped=False,
         repairable=repairable,
     )
+
+
+# One declarative check row: code, severity, entity, description,
+# SQL (``None`` for a probe check), branch column, order, repairable
+# and an optional probe. The branch column encodes how the branch
+# filter applies: a column name means the check is branch-scoped
+# and the filter is appended (``branch_check``); ``None`` with an
+# order means unscoped (``unscoped_check``); ``""`` or ``None``
+# with no order means the SQL already carries its own filter and
+# ordering (a direct ``CheckSpec``, branch-scoped exactly when the
+# column is ``""``).
+CheckRow = (
+    tuple[str, str, str, str, str | None, str | None, str | None, bool]
+    | tuple[str, str, str, str, str | None, str | None, str | None, bool, Probe | None]
+)
+
+
+def check_table(rows: tuple[CheckRow, ...]) -> tuple[CheckSpec, ...]:
+    """Build a module's check registry from its declarative rows.
+
+    Every ``quality_checks_*`` module is a table of rows in this
+    shape; the construction each row repeated - which builder, the
+    keyword names, the defaults - lives here once. A branch column
+    or an unscoped order routes through the matching builder, which
+    appends its filter and ordering to the row's SQL; anything else
+    is a direct spec whose SQL already carries both.
+    """
+    checks = []
+    for row in rows:
+        code, severity, entity, description, sql, branch_column, order, repairable = row[:8]
+        probe = row[8] if len(row) > 8 else None
+        if probe is None and branch_column:
+            checks.append(
+                branch_check(
+                    code,
+                    severity,
+                    entity,
+                    description,
+                    sql or "",
+                    branch_column=branch_column,
+                    order=order or "entity_id",
+                )
+            )
+        elif probe is None and order is not None:
+            checks.append(
+                unscoped_check(
+                    code,
+                    severity,
+                    entity,
+                    description,
+                    sql or "",
+                    order=order,
+                    repairable=repairable,
+                )
+            )
+        else:
+            checks.append(
+                CheckSpec(
+                    code=code,
+                    severity=severity,
+                    entity=entity,
+                    description=description,
+                    sql=None if probe is not None else sql,
+                    probe=probe,
+                    branch_scoped=branch_column == "",
+                    repairable=repairable,
+                )
+            )
+    return tuple(checks)

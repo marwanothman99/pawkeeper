@@ -18,6 +18,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
     add_as_of_argument,
+    add_branch_argument,
     add_group,
     add_instant_argument,
     add_limit_argument,
@@ -79,7 +80,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing = euthanasia.add_parser("list", help="list euthanasia records, performed first")
     add_animal_argument(listing)
     listing.add_argument("--owner-id", type=int)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     listing.add_argument("--reason-category", choices=REASON_CATEGORIES)
     add_limit_argument(listing)
     show = euthanasia.add_parser("show", help="show one euthanasia record")
@@ -102,7 +103,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     death_list = death.add_parser("list", help="list death records, died first")
     add_animal_argument(death_list)
     death_list.add_argument("--owner-id", type=int)
-    death_list.add_argument("--branch", help="branch code")
+    add_branch_argument(death_list)
     death_list.add_argument("--manner", choices=MANNERS)
     add_period_arguments(death_list)
     add_limit_argument(death_list)
@@ -134,7 +135,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     arrange.add_argument("--notes")
     care_list = body_care.add_parser("list", help="list body care arrangements, arranged first")
     care_list.add_argument("--record-id", type=int, help="death record id")
-    care_list.add_argument("--branch", help="branch code")
+    add_branch_argument(care_list)
     care_list.add_argument("--type", choices=ARRANGEMENT_TYPES, dest="arrangement_type")
     add_status_argument(care_list, STATUSES)
     care_list.add_argument("--provider-name")

@@ -13,7 +13,7 @@ silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import audit_status, now_iso, require_transition
+from vetora.common import audit_status, mutation, now_iso, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_telemedicine import TeleConsult
 from vetora.store import Store
@@ -27,7 +27,6 @@ from vetora.validation import (
     format_instant,
     optional_text,
     parse_instant,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -83,18 +82,17 @@ def transition_tele_consult(
     follow_up_required: bool = False,
     meeting_ref: str | None = None,
 ) -> TeleConsult:
-    actor = require_actor(actor)
-    require_choice(new_status, STATUSES, field="status")
-    clean_outcome, clean_reason, clean_ref = _check_transition_inputs(
-        new_status,
-        outcome=outcome,
-        reason=reason,
-        follow_up_required=follow_up_required,
-        meeting_ref=meeting_ref,
-    )
-    moment = parse_instant(at, field="at") if at is not None else None
-    stamp = format_instant(moment) if moment is not None else now_iso()
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STATUSES, field="status")
+        clean_outcome, clean_reason, clean_ref = _check_transition_inputs(
+            new_status,
+            outcome=outcome,
+            reason=reason,
+            follow_up_required=follow_up_required,
+            meeting_ref=meeting_ref,
+        )
+        moment = parse_instant(at, field="at") if at is not None else None
+        stamp = format_instant(moment) if moment is not None else now_iso()
         consult = get_tele_consult(store, consult_id)
         require_transition(
             TRANSITIONS, f"tele consult {consult_id}", str(consult["status"]), new_status

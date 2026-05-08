@@ -27,6 +27,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -43,7 +44,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_start_review,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -131,16 +131,17 @@ def create_nutrition_plan(
     starts_on: str,
     review_on: str,
 ) -> NutritionPlan:
-    actor = require_actor(actor)
-    require_choice(goal, GOALS, field="goal")
-    start_weight = weight_grams_bounded(start_weight_grams, field="start weight grams")
-    target_weight = weight_grams_bounded(target_weight_grams, field="target weight grams")
-    _check_goal_direction(goal, start_weight, target_weight)
-    require_bounded_int(daily_kcal, field="daily kcal", minimum=1, maximum=MAX_DAILY_KCAL)
-    require_bounded_int(grams_per_day, field="grams per day", minimum=1, maximum=MAX_GRAMS_PER_DAY)
-    clean_food = require_text(food_name, field="food name", max_length=200)
-    starts, review = parse_start_review(starts_on, review_on)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(goal, GOALS, field="goal")
+        start_weight = weight_grams_bounded(start_weight_grams, field="start weight grams")
+        target_weight = weight_grams_bounded(target_weight_grams, field="target weight grams")
+        _check_goal_direction(goal, start_weight, target_weight)
+        require_bounded_int(daily_kcal, field="daily kcal", minimum=1, maximum=MAX_DAILY_KCAL)
+        require_bounded_int(
+            grams_per_day, field="grams per day", minimum=1, maximum=MAX_GRAMS_PER_DAY
+        )
+        clean_food = require_text(food_name, field="food name", max_length=200)
+        starts, review = parse_start_review(starts_on, review_on)
         get_animal(store, animal_id)
         require_active_veterinarian(store, veterinarian_id)
         plan_id = insert_or_conflict(
@@ -232,10 +233,9 @@ def _require_achievable(store: Store, plan: NutritionPlan) -> None:
 def change_nutrition_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str, reason: str | None = None
 ) -> NutritionPlan:
-    actor = require_actor(actor)
-    require_choice(new_status, PLAN_STATUSES, field="status")
-    clean_reason = optional_text(reason, field="reason", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, PLAN_STATUSES, field="status")
+        clean_reason = optional_text(reason, field="reason", max_length=500)
         plan = get_nutrition_plan(store, plan_id)
         require_transition(TRANSITIONS, f"nutrition plan {plan_id}", plan["status"], new_status)
         if new_status == "achieved":

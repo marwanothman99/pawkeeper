@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from vetora.chronic_medication import get_schedule
-from vetora.common import audit_now, fetch_result, insert_or_conflict, now_iso
+from vetora.common import audit_now, fetch_result, insert_or_conflict, mutation, now_iso
 from vetora.errors import ValidationError
 from vetora.results_chronic import AdherenceLog, AdherenceReport, adherence_from_row
 from vetora.store import Store
@@ -22,7 +22,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_past_date,
-    require_actor,
     require_text,
     utc_today,
 )
@@ -38,13 +37,12 @@ def log_adherence(
     recorded_by: str,
     note: str | None = None,
 ) -> AdherenceLog:
-    actor = require_actor(actor)
-    if not isinstance(taken, bool):
-        raise ValidationError("taken must be true or false")
-    due = parse_past_date(due_on, field="due on")
-    recorder = require_text(recorded_by, field="recorded by", max_length=80)
-    clean_note = optional_text(note, field="note", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        if not isinstance(taken, bool):
+            raise ValidationError("taken must be true or false")
+        due = parse_past_date(due_on, field="due on")
+        recorder = require_text(recorded_by, field="recorded by", max_length=80)
+        clean_note = optional_text(note, field="note", max_length=500)
         schedule = get_schedule(store, schedule_id)
         if due < parse_date(schedule["starts_on"], field="starts on") or (
             schedule["ends_on"] is not None

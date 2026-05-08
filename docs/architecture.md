@@ -81,10 +81,20 @@ standard library.
    `claims.py` / `claim_eligibility.py` / `claim_lifecycle.py` /
    `claim_payouts.py` (claims from invoice lines, exact eligible
    arithmetic, document-gated lifecycle, payout reconciliation and
-   insurer reports), `quality_types.py` plus `quality_checks_registry.py` /
+   insurer reports), `equipment.py` / `equipment_status.py` /
+   `equipment_schedules.py` / `equipment_records.py` /
+   `equipment_faults.py` / `equipment_temperature.py` /
+   `equipment_reporting.py` / `equipment_summaries.py` (the asset
+   register, recurring maintenance schedules with derived due
+   dates, performed acts whose result moves the asset in and out
+   of service, fault reports, cold-chain temperature logs judged
+   against a snapshotted storage range, due/warranty lists and
+   zero-row branch/category summaries), `quality_types.py` plus
+   `quality_checks_registry.py` /
    `quality_checks_clinical.py` / `quality_checks_care.py` /
    `quality_checks_finance.py` / `quality_checks_stock.py` /
-   `quality_checks_operations.py` (the declarative data-quality
+   `quality_checks_operations.py` / `quality_checks_equipment.py`
+   (the declarative data-quality
    registry: one set-based SQL check per spec, probes only where a
    proof already exists elsewhere), `quality.py` (the runner:
    typed findings, severity/code summary, branch/severity/check
@@ -101,7 +111,8 @@ standard library.
    behaviour, home-visit, end-of-life, surgery, insurance, branch,
    inventory/stock, laboratory, diagnostic-imaging,
    emergency-triage/critical-care, pharmacy-dispensing and
-   treatment-estimate/client-consent domains
+   treatment-estimate/client-consent, equipment-maintenance and
+   reminder/audit domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -113,10 +124,14 @@ standard library.
    `migrations_hospital.py` 30, `migrations_breeding.py` 31,
    `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35,
    `migrations_imaging.py` 36, `migrations_triage.py` 37,
-   `migrations_pharmacy.py` 38, `migrations_estimates.py` 39);
+   `migrations_pharmacy.py` 38, `migrations_estimates.py` 39,
+   `migrations_equipment.py` 40);
    shared
    helpers live in
-   `common.py` and CLI surfaces per area in `cli_*.py` modules.
+   `common.py` (the `mutation` context manager every write opens
+   with - actor validated, then the transaction - the created-row
+   insert, branch/dimension zero-row summaries and the filtered
+   list shape) and CLI surfaces per area in `cli_*.py` modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or
@@ -176,7 +191,13 @@ pharmacy shapes (`Prescription`, `DispensingEvent`, `RefillRequest`,
 the refill-due list, label and summaries), `results_estimates.py`
 the estimate shapes (`Estimate`, `EstimateLine`, `EstimateConsent`,
 the expiring list, variance, acceptance summaries and printable
-document), `results_communications.py` the communications shapes
+document), `results_equipment.py` the equipment shapes
+(`EquipmentAsset`, `MaintenanceSchedule`, `MaintenanceRecord`,
+`FaultReport`, `TemperatureLog`, the due/warranty lists and the
+branch/category summaries), `results_procurement.py` the supplier
+shape (`Supplier`), `results_operations.py` the reminder
+and audit shapes (`Reminder`, `ReminderGeneration`, `AuditEntry`),
+`results_communications.py` the communications shapes
 (`OwnerPreferences`, `CommunicationConsent`, `ContactDecision`),
 `results_telemedicine.py` the telemedicine shapes (`TeleConsult`,
 `TeleConsent`, `TeleNote`), `results_referrals.py` the referral
@@ -314,5 +335,16 @@ for local accountability, not authentication (see `SECURITY.md`).
   never a Python sort over loaded rows. Invoice status derives in
   `invoice_totals` from balance and net payments; no writer
   maintains a stored copy of the issued-family derivation.
+- Equipment: a serial number identifies one physical unit
+  network-wide; an asset's room is at its own branch. One active
+  schedule per asset and task, its next due date derived in the
+  `maintenance_schedule_due` view from last-done, interval and the
+  latest record's override. A failed record or a critical fault
+  takes an asset out of service; only a passing record returns it
+  (a conditional act moves it neither way, and resolving a fault
+  alone does not return it). Retiring refuses with open faults,
+  closes schedules, and a retired asset takes no new work.
+  Temperature logs snapshot the storage range they are judged
+  against. In-service assets block branch deactivation.
 - Invalid input raises a typed error. Partial answers are reported as
   partial, never dressed as success.

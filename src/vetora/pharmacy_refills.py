@@ -16,6 +16,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_audited,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -84,19 +85,18 @@ def request_refill(
     quantity_requested: int | None = None,
     notes: str | None = None,
 ) -> RefillRequest:
-    actor = require_actor(actor)
-    requester = require_text(requested_by, field="requested by", max_length=120)
-    require_choice(channel, REFILL_CHANNELS, field="channel")
-    stamp = past_instant_or_now(requested_at, field="requested at")
-    quantity = (
-        require_bounded_int(
-            quantity_requested, field="quantity requested", minimum=1, maximum=100000
+    with mutation(store, actor) as actor:
+        requester = require_text(requested_by, field="requested by", max_length=120)
+        require_choice(channel, REFILL_CHANNELS, field="channel")
+        stamp = past_instant_or_now(requested_at, field="requested at")
+        quantity = (
+            require_bounded_int(
+                quantity_requested, field="quantity requested", minimum=1, maximum=100000
+            )
+            if quantity_requested is not None
+            else None
         )
-        if quantity_requested is not None
-        else None
-    )
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    with store.transaction():
+        clean_notes = optional_text(notes, field="notes", max_length=500)
         prescription = get_prescription(store, prescription_id)
         _require_refillable(prescription, stamp, verb="requested")
         if prescription["quantity_remaining"] <= 0:

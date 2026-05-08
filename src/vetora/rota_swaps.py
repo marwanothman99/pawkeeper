@@ -25,6 +25,7 @@ from vetora.common import (
     audit_now,
     fetch_dicts,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
     row_dict,
@@ -76,11 +77,10 @@ def request_swap(
     counterpart_shift_id: int,
     reason: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    clean_reason = optional_text(reason, field="reason", max_length=300)
-    if shift_id == counterpart_shift_id:
-        raise ValidationError("a shift cannot be swapped with itself")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = optional_text(reason, field="reason", max_length=300)
+        if shift_id == counterpart_shift_id:
+            raise ValidationError("a shift cannot be swapped with itself")
         shift = get_shift(store, shift_id)
         counterpart = get_shift(store, counterpart_shift_id)
         for candidate in (shift, counterpart):
@@ -177,8 +177,7 @@ def respond_swap(
 
 
 def cancel_swap(store: Store, *, actor: str, swap_id: int, staff_id: int) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         swap = get_swap(store, swap_id)
         if swap["status"] not in _PENDING:
             raise InvalidStateError(f"swap {swap_id} is {swap['status']} and final")

@@ -26,6 +26,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -41,7 +42,6 @@ from vetora.store import Store
 from vetora.validation import (
     actual_instant,
     optional_text,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -91,18 +91,17 @@ def record_euthanasia(
     witness_staff_id: int | None = None,
     owner_present: bool = False,
 ) -> EuthanasiaRecord:
-    actor = require_actor(actor)
-    clean_reference = require_text(consent_reference, field="consent reference", max_length=120)
-    require_choice(reason_category, REASON_CATEGORIES, field="reason category")
-    clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
-    clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
-    consent_stamp = actual_instant(consent_at, field="consent at")
-    performed_stamp = actual_instant(performed_at, field="performed at")
-    if consent_stamp > performed_stamp:
-        raise ValidationError("client consent must be recorded at or before the euthanasia")
-    if witness_staff_id is not None and witness_staff_id == attending_staff_id:
-        raise ValidationError("the witness must differ from the attending veterinarian")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reference = require_text(consent_reference, field="consent reference", max_length=120)
+        require_choice(reason_category, REASON_CATEGORIES, field="reason category")
+        clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
+        clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
+        consent_stamp = actual_instant(consent_at, field="consent at")
+        performed_stamp = actual_instant(performed_at, field="performed at")
+        if consent_stamp > performed_stamp:
+            raise ValidationError("client consent must be recorded at or before the euthanasia")
+        if witness_staff_id is not None and witness_staff_id == attending_staff_id:
+            raise ValidationError("the witness must differ from the attending veterinarian")
         animal = get_animal(store, animal_id)
         attending = require_active_veterinarian(store, attending_staff_id)
         require_active_staff(store, consent_recorded_by)

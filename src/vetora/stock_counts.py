@@ -16,7 +16,15 @@ from __future__ import annotations
 import json
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_limited, fetch_result, fetch_results, insert_row, now_iso
+from vetora.common import (
+    audit_now,
+    fetch_limited,
+    fetch_result,
+    fetch_results,
+    insert_row,
+    mutation,
+    now_iso,
+)
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.results_inventory import (
@@ -43,9 +51,8 @@ COUNT_STATUSES = ("open", "completed", "cancelled")
 def start_stock_count(
     store: Store, *, actor: str, counted_on: str, branch: str | int | None = None
 ) -> StockCount:
-    actor = require_actor(actor)
-    day = parse_date(counted_on, field="counted on")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        day = parse_date(counted_on, field="counted on")
         site = resolve_branch(store, branch, require_active=True)
         open_count = store.connection.execute(
             "SELECT id FROM stock_counts WHERE status = 'open' AND branch_id = ?"
@@ -149,11 +156,10 @@ def _require_open(store: Store, count_id: int) -> StockCount:
 def record_counted_quantity(
     store: Store, *, actor: str, count_id: int, sku: str, lot: str, quantity: int
 ) -> StockCount:
-    actor = require_actor(actor)
-    if quantity < 0:
-        raise ValidationError("counted quantity must not be negative")
-    clean_lot = require_text(lot, field="lot", max_length=64)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        if quantity < 0:
+            raise ValidationError("counted quantity must not be negative")
+        clean_lot = require_text(lot, field="lot", max_length=64)
         count = _require_open(store, count_id)
         medicine = get_medicine(store, sku)
         cursor = store.connection.execute(
@@ -236,8 +242,7 @@ def complete_stock_count(
 
 
 def cancel_stock_count(store: Store, *, actor: str, count_id: int) -> StockCount:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         _require_open(store, count_id)
         store.connection.execute(
             "UPDATE stock_counts SET status = 'cancelled' WHERE id = ?", (count_id,)

@@ -11,21 +11,15 @@ marked back. Regenerating never duplicates a reminder.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
 
-from vetora.common import (
-    audit_now,
-    fetch_dict,
-    fetch_dicts,
-    now_iso,
-)
+from vetora.common import audit_now, fetch_filtered, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
+from vetora.results_operations import Reminder, ReminderGeneration, reminder_from_row
 from vetora.store import Store
 from vetora.validation import (
     format_instant,
     require_actor,
     require_choice,
-    require_limit,
     require_text,
     utc_midnight,
 )
@@ -74,7 +68,7 @@ def create_reminder(
 
 def generate_reminders(
     store: Store, *, actor: str, on_date: str, within_days: int = 7
-) -> dict[str, Any]:
+) -> ReminderGeneration:
     """Collect reminders for work due in the window; idempotent.
 
     One UNION query gathers every source with its message and dedupe
@@ -172,30 +166,24 @@ def generate_reminders(
 
 def list_reminders(
     store: Store, *, status: str | None = "pending", limit: int = 200
-) -> list[dict[str, Any]]:
+) -> list[Reminder]:
     require_choice(status, REMINDER_STATUSES, field="status", include_value=False)
-    require_limit(limit)
-    return fetch_dicts(
+    return fetch_filtered(
         store,
-        _SELECT + " WHERE (? IS NULL OR r.status = ?) ORDER BY r.due_at, r.id LIMIT ?",
-        (status, status, limit),
+        _SELECT,
+        {"status": ("r.status = :status", status)},
+        order="r.due_at, r.id",
+        convert=reminder_from_row,
+        limit=limit,
     )
 
 
-def _get(store: Store, reminder_id: int) -> dict[str, Any]:
-    if reminder_id <= 0:
-        raise ValidationError("reminder id must be a positive id")
-    return fetch_dict(
-        store,
-        _SELECT + " WHERE r.id = ?",
-        (reminder_id,),
-        missing=f"reminder {reminder_id} does not exist",
-    )
+_get = result_getter(_SELECT, "r", "reminder", reminder_from_row)
 
 
 def mark_reminder(
     store: Store, *, actor: str, reminder_id: int, outcome: str, error: str | None = None
-) -> dict[str, Any]:
+) -> Reminder:
     """Record the external sender's outcome; failures stay retryable."""
     actor = require_actor(actor)
     require_choice(outcome, ("sent", "failed", "cancelled"), field="outcome", include_value=False)

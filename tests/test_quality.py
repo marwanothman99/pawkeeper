@@ -353,3 +353,53 @@ def test_waitlist_link_mismatch(store: Store, clinic: dict[str, int]) -> None:
 def test_price_item_seed_is_not_a_finding(store: Store) -> None:
     create_price_item(store, actor=ACTOR, code="CONSULT", name="Consult", unit_price="45.00")
     assert quality_findings(store, "treatment_dangling_price_code") == []
+
+
+def test_check_table_row_kinds() -> None:
+    """Each row encoding builds the spec its builder would have."""
+    from vetora.quality_types import check_table
+
+    def probe(store: object, context: object) -> list[object]:
+        return []
+
+    checks = check_table(
+        (
+            (
+                "a",
+                "error",
+                "thing",
+                "branch",
+                "SELECT id FROM t WHERE x = 1",
+                "t.branch_id",
+                "t.id",
+                False,
+            ),
+            ("b", "warning", "thing", "unscoped", "SELECT id FROM t", None, "id", True),
+            (
+                "c",
+                "info",
+                "thing",
+                "direct scoped",
+                "SELECT id FROM t ORDER BY id",
+                "",
+                None,
+                False,
+            ),
+            (
+                "d",
+                "info",
+                "thing",
+                "direct unscoped",
+                "SELECT id FROM t ORDER BY id",
+                None,
+                None,
+                False,
+            ),
+            ("e", "error", "thing", "probe", None, "", None, False, probe),  # type: ignore[arg-type]
+        )
+    )
+    assert [check.branch_scoped for check in checks] == [True, False, True, False, True]
+    assert "t.branch_id = :branch_id" in (checks[0].sql or "")
+    assert ":branch_id IS NULL" in (checks[1].sql or "") and checks[1].repairable
+    assert checks[2].sql == "SELECT id FROM t ORDER BY id"
+    assert checks[4].probe is probe and checks[4].sql is None

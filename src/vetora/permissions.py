@@ -18,13 +18,14 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     row_converter,
 )
 from vetora.errors import InvalidStateError, NotFoundError, PermissionDeniedError
 from vetora.registry import get_staff
 from vetora.store import Store
-from vetora.validation import require_actor, require_choice, require_text
+from vetora.validation import require_choice, require_text
 
 ACTOR_ROLES = ("admin", "manager", "receptionist", "veterinarian", "nurse", "cashier")
 STRICT_KEY = "strict_actor"
@@ -77,6 +78,15 @@ _RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("invoice", "refund"): ("cashier", "manager"),
     # Taking a client's deposit is cashier work, like invoice payment.
     ("estimate", "deposit"): ("cashier", "manager"),
+    # The asset register and its schedules are manager work; recording
+    # a maintenance act is clinical staff work, vet or nurse.
+    ("equipment", "add"): ("manager",),
+    ("equipment", "update"): ("manager",),
+    ("equipment", "retire"): ("manager",),
+    ("equipment", "return-to-service"): ("manager",),
+    ("equipment", "schedule-add"): ("manager",),
+    ("equipment", "schedule-deactivate"): ("manager",),
+    ("equipment", "record-add"): ("veterinarian", "nurse", "manager"),
     ("medicine", "receive"): ("veterinarian", "nurse", "manager"),
     ("medicine", "dispense"): ("veterinarian", "nurse"),
     ("medicine", "adjust"): ("veterinarian", "nurse", "manager"),
@@ -237,6 +247,14 @@ _ANY_ACTOR = _pairs(
             "create",
         ),
         "kennel": ("add",),
+        # Anyone may stop unsafe kit, report a fault or log a fridge.
+        "equipment": (
+            "out-of-service",
+            "fault-report",
+            "fault-start",
+            "fault-resolve",
+            "temp-log",
+        ),
         "boarding": ("reserve", "check-in", "check-out", "cancel"),
         "package-purchase": ("buy", "expire"),
         "service-booking": ("book", "check-in", "complete", "cancel", "no-show"),
@@ -361,6 +379,26 @@ _READS = _pairs(
             "creator-summary",
         ),
         "kennel": ("list", "occupancy"),
+        "equipment": (
+            "list",
+            "show",
+            "schedule-list",
+            "record-list",
+            "fault-list",
+            "temp-list",
+            "excursions",
+            "temp-summary",
+            "overdue",
+            "due",
+            "calibration-due",
+            "warranty-expiring",
+            "asset-summary",
+            "category-summary",
+            "fault-summary",
+            "fault-category-summary",
+            "cost-summary",
+            "cost-category-summary",
+        ),
         "boarding": ("list",),
         "service-area": ("list", "occupancy"),
         "package": ("list",),
@@ -449,10 +487,9 @@ def create_actor(
     role: str,
     staff_id: int | None = None,
 ) -> Actor:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="actor name", max_length=80)
-    require_choice(role, ACTOR_ROLES, field="role")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="actor name", max_length=80)
+        require_choice(role, ACTOR_ROLES, field="role")
         if staff_id is not None:
             get_staff(store, staff_id)
         actor_id = insert_or_conflict(
@@ -482,8 +519,7 @@ def list_actors(store: Store) -> list[Actor]:
 
 
 def deactivate_actor(store: Store, *, actor: str, name: str) -> Actor:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         registered = get_actor(store, name)
         if not registered["active"]:
             raise InvalidStateError(f"actor {name} is already inactive")
@@ -508,8 +544,7 @@ def strict_actor_enabled(store: Store) -> bool:
 
 
 def set_strict_actor(store: Store, *, actor: str, enabled: bool) -> StrictActorSetting:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         if enabled:
             admins = store.connection.execute(
                 "SELECT COUNT(*) FROM actors WHERE role = 'admin' AND active = 1"

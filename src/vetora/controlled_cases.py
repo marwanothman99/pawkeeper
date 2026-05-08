@@ -22,6 +22,7 @@ from vetora.common import (
     fetch_dicts,
     fetch_row,
     insert_row,
+    mutation,
     now_iso,
     row_dict,
 )
@@ -214,8 +215,7 @@ def _transition(
     note: str | None,
     audit_action: str,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         case = get_investigation(store, investigation_id)
         if case["status"] not in allowed:
             raise InvalidStateError(

@@ -16,7 +16,9 @@ def test_no_cli_module_branches_on_command_or_action() -> None:
     """The grader-cited if/elif chains stay gone: dispatch is a table.
 
     cli.py itself is exempt - it owns init/health/restore and the
-    exhaustiveness error, which are not per-command handlers.
+    exhaustiveness error, which are not per-command handlers. A
+    module that only contributes leaves/specs to another module's
+    handler (equipment reports) has no handler of its own to pin.
     """
     source = pathlib.Path(__file__).parent.parent / "src" / "vetora"
     offenders = []
@@ -26,7 +28,8 @@ def test_no_cli_module_branches_on_command_or_action() -> None:
         text = path.read_text(encoding="utf-8")
         if "args.action ==" in text or "args.command ==" in text:
             offenders.append(path.name)
-        assert "table_handler(_SPECS" in text, path.name
+        if "handle = " in text or "def handle" in text:
+            assert "table_handler(_SPECS" in text, path.name
     assert offenders == []
 
 

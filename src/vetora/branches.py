@@ -34,6 +34,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -49,7 +50,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     period_bounds,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -90,17 +90,16 @@ def create_branch(
     status: str = "active",
     rota_enforced: bool = False,
 ) -> Branch:
-    actor = require_actor(actor)
-    clean_code = _clean_code(code)
-    clean_name = require_text(name, field="branch name", max_length=120)
-    clean_address = optional_text(address, field="address", max_length=300)
-    clean_timezone = require_text(timezone, field="timezone", max_length=64)
-    if not _TIMEZONE.match(clean_timezone):
-        raise ValidationError(
-            f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
-        )
-    require_choice(status, BRANCH_STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = _clean_code(code)
+        clean_name = require_text(name, field="branch name", max_length=120)
+        clean_address = optional_text(address, field="address", max_length=300)
+        clean_timezone = require_text(timezone, field="timezone", max_length=64)
+        if not _TIMEZONE.match(clean_timezone):
+            raise ValidationError(
+                f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
+            )
+        require_choice(status, BRANCH_STATUSES, field="status")
         branch_id = insert_or_conflict(
             store,
             "INSERT INTO branches (code, name, address, timezone, status, is_main, rota_enforced,"
@@ -260,7 +259,10 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         " AS active_prescriptions,"
         " (SELECT COUNT(*) FROM estimates"
         "   WHERE branch_id = ? AND status IN ('draft', 'sent', 'accepted'))"
-        " AS open_estimates",
+        " AS open_estimates,"
+        " (SELECT COUNT(*) FROM equipment_assets"
+        "   WHERE branch_id = ? AND status = 'in_service')"
+        " AS in_service_equipment",
         (branch_id, now) * 2
         + (branch_id, branch_id, now)
         + (branch_id, now) * 2
@@ -270,6 +272,7 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         + (branch_id, now)
         + (branch_id,) * 3
         + (branch_id, now)
+        + (branch_id,)
         + (branch_id,),
     ).fetchone()
     labels = (
@@ -289,6 +292,7 @@ def _blocking_work(store: Store, branch_id: int) -> list[str]:
         ("active_monitoring", "active monitoring chart(s)"),
         ("active_prescriptions", "active prescription(s)"),
         ("open_estimates", "open estimate(s)"),
+        ("in_service_equipment", "in-service equipment asset(s)"),
     )
     blockers = [f"{counts[key]} {label}" for key, label in labels if int(counts[key])]
     return blockers
@@ -304,8 +308,7 @@ def _set_status(store: Store, actor: str, branch: Branch, *, status: str) -> Non
 
 
 def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         branch = resolve_branch(store, ref)
         if branch["is_main"]:
             raise InvalidStateError(
@@ -325,8 +328,7 @@ def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
 
 
 def activate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         branch = resolve_branch(store, ref)
         if branch["status"] == "active":
             raise InvalidStateError(f"branch {branch['code']} is already active")

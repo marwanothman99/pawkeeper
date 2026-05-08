@@ -21,7 +21,7 @@ departure) refuse rather than being silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import audit_status, insert_row, now_iso, require_transition
+from vetora.common import audit_status, insert_row, mutation, now_iso, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.home_visits import STATUSES, get_home_visit, validate_travel
 from vetora.results_home_visits import HomeVisit
@@ -31,7 +31,6 @@ from vetora.validation import (
     optional_text,
     parse_date,
     parse_instant,
-    require_actor,
     require_choice,
     require_text,
 )
@@ -135,21 +134,20 @@ def transition_home_visit(
     travel_distance_metres: int | None = None,
     travel_minutes: int | None = None,
 ) -> HomeVisit:
-    actor = require_actor(actor)
-    require_choice(new_status, STATUSES, field="status", include_value=False)
-    clean_reason, clean_findings, follow_up, distance, minutes = _check_inputs(
-        new_status,
-        reason=reason,
-        findings=findings,
-        follow_up_by=follow_up_by,
-        travel_distance_metres=travel_distance_metres,
-        travel_minutes=travel_minutes,
-    )
-    moment = parse_instant(at, field="at") if at is not None else None
-    stamp = format_instant(moment) if moment is not None else now_iso()
-    if follow_up is not None and follow_up < stamp[:10]:
-        raise ValidationError("follow up by must not be before the completion date")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STATUSES, field="status", include_value=False)
+        clean_reason, clean_findings, follow_up, distance, minutes = _check_inputs(
+            new_status,
+            reason=reason,
+            findings=findings,
+            follow_up_by=follow_up_by,
+            travel_distance_metres=travel_distance_metres,
+            travel_minutes=travel_minutes,
+        )
+        moment = parse_instant(at, field="at") if at is not None else None
+        stamp = format_instant(moment) if moment is not None else now_iso()
+        if follow_up is not None and follow_up < stamp[:10]:
+            raise ValidationError("follow up by must not be before the completion date")
         visit = get_home_visit(store, visit_id)
         require_transition(TRANSITIONS, f"home visit {visit_id}", visit["status"], new_status)
         _check_timing(visit, new_status, stamp)

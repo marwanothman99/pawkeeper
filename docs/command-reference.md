@@ -1671,6 +1671,151 @@ deactivation. In strict mode `deposit` is cashier-or-manager
 and the lists/reports are reads. Estimates, lines and consents
 export for the record only.
 
+## equipment
+
+```text
+vetora equipment add --name TEXT
+                     --category anaesthesia|imaging|lab|surgical|
+                                sterilisation|monitoring|other
+                     --acquired-on YYYY-MM-DD [--branch CODE]
+                     [--room-id ID] [--manufacturer TEXT] [--model TEXT]
+                     [--serial-number TEXT] [--warranty-until YYYY-MM-DD]
+                     [--location TEXT]
+                     [--storage-min-c DECIMAL --storage-max-c DECIMAL]
+                     [--notes TEXT]
+vetora equipment list [--branch CODE] [--category CATEGORY]
+                      [--status in_service|out_of_service|retired]
+                      [--room-id ID] [--search TEXT] [--limit N]
+vetora equipment show ID
+vetora equipment update ID [--name TEXT] [--manufacturer TEXT]
+                           [--model TEXT] [--serial-number TEXT]
+                           [--warranty-until YYYY-MM-DD | --clear-warranty]
+                           [--room-id ID | --clear-room]
+                           [--location TEXT]
+                           [--storage-min-c DECIMAL --storage-max-c DECIMAL
+                            | --clear-storage-range]
+                           [--notes TEXT]
+vetora equipment out-of-service ID --reason TEXT
+vetora equipment return-to-service ID
+vetora equipment retire ID --reason TEXT [--retired-at ISO8601]
+vetora equipment schedule-add --asset-id ID
+                              --task-type service|calibration|
+                                          safety_test|cleaning
+                              --interval-days N
+                              [--first-due-on YYYY-MM-DD |
+                               --last-done-on YYYY-MM-DD]
+                              [--notes TEXT]
+vetora equipment schedule-list [--asset-id ID] [--branch CODE]
+                               [--task-type TYPE] [--active-only]
+                               [--limit N]
+vetora equipment schedule-deactivate ID
+vetora equipment record-add --asset-id ID
+                            --result pass|fail|conditional
+                            [--task-type TYPE] [--schedule-id ID]
+                            [--performed-by-staff-id ID |
+                             --external-provider TEXT]
+                            [--performed-at ISO8601] [--cost AMOUNT]
+                            [--certificate-reference TEXT]
+                            [--next-due-override YYYY-MM-DD]
+                            [--notes TEXT]
+vetora equipment record-list [--asset-id ID] [--branch CODE]
+                             [--task-type TYPE] [--result RESULT]
+                             [--schedule-id ID]
+                             [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+                             [--limit N]
+vetora equipment fault-report --asset-id ID --reported-by-staff-id ID
+                              --severity low|medium|high|critical
+                              --description TEXT [--reported-at ISO8601]
+vetora equipment fault-list [--asset-id ID] [--branch CODE]
+                            [--status open|in_progress|resolved]
+                            [--severity SEVERITY] [--limit N]
+vetora equipment fault-start ID
+vetora equipment fault-resolve ID --resolved-by-staff-id ID
+                               --resolution TEXT [--resolved-at ISO8601]
+vetora equipment temp-log --asset-id ID --recorded-by-staff-id ID
+                          --temperature-c DECIMAL [--recorded-at ISO8601]
+                          [--notes TEXT]
+vetora equipment temp-list [--asset-id ID] [--branch CODE]
+                           [--excursions-only]
+                           [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+                           [--limit N]
+vetora equipment excursions [--asset-id ID] [--branch CODE]
+                            [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+                            [--limit N]
+vetora equipment temp-summary [--branch CODE]
+vetora equipment overdue [--branch CODE] [--task-type TYPE]
+                         [--category CATEGORY] [--as-of YYYY-MM-DD]
+                         [--limit N]
+vetora equipment due [--branch CODE] [--task-type TYPE]
+                     [--within-days N] [--as-of YYYY-MM-DD] [--limit N]
+vetora equipment calibration-due [--branch CODE] [--within-days N]
+                                 [--as-of YYYY-MM-DD] [--limit N]
+vetora equipment warranty-expiring [--branch CODE] [--within-days N]
+                                   [--as-of YYYY-MM-DD] [--limit N]
+vetora equipment asset-summary [--as-of YYYY-MM-DD]
+vetora equipment category-summary [--as-of YYYY-MM-DD]
+vetora equipment fault-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+                               [--as-of YYYY-MM-DD]
+vetora equipment fault-category-summary [--from YYYY-MM-DD]
+                                        [--to YYYY-MM-DD]
+                                        [--as-of YYYY-MM-DD]
+vetora equipment cost-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+vetora equipment cost-category-summary [--from YYYY-MM-DD]
+                                       [--to YYYY-MM-DD]
+```
+
+An asset is one physical machine at one branch, optionally in a
+room at that branch (naming a room without `--branch` means the
+room's branch). Its serial number, when recorded, is unique across
+the network: one physical unit, one register entry. Cold-chain
+assets carry a storage range in exact tenths of a degree (both
+bounds or neither); only they take temperature logs, and each log
+snapshots the range in force, so `in_range`/`excursion` judge the
+reading against the range at log time. `update` amends register
+details (`None` leaves a field alone, an empty string clears a
+text field, warranty/room/range clear by flag); a retired asset is
+a closed record.
+
+One active schedule per asset and task type. The first due date is
+named, or derives from `--last-done-on` (or acquisition) plus the
+interval; after that `next_due_on` derives in SQL from the last
+done date and any `--next-due-override` on the latest record, never
+stored. A record names exactly one performer (staff or external
+provider); answering a schedule inherits its task type. A
+calibration or safety test that does not fail must name its
+certificate, and an override belongs only to a passing or
+conditional scheduled act. `fail` takes the asset out of service
+until a later `pass` returns it; `conditional` advances the
+schedule but moves the asset neither way. A critical fault also
+takes an in-service asset out, and resolving it does not return
+it - that needs a passing record, so `return-to-service` refuses
+while a critical fault is open or the latest record failed.
+Retiring refuses while faults are open, closes the asset's
+schedules, and a retired asset takes no new schedules, records,
+faults or temperature logs. Fault downtime derives from the
+reported and resolved instants; an open fault has an age, bucketed
+in the fault summaries, not a downtime.
+
+`overdue` lists active schedules past their due date at `--as-of`
+(due today is due, not overdue) with `days_overdue`; `due` looks
+ahead `--within-days` (default 30) including the overdue with
+negative `days_until_due`; `calibration-due` narrows that to
+calibration of imaging and lab kit. `warranty-expiring` lists
+non-retired assets whose warranty ends within the window (default
+90 days). The summaries report per branch and per category with
+zeroes included: assets by status with open/critical faults and
+overdue schedules, faults by status/severity with ageing buckets
+and downtime, and maintenance cost (integer cents, formatted
+twins) over an optional performed-date period. In-service assets
+block branch deactivation. In strict mode `add`, `update`,
+`retire`, `return-to-service`, `schedule-add` and
+`schedule-deactivate` need a manager and `record-add` a
+veterinarian, nurse or manager (admin aside); `out-of-service`,
+`fault-report`, `fault-start`, `fault-resolve` and `temp-log` are
+open to any registered actor, and the lists/reports are reads.
+Assets, schedules, records, fault reports and temperature logs
+export for the record only.
+
 ## supplier
 
 ```text

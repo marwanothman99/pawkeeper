@@ -18,6 +18,7 @@ from vetora.claims import DOCUMENT_KINDS, claim_detail, get_claim
 from vetora.common import (
     audit_now,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -43,11 +44,10 @@ def add_document(
     reference: str,
     received_on: str,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    require_choice(kind, DOCUMENT_KINDS, field="document kind")
-    clean_reference = require_text(reference, field="document reference", max_length=200)
-    received = parse_date(received_on, field="received on")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(kind, DOCUMENT_KINDS, field="document kind")
+        clean_reference = require_text(reference, field="document reference", max_length=200)
+        received = parse_date(received_on, field="received on")
         claim = get_claim(store, claim_id)
         if claim["status"] not in ("draft", "submitted", "under_review"):
             raise InvalidStateError(f"claim {claim_id} is {claim['status']}; documents are closed")
@@ -72,9 +72,8 @@ def add_document(
 def submit_claim(
     store: Store, *, actor: str, claim_id: int, submitted_at: str | None = None
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    stamp = instant_or_now(submitted_at, field="submitted at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = instant_or_now(submitted_at, field="submitted at")
         detail = claim_detail(store, claim_id)
         claim = detail["claim"]
         if claim["status"] != "draft":
@@ -125,8 +124,7 @@ def submit_claim(
 
 
 def review_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         claim = get_claim(store, claim_id)
         if claim["status"] != "submitted":
             raise InvalidStateError(
@@ -194,8 +192,7 @@ def decide_claim(
 
 
 def close_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         claim = get_claim(store, claim_id)
         if claim["status"] not in ("denied", "paid"):
             raise InvalidStateError(

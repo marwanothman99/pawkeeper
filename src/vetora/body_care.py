@@ -23,6 +23,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -35,7 +36,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     past_instant_or_now,
-    require_actor,
     require_choice,
 )
 
@@ -117,18 +117,17 @@ def arrange_body_care(
     fee: str | None = None,
     notes: str | None = None,
 ) -> BodyCareArrangement:
-    actor = require_actor(actor)
-    require_choice(arrangement_type, ARRANGEMENT_TYPES, field="arrangement type")
-    clean_provider = optional_text(provider_name, field="provider name", max_length=200)
-    clean_keepsake = optional_text(
-        keepsake_description, field="keepsake description", max_length=300
-    )
-    if clean_keepsake is not None and not keepsake_requested:
-        raise ValidationError("a keepsake description needs a keepsake request")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    fee_cents = parse_optional_fee_cents(fee, field="fee")
-    stamp = past_instant_or_now(arranged_at, field="arranged at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(arrangement_type, ARRANGEMENT_TYPES, field="arrangement type")
+        clean_provider = optional_text(provider_name, field="provider name", max_length=200)
+        clean_keepsake = optional_text(
+            keepsake_description, field="keepsake description", max_length=300
+        )
+        if clean_keepsake is not None and not keepsake_requested:
+            raise ValidationError("a keepsake description needs a keepsake request")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        fee_cents = parse_optional_fee_cents(fee, field="fee")
+        stamp = past_instant_or_now(arranged_at, field="arranged at")
         death = get_death_record(store, death_record_id)
         if stamp < death["died_at"]:
             raise ValidationError("body care cannot be arranged before the death it follows")
@@ -205,16 +204,17 @@ def transition_body_care(
     ashes_return_method: str | None = None,
     ashes_returned_to: str | None = None,
 ) -> BodyCareArrangement:
-    actor = require_actor(actor)
-    require_choice(new_status, STATUSES, field="status")
-    require_choice(ashes_return_method, ASHES_RETURN_METHODS, field="ashes return method")
-    clean_returned_to = optional_text(ashes_returned_to, field="ashes returned to", max_length=200)
-    if new_status != "ashes_returned" and (
-        ashes_return_method is not None or clean_returned_to is not None
-    ):
-        raise ValidationError("ashes return details belong to returning ashes only")
-    stamp = past_instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STATUSES, field="status")
+        require_choice(ashes_return_method, ASHES_RETURN_METHODS, field="ashes return method")
+        clean_returned_to = optional_text(
+            ashes_returned_to, field="ashes returned to", max_length=200
+        )
+        if new_status != "ashes_returned" and (
+            ashes_return_method is not None or clean_returned_to is not None
+        ):
+            raise ValidationError("ashes return details belong to returning ashes only")
+        stamp = past_instant_or_now(at, field="at")
         arrangement = get_body_care(store, arrangement_id)
         require_transition(
             TRANSITIONS[arrangement["arrangement_type"]],

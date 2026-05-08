@@ -22,7 +22,7 @@ given a new estimate.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_filtered, insert_audited, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
 from vetora.errors import ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.registry import get_animal, require_living_animal
@@ -31,7 +31,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_date,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_positive_id,
@@ -107,7 +106,7 @@ def insert_estimate(
     detail: str,
 ) -> int:
     """Insert one draft estimate and audit it; creation and revision share it."""
-    return insert_audited(
+    return insert_created(
         store,
         "INSERT INTO estimates (animal_id, branch_id, title, valid_until,"
         " discount_cents, tax_rate_bps, deposit_cents,"
@@ -127,7 +126,6 @@ def insert_estimate(
             now_iso(),
         ),
         actor=actor,
-        action="create",
         entity="estimate",
         detail=detail,
     )
@@ -147,19 +145,18 @@ def create_estimate(
     deposit_percent_bps: int | None = None,
     notes: str | None = None,
 ) -> Estimate:
-    actor = require_actor(actor)
-    clean_title = require_text(title, field="title", max_length=200)
-    valid = parse_date(valid_until, field="valid until")
-    if valid < utc_today():
-        raise ValidationError("valid until must not be in the past")
-    discount_cents, tax, deposit_cents, percent = _terms(
-        discount=discount,
-        tax_rate_bps=tax_rate_bps,
-        deposit=deposit,
-        deposit_percent_bps=deposit_percent_bps,
-    )
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_title = require_text(title, field="title", max_length=200)
+        valid = parse_date(valid_until, field="valid until")
+        if valid < utc_today():
+            raise ValidationError("valid until must not be in the past")
+        discount_cents, tax, deposit_cents, percent = _terms(
+            discount=discount,
+            tax_rate_bps=tax_rate_bps,
+            deposit=deposit,
+            deposit_percent_bps=deposit_percent_bps,
+        )
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="estimate")
         site = resolve_branch(store, branch, require_active=True)

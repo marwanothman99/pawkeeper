@@ -14,6 +14,7 @@ from vetora.common import (
     audit_now,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     require_same_animal,
     result_getter,
@@ -30,7 +31,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_date,
-    require_actor,
     require_limit,
     require_text,
 )
@@ -57,13 +57,12 @@ def record_vaccination(
     batch: str | None = None,
     visit_id: int | None = None,
 ) -> Vaccination:
-    actor = require_actor(actor)
-    clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
-    given = parse_date(administered_on, field="administered on")
-    require_interval_days(interval_days)
-    clean_batch = optional_text(batch, field="batch", max_length=64)
-    due = given + timedelta(days=interval_days)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
+        given = parse_date(administered_on, field="administered on")
+        require_interval_days(interval_days)
+        clean_batch = optional_text(batch, field="batch", max_length=64)
+        due = given + timedelta(days=interval_days)
         get_animal(store, animal_id)
         get_staff(store, administered_by)
         if visit_id is not None:

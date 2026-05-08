@@ -9,7 +9,7 @@ animal deceased since assessment can no longer be dispositioned.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered
+from vetora.common import audit_now, fetch_filtered, mutation
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.results_triage import TriageAssessment, assessment_from_row
@@ -23,7 +23,6 @@ from vetora.triage import (
 )
 from vetora.validation import (
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -71,12 +70,11 @@ def set_disposition(
     disposition_at: str | None = None,
     admission_id: int | None = None,
 ) -> TriageAssessment:
-    actor = require_actor(actor)
-    require_choice(disposition, LATER_DISPOSITIONS, field="disposition")
-    if admission_id is not None and disposition != "admit":
-        raise ValidationError("only an admit disposition links an admission")
-    stamp = past_instant_or_now(disposition_at, field="disposition at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(disposition, LATER_DISPOSITIONS, field="disposition")
+        if admission_id is not None and disposition != "admit":
+            raise ValidationError("only an admit disposition links an admission")
+        stamp = past_instant_or_now(disposition_at, field="disposition at")
         assessment = get_assessment(store, assessment_id)
         if assessment["disposition"] is not None:
             raise InvalidStateError(

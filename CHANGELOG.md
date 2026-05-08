@@ -5,6 +5,59 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-22
+
+### Added
+
+- Equipment and facilities maintenance (schema 40): equipment
+  assets per branch (anaesthesia, imaging, laboratory, surgical,
+  sterilisation, monitoring and other categories; manufacturer,
+  model and a globally unique serial number; acquisition and
+  warranty dates; room and location; an optional storage
+  temperature range for fridges and freezers; in-service,
+  out-of-service and retired states), maintenance schedules
+  (service, calibration, safety test and cleaning tasks on a day
+  interval, one active schedule per asset and task, next due
+  derived from the latest passing or conditional record or its
+  override), maintenance records (staff or external performer,
+  pass/fail/conditional result, exact cost, certificate reference
+  required for calibration and safety-test passes), fault reports
+  (severity, open/in-progress/resolved lifecycle, derived
+  downtime) and temperature logs with the storage range snapshotted
+  per reading and excursions derived from it.
+- Safety rules: a failed record takes the asset out of service
+  until a later pass, a critical fault takes an in-service asset
+  out and resolving it does not return it, manual return to
+  service refuses an open critical fault or a latest failed
+  record, and retiring refuses open faults, deactivates schedules
+  and is final. Retired assets take no new schedules, records,
+  faults or temperature logs.
+- Reporting: overdue maintenance with days overdue, due within a
+  window, calibration due for imaging and laboratory assets,
+  warranty expiring, temperature excursions and per-asset
+  temperature summaries, and zero-row asset, fault (ageing buckets,
+  oldest open, average resolution, total downtime) and
+  maintenance-cost summaries per branch and category.
+- Ten equipment data-quality checks (overdue safety tests and
+  calibrations, open critical faults, failed-but-in-service and
+  retired-with-open-fault assets, active schedules on retired
+  assets, recent temperature excursions, expired warranties in
+  service, out-of-service assets whose room has future bookings,
+  record/schedule mismatches), branch deactivation blocked by
+  in-service equipment, health counts and CSV/JSON export for the
+  five new entities, and per-leaf permissions for the thirty
+  `equipment` CLI leaves.
+- Typed reminder, audit and supplier results.
+
+### Changed
+
+- Every mutating domain function now opens with the shared
+  `mutation` context manager (actor validated, then the
+  transaction) instead of hand-rolling the pair; created-row
+  inserts, branch arguments and branch/dimension zero-row
+  summaries are likewise shared helpers, and quality checks are
+  built from declarative rows by one table builder.
+
 ## [0.45.0] - 2026-12-22
 
 ### Added

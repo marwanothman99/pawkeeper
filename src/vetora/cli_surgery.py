@@ -9,6 +9,7 @@ from vetora import anaesthesia, surgery, surgery_lifecycle, surgery_observations
 from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
+    add_branch_argument,
     add_date_argument,
     add_id_verbs,
     add_instant_argument,
@@ -52,7 +53,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_animal_argument(listing)
     listing.add_argument("--surgeon-id", type=int)
     add_date_argument(listing, "--date")
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     add_limit_argument(listing)
     show = actions.add_parser("show", help="show a case with its anaesthesia record")
     show.add_argument("case_id", type=int)

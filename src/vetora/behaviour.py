@@ -15,7 +15,7 @@ dimension in SQL, optionally within one context.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import (
     BehaviourAssessment,
@@ -27,7 +27,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -70,19 +69,18 @@ def record_assessment(
     handling_score: int,
     notes: str | None = None,
 ) -> BehaviourAssessment:
-    actor = require_actor(actor)
-    require_choice(context, ASSESSMENT_CONTEXTS, field="context")
-    assessed = parse_past_date(assessed_on, field="assessed on")
-    scores = {
-        dimension: require_dimension_score(value, dimension=dimension)
-        for dimension, value in zip(
-            DIMENSIONS,
-            (fear_score, aggression_score, anxiety_score, sociability_score, handling_score),
-            strict=True,
-        )
-    }
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(context, ASSESSMENT_CONTEXTS, field="context")
+        assessed = parse_past_date(assessed_on, field="assessed on")
+        scores = {
+            dimension: require_dimension_score(value, dimension=dimension)
+            for dimension, value in zip(
+                DIMENSIONS,
+                (fear_score, aggression_score, anxiety_score, sociability_score, handling_score),
+                strict=True,
+            )
+        }
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         get_animal(store, animal_id)
         require_active_staff(store, assessed_by)
         assessment_id = insert_row(

@@ -11,7 +11,7 @@ deceased, refuses new observations until it is closed.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
 from vetora.critical_care import get_chart
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
@@ -23,7 +23,6 @@ from vetora.validation import (
     optional_text,
     parse_temperature_tenths,
     past_instant_or_now,
-    require_actor,
     require_blood_pressure,
     require_choice,
     require_vitals,
@@ -56,37 +55,34 @@ def record_observation(
     mentation: str | None = None,
     notes: str | None = None,
 ) -> MonitoringObservation:
-    actor = require_actor(actor)
-    require_choice(mentation, MENTATIONS, field="mentation")
-    require_vitals(
-        {
-            "heart_rate": heart_rate,
-            "respiratory_rate": respiratory_rate,
-            "spo2_percent": spo2_percent,
-            "systolic_bp": systolic_bp,
-            "diastolic_bp": diastolic_bp,
-            "pain_score": pain_score,
-        }
-    )
-    require_blood_pressure(systolic_bp, diastolic_bp, pair=True)
-    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-    # The charted values in column order: the at-least-one check and
-    # the insert below read the same tuple.
-    clinical = (
-        heart_rate,
-        respiratory_rate,
-        tenths,
-        spo2_percent,
-        systolic_bp,
-        diastolic_bp,
-        pain_score,
-        mentation,
-    )
-    if all(value is None for value in clinical):
-        raise ValidationError("record at least one observation")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = past_instant_or_now(observed_at, field="observed at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(mentation, MENTATIONS, field="mentation")
+        require_vitals(
+            heart_rate=heart_rate,
+            respiratory_rate=respiratory_rate,
+            spo2_percent=spo2_percent,
+            systolic_bp=systolic_bp,
+            diastolic_bp=diastolic_bp,
+            pain_score=pain_score,
+        )
+        require_blood_pressure(systolic_bp, diastolic_bp, pair=True)
+        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+        # The charted values in column order: the at-least-one check and
+        # the insert below read the same tuple.
+        clinical = (
+            heart_rate,
+            respiratory_rate,
+            tenths,
+            spo2_percent,
+            systolic_bp,
+            diastolic_bp,
+            pain_score,
+            mentation,
+        )
+        if all(value is None for value in clinical):
+            raise ValidationError("record at least one observation")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        stamp = past_instant_or_now(observed_at, field="observed at")
         chart = get_chart(store, chart_id)
         if chart["status"] != "active":
             raise InvalidStateError(

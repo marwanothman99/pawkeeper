@@ -27,6 +27,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_row,
+    mutation,
     require_transition,
     result_getter,
 )
@@ -93,12 +94,11 @@ def book_appointment(
     duration_minutes: int,
     reason: str,
 ) -> Appointment:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="reason", max_length=300)
-    start = parse_instant(starts_at, field="starts at")
-    require_duration(duration_minutes)
-    end = start + timedelta(minutes=duration_minutes)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="reason", max_length=300)
+        start = parse_instant(starts_at, field="starts at")
+        require_duration(duration_minutes)
+        end = start + timedelta(minutes=duration_minutes)
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="appointment")
         veterinarian = require_active_veterinarian(store, veterinarian_id)
@@ -177,9 +177,8 @@ def list_appointments(
 
 
 def change_status(store: Store, *, actor: str, appointment_id: int, new_status: str) -> Appointment:
-    actor = require_actor(actor)
-    require_choice(new_status, STATUSES, field="status")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STATUSES, field="status")
         current = get_appointment(store, appointment_id)
         require_transition(
             TRANSITIONS, f"appointment {appointment_id}", current["status"], new_status

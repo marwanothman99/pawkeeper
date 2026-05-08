@@ -14,7 +14,7 @@ capped at the deposit due the totals view derives.
 
 from __future__ import annotations
 
-from vetora.common import now_iso, require_transition
+from vetora.common import mutation, now_iso, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.estimates import get_estimate, insert_estimate
 from vetora.estimates_lines import estimate_consent
@@ -62,9 +62,8 @@ def _move(
 def send_estimate(
     store: Store, *, actor: str, estimate_id: int, sent_at: str | None = None
 ) -> Estimate:
-    actor = require_actor(actor)
-    stamp = past_instant_or_now(sent_at, field="sent at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = past_instant_or_now(sent_at, field="sent at")
         estimate = get_estimate(store, estimate_id)
         if stamp[:10] > estimate["valid_until"]:
             raise ValidationError(
@@ -92,9 +91,8 @@ def send_estimate(
 def accept_estimate(
     store: Store, *, actor: str, estimate_id: int, decided_at: str | None = None
 ) -> Estimate:
-    actor = require_actor(actor)
-    stamp = past_instant_or_now(decided_at, field="decided at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        stamp = past_instant_or_now(decided_at, field="decided at")
         estimate = get_estimate(store, estimate_id)
         require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "accepted")
         if stamp[:10] > estimate["valid_until"]:
@@ -123,10 +121,9 @@ def accept_estimate(
 def decline_estimate(
     store: Store, *, actor: str, estimate_id: int, reason: str, decided_at: str | None = None
 ) -> Estimate:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="reason", max_length=500)
-    stamp = past_instant_or_now(decided_at, field="decided at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="reason", max_length=500)
+        stamp = past_instant_or_now(decided_at, field="decided at")
         estimate = get_estimate(store, estimate_id)
         require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "declined")
         if estimate_consent(store, estimate_id) is not None:

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from vetora.common import fetch_dicts
+from vetora.common import fetch_filtered
 from vetora.errors import ValidationError
+from vetora.results_operations import AuditEntry, audit_entry_from_row
 from vetora.store import Store
-from vetora.validation import format_instant, parse_instant, require_limit
+from vetora.validation import format_instant, parse_instant
 
 
 def list_audit_log(
@@ -20,37 +19,24 @@ def list_audit_log(
     since: str | None = None,
     until: str | None = None,
     limit: int = 200,
-) -> list[dict[str, Any]]:
+) -> list[AuditEntry]:
     """Audit entries newest first, filtered by any combination given."""
-    require_limit(limit)
     since_stamp = format_instant(parse_instant(since, field="since")) if since else None
     until_stamp = format_instant(parse_instant(until, field="until")) if until else None
     if since_stamp and until_stamp and until_stamp < since_stamp:
         raise ValidationError("until must not be before since")
-    return fetch_dicts(
+    return fetch_filtered(
         store,
-        "SELECT id, actor, action, entity, entity_id, detail, created_at"
-        " FROM audit_log"
-        " WHERE (? IS NULL OR actor = ?)"
-        " AND (? IS NULL OR entity = ?)"
-        " AND (? IS NULL OR entity_id = ?)"
-        " AND (? IS NULL OR action = ?)"
-        " AND (? IS NULL OR created_at >= ?)"
-        " AND (? IS NULL OR created_at < ?)"
-        " ORDER BY id DESC LIMIT ?",
-        (
-            actor,
-            actor,
-            entity,
-            entity,
-            entity_id,
-            entity_id,
-            action,
-            action,
-            since_stamp,
-            since_stamp,
-            until_stamp,
-            until_stamp,
-            limit,
-        ),
+        "SELECT id, actor, action, entity, entity_id, detail, created_at FROM audit_log",
+        {
+            "actor": ("actor = :actor", actor),
+            "entity": ("entity = :entity", entity),
+            "entity_id": ("entity_id = :entity_id", entity_id),
+            "action": ("action = :action", action),
+            "since": ("created_at >= :since", since_stamp),
+            "until": ("created_at < :until", until_stamp),
+        },
+        order="id DESC",
+        convert=audit_entry_from_row,
+        limit=limit,
     )

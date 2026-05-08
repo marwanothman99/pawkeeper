@@ -17,6 +17,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -29,7 +30,6 @@ from vetora.results_services import (
 )
 from vetora.store import Store
 from vetora.validation import (
-    require_actor,
     require_bounded_int,
     require_capacity_weight,
     require_choice,
@@ -63,11 +63,10 @@ def create_service_area(
     active: bool = True,
     branch: str | int | None = None,
 ) -> ServiceArea:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="service area name", max_length=80)
-    require_choice(kind, SERVICE_KINDS, field="kind")
-    require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAPACITY)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="service area name", max_length=80)
+        require_choice(kind, SERVICE_KINDS, field="kind")
+        require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAPACITY)
         site = resolve_branch(store, branch, require_active=True)
         area_id = insert_or_conflict(
             store,
@@ -122,13 +121,14 @@ def create_service_package(
     price_code: str | None = None,
     active: bool = True,
 ) -> ServicePackage:
-    actor = require_actor(actor)
-    clean_code = require_text(code, field="package code", max_length=64).upper()
-    clean_name = require_text(name, field="package name", max_length=200)
-    require_choice(kind, SERVICE_KINDS, field="kind")
-    require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
-    require_bounded_int(validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = require_text(code, field="package code", max_length=64).upper()
+        clean_name = require_text(name, field="package name", max_length=200)
+        require_choice(kind, SERVICE_KINDS, field="kind")
+        require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
+        require_bounded_int(
+            validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS
+        )
         clean_price = active_price_code(store, price_code)
         package_id = insert_or_conflict(
             store,

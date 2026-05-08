@@ -15,7 +15,7 @@ never block a booking.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import BehaviourIncident, incident_from_row
@@ -24,7 +24,6 @@ from vetora.validation import (
     actual_instant,
     optional_text,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -59,19 +58,18 @@ def report_incident(
     context: str | None = None,
     follow_up_required: bool = False,
 ) -> BehaviourIncident:
-    actor = require_actor(actor)
-    require_choice(kind, INCIDENT_KINDS, field="kind")
-    require_bounded_int(
-        severity, field="severity", minimum=SEVERITY_MINIMUM, maximum=SEVERITY_MAXIMUM
-    )
-    occurred = actual_instant(occurred_at, field="occurred at")
-    if severity >= SEVERE_SEVERITY and not follow_up_required:
-        raise ValidationError(
-            f"a severity {severity} incident requires follow-up;"
-            " pass follow_up_required (--follow-up) so the duty is explicit"
+    with mutation(store, actor) as actor:
+        require_choice(kind, INCIDENT_KINDS, field="kind")
+        require_bounded_int(
+            severity, field="severity", minimum=SEVERITY_MINIMUM, maximum=SEVERITY_MAXIMUM
         )
-    clean_context = optional_text(context, field="context", max_length=1000)
-    with store.transaction():
+        occurred = actual_instant(occurred_at, field="occurred at")
+        if severity >= SEVERE_SEVERITY and not follow_up_required:
+            raise ValidationError(
+                f"a severity {severity} incident requires follow-up;"
+                " pass follow_up_required (--follow-up) so the duty is explicit"
+            )
+        clean_context = optional_text(context, field="context", max_length=1000)
         get_animal(store, animal_id)
         require_active_staff(store, reported_by)
         incident_id = insert_row(
@@ -132,10 +130,9 @@ def resolve_incident(
     at: str | None = None,
     resolution: str | None = None,
 ) -> BehaviourIncident:
-    actor = require_actor(actor)
-    resolved_at = past_instant_or_now(at, field="resolution time")
-    clean_resolution = optional_text(resolution, field="resolution", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        resolved_at = past_instant_or_now(at, field="resolution time")
+        clean_resolution = optional_text(resolution, field="resolution", max_length=1000)
         incident = get_incident(store, incident_id)
         if not incident["open"]:
             raise InvalidStateError(

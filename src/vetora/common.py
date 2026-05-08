@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, TypeVar, cast
@@ -19,6 +20,23 @@ from vetora.validation import (
     require_limit,
     require_positive_id,
 )
+
+
+@contextmanager
+def mutation(store: Store, actor: str) -> Iterator[str]:
+    """One write: the actor validated, then the transaction.
+
+    Every mutating domain function opens with this instead of
+    hand-rolling the ``require_actor`` + ``store.transaction``
+    pair: the actor is cleaned first (so a bad actor fails before
+    any other validation or write), the validation and reads that
+    precede the write run inside the transaction, and the cleaned
+    actor is what audit rows record. Nested mutations join the
+    outer transaction, exactly as nested transactions did.
+    """
+    cleaned = require_actor(actor)
+    with store.transaction():
+        yield cleaned
 
 
 def now_iso() -> str:
@@ -221,6 +239,82 @@ def insert_audited(
         record_id = insert_or_conflict(store, sql, params, conflict=conflict)
     audit_now(store, actor, action, entity, record_id, detail)
     return record_id
+
+
+def insert_created(
+    store: Store,
+    sql: str,
+    params: tuple[Any, ...],
+    *,
+    actor: str,
+    entity: str,
+    detail: str,
+    conflict: str | None = None,
+) -> int:
+    """Insert one row and audit its creation; the ``create`` action.
+
+    Most audited inserts are creations, so the action every caller
+    repeated is fixed here; the few non-create audited inserts keep
+    ``insert_audited`` with their own action.
+    """
+    return insert_audited(
+        store,
+        sql,
+        params,
+        actor=actor,
+        action="create",
+        entity=entity,
+        detail=detail,
+        conflict=conflict,
+    )
+
+
+def fetch_branch_summary(
+    store: Store,
+    counts: str,
+    join: str,
+    params: dict[str, Any],
+    convert: Callable[[sqlite3.Row], _Result],
+) -> list[_Result]:
+    """A per-branch summary with zeroes included, in one place.
+
+    The branch head, the left join that keeps quiet branches at
+    zero and the grouping/ordering every branch summary repeated;
+    ``counts`` and ``join`` are closed literals from the caller,
+    with period bounds in the join's ON clause so a branch with no
+    matching rows still reads as zero.
+    """
+    return fetch_results(
+        store,
+        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
+        + counts
+        + " FROM branches br"
+        + join
+        + " GROUP BY br.id ORDER BY br.code",
+        params,
+        convert=convert,
+    )
+
+
+def fetch_dimension_summary(
+    store: Store,
+    head: str,
+    counts: str,
+    join: str,
+    group: str,
+    params: dict[str, Any],
+    convert: Callable[[sqlite3.Row], _Result],
+) -> list[_Result]:
+    """One zero-row dimension summary, assembled in one place.
+
+    ``head`` names the dimension, ``counts`` the aggregates,
+    ``join`` left-joins the counted rows (period bounds in the ON
+    clause, so a dimension value with no matching rows reads as
+    zero) and ``group`` groups and orders. All four are closed
+    literals from the caller; values bind through ``params``. The
+    branch summary above is the branch-dimension special case.
+    """
+    return fetch_results(store, head + counts + join + group, params, convert=convert)
 
 
 def fetch_bool_dicts(

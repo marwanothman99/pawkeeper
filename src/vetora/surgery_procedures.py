@@ -12,6 +12,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -19,7 +20,7 @@ from vetora.prices import active_price_code
 from vetora.results_surgery import SurgeryProcedure, procedure_from_row
 from vetora.scheduling import MAX_MINUTES, MIN_MINUTES
 from vetora.store import Store
-from vetora.validation import require_actor, require_text
+from vetora.validation import require_text
 
 _PROCEDURE_SELECT = (
     "SELECT id, code, name, typical_duration_minutes, price_code, active, created_at"
@@ -37,14 +38,13 @@ def create_procedure(
     price_code: str | None = None,
     active: bool | None = None,
 ) -> SurgeryProcedure:
-    actor = require_actor(actor)
-    clean_code = require_text(code, field="procedure code", max_length=64).upper()
-    clean_name = require_text(name, field="procedure name", max_length=200)
-    if not MIN_MINUTES <= typical_duration_minutes <= MAX_MINUTES:
-        raise ValidationError(
-            f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-        )
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = require_text(code, field="procedure code", max_length=64).upper()
+        clean_name = require_text(name, field="procedure name", max_length=200)
+        if not MIN_MINUTES <= typical_duration_minutes <= MAX_MINUTES:
+            raise ValidationError(
+                f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
+            )
         clean_price = active_price_code(store, price_code)
         procedure_id = insert_or_conflict(
             store,
@@ -85,8 +85,7 @@ def list_procedures(store: Store, *, active_only: bool = False) -> list[SurgeryP
 
 
 def deactivate_procedure(store: Store, *, actor: str, code: str) -> SurgeryProcedure:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         procedure = get_procedure(store, code)
         if not procedure["active"]:
             raise InvalidStateError(f"procedure {procedure['code']} is already inactive")

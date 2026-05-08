@@ -28,7 +28,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_dicts
+from vetora.common import audit_now, fetch_dicts, mutation
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.procurement import (
@@ -62,13 +62,12 @@ def receive_purchase_order(
     quantity: int,
     witness: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
-    clean_lot = require_text(lot, field="lot", max_length=64)
-    expiry = parse_date(expires_on, field="expires on")
-    if expiry <= utc_today():
-        raise ValidationError("cannot receive stock that is expired or expires today")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
+        clean_lot = require_text(lot, field="lot", max_length=64)
+        expiry = parse_date(expires_on, field="expires on")
+        if expiry <= utc_today():
+            raise ValidationError("cannot receive stock that is expired or expires today")
         order = fetch_order(store, order_id)
         if order["status"] not in ("approved", "partially_received"):
             raise InvalidStateError(

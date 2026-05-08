@@ -26,6 +26,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_row,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -53,7 +54,6 @@ from vetora.validation import (
     parse_as_of,
     parse_date,
     parse_past_date,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -179,22 +179,21 @@ def review_nutrition_plan(
     next_review_on: str | None = None,
     notes: str | None = None,
 ) -> PlanReviewResult:
-    actor = require_actor(actor)
-    require_choice(decision, REVIEW_DECISIONS, field="decision")
-    reviewed = parse_past_date(reviewed_on, field="reviewed on")
-    next_review = parse_date(next_review_on, field="next review on") if next_review_on else None
-    if next_review is not None and next_review < reviewed:
-        raise ValidationError("next review on must not be before the review")
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    if decision == "adjust":
-        if new_daily_kcal is None:
-            raise ValidationError("an adjust review needs a new daily kcal")
-        require_bounded_int(
-            new_daily_kcal, field="new daily kcal", minimum=1, maximum=MAX_DAILY_KCAL
-        )
-    elif new_daily_kcal is not None:
-        raise ValidationError("new daily kcal only applies to an adjust review")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(decision, REVIEW_DECISIONS, field="decision")
+        reviewed = parse_past_date(reviewed_on, field="reviewed on")
+        next_review = parse_date(next_review_on, field="next review on") if next_review_on else None
+        if next_review is not None and next_review < reviewed:
+            raise ValidationError("next review on must not be before the review")
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        if decision == "adjust":
+            if new_daily_kcal is None:
+                raise ValidationError("an adjust review needs a new daily kcal")
+            require_bounded_int(
+                new_daily_kcal, field="new daily kcal", minimum=1, maximum=MAX_DAILY_KCAL
+            )
+        elif new_daily_kcal is not None:
+            raise ValidationError("new daily kcal only applies to an adjust review")
         plan = get_nutrition_plan(store, plan_id)
         if plan["status"] != "active":
             raise InvalidStateError(

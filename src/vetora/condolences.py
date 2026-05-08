@@ -18,6 +18,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_overdue,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -35,7 +36,6 @@ from vetora.store import Store
 from vetora.validation import (
     optional_text,
     past_instant_or_now,
-    require_actor,
     require_bounded_int,
     require_choice,
 )
@@ -66,12 +66,11 @@ def record_condolence(
     template_ref: str | None = None,
     notes: str | None = None,
 ) -> Condolence:
-    actor = require_actor(actor)
-    require_choice(channel, CHANNELS, field="channel")
-    clean_template = optional_text(template_ref, field="template ref", max_length=120)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = past_instant_or_now(sent_at, field="sent at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(channel, CHANNELS, field="channel")
+        clean_template = optional_text(template_ref, field="template ref", max_length=120)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        stamp = past_instant_or_now(sent_at, field="sent at")
         death = get_death_record(store, death_record_id)
         require_active_staff(store, sent_by)
         if stamp < death["died_at"]:

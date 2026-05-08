@@ -25,6 +25,7 @@ from vetora.common import (
     fetch_limited,
     fetch_overdue,
     insert_row,
+    mutation,
     now_iso,
     require_transition,
     result_getter,
@@ -44,7 +45,6 @@ from vetora.validation import (
     parse_date,
     parse_past_date,
     parse_start_review,
-    require_actor,
     require_bounded_int,
     require_choice,
     require_text,
@@ -117,11 +117,10 @@ def create_training_plan(
     starts_on: str,
     review_on: str,
 ) -> TrainingPlan:
-    actor = require_actor(actor)
-    require_choice(method, TRAINING_METHODS, field="method")
-    clean_goal = require_text(goal, field="goal", max_length=200)
-    starts, review = parse_start_review(starts_on, review_on)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(method, TRAINING_METHODS, field="method")
+        clean_goal = require_text(goal, field="goal", max_length=200)
+        starts, review = parse_start_review(starts_on, review_on)
         get_animal(store, animal_id)
         require_active_staff(store, trainer_id)
         _refuse_duplicate_open_goal(store, animal_id=animal_id, goal=clean_goal)
@@ -176,9 +175,8 @@ def list_training_plans(
 def change_training_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str
 ) -> TrainingPlan:
-    actor = require_actor(actor)
-    require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
         plan = get_training_plan(store, plan_id)
         require_transition(TRANSITIONS, f"training plan {plan_id}", plan["status"], new_status)
         if new_status == "active":
@@ -222,21 +220,20 @@ def log_training_session(
     location: str | None = None,
     notes: str | None = None,
 ) -> TrainingSession:
-    actor = require_actor(actor)
-    session_day = parse_past_date(session_on, field="session on")
-    require_bounded_int(
-        duration_minutes,
-        field="duration minutes",
-        minimum=MIN_SESSION_MINUTES,
-        maximum=MAX_SESSION_MINUTES,
-    )
-    require_bounded_int(
-        score, field="score", minimum=SESSION_SCORE_MINIMUM, maximum=SESSION_SCORE_MAXIMUM
-    )
-    clean_exercises = require_text(exercises, field="exercises", max_length=1000)
-    clean_location = optional_text(location, field="location", max_length=120)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        session_day = parse_past_date(session_on, field="session on")
+        require_bounded_int(
+            duration_minutes,
+            field="duration minutes",
+            minimum=MIN_SESSION_MINUTES,
+            maximum=MAX_SESSION_MINUTES,
+        )
+        require_bounded_int(
+            score, field="score", minimum=SESSION_SCORE_MINIMUM, maximum=SESSION_SCORE_MAXIMUM
+        )
+        clean_exercises = require_text(exercises, field="exercises", max_length=1000)
+        clean_location = optional_text(location, field="location", max_length=120)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
         plan = get_training_plan(store, plan_id)
         if plan["status"] != "active":
             raise InvalidStateError(

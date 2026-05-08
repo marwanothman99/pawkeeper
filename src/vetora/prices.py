@@ -11,13 +11,14 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
+    mutation,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.results_finance import PriceItem, price_item_from_row
 from vetora.store import Store
-from vetora.validation import require_actor, require_text
+from vetora.validation import require_text
 
 
 def create_price_item(
@@ -29,11 +30,12 @@ def create_price_item(
     unit_price: str,
     active: bool | None = None,
 ) -> PriceItem:
-    actor = require_actor(actor)
-    clean_code = require_text(code, field="price code", max_length=64).upper()
-    clean_name = require_text(name, field="name", max_length=200)
-    cents = require_non_negative(parse_cents(unit_price, field="unit price"), field="unit price")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_code = require_text(code, field="price code", max_length=64).upper()
+        clean_name = require_text(name, field="name", max_length=200)
+        cents = require_non_negative(
+            parse_cents(unit_price, field="unit price"), field="unit price"
+        )
         item_id = insert_or_conflict(
             store,
             "INSERT INTO price_items (code, name, unit_cents, active, created_at)"
@@ -115,8 +117,7 @@ def list_price_items(store: Store, *, active_only: bool = False) -> list[PriceIt
 
 
 def deactivate_price_item(store: Store, *, actor: str, code: str) -> PriceItem:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         item = get_price_item(store, code)
         if not item["active"]:
             raise InvalidStateError(f"price code {item['code']} is already inactive")

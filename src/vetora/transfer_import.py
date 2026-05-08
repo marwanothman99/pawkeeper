@@ -19,6 +19,7 @@ from vetora.boarding import create_kennel
 from vetora.branches import create_branch
 from vetora.common import (
     audit_now,
+    mutation,
 )
 from vetora.communications import set_owner_preferences
 from vetora.errors import ValidationError, VetoraError
@@ -31,7 +32,7 @@ from vetora.services import create_service_area, create_service_package
 from vetora.store import Store
 from vetora.surgery_procedures import create_procedure
 from vetora.transfer import EXPORT_FORMATS, read_bounded_text
-from vetora.validation import require_actor, require_choice
+from vetora.validation import require_choice
 from vetora.wellness import add_protocol_item, create_protocol
 
 # Import specifications: field -> converter kind. Anything not listed
@@ -282,18 +283,17 @@ def _unneutralise(value: Any) -> Any:
 def import_entity(
     store: Store, *, actor: str, entity: str, import_format: str, in_path: str
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    spec = _IMPORT_SPECS.get(entity)
-    if spec is None:
-        raise ValidationError(
-            f"entity {entity!r} is not importable; expected one of"
-            f" {', '.join(sorted(_IMPORT_SPECS))}"
-        )
-    rows = _read_rows(Path(in_path), import_format)
-    creator = _creators(store, actor)[entity]
-    imported = 0
-    errors: list[dict[str, Any]] = []
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        spec = _IMPORT_SPECS.get(entity)
+        if spec is None:
+            raise ValidationError(
+                f"entity {entity!r} is not importable; expected one of"
+                f" {', '.join(sorted(_IMPORT_SPECS))}"
+            )
+        rows = _read_rows(Path(in_path), import_format)
+        creator = _creators(store, actor)[entity]
+        imported = 0
+        errors: list[dict[str, Any]] = []
         for index, raw in enumerate(rows, start=1):
             store.connection.execute("SAVEPOINT import_row")
             try:

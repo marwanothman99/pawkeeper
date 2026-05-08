@@ -8,6 +8,7 @@ from typing import Any
 from vetora.audit import list_audit_log
 from vetora.cli_dispatch import (
     Spec,
+    add_branch_argument,
     add_date_argument,
     add_id_verbs,
     add_instant_argument,
@@ -43,7 +44,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "surgery", help="theatre utilisation and case outcomes over a period"
     )
     add_period_arguments(surgery, required=True)
-    surgery.add_argument("--branch", help="branch code")
+    add_branch_argument(surgery)
     balances = report.add_parser("balances", help="owners with outstanding balances")
     add_limit_argument(balances, default=100)
     vaccinations = report.add_parser("vaccinations", help="overdue and due-soon boosters")

@@ -8,6 +8,7 @@ from typing import Any
 from vetora.cli_dispatch import (
     Spec,
     add_animal_argument,
+    add_branch_argument,
     add_group,
     add_instant_argument,
     add_limit_argument,
@@ -66,7 +67,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     listing.add_argument("--veterinarian-id", type=int)
     add_status_argument(listing, STATUSES)
     listing.add_argument("--channel", choices=CHANNELS)
-    listing.add_argument("--branch", help="branch code")
+    add_branch_argument(listing)
     add_limit_argument(listing)
     show = consult.add_parser("show", help="show one tele consult")
     show.add_argument("consult_id", type=int)

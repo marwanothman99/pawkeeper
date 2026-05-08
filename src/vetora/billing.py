@@ -21,6 +21,7 @@ from vetora.common import (
     fetch_row,
     insert_or_conflict,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -41,7 +42,6 @@ from vetora.results_finance import (
 from vetora.scheduling import get_appointment
 from vetora.store import Store
 from vetora.validation import (
-    require_actor,
     require_choice,
     require_text,
 )
@@ -76,18 +76,19 @@ def create_invoice(
     discount: str = "0",
     tax_rate_bps: int = 0,
 ) -> Invoice:
-    actor = require_actor(actor)
-    anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
-    given = [value is not None for value in anchors]
-    if sum(given) != 1:
-        raise ValidationError(
-            "give exactly one of owner id, visit id, appointment id, boarding stay id"
-            " or surgery case id"
+    with mutation(store, actor) as actor:
+        anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
+        given = [value is not None for value in anchors]
+        if sum(given) != 1:
+            raise ValidationError(
+                "give exactly one of owner id, visit id, appointment id, boarding stay id"
+                " or surgery case id"
+            )
+        discount_cents = require_non_negative(
+            parse_cents(discount, field="discount"), field="discount"
         )
-    discount_cents = require_non_negative(parse_cents(discount, field="discount"), field="discount")
-    if not 0 <= tax_rate_bps <= 10000:
-        raise ValidationError("tax rate must be between 0 and 10000 basis points")
-    with store.transaction():
+        if not 0 <= tax_rate_bps <= 10000:
+            raise ValidationError("tax rate must be between 0 and 10000 basis points")
         if visit_id is not None:
             resolved_owner = get_visit(store, visit_id)["owner_id"]
         elif appointment_id is not None:
@@ -209,10 +210,9 @@ def add_invoice_line(
     quantity: int = 1,
     unit_price: str | None = None,
 ) -> InvoiceLine:
-    actor = require_actor(actor)
-    if quantity <= 0:
-        raise ValidationError("quantity must be positive")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        if quantity <= 0:
+            raise ValidationError("quantity must be positive")
         _require_draft(store, invoice_id)
         clean_code, clean_description, cents = resolve_charge_line(
             store, description=description, price_code=price_code, unit_price=unit_price
@@ -229,8 +229,7 @@ def add_invoice_line(
 
 
 def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> Invoice:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         invoice = _require_draft(store, invoice_id)
         if invoice["created_by"] == actor:
             raise InvalidStateError("segregation of duties: the invoice creator cannot issue it")
@@ -247,9 +246,8 @@ def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> Invoice:
 
 
 def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> Invoice:
-    actor = require_actor(actor)
-    clean_reason = require_text(reason, field="void reason", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_reason = require_text(reason, field="void reason", max_length=500)
         invoice = get_invoice(store, invoice_id)
         if invoice["status"] in ("paid", "void"):
             raise InvalidStateError(f"invoice {invoice_id} is {invoice['status']} and final")

@@ -26,6 +26,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
+    mutation,
     now_iso,
     refuse_overweight,
     require_transition,
@@ -40,7 +41,6 @@ from vetora.validation import (
     instant_or_now,
     optional_text,
     parse_instant,
-    require_actor,
     require_capacity_weight,
     require_choice,
     require_text,
@@ -84,12 +84,11 @@ def create_kennel(
     isolation: bool = False,
     branch: str | int | None = None,
 ) -> Kennel:
-    actor = require_actor(actor)
-    clean_name = require_text(name, field="kennel name", max_length=80)
-    require_capacity_weight(capacity, max_weight_grams)
-    if isolation and capacity != 1:
-        raise ValidationError("an isolation kennel must have capacity 1")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        clean_name = require_text(name, field="kennel name", max_length=80)
+        require_capacity_weight(capacity, max_weight_grams)
+        if isolation and capacity != 1:
+            raise ValidationError("an isolation kennel must have capacity 1")
         site = resolve_branch(store, branch, require_active=True)
         kennel_id = insert_or_conflict(
             store,
@@ -126,16 +125,17 @@ def reserve_stay(
     feeding_notes: str | None = None,
     medication_notes: str | None = None,
 ) -> BoardingStay:
-    actor = require_actor(actor)
-    start = parse_instant(starts_at, field="starts at")
-    end = parse_instant(ends_at, field="ends at")
-    if end <= start:
-        raise ValidationError("ends at must be after starts at")
-    if (end - start).days > MAX_STAY_DAYS:
-        raise ValidationError(f"a stay must be at most {MAX_STAY_DAYS} days")
-    clean_feeding = optional_text(feeding_notes, field="feeding notes", max_length=1000)
-    clean_medication = optional_text(medication_notes, field="medication notes", max_length=1000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        start = parse_instant(starts_at, field="starts at")
+        end = parse_instant(ends_at, field="ends at")
+        if end <= start:
+            raise ValidationError("ends at must be after starts at")
+        if (end - start).days > MAX_STAY_DAYS:
+            raise ValidationError(f"a stay must be at most {MAX_STAY_DAYS} days")
+        clean_feeding = optional_text(feeding_notes, field="feeding notes", max_length=1000)
+        clean_medication = optional_text(
+            medication_notes, field="medication notes", max_length=1000
+        )
         animal = get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="boarding stay")
         refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
@@ -237,10 +237,9 @@ def list_stays(
 def change_stay_status(
     store: Store, *, actor: str, stay_id: int, new_status: str, at: str | None = None
 ) -> BoardingStay:
-    actor = require_actor(actor)
-    require_choice(new_status, STAY_STATUSES, field="status")
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STAY_STATUSES, field="status")
+        stamp = instant_or_now(at, field="at")
         stay = get_stay(store, stay_id)
         require_transition(TRANSITIONS, f"stay {stay_id}", stay["status"], new_status)
         if new_status == "checked_out" and stay["checked_in_at"] and stamp < stay["checked_in_at"]:

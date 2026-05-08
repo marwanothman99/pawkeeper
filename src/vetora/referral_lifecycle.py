@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 
-from vetora.common import audit_status, now_iso, require_transition
+from vetora.common import audit_status, mutation, now_iso, require_transition
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.referrals import STATUSES, get_referral
 from vetora.results_referrals import ExpiredReferrals, Referral
@@ -98,15 +98,16 @@ def transition_referral(
     outcome: str | None = None,
     appointment_id: int | None = None,
 ) -> Referral:
-    actor = require_actor(actor)
-    require_choice(new_status, STATUSES, field="status")
-    if new_status in ("draft", "expired"):
-        raise ValidationError(f"cannot move a referral to {new_status} directly; expiry is a sweep")
-    clean_reason, clean_outcome = _check_transition_inputs(
-        new_status, reason=reason, outcome=outcome, appointment_id=appointment_id
-    )
-    stamp = instant_or_now(at, field="at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(new_status, STATUSES, field="status")
+        if new_status in ("draft", "expired"):
+            raise ValidationError(
+                f"cannot move a referral to {new_status} directly; expiry is a sweep"
+            )
+        clean_reason, clean_outcome = _check_transition_inputs(
+            new_status, reason=reason, outcome=outcome, appointment_id=appointment_id
+        )
+        stamp = instant_or_now(at, field="at")
         referral = get_referral(store, referral_id)
         require_transition(
             TRANSITIONS, f"referral {referral_id}", str(referral["status"]), new_status

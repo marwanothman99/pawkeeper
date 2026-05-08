@@ -15,7 +15,7 @@ names it beside the invoice actuals.
 from __future__ import annotations
 
 from vetora.billing import add_invoice_line, create_invoice
-from vetora.common import audit_now
+from vetora.common import audit_now, mutation
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.estimates import get_estimate
 from vetora.estimates_lines import estimate_lines
@@ -85,14 +85,13 @@ def record_estimate_deposit(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> Estimate:
-    actor = require_actor(actor)
-    require_choice(method, PAYMENT_METHODS, field="method")
-    cents = parse_cents(amount, field="amount")
-    if cents <= 0:
-        raise ValidationError("deposit amount must be positive")
-    clean_reference = optional_text(reference, field="reference", max_length=120)
-    stamp = past_instant_or_now(paid_at, field="paid at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(method, PAYMENT_METHODS, field="method")
+        cents = parse_cents(amount, field="amount")
+        if cents <= 0:
+            raise ValidationError("deposit amount must be positive")
+        clean_reference = optional_text(reference, field="reference", max_length=120)
+        stamp = past_instant_or_now(paid_at, field="paid at")
         estimate = get_estimate(store, estimate_id)
         if estimate["status"] not in ("sent", "accepted"):
             raise InvalidStateError(

@@ -198,7 +198,7 @@ VITAL_RANGES: dict[str, tuple[int, int]] = {
 }
 
 
-def require_vitals(values: dict[str, int | None]) -> None:
+def require_vitals(**values: int | None) -> None:
     """Range-check each recorded vital; unrecorded ones pass."""
     for field, value in values.items():
         if value is None:
@@ -240,6 +240,28 @@ def parse_temperature_tenths(value: str) -> int:
     tenths = int(degrees * 10)
     if not 300 <= tenths <= 450:
         raise ValidationError(f"temperature c must be between 30.0 and 45.0, got {value}")
+    return tenths
+
+
+_SIGNED_TENTHS = re.compile(r"^-?\d+(\.\d)?$")
+
+
+def parse_signed_tenths(value: str, *, field: str) -> int:
+    """A signed one-decimal value as exact tenths, range-checked.
+
+    Storage temperatures run below zero (a freezer at -18.0), so the
+    unsigned physiological parser cannot serve; exponents, a second
+    decimal place and values outside -100.0..100.0 are refused rather
+    than rounded.
+    """
+    cleaned = value.strip()
+    if not _SIGNED_TENTHS.match(cleaned):
+        raise ValidationError(
+            f"{field} must be a plain decimal with at most one place, got {value!r}"
+        )
+    tenths = int(Decimal(cleaned) * 10)
+    if not -1000 <= tenths <= 1000:
+        raise ValidationError(f"{field} must be between -100.0 and 100.0, got {value}")
     return tenths
 
 

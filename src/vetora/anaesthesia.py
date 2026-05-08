@@ -18,6 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from vetora.common import (
     audit_now,
     insert_row,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -70,16 +71,15 @@ def plan_drug(
     quantity_units: int = 1,
     price_code: str | None = None,
 ) -> AnaesthesiaDrug:
-    actor = require_actor(actor)
-    rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
-    concentration = (
-        parse_decimal(concentration_mg_per_ml, field="concentration mg per ml")
-        if concentration_mg_per_ml
-        else None
-    )
-    if quantity_units <= 0:
-        raise ValidationError("quantity units must be positive")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
+        concentration = (
+            parse_decimal(concentration_mg_per_ml, field="concentration mg per ml")
+            if concentration_mg_per_ml
+            else None
+        )
+        if quantity_units <= 0:
+            raise ValidationError("quantity units must be positive")
         case = get_case(store, case_id)
         if case["status"] not in PLAN_STATUSES:
             raise InvalidStateError(
@@ -172,8 +172,7 @@ def administer_drug(
 
 
 def cancel_drug(store: Store, *, actor: str, drug_id: int) -> AnaesthesiaDrug:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         drug = get_drug(store, drug_id)
         if drug["status"] != "planned":
             raise InvalidStateError(f"anaesthesia drug {drug_id} is {drug['status']} and is final")

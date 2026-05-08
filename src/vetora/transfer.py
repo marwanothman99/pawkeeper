@@ -62,7 +62,11 @@ and condolences likewise export for the record only; recreating them
 would forge client consent to a death and the aftercare that
 followed. Imaging studies, reports and measurements likewise export
 for the record only; recreating them would forge a clinical report
-and the critical-findings communication behind it. Import lives in
+and the critical-findings communication behind it. Equipment
+assets, maintenance schedules and records, fault reports and
+temperature logs likewise export for the record only; recreating
+them would forge the maintenance and safety history behind an
+asset's status. Import lives in
 ``vetora.transfer_import``.
 """
 
@@ -394,6 +398,24 @@ ENTITY_QUERIES: dict[str, str] = {
     "estimate_consents": "SELECT id, estimate_id, accepted_by, channel,"
     " recorded_by, recorded_at, consent_text_version, consent_text,"
     " consent_hash, notes FROM estimate_consents ORDER BY id",
+    "equipment_assets": "SELECT id, branch_id, room_id, name, category,"
+    " manufacturer, model, serial_number, acquired_on, warranty_until,"
+    " status, location, storage_min_tenths, storage_max_tenths, notes,"
+    " status_reason, retired_at, created_by, created_at"
+    " FROM equipment_assets ORDER BY id",
+    "maintenance_schedules": "SELECT id, asset_id, task_type, interval_days,"
+    " first_due_on, last_done_on, active, notes, created_by, created_at"
+    " FROM maintenance_schedules ORDER BY id",
+    "maintenance_records": "SELECT id, asset_id, schedule_id, task_type,"
+    " performed_by_staff_id, external_provider, performed_at, result,"
+    " cost_cents, certificate_reference, next_due_override, notes,"
+    " created_by, created_at FROM maintenance_records ORDER BY id",
+    "fault_reports": "SELECT id, asset_id, reported_by_staff_id, reported_at,"
+    " severity, description, status, resolved_by_staff_id, resolved_at,"
+    " resolution, created_by, created_at FROM fault_reports ORDER BY id",
+    "temperature_logs": "SELECT id, asset_id, recorded_by_staff_id, recorded_at,"
+    " temperature_tenths, storage_min_tenths, storage_max_tenths, notes,"
+    " created_by, created_at FROM temperature_logs ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

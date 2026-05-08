@@ -32,6 +32,7 @@ from vetora.common import (
     audit_status,
     fetch_filtered,
     insert_or_conflict,
+    mutation,
     now_iso,
     result_getter,
 )
@@ -44,7 +45,6 @@ from vetora.validation import (
     actual_instant,
     optional_period_bounds,
     optional_text,
-    require_actor,
     require_choice,
 )
 
@@ -154,21 +154,20 @@ def record_death(
     notes: str | None = None,
     admission_id: int | None = None,
 ) -> DeathRecord:
-    actor = require_actor(actor)
-    require_choice(manner, MANNERS, field="manner")
-    if manner == "euthanasia":
-        raise ValidationError(
-            "a euthanasia death is recorded with 'euthanasia record', which"
-            " creates the linked death record in the same transaction"
-        )
-    if manner == "inpatient" and admission_id is None:
-        raise ValidationError("an inpatient death requires --admission-id")
-    if manner != "inpatient" and admission_id is not None:
-        raise ValidationError("only an inpatient death links an admission")
-    clean_cause = optional_text(cause, field="cause", max_length=500)
-    clean_notes = optional_text(notes, field="notes", max_length=1000)
-    stamp = actual_instant(died_at, field="died at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_choice(manner, MANNERS, field="manner")
+        if manner == "euthanasia":
+            raise ValidationError(
+                "a euthanasia death is recorded with 'euthanasia record', which"
+                " creates the linked death record in the same transaction"
+            )
+        if manner == "inpatient" and admission_id is None:
+            raise ValidationError("an inpatient death requires --admission-id")
+        if manner != "inpatient" and admission_id is not None:
+            raise ValidationError("only an inpatient death links an admission")
+        clean_cause = optional_text(cause, field="cause", max_length=500)
+        clean_notes = optional_text(notes, field="notes", max_length=1000)
+        stamp = actual_instant(died_at, field="died at")
         animal = get_animal(store, animal_id)
         recorder = require_active_staff(store, recorded_by)
         admission_branch = (

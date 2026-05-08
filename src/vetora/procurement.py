@@ -19,6 +19,7 @@ from vetora.common import (
     audit_status,
     insert_or_conflict,
     insert_row,
+    mutation,
     now_iso,
     require_transition,
     status_step,
@@ -85,12 +86,11 @@ def create_purchase_order(
     expected_on: str | None = None,
     notes: str | None = None,
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    expected = parse_date(expected_on, field="expected on") if expected_on else None
-    if expected is not None and expected < utc_today():
-        raise ValidationError("expected on must not be in the past")
-    clean_notes = optional_text(notes, field="notes", max_length=500)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        expected = parse_date(expected_on, field="expected on") if expected_on else None
+        if expected is not None and expected < utc_today():
+            raise ValidationError("expected on must not be in the past")
+        clean_notes = optional_text(notes, field="notes", max_length=500)
         chosen = require_active_supplier(store, supplier)
         site = resolve_branch(store, branch, require_active=True)
         order_id = insert_row(
@@ -124,11 +124,10 @@ def _draft_order(store: Store, order_id: int, verb: str) -> dict[str, Any]:
 def add_purchase_order_line(
     store: Store, *, actor: str, order_id: int, sku: str, quantity: int, unit_cost: str
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
-    cents = parse_cents(unit_cost, field="unit cost")
-    require_bounded_int(cents, field="unit cost cents", minimum=1, maximum=100_000_000)
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
+        cents = parse_cents(unit_cost, field="unit cost")
+        require_bounded_int(cents, field="unit cost cents", minimum=1, maximum=100_000_000)
         _draft_order(store, order_id, "be added")
         medicine = get_medicine(store, sku)
         insert_or_conflict(
@@ -145,8 +144,7 @@ def add_purchase_order_line(
 def remove_purchase_order_line(
     store: Store, *, actor: str, order_id: int, sku: str
 ) -> dict[str, Any]:
-    actor = require_actor(actor)
-    with store.transaction():
+    with mutation(store, actor) as actor:
         _draft_order(store, order_id, "be removed")
         medicine = get_medicine(store, sku)
         cursor = store.connection.execute(

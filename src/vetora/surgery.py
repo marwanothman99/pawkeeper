@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_now, fetch_limited, insert_row, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import (
     get_animal,
@@ -32,7 +32,6 @@ from vetora.surgery_procedures import get_procedure
 from vetora.validation import (
     format_instant,
     parse_instant,
-    require_actor,
     require_choice,
     require_weight_grams,
     utc_midnight,
@@ -208,9 +207,8 @@ def schedule_case(
     starts_at: str,
     duration_minutes: int | None = None,
 ) -> SurgeryCase:
-    actor = require_actor(actor)
-    start = parse_instant(starts_at, field="starts at")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        start = parse_instant(starts_at, field="starts at")
         get_animal(store, animal_id)
         require_living_animal(store, animal_id, what="surgery case")
         procedure = get_procedure(store, procedure_code)
@@ -267,13 +265,13 @@ def update_checklist(
     bloodwork_done: bool | None = None,
     weight_grams: int | None = None,
 ) -> SurgeryCase:
-    actor = require_actor(actor)
-    require_weight_grams(weight_grams)
-    if all(
-        value is None for value in (fasting_confirmed, consent_signed, bloodwork_done, weight_grams)
-    ):
-        raise ValidationError("give at least one checklist item to record")
-    with store.transaction():
+    with mutation(store, actor) as actor:
+        require_weight_grams(weight_grams)
+        if all(
+            value is None
+            for value in (fasting_confirmed, consent_signed, bloodwork_done, weight_grams)
+        ):
+            raise ValidationError("give at least one checklist item to record")
         case = get_case(store, case_id)
         if case["status"] not in ("scheduled", "admitted"):
             raise InvalidStateError(
