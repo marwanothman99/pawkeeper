@@ -12,15 +12,8 @@ prescription needs a new prescription, not a refill.
 
 from __future__ import annotations
 
-from vetora.common import (
-    audit_status,
-    fetch_filtered,
-    insert_audited,
-    mutation,
-    now_iso,
-    require_transition,
-    result_getter,
-)
+from vetora.common import fetch_filtered, insert_audited, mutation, now_iso, result_getter
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.pharmacy import get_prescription
 from vetora.registry import require_active_veterinarian

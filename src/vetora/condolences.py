@@ -13,15 +13,8 @@ from __future__ import annotations
 
 from typing import cast
 
-from vetora.common import (
-    audit_now,
-    fetch_filtered,
-    fetch_overdue,
-    insert_row,
-    mutation,
-    now_iso,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_filtered, insert_row, mutation, now_iso, result_getter
+from vetora.common_summaries import fetch_overdue
 from vetora.communications import CHANNELS
 from vetora.death import DEATH_SELECT, get_death_record
 from vetora.errors import ValidationError

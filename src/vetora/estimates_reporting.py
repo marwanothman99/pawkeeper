@@ -13,13 +13,8 @@ views, so estimate-versus-actual means the same money on both sides.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import (
-    count_columns,
-    fetch_branch_summary,
-    fetch_dimension_summary,
-    fetch_limited,
-    fetch_results,
-)
+from vetora.common import fetch_limited, fetch_results
+from vetora.common_summaries import count_columns, fetch_branch_summary, fetch_dimension_summary
 from vetora.estimates import ESTIMATE_SELECT
 from vetora.results_estimates import (
     BranchAcceptance,

@@ -29,13 +29,13 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_filtered,
     insert_or_conflict,
     mutation,
     now_iso,
     result_getter,
 )
+from vetora.common_guards import audit_status
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
 from vetora.registry import get_animal, require_active_staff

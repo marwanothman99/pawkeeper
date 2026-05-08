@@ -9,7 +9,8 @@ date has passed, most overdue first. Both aggregate in SQL.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_overdue, fetch_results
+from vetora.common import fetch_results
+from vetora.common_summaries import fetch_overdue
 from vetora.hospital import ADMISSION_SELECT
 from vetora.results_hospital import (
     CensusRow,

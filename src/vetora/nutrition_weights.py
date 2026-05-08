@@ -17,9 +17,9 @@ from vetora.common import (
     insert_row,
     mutation,
     now_iso,
-    require_same_animal,
     result_getter,
 )
+from vetora.common_guards import require_same_animal
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import ENTRY_SELECT, WEIGHT_SOURCES, get_nutrition_plan, weight_grams_bounded
 from vetora.registry import get_animal

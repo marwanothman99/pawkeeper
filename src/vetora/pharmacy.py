@@ -22,15 +22,8 @@ in ``vetora.pharmacy_refills`` and reporting in
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_status,
-    fetch_filtered,
-    insert_created,
-    mutation,
-    now_iso,
-    require_transition,
-    result_getter,
-)
+from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal

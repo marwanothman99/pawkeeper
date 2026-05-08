@@ -14,7 +14,8 @@ capped at the deposit due the totals view derives.
 
 from __future__ import annotations
 
-from vetora.common import mutation, now_iso, require_transition
+from vetora.common import mutation, now_iso
+from vetora.common_guards import require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.estimates import get_estimate, insert_estimate
 from vetora.estimates_lines import estimate_consent

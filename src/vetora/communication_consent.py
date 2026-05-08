@@ -24,7 +24,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from vetora.common import fetch_results, insert_row, mutation, require_consent_move
+from vetora.common import fetch_results, insert_row, mutation
+from vetora.common_guards import require_consent_move
 from vetora.communications import (
     PREFERRED_CHANNELS,
     PURPOSES,

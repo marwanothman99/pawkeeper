@@ -23,15 +23,14 @@ import sqlite3
 
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_filtered,
     fetch_results,
     insert_or_conflict,
     mutation,
     now_iso,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_nutrition import (

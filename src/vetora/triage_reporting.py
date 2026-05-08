@@ -16,13 +16,8 @@ import json
 from typing import cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import (
-    count_columns,
-    dimension_rows,
-    fetch_dimension_summary,
-    fetch_limited,
-    now_iso,
-)
+from vetora.common import fetch_limited, now_iso
+from vetora.common_summaries import count_columns, dimension_rows, fetch_dimension_summary
 from vetora.results_triage import (
     REASSESSMENT_TARGET_MINUTES,
     OverdueTriageAssessment,

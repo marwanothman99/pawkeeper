@@ -20,14 +20,13 @@ from __future__ import annotations
 from vetora.branches import branch_filter_id
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_filtered,
     insert_or_conflict,
     mutation,
     now_iso,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, require_transition
 from vetora.death import get_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_optional_fee_cents

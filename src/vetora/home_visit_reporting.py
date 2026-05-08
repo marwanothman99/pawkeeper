@@ -12,7 +12,8 @@ figure is work booked, not revenue collected.
 
 from __future__ import annotations
 
-from vetora.common import count_columns, fetch_results
+from vetora.common import fetch_results
+from vetora.common_summaries import count_columns
 from vetora.home_visits import STATUSES
 from vetora.results_home_visits import (
     BranchWorkload,

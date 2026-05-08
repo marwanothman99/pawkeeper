@@ -23,9 +23,9 @@ from vetora.common import (
     insert_row,
     mutation,
     now_iso,
-    refuse_overweight,
     result_getter,
 )
+from vetora.common_guards import refuse_overweight
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.results_hospital import (

@@ -16,13 +16,8 @@ from datetime import date, datetime, timezone
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import (
-    audit_now,
-    fetch_row,
-    mutation,
-    now_iso,
-    require_same_animal,
-)
+from vetora.common import audit_now, fetch_row, mutation, now_iso
+from vetora.common_guards import require_same_animal
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness

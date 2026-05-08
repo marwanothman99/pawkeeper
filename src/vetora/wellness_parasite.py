@@ -18,12 +18,12 @@ from datetime import timedelta
 from vetora.common import (
     audit_now,
     fetch_limited,
-    fetch_overdue,
     insert_or_conflict,
     mutation,
     now_iso,
     result_getter,
 )
+from vetora.common_summaries import fetch_overdue
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_wellness import (
     ParasiteDue,

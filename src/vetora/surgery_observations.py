@@ -11,15 +11,8 @@ from typing import Any
 
 from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT
 from vetora.clinical import SEVERITIES
-from vetora.common import (
-    audit_now,
-    insert_row,
-    metric_trend,
-    mutation,
-    now_iso,
-    result_getter,
-    row_dict,
-)
+from vetora.common import audit_now, insert_row, mutation, now_iso, result_getter, row_dict
+from vetora.common_summaries import metric_trend
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_surgery import drug_from_row
 from vetora.store import Store

@@ -25,15 +25,8 @@ from datetime import timedelta
 from typing import cast
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_now,
-    fetch_limited,
-    fetch_overdue,
-    insert_row,
-    mutation,
-    now_iso,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common_summaries import fetch_overdue
 from vetora.errors import ValidationError
 from vetora.money import parse_optional_fee_cents
 from vetora.registry import (

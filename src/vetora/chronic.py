@@ -20,15 +20,14 @@ from datetime import timedelta
 from vetora.chronic_metrics import require_metric_unit, require_value_milli
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_filtered,
-    fetch_overdue,
     insert_or_conflict,
     mutation,
     now_iso,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, require_transition
+from vetora.common_summaries import fetch_overdue
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_chronic import (

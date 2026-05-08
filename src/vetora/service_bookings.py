@@ -21,17 +21,8 @@ from datetime import timedelta
 
 from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import (
-    audit_now,
-    audit_status,
-    fetch_limited,
-    insert_row,
-    mutation,
-    now_iso,
-    refuse_overweight,
-    require_transition,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common_guards import audit_status, refuse_overweight, require_transition
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_living_animal
 from vetora.results_services import ServiceBooking, service_booking_from_row

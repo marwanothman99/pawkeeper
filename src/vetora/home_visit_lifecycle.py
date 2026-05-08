@@ -21,7 +21,8 @@ departure) refuse rather than being silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import audit_status, insert_row, mutation, now_iso, require_transition
+from vetora.common import insert_row, mutation, now_iso
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.home_visits import STATUSES, get_home_visit, validate_travel
 from vetora.results_home_visits import HomeVisit

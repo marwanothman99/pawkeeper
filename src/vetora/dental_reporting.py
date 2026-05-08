@@ -9,7 +9,7 @@ animal's whole dental history.
 
 from __future__ import annotations
 
-from vetora.common import fetch_overdue
+from vetora.common_summaries import fetch_overdue
 from vetora.dental import latest_dental_chart
 from vetora.dental_treatments import TREATMENT_SELECT
 from vetora.registry import get_animal

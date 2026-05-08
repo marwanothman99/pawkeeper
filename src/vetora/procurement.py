@@ -14,16 +14,8 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import (
-    audit_now,
-    audit_status,
-    insert_or_conflict,
-    insert_row,
-    mutation,
-    now_iso,
-    require_transition,
-    status_step,
-)
+from vetora.common import audit_now, insert_or_conflict, insert_row, mutation, now_iso
+from vetora.common_guards import audit_status, require_transition, status_step
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine
 from vetora.money import parse_cents

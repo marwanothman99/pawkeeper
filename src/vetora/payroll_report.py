@@ -30,7 +30,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, TypedDict
 
-from vetora.common import audit_now, fetch_results, now_iso, require_transition
+from vetora.common import audit_now, fetch_results, now_iso
+from vetora.common_guards import require_transition
 from vetora.errors import InvalidStateError
 from vetora.money import format_cents
 from vetora.payroll import ENTRY_KINDS, fetch_period, period_entries
