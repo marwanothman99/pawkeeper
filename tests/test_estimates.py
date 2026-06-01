@@ -506,7 +506,7 @@ def test_export_health_and_migration_39(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
     accepted(store, clinic)
-    assert store.schema_version == 40
+    assert store.schema_version == 41
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["estimates"] == 1
@@ -517,7 +517,7 @@ def test_export_health_and_migration_39(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 38))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 40
+        assert upgraded.schema_version == 41
         assert {"estimates", "estimate_lines", "estimate_consents"} <= table_names(upgraded)
 
 
