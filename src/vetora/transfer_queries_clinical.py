@@ -240,6 +240,15 @@ CLINICAL_ENTITY_QUERIES: dict[str, str] = {
     "temperature_logs": "SELECT id, asset_id, recorded_by_staff_id, recorded_at,"
     " temperature_tenths, storage_min_tenths, storage_max_tenths, notes,"
     " created_by, created_at FROM temperature_logs ORDER BY id",
+    "staff_registrations": "SELECT id, staff_id, body, registration_number,"
+    " registered_on, renews_on, status, status_reason, created_by, created_at"
+    " FROM staff_registrations ORDER BY id",
+    "cpd_records": "SELECT id, staff_id, title, provider, completed_on,"
+    " hours_tenths, category, evidence_reference, created_by, created_at"
+    " FROM cpd_records ORDER BY id",
+    "cpd_requirements": "SELECT id, role, year, target_hours_tenths,"
+    " created_by, created_at, updated_by, updated_at"
+    " FROM cpd_requirements ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

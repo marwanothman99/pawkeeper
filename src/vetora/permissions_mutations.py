@@ -36,6 +36,12 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("rota", "swap-approve"): ("manager",),
     ("rota", "swap-reject"): ("manager",),
     ("staff", "add"): ("manager",),
+    # Registration standing and CPD targets are manager-maintained;
+    # recording one's own CPD is any registered actor (below).
+    ("registration", "add"): ("manager",),
+    ("registration", "status"): ("manager",),
+    ("registration", "renew"): ("manager",),
+    ("cpd", "requirement-set"): ("manager",),
     ("room", "add"): ("manager",),
     ("service-area", "add"): ("manager",),
     ("package", "add"): ("manager",),
@@ -252,6 +258,7 @@ ANY_ACTOR = pairs(
             "swap-cancel",
         ),
         "claim": ("create", "document", "submit"),
+        "cpd": ("record",),
         "surgery": (
             "schedule",
             "checklist",

@@ -27,6 +27,7 @@ from vetora import (
     cli_clinical,
     cli_communications,
     cli_controlled,
+    cli_cpd,
     cli_dental,
     cli_end_of_life,
     cli_equipment,
@@ -119,6 +120,7 @@ _HANDLER_MODULES = {
     cli_reporting: ("report", "audit", "reminder"),
     cli_rota: ("rota",),
     cli_payroll: ("pay-rate", "timesheet"),
+    cli_cpd: ("registration", "cpd"),
     cli_surgery: ("procedure", "surgery"),
     cli_interop: ("bundle", "hl7"),
 }

@@ -20,6 +20,8 @@ READS = pairs(
         "owner": ("list",),
         "animal": ("list",),
         "staff": ("list",),
+        "registration": ("list", "show", "overdue", "expiring", "branch-summary"),
+        "cpd": ("list", "show", "requirement-list", "summary", "shortfall", "category-summary"),
         "room": ("list",),
         "appointment": ("list", "summary"),
         "waitlist": ("list",),

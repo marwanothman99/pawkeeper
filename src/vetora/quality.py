@@ -25,6 +25,7 @@ from vetora.quality_checks_finance import CHECKS as _FINANCE
 from vetora.quality_checks_operations import CHECKS as _OPERATIONS
 from vetora.quality_checks_registry import CHECKS as _REGISTRY
 from vetora.quality_checks_stock import CHECKS as _STOCK
+from vetora.quality_checks_workforce import CHECKS as _WORKFORCE
 from vetora.quality_types import (
     DEFAULT_CLAIM_AGEING_DAYS,
     SEVERITIES,
@@ -36,7 +37,7 @@ from vetora.store import Store
 from vetora.validation import format_instant, parse_instant, require_choice
 
 ALL_CHECKS: tuple[CheckSpec, ...] = (
-    _REGISTRY + _CLINICAL + _CARE + _FINANCE + _STOCK + _OPERATIONS + _EQUIPMENT
+    _REGISTRY + _CLINICAL + _CARE + _FINANCE + _STOCK + _OPERATIONS + _EQUIPMENT + _WORKFORCE
 )
 _BY_CODE = {spec.code: spec for spec in ALL_CHECKS}
 

@@ -66,7 +66,10 @@ and the critical-findings communication behind it. Equipment
 assets, maintenance schedules and records, fault reports and
 temperature logs likewise export for the record only; recreating
 them would forge the maintenance and safety history behind an
-asset's status. Import lives in
+asset's status. Staff registrations, CPD records and CPD
+requirements likewise export for the record only; recreating them
+would forge a professional credential and the learning history
+behind a compliance figure. Import lives in
 ``vetora.transfer_import``; the entity allowlist lives in
 ``vetora.transfer_queries`` / ``vetora.transfer_queries_clinical``
 and the shared file helpers in ``vetora.transfer_files``.
