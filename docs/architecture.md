@@ -93,13 +93,21 @@ standard library.
    `quality_checks_registry.py` /
    `quality_checks_clinical.py` / `quality_checks_care.py` /
    `quality_checks_finance.py` / `quality_checks_stock.py` /
-   `quality_checks_operations.py` / `quality_checks_equipment.py`
+   `quality_checks_operations.py` / `quality_checks_equipment.py` /
+   `quality_checks_workforce.py`
    (the declarative data-quality
    registry: one set-based SQL check per spec, probes only where a
    proof already exists elsewhere), `quality.py` (the runner:
    typed findings, severity/code summary, branch/severity/check
    filters) and `quality_repairs.py` (three safe repairs, dry-run
-   by default, audited per row on `--apply`), `transfer.py` /
+   by default, audited per row on `--apply`), `staff_registration.py` /
+   `staff_registration_reporting.py` / `cpd.py` (professional
+   registration standing with renewal reporting, CPD records,
+   role/year targets and shortfall summaries; standing is flagged
+   by quality checks, not enforced at the clinical boundary,
+   because the actor name is attribution, not identity),
+   `transfer.py` / `transfer_queries.py` /
+   `transfer_queries_clinical.py` / `transfer_files.py` /
    `transfer_import.py` (CSV/JSON
    export and import with per-row savepoints), `backup.py` (validated
    backup/restore) and `reporting.py` (set-based SQL aggregation over
@@ -111,7 +119,7 @@ standard library.
    behaviour, home-visit, end-of-life, surgery, insurance, branch,
    inventory/stock, laboratory, diagnostic-imaging,
    emergency-triage/critical-care, pharmacy-dispensing and
-   treatment-estimate/client-consent, equipment-maintenance and
+   treatment-estimate/client-consent, equipment-maintenance, staff-registration/CPD and
    reminder/audit domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
@@ -125,13 +133,19 @@ standard library.
    `migrations_behaviour.py` 32, `migrations_home_visits.py` 33, `migrations_end_of_life.py` 34-35,
    `migrations_imaging.py` 36, `migrations_triage.py` 37,
    `migrations_pharmacy.py` 38, `migrations_estimates.py` 39,
-   `migrations_equipment.py` 40);
+   `migrations_equipment.py` 40,
+   `migrations_cpd.py` 41);
    shared
    helpers live in
    `common.py` (the `mutation` context manager every write opens
    with - actor validated, then the transaction - the created-row
-   insert, branch/dimension zero-row summaries and the filtered
-   list shape) and CLI surfaces per area in `cli_*.py` modules.
+   insert and the filtered list shape), `common_guards.py` (status
+   transitions, consent moves and cross-record guards) and
+   `common_summaries.py` (branch/dimension zero-row summaries,
+   overdue lists and metric trends); the strict-actor command
+   classification lives in `permissions_mutations.py` /
+   `permissions_reads.py`, and CLI surfaces per area in `cli_*.py`
+   modules.
 4. **CLI** - `cli.py` parses, calls, formats. It contains no domain rules
    and no derivations; `--json` and text rendering share one payload.
    Configuration (database path, actor, logging) is read from flags or
@@ -191,7 +205,10 @@ pharmacy shapes (`Prescription`, `DispensingEvent`, `RefillRequest`,
 the refill-due list, label and summaries), `results_estimates.py`
 the estimate shapes (`Estimate`, `EstimateLine`, `EstimateConsent`,
 the expiring list, variance, acceptance summaries and printable
-document), `results_equipment.py` the equipment shapes
+document), `results_cpd.py` the registration/CPD shapes
+(`StaffRegistration`, `CpdRecord`, `CpdRequirement`, the overdue/
+expiring lists and the staff/category summaries),
+`results_equipment.py` the equipment shapes
 (`EquipmentAsset`, `MaintenanceSchedule`, `MaintenanceRecord`,
 `FaultReport`, `TemperatureLog`, the due/warranty lists and the
 branch/category summaries), `results_procurement.py` the supplier

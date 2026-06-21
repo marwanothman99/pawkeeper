@@ -1816,6 +1816,79 @@ open to any registered actor, and the lists/reports are reads.
 Assets, schedules, records, fault reports and temperature logs
 export for the record only.
 
+## registration
+
+```text
+vetora registration add --staff-id ID --body TEXT --number TEXT
+                        --registered-on YYYY-MM-DD --renews-on YYYY-MM-DD
+                        [--status active|lapsed|suspended]
+                        [--status-reason TEXT]
+vetora registration list [--staff-id ID] [--status STATUS] [--body TEXT]
+                         [--branch CODE] [--limit N]
+vetora registration show ID
+vetora registration status ID --status active|lapsed|suspended
+                           [--status-reason TEXT]
+vetora registration renew ID --renews-on YYYY-MM-DD
+vetora registration overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+vetora registration expiring [--within-days N] [--as-of YYYY-MM-DD]
+                             [--branch CODE] [--limit N]
+vetora registration branch-summary [--as-of YYYY-MM-DD]
+```
+
+One row is one staff member's standing with one professional body
+(the body is free text; practices answer to different regulators).
+The registration number is unique per body across the network, and
+at most one registration per staff member and body is active at a
+time. `renews-on` must follow `registered-on`; a suspended
+registration requires a reason and an active one carries none.
+`renew` moves the renewal date forward (to a future date) and
+reactivates a lapsed registration, but never a suspended one -
+record the body's reinstatement with `status` first. `overdue`
+lists active/lapsed registrations of active staff past renewal
+with `days_overdue`; `expiring` lists active registrations
+renewing within `--within-days` (default 90) with
+`days_until_renewal`; `branch-summary` counts standing per branch,
+zeroes included. Standing is reported, not used to block clinical
+commands - the actor name is attribution, not identity - so the
+quality checks flag lapsed/suspended staff and recent clinical
+activity by them instead. In strict mode `add`, `status` and
+`renew` need a manager (or admin); the lists are reads.
+Registrations export for the record only.
+
+## cpd
+
+```text
+vetora cpd record --staff-id ID --title TEXT --provider TEXT
+                  --completed-on YYYY-MM-DD --hours DECIMAL
+                  --category clinical|management|welfare|other
+                  [--evidence-reference TEXT]
+vetora cpd list [--staff-id ID] [--category CATEGORY] [--year YYYY]
+                [--branch CODE] [--limit N]
+vetora cpd show ID
+vetora cpd requirement-set --role veterinarian|nurse|receptionist
+                           --year YYYY --target-hours DECIMAL
+vetora cpd requirement-list [--year YYYY] [--role ROLE] [--limit N]
+vetora cpd summary [--year YYYY] [--branch CODE]
+vetora cpd shortfall [--year YYYY] [--branch CODE]
+vetora cpd category-summary [--year YYYY] [--branch CODE]
+```
+
+A record is one completed learning activity; hours are exact
+tenths (one decimal place, at most 100 per activity) presented as
+both `hours_tenths` and decimal `hours`, with an optional evidence
+reference for audit. A requirement is the target hours for a role
+in a calendar year (at most 1000); setting one again corrects it
+in place, audited. `summary` judges every active staff member
+against their role target for the year (default the current year),
+zero-record staff included, with per-category tenths; no
+requirement row means `target_hours: null`, never an assumed
+target. `shortfall` names only staff a target binds who are below
+it, worst first. `category-summary` reports records, people and
+hours per category, zeroes included. In strict mode
+`requirement-set` needs a manager (or admin), `record` is open to
+any registered actor, and the reports are reads. CPD records and
+requirements export for the record only.
+
 ## supplier
 
 ```text
@@ -2016,7 +2089,8 @@ communications, suppliers, purchase_orders, purchase_order_lines,
 pay_rates, timesheet_periods, timesheet_entries, dental_charts,
 tooth_findings, dental_treatments, chronic_conditions,
 monitoring_readings, medication_schedules, adherence_logs,
-flare_episodes and audit_log.
+flare_episodes, staff_registrations, cpd_records,
+cpd_requirements and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
@@ -2034,7 +2108,10 @@ for the record only; recreating them would forge approval
 segregation and receiving history. Pay rates, timesheet periods and
 their entries likewise export for the record only; recreating them
 would forge pay rates and the approval and export history behind a
-payroll file. A medicine's
+payroll file. Staff registrations, CPD records and requirements
+likewise export for the record only; recreating them would forge a
+professional credential and the learning history behind a
+compliance figure. A medicine's
 `preferred_supplier_id` exports for the record and is ignored on
 import; relink with `medicine set-supplier`. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
