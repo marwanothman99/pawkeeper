@@ -246,15 +246,23 @@ _SUMMARY_SELECT = (
 )
 
 
+def _staff_summaries(
+    store: Store, *, year: int | None, branch: str | int | None, suffix: str
+) -> list[CpdStaffSummary]:
+    return fetch_results(
+        store,
+        _SUMMARY_SELECT + suffix,
+        {"year": _clean_year(year), "branch_id": branch_filter_id(store, branch)},
+        convert=cpd_staff_summary_from_row,
+    )
+
+
 def cpd_summary(
     store: Store, *, year: int | None = None, branch: str | int | None = None
 ) -> list[CpdStaffSummary]:
     """Every active staff member's year against their role target."""
-    return fetch_results(
-        store,
-        _SUMMARY_SELECT + " ORDER BY b.code, s.full_name, s.id",
-        {"year": _clean_year(year), "branch_id": branch_filter_id(store, branch)},
-        convert=cpd_staff_summary_from_row,
+    return _staff_summaries(
+        store, year=year, branch=branch, suffix=" ORDER BY b.code, s.full_name, s.id"
     )
 
 
@@ -262,12 +270,11 @@ def cpd_shortfall(
     store: Store, *, year: int | None = None, branch: str | int | None = None
 ) -> list[CpdStaffSummary]:
     """Active staff below their role target for the year, worst first."""
-    return fetch_results(
+    return _staff_summaries(
         store,
-        _SUMMARY_SELECT + " HAVING shortfall_tenths > 0"
-        " ORDER BY shortfall_tenths DESC, s.full_name, s.id",
-        {"year": _clean_year(year), "branch_id": branch_filter_id(store, branch)},
-        convert=cpd_staff_summary_from_row,
+        year=year,
+        branch=branch,
+        suffix=" HAVING shortfall_tenths > 0 ORDER BY shortfall_tenths DESC, s.full_name, s.id",
     )
 
 

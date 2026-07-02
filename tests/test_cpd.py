@@ -11,6 +11,7 @@ from tests.conftest import (
     ACTOR,
     actor_values,
     assert_export_only,
+    create_inactive_veterinarian,
     database_at_schema,
     err_cli_as,
     merged,
@@ -166,14 +167,7 @@ def test_registration_validation(
 
 
 def test_registration_for_inactive_staff_refused(store: Store) -> None:
-    former = create_staff(
-        store,
-        actor=ACTOR,
-        full_name="Former Vet",
-        role="veterinarian",
-        email="former@example.com",
-        active=False,
-    )
+    former = create_inactive_veterinarian(store)
     with pytest.raises(InvalidStateError, match="inactive"):
         registration(store, former["id"])
     with pytest.raises(InvalidStateError, match="inactive"):

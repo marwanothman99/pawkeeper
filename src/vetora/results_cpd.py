@@ -103,30 +103,36 @@ expiring_registration_from_row = row_converter(ExpiringRegistration)
 registration_branch_summary_from_row = row_converter(RegistrationBranchSummary)
 
 
+def _with_hours(row: sqlite3.Row, pairs: tuple[tuple[str, str], ...]) -> dict[str, object]:
+    """A row dict with decimal-hour twins derived from tenths columns."""
+    result: dict[str, object] = dict(row)
+    for tenths_field, hours_field in pairs:
+        tenths = result[tenths_field]
+        result[hours_field] = _tenths_text(tenths if isinstance(tenths, int) else None)
+    return result
+
+
 def cpd_record_from_row(row: sqlite3.Row) -> CpdRecord:
-    result = dict(row)
-    result["hours"] = _tenths_text(int(result["hours_tenths"]))
-    return cast(CpdRecord, result)
+    return cast(CpdRecord, _with_hours(row, (("hours_tenths", "hours"),)))
 
 
 def cpd_requirement_from_row(row: sqlite3.Row) -> CpdRequirement:
-    result = dict(row)
-    result["target_hours"] = _tenths_text(int(result["target_hours_tenths"]))
-    return cast(CpdRequirement, result)
+    return cast(CpdRequirement, _with_hours(row, (("target_hours_tenths", "target_hours"),)))
 
 
 def cpd_staff_summary_from_row(row: sqlite3.Row) -> CpdStaffSummary:
-    result = dict(row)
-    result["hours"] = _tenths_text(int(result["hours_tenths"]))
-    result["target_hours"] = _tenths_text(result["target_hours_tenths"])
-    result["shortfall_hours"] = _tenths_text(result["shortfall_tenths"])
-    result["meets_target"] = (
-        None if result["shortfall_tenths"] is None else int(result["shortfall_tenths"]) == 0
+    result = _with_hours(
+        row,
+        (
+            ("hours_tenths", "hours"),
+            ("target_hours_tenths", "target_hours"),
+            ("shortfall_tenths", "shortfall_hours"),
+        ),
     )
+    shortfall = result["shortfall_tenths"]
+    result["meets_target"] = None if shortfall is None else shortfall == 0
     return cast(CpdStaffSummary, result)
 
 
 def cpd_category_summary_from_row(row: sqlite3.Row) -> CpdCategorySummary:
-    result = dict(row)
-    result["hours"] = _tenths_text(int(result["hours_tenths"]))
-    return cast(CpdCategorySummary, result)
+    return cast(CpdCategorySummary, _with_hours(row, (("hours_tenths", "hours"),)))

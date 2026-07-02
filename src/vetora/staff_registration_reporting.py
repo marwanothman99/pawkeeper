@@ -22,6 +22,14 @@ from vetora.staff_registration import REGISTRATION_SELECT
 from vetora.store import Store
 from vetora.validation import parse_as_of, require_bounded_int
 
+# The registration shape plus days until renewal, derived from the
+# one SELECT every registration list presents.
+_EXPIRING_SELECT = REGISTRATION_SELECT.replace(
+    " FROM staff_registrations",
+    ", CAST(julianday(r.renews_on) - julianday(:today) AS INTEGER)"
+    " AS days_until_renewal FROM staff_registrations",
+)
+
 
 def registration_renewal_overdue(
     store: Store,
@@ -59,15 +67,7 @@ def registration_expiring(
     today = parse_as_of(as_of, limit=limit)
     return fetch_results(
         store,
-        "SELECT r.id, r.staff_id, s.full_name AS staff_name, s.role AS staff_role,"
-        " s.branch_id, b.code AS branch_code, r.body, r.registration_number,"
-        " r.registered_on, r.renews_on, r.status, r.status_reason,"
-        " r.created_by, r.created_at,"
-        " CAST(julianday(r.renews_on) - julianday(:today) AS INTEGER)"
-        " AS days_until_renewal"
-        " FROM staff_registrations r JOIN staff s ON s.id = r.staff_id"
-        " JOIN branches b ON b.id = s.branch_id"
-        " WHERE r.status = 'active' AND s.active = 1"
+        _EXPIRING_SELECT + " WHERE r.status = 'active' AND s.active = 1"
         " AND r.renews_on >= :today"
         " AND r.renews_on <= date(:today, '+' || :within_days || ' days')"
         " AND (:branch_id IS NULL OR s.branch_id = :branch_id)"
