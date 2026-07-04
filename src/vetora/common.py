@@ -2,7 +2,7 @@
 
 State-machine guards live in ``vetora.common_guards`` and summary /
 trend aggregation in ``vetora.common_summaries``; this module keeps
-the mutation, insert, fetch and overdue shapes every domain uses.
+the mutation, insert and fetch shapes every domain uses.
 """
 
 from __future__ import annotations
