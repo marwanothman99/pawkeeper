@@ -14,16 +14,15 @@ Checks: ``wellness_checks``; compliance: ``wellness_reporting``.
 from __future__ import annotations
 
 from vetora.common import (
-    PAUSABLE_TRANSITIONS,
-    apply_transition,
     audit_now,
     fetch_filtered,
-    fetch_overdue,
     insert_or_conflict,
     mutation,
     now_iso,
     result_getter,
 )
+from vetora.common_guards import PAUSABLE_TRANSITIONS, apply_transition
+from vetora.common_summaries import fetch_overdue
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_wellness import (

@@ -19,13 +19,12 @@ from __future__ import annotations
 from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import (
+from vetora.common import fetch_limited, fetch_results
+from vetora.common_summaries import (
     count_columns,
     dimension_rows,
     fetch_dimension_summary,
-    fetch_limited,
     fetch_overdue,
-    fetch_results,
     with_days_overdue,
     without_working_column,
 )

@@ -25,9 +25,9 @@ from vetora.common import (
     insert_or_conflict,
     mutation,
     now_iso,
-    require_same_animal,
     result_getter,
 )
+from vetora.common_guards import require_same_animal
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.lab import get_lab_order
 from vetora.results_chronic import (

@@ -16,7 +16,8 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_limited, fetch_results, metric_trend, now_iso
+from vetora.common import fetch_limited, fetch_results, now_iso
+from vetora.common_summaries import metric_trend
 from vetora.critical_care import CHART_SELECT, get_chart
 from vetora.critical_care_observations import list_observations
 from vetora.results_triage import (

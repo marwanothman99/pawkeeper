@@ -11,7 +11,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_now, audit_status, require_transition
+from vetora.common import audit_now
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_room
 from vetora.reminders import create_reminder

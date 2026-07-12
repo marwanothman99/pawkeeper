@@ -21,9 +21,9 @@ from vetora.common import (
     insert_or_conflict,
     mutation,
     now_iso,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import parse_cents, require_non_negative
 from vetora.registry import get_animal

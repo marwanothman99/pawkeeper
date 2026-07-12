@@ -14,15 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import (
-    audit_now,
-    fetch_limited,
-    insert_row,
-    metric_trend,
-    mutation,
-    now_iso,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common_summaries import metric_trend
 from vetora.errors import ValidationError
 from vetora.hospital import get_admission, require_open_admission
 from vetora.registry import require_active_staff

@@ -1590,6 +1590,38 @@ vetora --db clinic.db equipment fault-summary --as-of 2026-01-08
 vetora --db clinic.db equipment cost-summary
 ```
 
+## Staff registration and CPD
+
+Every clinician's standing with their professional body is a
+registration row: the number is unique per body, at most one row
+per person and body is active, and `overdue` / `expiring` list who
+needs renewal attention. CPD activities record exact hours in
+tenths against a role-and-year target; `summary` judges every
+active staff member (zero-record staff included) and `shortfall`
+names who is below target. Standing is flagged by the quality
+checks rather than used to block clinical commands, because the
+actor name is attribution, not identity.
+
+```bash
+vetora --db clinic.db --actor manager registration add \
+  --staff-id 1 --body "Veterinary Council" --number VC-1001 \
+  --registered-on 2024-01-01 --renews-on 2026-01-01
+vetora --db clinic.db registration overdue --as-of 2026-06-01
+vetora --db clinic.db --actor manager registration renew 1 \
+  --renews-on 2028-01-01
+vetora --db clinic.db registration expiring --as-of 2027-12-01
+vetora --db clinic.db registration branch-summary --as-of 2026-06-01
+vetora --db clinic.db --actor manager cpd requirement-set \
+  --role veterinarian --year 2026 --target-hours 35
+vetora --db clinic.db --actor reception cpd record \
+  --staff-id 1 --title "Anaesthesia update" --provider "CPD College" \
+  --completed-on 2026-03-01 --hours 7.5 --category clinical \
+  --evidence-reference CERT-9
+vetora --db clinic.db cpd summary --year 2026
+vetora --db clinic.db cpd shortfall --year 2026
+vetora --db clinic.db cpd category-summary --year 2026
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

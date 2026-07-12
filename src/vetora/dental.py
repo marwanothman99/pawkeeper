@@ -32,9 +32,9 @@ from vetora.common import (
     insert_or_conflict,
     mutation,
     now_iso,
-    require_same_animal,
     result_getter,
 )
+from vetora.common_guards import require_same_animal
 from vetora.errors import ValidationError
 from vetora.registry import get_animal, require_active_veterinarian
 from vetora.results_dental import (

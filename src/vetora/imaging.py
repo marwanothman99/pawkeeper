@@ -18,10 +18,9 @@ from vetora.common import (
     insert_or_conflict,
     mutation,
     now_iso,
-    require_same_animal,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import require_same_animal, require_transition
 from vetora.errors import ValidationError
 from vetora.money import parse_optional_fee_cents
 from vetora.registry import get_animal, require_active_staff, require_living_animal

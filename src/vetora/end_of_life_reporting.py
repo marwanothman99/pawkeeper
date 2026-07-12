@@ -31,12 +31,11 @@ from typing import cast
 
 from vetora.body_care import BODY_CARE_SELECT
 from vetora.body_care import STATUSES as BODY_CARE_STATUSES
-from vetora.common import (
+from vetora.common import fetch_limited, fetch_results
+from vetora.common_summaries import (
     count_columns,
     dimension_rows,
-    fetch_limited,
     fetch_overdue,
-    fetch_results,
     without_working_column,
 )
 from vetora.death import MANNERS

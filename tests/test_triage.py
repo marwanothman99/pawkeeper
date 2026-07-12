@@ -653,7 +653,7 @@ def test_export_health_and_migration_37(
     row = assess(store, clinic, disposition="treat_and_discharge")
     chart = start_chart(store, clinic)
     observe(store, clinic, chart["id"])
-    assert store.schema_version == 40 and row["disposition_at"] == ASSESSED
+    assert store.schema_version == 41 and row["disposition_at"] == ASSESSED
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["triage_assessments"] == 1
@@ -665,7 +665,7 @@ def test_export_health_and_migration_37(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 36))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 40
+        assert upgraded.schema_version == 41
         assert {
             "triage_assessments",
             "monitoring_charts",

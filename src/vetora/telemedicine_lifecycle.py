@@ -13,7 +13,8 @@ silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import audit_status, mutation, now_iso, require_transition
+from vetora.common import mutation, now_iso
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_telemedicine import TeleConsult
 from vetora.store import Store

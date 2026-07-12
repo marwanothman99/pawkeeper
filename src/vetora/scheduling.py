@@ -22,16 +22,9 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import (
-    audit_now,
-    audit_status,
-    fetch_filtered,
-    insert_row,
-    mutation,
-    require_transition,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_filtered, insert_row, mutation, result_getter
 from vetora.common import now_iso as _now
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import (
     get_animal,

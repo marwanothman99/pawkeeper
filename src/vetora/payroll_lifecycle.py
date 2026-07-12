@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import audit_status, now_iso, require_transition, status_step
+from vetora.common import now_iso
+from vetora.common_guards import audit_status, require_transition, status_step
 from vetora.errors import InvalidStateError
 from vetora.payroll import fetch_period
 from vetora.store import Store

@@ -13,14 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import (
-    audit_status,
-    fetch_filtered,
-    insert_row,
-    mutation,
-    require_transition,
-    result_getter,
-)
+from vetora.common import fetch_filtered, insert_row, mutation, result_getter
+from vetora.common_guards import audit_status, require_transition
 from vetora.communication_consent import can_contact
 from vetora.communications import CHANNELS, PURPOSES
 from vetora.errors import InvalidStateError, ValidationError

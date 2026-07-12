@@ -19,16 +19,9 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from vetora.common import (
-    audit_now,
-    audit_status,
-    fetch_overdue,
-    fetch_result,
-    fetch_results,
-    insert_row,
-    mutation,
-    now_iso,
-)
+from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutation, now_iso
+from vetora.common_guards import audit_status
+from vetora.common_summaries import fetch_overdue
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.nutrition import (
     MAX_DAILY_KCAL,

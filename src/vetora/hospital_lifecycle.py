@@ -15,15 +15,8 @@ marks the animal deceased everywhere, exactly as euthanasia does.
 
 from __future__ import annotations
 
-from vetora.common import (
-    apply_transition,
-    audit_now,
-    audit_status,
-    fetch_result,
-    insert_or_conflict,
-    mutation,
-    now_iso,
-)
+from vetora.common import audit_now, fetch_result, insert_or_conflict, mutation, now_iso
+from vetora.common_guards import apply_transition, audit_status
 from vetora.death import insert_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import get_admission, require_open_admission

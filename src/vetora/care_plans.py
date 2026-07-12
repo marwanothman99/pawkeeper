@@ -14,7 +14,6 @@ from datetime import timedelta
 
 from vetora.clinical import get_visit
 from vetora.common import (
-    apply_transition,
     audit_now,
     fetch_filtered,
     fetch_result,
@@ -22,9 +21,9 @@ from vetora.common import (
     insert_row,
     mutation,
     now_iso,
-    require_same_animal,
     result_getter,
 )
+from vetora.common_guards import apply_transition, require_same_animal
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import active_price_code
 from vetora.registry import get_animal

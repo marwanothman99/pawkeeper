@@ -28,7 +28,6 @@ from datetime import date
 
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_limited,
     fetch_results,
     insert_or_conflict,
@@ -36,6 +35,7 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
+from vetora.common_guards import audit_status
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_wellness import (
     ProtocolDetail,

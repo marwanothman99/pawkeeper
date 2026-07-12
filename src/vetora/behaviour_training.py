@@ -18,18 +18,9 @@ the averages say so with nulls rather than invented zeroes.
 
 from __future__ import annotations
 
-from vetora.common import (
-    PAUSABLE_TRANSITIONS,
-    audit_now,
-    audit_status,
-    fetch_limited,
-    fetch_overdue,
-    insert_row,
-    mutation,
-    now_iso,
-    require_transition,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common_guards import PAUSABLE_TRANSITIONS, audit_status, require_transition
+from vetora.common_summaries import fetch_overdue
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import (

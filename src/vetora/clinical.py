@@ -23,9 +23,9 @@ from vetora.common import (
     insert_row,
     mutation,
     now_iso,
-    require_same_animal,
     result_getter,
 )
+from vetora.common_guards import require_same_animal
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.results import (

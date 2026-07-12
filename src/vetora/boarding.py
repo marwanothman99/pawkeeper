@@ -21,17 +21,15 @@ from vetora.behaviour_incidents import refuse_open_severe_incident
 from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_filtered,
     fetch_results,
     insert_or_conflict,
     insert_row,
     mutation,
     now_iso,
-    refuse_overweight,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, refuse_overweight, require_transition
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_living_animal
 from vetora.results_services import BoardingStay, Kennel, boarding_stay_from_row, kennel_from_row

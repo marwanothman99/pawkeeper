@@ -17,10 +17,8 @@ import json
 from typing import cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import (
-    fetch_limited,
-    fetch_overdue,
-)
+from vetora.common import fetch_limited
+from vetora.common_summaries import fetch_overdue
 from vetora.equipment import ASSET_CATEGORIES, ASSET_SELECT, TASK_TYPES, get_equipment_asset
 from vetora.equipment_faults import list_fault_reports
 from vetora.equipment_records import list_maintenance_records

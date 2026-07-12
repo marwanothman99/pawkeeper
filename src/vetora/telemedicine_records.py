@@ -21,15 +21,8 @@ only plain notes may be added.
 
 from __future__ import annotations
 
-from vetora.common import (
-    audit_now,
-    fetch_result,
-    fetch_results,
-    insert_row,
-    mutation,
-    now_iso,
-    require_consent_move,
-)
+from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutation, now_iso
+from vetora.common_guards import require_consent_move
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_telemedicine import (
     RecordedTeleConsent,

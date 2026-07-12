@@ -15,15 +15,13 @@ from __future__ import annotations
 
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_limited,
     insert_or_conflict,
     mutation,
     now_iso,
-    require_same_animal,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, require_same_animal, require_transition
 from vetora.dental import get_dental_chart, require_tooth_code
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.prices import active_price_code

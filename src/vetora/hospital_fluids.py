@@ -11,15 +11,8 @@ given derives from rate and duration in the result converter.
 
 from __future__ import annotations
 
-from vetora.common import (
-    audit_now,
-    audit_status,
-    fetch_limited,
-    insert_row,
-    mutation,
-    now_iso,
-    result_getter,
-)
+from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common_guards import audit_status
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.hospital import get_admission, require_open_admission
 from vetora.registry import require_active_staff, require_active_veterinarian

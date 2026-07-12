@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import TypeVar, cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_branch_summary, fetch_dimension_summary, fetch_overdue
+from vetora.common_summaries import fetch_branch_summary, fetch_dimension_summary, fetch_overdue
 from vetora.pharmacy import PRESCRIPTION_SELECT, get_prescription
 from vetora.pharmacy_dispensing import list_dispensing_events
 from vetora.pharmacy_refills import list_refill_requests

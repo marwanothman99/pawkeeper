@@ -18,14 +18,13 @@ from datetime import date
 from vetora.chronic import get_condition, require_open_condition
 from vetora.common import (
     audit_now,
-    audit_status,
     fetch_limited,
     insert_or_conflict,
     mutation,
     now_iso,
-    require_transition,
     result_getter,
 )
+from vetora.common_guards import audit_status, require_transition
 from vetora.errors import NotFoundError, ValidationError
 from vetora.registry import require_active_veterinarian
 from vetora.results_chronic import (

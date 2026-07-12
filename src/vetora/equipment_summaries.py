@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from vetora.common import count_columns, dimension_rows, fetch_dimension_summary
+from vetora.common_summaries import count_columns, dimension_rows, fetch_dimension_summary
 from vetora.equipment import ASSET_CATEGORIES
 from vetora.results_equipment import (
     AssetBranchSummary,

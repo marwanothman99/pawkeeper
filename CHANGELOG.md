@@ -5,6 +5,45 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-22
+
+### Added
+
+- Staff professional registration and CPD (schema 41):
+  registration standing per staff member and professional body
+  (number unique per body, at most one active registration per
+  person and body, active/lapsed/suspended states with reasons,
+  renewal that reactivates a lapsed registration but never a
+  suspended one), renewal-overdue and expiring lists with day
+  counts, and a per-branch standing summary.
+- CPD records with exact hours in tenths, clinical/management/
+  welfare/other categories and evidence references; role-and-year
+  target hours; per-staff summaries against target (zero-record
+  staff included, no target reported as null rather than assumed),
+  a worst-first shortfall list and a per-category summary.
+- Quality checks for suspended and lapsed registrations, recent
+  clinical activity by staff with no active registration, and
+  last year's CPD shortfall. Registration standing is flagged
+  rather than used to block clinical commands, because the actor
+  name is attribution, not identity.
+- Strict-mode classification for the new commands (registration
+  and CPD targets are manager work, recording CPD is open to any
+  registered actor), export-only transfer entities and health
+  counts for the new tables.
+
+### Changed
+
+- Split the three largest modules below the size threshold with
+  no behaviour change: `common.py` into core helpers plus
+  `common_guards.py` and `common_summaries.py`, the permission
+  classification tables into `permissions_mutations.py` and
+  `permissions_reads.py`, and the export allowlist and file
+  helpers into `transfer_queries.py`,
+  `transfer_queries_clinical.py` and `transfer_files.py`.
+  Imports now name the module that owns each helper; no
+  re-export shims were left behind. The unused `fetch_bool_dicts`
+  helper was removed.
+
 ## [0.46.0] - 2026-12-22
 
 ### Added

@@ -19,9 +19,8 @@ from vetora.common import (
     insert_or_conflict,
     mutation,
     now_iso,
-    require_same_animal,
-    require_transition,
 )
+from vetora.common_guards import require_same_animal, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal, get_staff
 from vetora.results_lab import (

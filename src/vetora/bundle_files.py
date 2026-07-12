@@ -20,7 +20,7 @@ from vetora.bundle_import import import_bundle
 from vetora.bundle_profile import validate_bundle
 from vetora.errors import ValidationError
 from vetora.store import Store
-from vetora.transfer import read_bounded_text, write_private
+from vetora.transfer_files import read_bounded_text, write_private
 
 MAX_BUNDLE_BYTES = 10_000_000
 

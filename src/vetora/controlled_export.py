@@ -21,7 +21,7 @@ from vetora.common import now_iso
 from vetora.controlled_audit import AuditPeriod, register_extract
 from vetora.errors import ValidationError
 from vetora.store import Store
-from vetora.transfer import csv_cell, read_bounded_text, write_private
+from vetora.transfer_files import csv_cell, read_bounded_text, write_private
 from vetora.validation import require_choice
 
 MAX_REGISTER_BYTES = 10_000_000
