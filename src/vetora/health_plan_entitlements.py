@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
+from typing import TypedDict
 
 from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
@@ -43,6 +44,15 @@ from vetora.validation import (
     require_choice,
     require_positive_id,
 )
+
+
+class _OveruseTally(TypedDict):
+    count: int
+    window_end: str
+    included: int
+    branch_id: int
+    detail_head: str
+
 
 USAGE_SELECT = (
     "SELECT u.id, u.enrolment_id, e.animal_id, a.name AS animal_name,"
@@ -245,7 +255,7 @@ def entitlement_overuse(
         " ORDER BY u.enrolment_id, u.entitlement_type, u.used_on, u.id",
         (json.dumps(enrolment_ids),),
     ).fetchall()
-    tallies: dict[tuple[int, str, str], dict[str, object]] = {}
+    tallies: dict[tuple[int, str, str], _OveruseTally] = {}
     for row in rows:
         started = parse_date(str(row["started_on"]), field="started on")
         ends = parse_date(str(row["ends_on"]), field="ends on")
@@ -263,17 +273,17 @@ def entitlement_overuse(
                 f" used {row['entitlement_type']}",
             },
         )
-        tally["count"] = int(tally["count"]) + 1  # type: ignore[arg-type]
+        tally["count"] += 1
     findings = []
-    for (enrolment_id, _type, window_start), tally in sorted(tallies.items()):
-        if int(tally["count"]) > int(tally["included"]):  # type: ignore[arg-type]
+    for (enrolment_id, _type, window_start_on), tally in sorted(tallies.items()):
+        if tally["count"] > tally["included"]:
             findings.append(
                 (
                     enrolment_id,
                     f"{tally['detail_head']} {tally['count']} times in the term year"
-                    f" {window_start}..{tally['window_end']}"
+                    f" {window_start_on}..{tally['window_end']}"
                     f" but only {tally['included']} included",
-                    int(tally["branch_id"]),  # type: ignore[arg-type]
+                    tally["branch_id"],
                 )
             )
     return findings

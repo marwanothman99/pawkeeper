@@ -69,7 +69,10 @@ them would forge the maintenance and safety history behind an
 asset's status. Staff registrations, CPD records and CPD
 requirements likewise export for the record only; recreating them
 would forge a professional credential and the learning history
-behind a compliance figure. Import lives in
+behind a compliance figure. Health plans, enrolments, payments
+and entitlement usage likewise export for the record only;
+recreating them would forge a subscription, its payment history
+and the settlement behind a cancellation. Import lives in
 ``vetora.transfer_import``; the entity allowlist lives in
 ``vetora.transfer_queries`` / ``vetora.transfer_queries_clinical``
 and the shared file helpers in ``vetora.transfer_files``.

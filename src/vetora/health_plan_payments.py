@@ -160,4 +160,4 @@ def plan_arrears(
         due_field="due_on",
         field="due on",
     )
-    return rows  # type: ignore[no-any-return]
+    return rows
