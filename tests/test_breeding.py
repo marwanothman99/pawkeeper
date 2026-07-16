@@ -630,7 +630,7 @@ def test_migration_31_upgrades_a_schema_30_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 30)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 41
+        assert upgraded.schema_version == 42
         breeding_tables = set("heat_cycles matings pregnancy_checks litters neonates".split())
         assert breeding_tables <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
