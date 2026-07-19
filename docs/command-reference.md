@@ -1889,6 +1889,113 @@ hours per category, zeroes included. In strict mode
 any registered actor, and the reports are reads. CPD records and
 requirements export for the record only.
 
+## health-plan
+
+```text
+vetora health-plan add --code CODE --name NAME --monthly-price DECIMAL
+                       --term-months N [--vaccinations N]
+                       [--health-checks N] [--parasite-treatments N]
+                       [--dental-discount-percent N] [--branch CODE]
+vetora health-plan list [--branch CODE] [--active-only] [--limit N]
+vetora health-plan show ID
+vetora health-plan deactivate ID
+vetora health-plan activate ID
+vetora health-plan summary [--as-of YYYY-MM-DD] [--branch CODE]
+```
+
+A plan is a subscription wellness product priced monthly in
+integer cents for a term of whole months (1-60). Included counts
+are per term year; the dental discount percent applies while an
+enrolment runs. A plan belongs to one branch or, with no
+`--branch`, sells network-wide; `list --branch CODE` answers what
+that branch can sell, network-wide plans included. There is no
+price or entitlement editing - enrolments already sold keep their
+terms - so retire a plan with `deactivate` and create its
+successor. `summary` reports every plan's enrolments by status
+(completed derived from the term end at `--as-of`), animals, due,
+collected and arrears money and usage records, zero rows
+included; a branch filter counts only that branch's enrolments.
+In strict mode `add`, `deactivate` and `activate` need a manager
+(or admin); the lists are reads. Plans export for the record
+only.
+
+## plan-enrolment
+
+```text
+vetora plan-enrolment add --animal-id ID --plan-id ID
+                          [--started-on YYYY-MM-DD] [--branch CODE]
+                          [--payment-method-note TEXT]
+vetora plan-enrolment list [--animal-id ID] [--plan-id ID]
+                           [--status STATUS] [--branch CODE] [--limit N]
+vetora plan-enrolment show ID
+vetora plan-enrolment pause ID
+vetora plan-enrolment resume ID
+vetora plan-enrolment cancel ID --reason TEXT --settlement-note TEXT
+                             [--cancelled-on YYYY-MM-DD]
+vetora plan-enrolment entitlements ID [--as-of YYYY-MM-DD]
+vetora plan-enrolment use ID --type vaccination|health_check|parasite_treatment
+                          [--used-on YYYY-MM-DD]
+                          [--linked-record-reference TEXT] [--value DECIMAL]
+vetora plan-enrolment usage [--enrolment-id ID] [--type TYPE] [--limit N]
+vetora plan-enrolment arrears [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+vetora plan-enrolment renewal-due [--within-days N] [--as-of YYYY-MM-DD]
+                                  [--branch CODE] [--limit N]
+vetora plan-enrolment branch-summary [--as-of YYYY-MM-DD]
+vetora plan-enrolment revenue --from YYYY-MM-DD --to YYYY-MM-DD
+                              [--branch CODE]
+```
+
+Enrolling snapshots the monthly price, derives the term end (the
+day before the term anniversary) and generates the whole monthly
+payment schedule in one transaction; due dates anchor on the
+start day and clamp in short months without drifting. One open
+enrolment per animal: a previous term that has ended is swept to
+`completed` (audited) to make room, a term still running refuses
+the enrolment, and a deceased animal cannot enrol. A branch plan
+enrols at its own branch only; a network-wide plan enrols at
+`--branch` or MAIN. Presented `status` derives `completed` from
+the term end, with `stored_status` beside it. Pausing freezes
+entitlement use but neither the schedule nor the term end.
+Cancelling requires the reason and the settlement note agreed
+with the client; `paid_to_date`, `value_used` and
+`settlement_variance` are derived from payments and usage, never
+typed in. `use` consumes one included item inside the term,
+refusing once the term year's count is exhausted; `--value` is
+the list value consumed, for the settlement figures.
+`entitlements` shows included, used and remaining for the term
+year containing `--as-of`. `arrears` lists unpaid instalments
+past due on open enrolments with `days_overdue`; a cancelled
+enrolment's schedule is covered by its settlement, not arrears.
+`renewal-due` lists open terms ending within the window,
+including the already-ended backlog with negative
+`days_until_end`. `branch-summary` is the per-branch counterpart
+of `health-plan summary`; `revenue` separates what fell due in
+the period from what was collected in it, per branch, zeroes
+included. In strict mode `cancel` needs a manager (or admin);
+`add`, `pause`, `resume` and `use` are open to any registered
+actor, and the reports are reads. Enrolments and usage export
+for the record only.
+
+## plan-payment
+
+```text
+vetora plan-payment list [--enrolment-id ID]
+                         [--status scheduled|due|overdue|paid]
+                         [--branch CODE] [--limit N]
+vetora plan-payment show ID
+vetora plan-payment pay ID [--paid-on YYYY-MM-DD] [--method TEXT]
+                           [--reference TEXT]
+```
+
+One row is one monthly instalment of an enrolment's schedule.
+Status is derived from the due and paid dates at read time, never
+stored. `pay` settles exactly one instalment for its full
+scheduled amount, audited; part-payments and waivers belong on
+an invoice, not silently on the schedule. In strict mode `pay`
+needs a cashier or manager (or admin); the lists are reads.
+Payments export for the record only.
+
+
 ## supplier
 
 ```text
@@ -2090,7 +2197,8 @@ pay_rates, timesheet_periods, timesheet_entries, dental_charts,
 tooth_findings, dental_treatments, chronic_conditions,
 monitoring_readings, medication_schedules, adherence_logs,
 flare_episodes, staff_registrations, cpd_records,
-cpd_requirements and audit_log.
+cpd_requirements, health_plans, plan_enrolments, plan_payments,
+plan_entitlement_usage and audit_log.
 Branch-scoped rows carry `branch_id`; appointments, boarding stays
 and service bookings export the branch of their room, kennel or
 area. Importable entities: branches, owners, animals, staff, rooms,
@@ -2111,7 +2219,10 @@ would forge pay rates and the approval and export history behind a
 payroll file. Staff registrations, CPD records and requirements
 likewise export for the record only; recreating them would forge a
 professional credential and the learning history behind a
-compliance figure. A medicine's
+compliance figure. Health plans, enrolments, payments and
+entitlement usage likewise export for the record only; recreating
+them would forge a subscription, its payment history and the
+settlement behind a cancellation. A medicine's
 `preferred_supplier_id` exports for the record and is ignored on
 import; relink with `medicine set-supplier`. Import rows
 with unknown fields refuse; each row runs under a savepoint, failures
