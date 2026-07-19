@@ -101,6 +101,30 @@ def enrol(store: Store, clinic: dict[str, int], plan_id: int = 1, **overrides: o
     return enrol_in_health_plan(store, **actor_values(overrides, **values))  # type: ignore[arg-type]
 
 
+def use(store: Store, **overrides: object) -> Any:
+    values: dict[str, object] = {
+        "enrolment_id": 1,
+        "entitlement_type": "vaccination",
+        "used_on": "2026-06-15",
+    }
+    return record_entitlement_usage(store, **actor_values(overrides, **values))  # type: ignore[arg-type]
+
+
+def cancel(store: Store, **overrides: object) -> Any:
+    values: dict[str, object] = {
+        "enrolment_id": 1,
+        "reason": "moved away",
+        "settlement_note": "refund the variance",
+    }
+    return cancel_plan_enrolment(store, **actor_values(overrides, **values))  # type: ignore[arg-type]
+
+
+def move(store: Store, new_status: str, enrolment_id: int = 1) -> Any:
+    return change_plan_enrolment_status(
+        store, actor=ACTOR, enrolment_id=enrolment_id, new_status=new_status
+    )
+
+
 def test_plan_create_list_show_and_key_pin(store: Store, clinic: dict[str, int]) -> None:
     row = plan(store)
     assert set(row) == set(HealthPlan.__annotations__)
@@ -262,22 +286,16 @@ def test_deceased_animal_cannot_enrol(store: Store, clinic: dict[str, int]) -> N
 def test_pause_resume_and_entitlement_freeze(store: Store, clinic: dict[str, int]) -> None:
     plan(store)
     enrol(store, clinic)
-    paused = change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="paused")
+    paused = move(store, "paused")
     assert paused["status"] == "paused"
     with pytest.raises(InvalidStateError, match="already paused"):
-        change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="paused")
+        move(store, "paused")
     with pytest.raises(InvalidStateError, match="frozen"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="vaccination",
-            used_on="2026-06-15",
-        )
-    resumed = change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="active")
+        use(store)
+    resumed = move(store, "active")
     assert resumed["status"] == "active"
     with pytest.raises(ValidationError, match="status must be one of"):
-        change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="cancelled")
+        move(store, "cancelled")
 
 
 def test_cancel_settlement_variance(store: Store, clinic: dict[str, int]) -> None:
@@ -286,44 +304,16 @@ def test_cancel_settlement_variance(store: Store, clinic: dict[str, int]) -> Non
     payments = list_plan_payments(store, enrolment_id=1)
     for payment in payments[:3]:
         record_plan_payment(store, actor=ACTOR, payment_id=payment["id"], paid_on=payment["due_on"])
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="vaccination",
-        used_on="2026-06-15",
-        value="40.00",
-        linked_record_reference="vaccination:1",
-    )
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="health_check",
-        used_on="2026-07-15",
-        value="55.00",
-    )
+    use(store, value="40.00", linked_record_reference="vaccination:1")
+    use(store, entitlement_type="health_check", used_on="2026-07-15", value="55.00")
     with pytest.raises(ValidationError, match="cancel reason"):
-        cancel_plan_enrolment(
-            store, actor=ACTOR, enrolment_id=1, reason=" ", settlement_note="refund"
-        )
+        cancel(store, reason=" ", settlement_note="refund")
     with pytest.raises(ValidationError, match="settlement note"):
-        cancel_plan_enrolment(
-            store, actor=ACTOR, enrolment_id=1, reason="moved", settlement_note=""
-        )
+        cancel(store, reason="moved", settlement_note="")
     with pytest.raises(ValidationError, match="before the enrolment started"):
-        cancel_plan_enrolment(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            reason="moved",
-            settlement_note="refund",
-            cancelled_on="2026-05-01",
-        )
-    cancelled = cancel_plan_enrolment(
+        cancel(store, reason="moved", settlement_note="refund", cancelled_on="2026-05-01")
+    cancelled = cancel(
         store,
-        actor=ACTOR,
-        enrolment_id=1,
         reason="moved away",
         settlement_note="refund the 20.00 variance",
         cancelled_on="2026-08-20",
@@ -334,19 +324,11 @@ def test_cancel_settlement_variance(store: Store, clinic: dict[str, int]) -> Non
     assert cancelled["cancel_reason"] == "moved away"
     # Cancelled is final for every other move.
     with pytest.raises(InvalidStateError, match="cannot be cancelled"):
-        cancel_plan_enrolment(
-            store, actor=ACTOR, enrolment_id=1, reason="again", settlement_note="none"
-        )
+        cancel(store, reason="again", settlement_note="none")
     with pytest.raises(InvalidStateError, match="cannot be paused"):
-        change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="paused")
+        move(store, "paused")
     with pytest.raises(InvalidStateError, match="cannot consume"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="vaccination",
-            used_on="2026-08-21",
-        )
+        use(store, used_on="2026-08-21")
     # The animal may enrol again after a cancellation.
     enrol(store, clinic, started_on="2026-09-01")
 
@@ -357,24 +339,12 @@ def test_completed_enrolment_is_final(store: Store, clinic: dict[str, int]) -> N
     row = get_plan_enrolment(store, 1)
     assert row["status"] == "completed" and row["stored_status"] == "active"
     with pytest.raises(InvalidStateError, match="completed on 2025-03-31"):
-        change_plan_enrolment_status(store, actor=ACTOR, enrolment_id=1, new_status="paused")
+        move(store, "paused")
     with pytest.raises(InvalidStateError, match="before the cancellation date"):
-        cancel_plan_enrolment(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            reason="late",
-            settlement_note="none",
-            cancelled_on="2025-06-01",
-        )
+        cancel(store, reason="late", settlement_note="none", cancelled_on="2025-06-01")
     # A backdated cancellation inside the term is an honest correction.
-    cancelled = cancel_plan_enrolment(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        reason="recorded late",
-        settlement_note="no refund due",
-        cancelled_on="2025-02-01",
+    cancelled = cancel(
+        store, reason="recorded late", settlement_note="no refund due", cancelled_on="2025-02-01"
     )
     assert cancelled["status"] == "cancelled"
 
@@ -410,47 +380,20 @@ def test_payments_pay_arrears_and_statuses(store: Store, clinic: dict[str, int])
     with pytest.raises(ValidationError, match="status must be one of"):
         list_plan_payments(store, status="bogus")
     # A cancelled enrolment's schedule is settled, not arrears.
-    cancel_plan_enrolment(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        reason="moved",
-        settlement_note="write off",
-        cancelled_on="2026-09-15",
-    )
+    cancel(store, reason="moved", settlement_note="write off", cancelled_on="2026-09-15")
     assert plan_arrears(store, as_of="2026-09-15") == []
 
 
 def test_entitlement_counts_per_term_year(store: Store, clinic: dict[str, int]) -> None:
     plan(store, term_months=24, vaccinations_included=1)
     enrol(store, clinic, started_on="2025-06-01")
-    first = record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="vaccination",
-        used_on="2025-07-01",
-        value="40.00",
-    )
+    first = use(store, used_on="2025-07-01", value="40.00")
     assert set(first) == set(EntitlementUsage.__annotations__)
     assert get_entitlement_usage(store, first["id"])["value"] == "40.00"
     with pytest.raises(InvalidStateError, match="used all 1 vaccination"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="vaccination",
-            used_on="2026-05-31",
-        )
+        use(store, used_on="2026-05-31")
     # The second term year renews the allowance.
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="vaccination",
-        used_on="2026-06-01",
-        value="40.00",
-    )
+    use(store, used_on="2026-06-01", value="40.00")
     balance = entitlement_balance(store, enrolment_id=1, as_of="2026-06-15")
     assert set(balance[0]) == set(EntitlementBalance.__annotations__)
     vaccination = balance[0]
@@ -471,42 +414,17 @@ def test_entitlement_guards(store: Store, clinic: dict[str, int]) -> None:
     plan(store, parasite_treatments_included=0)
     enrol(store, clinic)
     with pytest.raises(InvalidStateError, match="includes no parasite_treatment"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="parasite_treatment",
-            used_on="2026-06-15",
-        )
+        use(store, entitlement_type="parasite_treatment", used_on="2026-06-15")
     with pytest.raises(ValidationError, match="inside the enrolment term"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="vaccination",
-            used_on="2026-05-01",
-        )
+        use(store, used_on="2026-05-01")
     # After the term end is refused too, on an enrolment whose
     # term has already finished.
     other = create_second_animal(store, clinic)
     enrol(store, clinic, animal_id=other["id"], started_on="2025-06-01")
     with pytest.raises(ValidationError, match="inside the enrolment term"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=2,
-            entitlement_type="vaccination",
-            used_on="2026-06-15",
-        )
+        use(store, enrolment_id=2)
     with pytest.raises(ValidationError, match="must not be negative"):
-        record_entitlement_usage(
-            store,
-            actor=ACTOR,
-            enrolment_id=1,
-            entitlement_type="vaccination",
-            used_on="2026-06-15",
-            value="-1.00",
-        )
+        use(store, value="-1.00")
     with pytest.raises(NotFoundError, match="entitlement usage 99"):
         get_entitlement_usage(store, 99)
     # Balance outside the term clamps to the nearest term year.
@@ -519,16 +437,8 @@ def test_summaries_zero_rows_and_money(store: Store, clinic: dict[str, int]) -> 
     plan(store, code="EMPTY", name="Nobody bought this", term_months=6)
     create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
     enrol(store, clinic)
-    payments = list_plan_payments(store, enrolment_id=1)
-    record_plan_payment(store, actor=ACTOR, payment_id=payments[0]["id"], paid_on="2026-06-01")
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="health_check",
-        used_on="2026-06-15",
-        value="55.00",
-    )
+    record_plan_payment(store, actor=ACTOR, payment_id=1, paid_on="2026-06-01")
+    use(store, entitlement_type="health_check", used_on="2026-06-15", value="55.00")
     summary = health_plan_summary(store, as_of="2026-09-15")
     assert [row["plan_code"] for row in summary] == ["EMPTY", "WELL12"]
     assert set(summary[0]) == set(HealthPlanSummary.__annotations__)
@@ -594,14 +504,7 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
     )
     assert len(findings) == 1 and "WELL12" in str(findings[0]["detail"])
     # Overuse cannot be recorded through the domain; write it raw.
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="vaccination",
-        used_on="2026-03-15",
-        value="40.00",
-    )
+    use(store, used_on="2026-03-15", value="40.00")
     assert quality_findings(store, "health_plan_entitlement_overuse") == []
     raw_sql(
         store,
@@ -625,14 +528,7 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
         store, "health_plan_deceased_enrolled", as_of="2026-06-01T12:00:00Z"
     )
     assert len(findings) == 1 and "deceased" in str(findings[0]["detail"])
-    cancel_plan_enrolment(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        reason="animal died",
-        settlement_note="refund balance",
-        cancelled_on="2026-05-21",
-    )
+    cancel(store, reason="animal died", settlement_note="refund balance", cancelled_on="2026-05-21")
     assert (
         quality_findings(store, "health_plan_deceased_enrolled", as_of="2026-06-01T12:00:00Z") == []
     )
@@ -659,16 +555,12 @@ def test_strict_mode_permissions(store: Store, clinic: dict[str, int]) -> None:
 
 def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
+    add_plan = ("health-plan", "add", "--code", "WELL12", "--name", "Wellness 12")
     created = ok_json_as(
         db,
         "manager",
         capsys,
-        "health-plan",
-        "add",
-        "--code",
-        "WELL12",
-        "--name",
-        "Wellness 12",
+        *add_plan,
         "--monthly-price",
         "25.00",
         "--term-months",
@@ -683,19 +575,8 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         "10",
     )
     assert isinstance(created, dict) and created["code"] == "WELL12"
-    enrolled = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
-        "plan-enrolment",
-        "add",
-        "--animal-id",
-        "1",
-        "--plan-id",
-        "1",
-        "--started-on",
-        "2026-06-01",
-    )
+    enrol_argv = ("plan-enrolment", "add", "--animal-id", "1", "--plan-id", "1")
+    enrolled = ok_json_as(db, ACTOR, capsys, *enrol_argv, "--started-on", "2026-06-01")
     assert isinstance(enrolled, dict) and enrolled["ends_on"] == "2027-05-31"
     ok_json_as(db, "cashier", capsys, "plan-payment", "pay", "1", "--paid-on", "2026-06-01")
     ok_json_as(
@@ -719,19 +600,7 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     balance = ok_json_as(db, ACTOR, capsys, "plan-enrolment", "entitlements", "1")
     assert isinstance(balance, list) and balance[0]["remaining"] == 1
     # Exit codes: conflict is 1, unusable input is 2.
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "plan-enrolment",
-        "add",
-        "--animal-id",
-        "1",
-        "--plan-id",
-        "1",
-        "--started-on",
-        "2026-07-01",
-    )
+    code, err = err_cli_as(db, ACTOR, capsys, *enrol_argv, "--started-on", "2026-07-01")
     assert code == 1 and "conflict" in err
     code, err = err_cli_as(
         db,
@@ -760,14 +629,7 @@ def test_export_health_and_migration_42(
 ) -> None:
     plan(store)
     enrol(store, clinic)
-    record_entitlement_usage(
-        store,
-        actor=ACTOR,
-        enrolment_id=1,
-        entitlement_type="vaccination",
-        used_on="2026-06-15",
-        value="40.00",
-    )
+    use(store, value="40.00")
     assert store.schema_version == 42
     health = health_report(store)
     assert health["status"] == "ok"
@@ -776,7 +638,7 @@ def test_export_health_and_migration_42(
     assert health["counts"]["plan_payments"] == 12
     assert health["counts"]["plan_entitlement_usage"] == 1
     for entity in ("health_plans", "plan_enrolments", "plan_entitlement_usage"):
-        assert_export_only(store, tmp_path, (entity,))
+        assert_export_only(store, tmp_path, (entity))
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 41))
     with Store(path) as upgraded:
