@@ -76,6 +76,8 @@ from vetora.results_health_plans import (
     RenewalDueEnrolment,
 )
 from vetora.store import Store
+from vetora.transfer import export_entity
+from vetora.transfer_import import import_entity
 
 
 def plan(store: Store, **overrides: object) -> dict[str, Any]:
@@ -637,8 +639,22 @@ def test_export_health_and_migration_42(
     assert health["counts"]["plan_enrolments"] == 1
     assert health["counts"]["plan_payments"] == 12
     assert health["counts"]["plan_entitlement_usage"] == 1
-    for entity in ("health_plans", "plan_enrolments", "plan_entitlement_usage"):
-        assert_export_only(store, tmp_path, (entity))
+    assert_export_only(
+        store, tmp_path, ("health_plans", "plan_enrolments", "plan_entitlement_usage")
+    )
+    payments_out = tmp_path / "plan_payments.json"
+    exported = export_entity(
+        store, entity="plan_payments", export_format="json", out_path=str(payments_out)
+    )
+    assert exported["rows"] == 12
+    with pytest.raises(ValidationError, match="not importable"):
+        import_entity(
+            store,
+            actor=ACTOR,
+            entity="plan_payments",
+            import_format="json",
+            in_path=str(payments_out),
+        )
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 41))
     with Store(path) as upgraded:
