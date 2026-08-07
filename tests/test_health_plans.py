@@ -219,6 +219,7 @@ def test_enrolment_schedule_snapshot_and_key_pin(store: Store, clinic: dict[str,
     assert get_plan_enrolment(store, 1)["payment_method_note"] == "card on file"
     assert [e["id"] for e in list_plan_enrolments(store, animal_id=clinic["animal_id"])] == [1]
     assert [e["id"] for e in list_plan_enrolments(store, status="active")] == [1]
+    assert [e["id"] for e in list_plan_enrolments(store, plan_id=1, branch="MAIN")] == [1]
     assert list_plan_enrolments(store, status="cancelled") == []
     with pytest.raises(ValidationError, match="status must be one of"):
         list_plan_enrolments(store, status="bogus")
@@ -427,6 +428,8 @@ def test_entitlement_guards(store: Store, clinic: dict[str, int]) -> None:
         use(store, enrolment_id=2)
     with pytest.raises(ValidationError, match="must not be negative"):
         use(store, value="-1.00")
+    with pytest.raises(ValidationError, match="at most 100000"):
+        use(store, value="100000.01")
     with pytest.raises(NotFoundError, match="entitlement usage 99"):
         get_entitlement_usage(store, 99)
     # Balance outside the term clamps to the nearest term year.
