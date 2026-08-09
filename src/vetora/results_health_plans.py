@@ -166,10 +166,14 @@ def health_plan_from_row(row: sqlite3.Row) -> HealthPlan:
 
 
 def plan_enrolment_from_row(row: sqlite3.Row) -> PlanEnrolment:
+    result = dict(row)
+    result["settlement_variance_cents"] = int(result["paid_to_date_cents"]) - int(
+        result["value_used_cents"]
+    )
     return cast(
         PlanEnrolment,
         _money(
-            row,
+            cast(sqlite3.Row, result),
             "monthly_price_cents",
             "payments_total_cents",
             "paid_to_date_cents",

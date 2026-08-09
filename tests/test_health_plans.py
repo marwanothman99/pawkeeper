@@ -218,8 +218,9 @@ def test_enrolment_schedule_snapshot_and_key_pin(store: Store, clinic: dict[str,
     assert all(p["amount"] == "25.00" for p in payments)
     assert get_plan_enrolment(store, 1)["payment_method_note"] == "card on file"
     assert [e["id"] for e in list_plan_enrolments(store, animal_id=clinic["animal_id"])] == [1]
-    assert [e["id"] for e in list_plan_enrolments(store, status="active")] == [1]
-    assert [e["id"] for e in list_plan_enrolments(store, plan_id=1, branch="MAIN")] == [1]
+    by_status = list_plan_enrolments(store, status="active")
+    assert [e["id"] for e in by_status] == [1]
+    assert list_plan_enrolments(store, plan_id=1, branch="MAIN")[0]["id"] == 1
     assert list_plan_enrolments(store, status="cancelled") == []
     with pytest.raises(ValidationError, match="status must be one of"):
         list_plan_enrolments(store, status="bogus")

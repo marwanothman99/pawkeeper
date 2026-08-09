@@ -45,7 +45,8 @@ OPEN_STATUSES = ("active", "paused")
 
 # Presented status derives completed from the term end; the stored
 # status rides beside it. Money aggregates are subqueries over the
-# schedule and usage rows, so they cannot drift from either.
+# schedule and usage rows, so they cannot drift from either; the
+# settlement variance is derived from them in the converter.
 ENROLMENT_SELECT = (
     "SELECT e.id, e.animal_id, a.name AS animal_name, a.owner_id,"
     " o.full_name AS owner_name, e.plan_id, p.code AS plan_code,"
@@ -65,11 +66,6 @@ ENROLMENT_SELECT = (
     " AS outstanding_cents,"
     " COALESCE((SELECT SUM(value_cents) FROM plan_entitlement_usage"
     "           WHERE enrolment_id = e.id), 0) AS value_used_cents,"
-    " COALESCE((SELECT SUM(amount_cents) FROM plan_payments"
-    "           WHERE enrolment_id = e.id AND paid_on IS NOT NULL), 0)"
-    " - COALESCE((SELECT SUM(value_cents) FROM plan_entitlement_usage"
-    "             WHERE enrolment_id = e.id), 0)"
-    " AS settlement_variance_cents,"
     " e.created_by, e.created_at"
     " FROM plan_enrolments e JOIN animals a ON a.id = e.animal_id"
     " JOIN owners o ON o.id = a.owner_id"
