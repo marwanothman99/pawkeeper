@@ -103,6 +103,11 @@ def enrol(store: Store, clinic: dict[str, int], plan_id: int = 1, **overrides: o
     return enrol_in_health_plan(store, **actor_values(overrides, **values))  # type: ignore[arg-type]
 
 
+def enrolled(store: Store, clinic: dict[str, int], **overrides: object) -> Any:
+    plan(store)
+    return enrol(store, clinic, **overrides)
+
+
 def use(store: Store, **overrides: object) -> Any:
     values: dict[str, object] = {
         "enrolment_id": 1,
@@ -288,8 +293,7 @@ def test_deceased_animal_cannot_enrol(store: Store, clinic: dict[str, int]) -> N
 
 
 def test_pause_resume_and_entitlement_freeze(store: Store, clinic: dict[str, int]) -> None:
-    plan(store)
-    enrol(store, clinic)
+    enrolled(store, clinic)
     paused = move(store, "paused")
     assert paused["status"] == "paused"
     with pytest.raises(InvalidStateError, match="already paused"):
@@ -303,8 +307,7 @@ def test_pause_resume_and_entitlement_freeze(store: Store, clinic: dict[str, int
 
 
 def test_cancel_settlement_variance(store: Store, clinic: dict[str, int]) -> None:
-    plan(store)
-    enrol(store, clinic)
+    enrolled(store, clinic)
     payments = list_plan_payments(store, enrolment_id=1)
     for payment in payments[:3]:
         record_plan_payment(store, actor=ACTOR, payment_id=payment["id"], paid_on=payment["due_on"])
@@ -354,8 +357,7 @@ def test_completed_enrolment_is_final(store: Store, clinic: dict[str, int]) -> N
 
 
 def test_payments_pay_arrears_and_statuses(store: Store, clinic: dict[str, int]) -> None:
-    plan(store)
-    enrol(store, clinic)
+    enrolled(store, clinic)
     payments = list_plan_payments(store, enrolment_id=1)
     paid = record_plan_payment(
         store,
@@ -633,8 +635,7 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
 def test_export_health_and_migration_42(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:
-    plan(store)
-    enrol(store, clinic)
+    enrolled(store, clinic)
     use(store, value="40.00")
     assert store.schema_version == 42
     health = health_report(store)
@@ -688,8 +689,7 @@ def test_export_health_and_migration_42(
 
 
 def test_audit_trail(store: Store, clinic: dict[str, int]) -> None:
-    plan(store)
-    enrol(store, clinic)
+    enrolled(store, clinic)
     record_plan_payment(store, actor="till", payment_id=1, paid_on="2026-06-01")
     rows = store.connection.execute(
         "SELECT actor, action, entity FROM audit_log"
