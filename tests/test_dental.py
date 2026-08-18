@@ -451,7 +451,7 @@ def test_migration_27_upgrades_a_schema_26_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 26)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 41
+        assert upgraded.schema_version == 42
         assert {"dental_charts", "dental_treatments", "tooth_findings"} <= table_names(upgraded)
         owner = upgraded.connection.execute("SELECT full_name FROM owners WHERE id = 1").fetchone()
         assert owner[0] == "Ada"

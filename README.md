@@ -1622,6 +1622,46 @@ vetora --db clinic.db cpd shortfall --year 2026
 vetora --db clinic.db cpd category-summary --year 2026
 ```
 
+## Pet health plans
+
+A health plan is a subscription wellness product: a monthly price
+for a term of whole months, including counted vaccinations, health
+checks and parasite treatments per term year plus a dental
+discount. Plans belong to one branch or sell network-wide.
+Enrolling an animal generates its whole monthly payment schedule
+in one transaction; one open enrolment per animal, entitlement use
+cannot exceed the included counts, pausing freezes entitlement
+use, and cancelling records the reason and settlement beside the
+paid-to-date versus value-used variance. `arrears`,
+`renewal-due`, the per-plan and per-branch summaries (zero rows
+included) and due-versus-collected `revenue` are the reports a
+subscription book is run from.
+
+```bash
+vetora --db clinic.db --actor manager health-plan add \
+  --code WELL12 --name "Wellness 12" --monthly-price 25.00 \
+  --term-months 12 --vaccinations 2 --health-checks 2 \
+  --parasite-treatments 4 --dental-discount-percent 10
+vetora --db clinic.db --actor reception plan-enrolment add \
+  --animal-id 1 --plan-id 1 --started-on 2026-06-01 \
+  --payment-method-note "card on file"
+vetora --db clinic.db --actor cashier plan-payment pay 1 \
+  --paid-on 2026-06-01 --method card
+vetora --db clinic.db --actor reception plan-enrolment use 1 \
+  --type vaccination --used-on 2026-06-15 --value 40.00 \
+  --linked-record-reference vaccination:1
+vetora --db clinic.db plan-enrolment entitlements 1
+vetora --db clinic.db plan-enrolment arrears --as-of 2026-09-15
+vetora --db clinic.db plan-enrolment renewal-due \
+  --within-days 30 --as-of 2027-05-15
+vetora --db clinic.db health-plan summary --as-of 2026-09-15
+vetora --db clinic.db plan-enrolment branch-summary \
+  --as-of 2026-09-15
+vetora --db clinic.db plan-enrolment revenue \
+  --from 2026-01-01 --to 2026-12-31
+```
+
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

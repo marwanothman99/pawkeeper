@@ -11,10 +11,10 @@ nothing, so a denied claim frees its deductible and limit again.
 
 from __future__ import annotations
 
-import calendar
 from datetime import date
 
-from vetora.results_insurance import Policy
+from vetora.calendar_dates import anniversary_window
+from vetora.results_insurance import ClaimEligibility, Policy
 from vetora.store import Store
 from vetora.validation import parse_date
 
@@ -22,16 +22,8 @@ from vetora.validation import parse_date
 def _policy_year(policy: Policy, incident: date) -> tuple[str, str]:
     """The policy-year window [start, end) containing the incident."""
     start = parse_date(policy["starts_on"], field="starts on")
-
-    def anniversary(years: int) -> date:
-        year = start.year + years
-        day = min(start.day, calendar.monthrange(year, start.month)[1])
-        return date(year, start.month, day)
-
-    offset = incident.year - start.year
-    if incident < anniversary(offset):
-        offset -= 1
-    return anniversary(offset).isoformat(), anniversary(offset + 1).isoformat()
+    window_start, window_end = anniversary_window(start, incident)
+    return window_start.isoformat(), window_end.isoformat()
 
 
 def recompute_eligibility(
@@ -41,7 +33,7 @@ def recompute_eligibility(
     claim_id: int | None,
     incident_on: str,
     claimable_cents: int,
-) -> dict[str, int]:
+) -> ClaimEligibility:
     window_start, window_end = _policy_year(policy, parse_date(incident_on, field="incident on"))
     prior = store.connection.execute(
         "SELECT COALESCE(SUM(deductible_applied_cents), 0) AS deductible_used,"

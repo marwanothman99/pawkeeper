@@ -42,6 +42,15 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("registration", "status"): ("manager",),
     ("registration", "renew"): ("manager",),
     ("cpd", "requirement-set"): ("manager",),
+    # Health plans are priced products: putting one on sale,
+    # retiring it and cancelling a subscription with its
+    # settlement are manager acts; taking an instalment is
+    # cashier work, like invoice payment.
+    ("health-plan", "add"): ("manager",),
+    ("health-plan", "deactivate"): ("manager",),
+    ("health-plan", "activate"): ("manager",),
+    ("plan-enrolment", "cancel"): ("manager",),
+    ("plan-payment", "pay"): ("cashier", "manager"),
     ("room", "add"): ("manager",),
     ("service-area", "add"): ("manager",),
     ("package", "add"): ("manager",),
@@ -259,6 +268,7 @@ ANY_ACTOR = pairs(
         ),
         "claim": ("create", "document", "submit"),
         "cpd": ("record",),
+        "plan-enrolment": ("add", "pause", "resume", "use"),
         "surgery": (
             "schedule",
             "checklist",

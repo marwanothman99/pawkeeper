@@ -5,6 +5,51 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-22
+
+### Added
+
+- Pet health plans (schema 42): subscription wellness products
+  priced monthly in integer cents for a term of whole months,
+  belonging to one branch or sold network-wide, including counted
+  vaccinations, health checks and parasite treatments per term
+  year plus a dental discount percent. Plans are retired and
+  replaced rather than edited, so enrolments already sold keep
+  their terms.
+- Plan enrolments: one open enrolment per animal (an ended term
+  is swept to completed, audited, at re-enrolment; a deceased
+  animal cannot enrol), the monthly price snapshotted and the
+  whole monthly payment schedule generated in the enrolment
+  transaction with due dates anchored on the start day. Presented
+  status derives completed from the term end; pausing freezes
+  entitlement use; cancelling requires the reason and settlement
+  note beside the derived paid-to-date, value-used and variance
+  figures.
+- Instalment payments with derived scheduled/due/overdue/paid
+  status, an arrears list with days overdue, entitlement usage
+  that cannot exceed the included counts per term year, and
+  entitlement balances per enrolment.
+- Renewal-due lists including the already-ended backlog,
+  per-plan and per-branch enrolment summaries with zero rows, and
+  due-versus-collected revenue per branch over a period.
+- Quality checks for instalments unpaid more than 30 days,
+  entitlement overuse beyond the included count (an impossible
+  state through the domain, probed with the entitlement module's
+  own term-year arithmetic), and open enrolments for deceased
+  animals awaiting explicit cancellation.
+- Strict-mode classification for the new commands (plans and
+  cancellation are manager work, taking an instalment is cashier
+  work, enrolling and consuming entitlements are open to any
+  registered actor), export-only transfer entities and health
+  counts for the new tables.
+
+### Changed
+
+- Month arithmetic is shared: insurance policy years and health
+  plan schedules both use the new `calendar_dates` helpers
+  (anchor-based month addition with day clamping and anniversary
+  windows), and claim eligibility figures are a typed result.
+
 ## [0.47.0] - 2026-12-22
 
 ### Added

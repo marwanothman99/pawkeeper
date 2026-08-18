@@ -66,6 +66,16 @@ class PolicyUsage(TypedDict):
     deductible_applied_cents: int
 
 
+class ClaimEligibility(TypedDict):
+    """The eligible-amount figures one claim computation derives."""
+
+    deductible_applied_cents: int
+    excess_applied_cents: int
+    eligible_cents: int
+    deductible_remaining_cents: int
+    limit_remaining_cents: int
+
+
 class PolicyDetail(TypedDict):
     policy: Policy
     exclusions: list[PolicyExclusion]

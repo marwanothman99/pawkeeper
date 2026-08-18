@@ -249,6 +249,20 @@ CLINICAL_ENTITY_QUERIES: dict[str, str] = {
     "cpd_requirements": "SELECT id, role, year, target_hours_tenths,"
     " created_by, created_at, updated_by, updated_at"
     " FROM cpd_requirements ORDER BY id",
+    "health_plans": "SELECT id, branch_id, code, name, monthly_price_cents,"
+    " term_months, vaccinations_included, health_checks_included,"
+    " parasite_treatments_included, dental_discount_percent, active,"
+    " created_by, created_at FROM health_plans ORDER BY id",
+    "plan_enrolments": "SELECT id, animal_id, plan_id, branch_id, started_on,"
+    " ends_on, monthly_price_cents, status, payment_method_note,"
+    " cancel_reason, settlement_note, cancelled_on, created_by, created_at"
+    " FROM plan_enrolments ORDER BY id",
+    "plan_payments": "SELECT id, enrolment_id, sequence, due_on, amount_cents,"
+    " paid_on, payment_method, reference, recorded_by, created_at"
+    " FROM plan_payments ORDER BY id",
+    "plan_entitlement_usage": "SELECT id, enrolment_id, entitlement_type,"
+    " used_on, linked_record_reference, value_cents, created_by, created_at"
+    " FROM plan_entitlement_usage ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

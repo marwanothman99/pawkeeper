@@ -30,7 +30,7 @@ def test_export_snapshot_health_and_summary_include_insurance(
     assert rows["insurers"] == rows["policies"] == rows["claims"] == 1
     assert rows["claim_lines"] == 1 and rows["policy_exclusions"] == 2
     health = health_report(store)
-    assert health["status"] == "ok" and health["schema_version"] == 41
+    assert health["status"] == "ok" and health["schema_version"] == 42
     assert health["counts"]["claims"] == 1 and health["counts"]["policies"] == 1
     summary = operations_summary(store, on_date="2026-12-15")
     assert summary["insurance_open_claims"] == 1
@@ -58,7 +58,7 @@ def test_upgrade_from_schema_16_preserves_payments_and_reminders(tmp_path: Path)
     stamp = "2026-01-01T00:00:00Z"
     seed_legacy_invoice_reminder(connection, stamp, with_payment=True)
     with Store(path) as store:
-        assert store.schema_version == 41
+        assert store.schema_version == 42
         payment = store.connection.execute(
             "SELECT amount_cents, method, reference FROM payments WHERE id = 1"
         ).fetchone()
