@@ -17,6 +17,7 @@ from typing import Any
 
 from vetora.branches import branch_filter_id
 from vetora.common import fetch_limited, fetch_results
+from vetora.common_summaries import fetch_branch_summary
 from vetora.errors import ValidationError
 from vetora.health_plan_enrolments import ENROLMENT_SELECT
 from vetora.results_health_plans import (
@@ -102,17 +103,14 @@ def health_plan_summary(
 def branch_plan_summary(store: Store, *, as_of: str | None = None) -> list[BranchPlanSummary]:
     """Every branch's health plan enrolments and money, zeroes included."""
     today = parse_as_of(as_of)
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        _ENROLMENT_AGG  # noqa: S608 - closed literal fragments
-        + " SELECT br.id AS branch_id, br.code AS branch_code,"
-        + _COUNTS
-        + " FROM branches br"
+        _COUNTS,
         " LEFT JOIN plan_enrolments e ON e.branch_id = br.id"
-        " LEFT JOIN enrolment_agg agg ON agg.enrolment_id = e.id"
-        " GROUP BY br.id ORDER BY br.code, br.id",
+        " LEFT JOIN enrolment_agg agg ON agg.enrolment_id = e.id",
         {"today": today.isoformat()},
-        convert=branch_plan_summary_from_row,
+        branch_plan_summary_from_row,
+        prefix=_ENROLMENT_AGG,
     )
 
 

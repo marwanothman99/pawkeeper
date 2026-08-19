@@ -27,6 +27,9 @@ def fetch_branch_summary(
     join: str,
     params: dict[str, Any],
     convert: Callable[[sqlite3.Row], _Result],
+    *,
+    prefix: str = "",
+    where: str = "",
 ) -> list[_Result]:
     """A per-branch summary with zeroes included, in one place.
 
@@ -34,15 +37,20 @@ def fetch_branch_summary(
     zero and the grouping/ordering every branch summary repeated;
     ``counts`` and ``join`` are closed literals from the caller,
     with period bounds in the join's ON clause so a branch with no
-    matching rows still reads as zero.
+    matching rows still reads as zero. ``prefix`` carries a CTE
+    pre-aggregation (so a summary joining two child tables cannot
+    multiply its figures) and ``where`` a branch filter, for the
+    summaries that used to hand-roll this head around them.
     """
     return fetch_results(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
+        prefix  # noqa: S608 - closed literal fragments from the caller
+        + " SELECT br.id AS branch_id, br.code AS branch_code,"
         + counts
         + " FROM branches br"
         + join
-        + " GROUP BY br.id ORDER BY br.code",
+        + where
+        + " GROUP BY br.id ORDER BY br.code, br.id",
         params,
         convert=convert,
     )
