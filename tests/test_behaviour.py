@@ -585,7 +585,7 @@ def test_migration_32_upgrades_a_schema_31_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 31)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 42
+        assert upgraded.schema_version == 43
         behaviour_tables = set(
             "behaviour_assessments training_plans training_sessions" " behaviour_incidents".split()
         )
