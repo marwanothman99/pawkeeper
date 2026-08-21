@@ -1,0 +1,257 @@
+"""Typed complaint, feedback and incident shapes; see ``vetora.results``.
+
+A complaint carries its client's total complaint count and the
+derived ``repeat_client`` flag beside it, so the work queue names
+the clients who keep having to complain without a second query.
+Money (the goodwill gesture) rides as integer cents plus the
+formatted twin, ``None`` until closing agrees one. Feedback
+summaries carry the SQL-derived NPS (promoters minus detractors
+as a percentage of scored surveys, ``None`` when none scored) and
+the rating average rounded to two places, ``None`` for a branch
+or source with no surveys yet - zero rows, never missing rows.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import TypedDict, cast
+
+from vetora.common import row_converter
+from vetora.money import format_cents
+from vetora.results import AuditedResult, BranchResult, DaysOverdueResult
+
+# A client at or above this many complaints, ever, is flagged on
+# every complaint of theirs and named by the repeat-clients report.
+REPEAT_COMPLAINT_THRESHOLD = 3
+
+
+class Complaint(AuditedResult, BranchResult):
+    id: int
+    owner_id: int
+    owner_name: str
+    animal_id: int | None
+    animal_name: str | None
+    received_at: str
+    channel: str
+    category: str
+    severity: str
+    description: str
+    status: str
+    assigned_to: int | None
+    assigned_name: str | None
+    acknowledgement_due_at: str
+    acknowledged_at: str | None
+    response_due_at: str
+    responded_at: str | None
+    escalated_at: str | None
+    resolution: str | None
+    goodwill_cents: int | None
+    goodwill: str | None
+    owner_complaint_count: int
+    repeat_client: bool
+
+
+class OverdueComplaint(Complaint, DaysOverdueResult):
+    """A complaint past its acknowledgement or response due date."""
+
+
+class EscalatedComplaint(Complaint):
+    """An escalated complaint and how long it has sat escalated."""
+
+    days_escalated: int
+
+
+class RepeatComplaintClient(TypedDict):
+    owner_id: int
+    owner_name: str
+    complaints: int
+    open_complaints: int
+    escalated_complaints: int
+    latest_received_at: str
+
+
+class BranchComplaintSummary(BranchResult):
+    complaints: int
+    open_complaints: int
+    received: int
+    acknowledged: int
+    investigating: int
+    responded: int
+    escalated: int
+    closed: int
+    acknowledgement_overdue: int
+    response_overdue: int
+    goodwill_cents: int
+    goodwill: str
+
+
+class CategoryComplaintSummary(TypedDict):
+    category: str
+    complaints: int
+    open_complaints: int
+    escalated: int
+    closed: int
+    goodwill_cents: int
+    goodwill: str
+
+
+class FeedbackSurvey(AuditedResult, BranchResult):
+    id: int
+    owner_id: int
+    owner_name: str
+    animal_id: int | None
+    animal_name: str | None
+    visit_reference: str | None
+    rating: int
+    nps_score: int | None
+    comment: str | None
+    submitted_at: str
+    source: str
+
+
+class _FeedbackCounts(TypedDict):
+    surveys: int
+    average_rating: float | None
+    promoters: int
+    passives: int
+    detractors: int
+    nps_responses: int
+    nps: int | None
+
+
+class BranchFeedbackSummary(_FeedbackCounts, BranchResult):
+    pass
+
+
+class SourceFeedbackSummary(_FeedbackCounts):
+    source: str
+
+
+class IncidentReport(AuditedResult, BranchResult):
+    id: int
+    reported_by: int
+    reporter_name: str
+    occurred_at: str
+    incident_type: str
+    harm_level: str
+    animal_id: int | None
+    animal_name: str | None
+    description: str
+    contributing_factors: str | None
+    status: str
+    reviewer_id: int | None
+    reviewer_name: str | None
+    reviewed_at: str | None
+    review_notes: str | None
+    open_actions: int
+
+
+class UnreviewedIncident(IncidentReport):
+    """An open incident and how long it has waited for review."""
+
+    days_open: int
+
+
+class IncidentAction(AuditedResult, BranchResult):
+    id: int
+    incident_id: int
+    incident_type: str
+    harm_level: str
+    action: str
+    owner_staff_id: int
+    owner_name: str
+    due_on: str
+    completed_on: str | None
+    status: str
+
+
+class OverdueIncidentAction(IncidentAction, DaysOverdueResult):
+    """An incomplete corrective action past its due date."""
+
+
+class HarmIncidentSummary(TypedDict):
+    harm_level: str
+    incidents: int
+    open_incidents: int
+    reviewed: int
+    actions_complete: int
+    branches: int
+
+
+class BranchIncidentSummary(BranchResult):
+    incidents: int
+    open_incidents: int
+    severe_or_death: int
+    unreviewed_over_7_days: int
+    overdue_actions: int
+
+
+def complaint_from_row(row: sqlite3.Row) -> Complaint:
+    result = dict(row)
+    cents = result["goodwill_cents"]
+    result["goodwill"] = format_cents(int(cents)) if cents is not None else None
+    result["repeat_client"] = int(result["owner_complaint_count"]) >= REPEAT_COMPLAINT_THRESHOLD
+    return cast(Complaint, result)
+
+
+def overdue_complaint_from_row(row: sqlite3.Row) -> OverdueComplaint:
+    return cast(OverdueComplaint, complaint_from_row(row))
+
+
+def escalated_complaint_from_row(row: sqlite3.Row) -> EscalatedComplaint:
+    return cast(EscalatedComplaint, complaint_from_row(row))
+
+
+repeat_client_from_row = row_converter(RepeatComplaintClient)
+
+
+def _goodwill(row: sqlite3.Row) -> dict[str, object]:
+    result: dict[str, object] = dict(row)
+    result["goodwill"] = format_cents(cast(int, result["goodwill_cents"]))
+    return result
+
+
+def branch_complaint_summary_from_row(row: sqlite3.Row) -> BranchComplaintSummary:
+    return cast(BranchComplaintSummary, _goodwill(row))
+
+
+def category_complaint_summary_from_row(row: sqlite3.Row) -> CategoryComplaintSummary:
+    return cast(CategoryComplaintSummary, _goodwill(row))
+
+
+feedback_survey_from_row = row_converter(FeedbackSurvey)
+
+
+def _feedback_counts(row: sqlite3.Row) -> dict[str, object]:
+    result: dict[str, object] = dict(row)
+    average = result["average_rating"]
+    result["average_rating"] = round(cast(float, average), 2) if average is not None else None
+    score = result["nps"]
+    result["nps"] = int(cast(float, score)) if score is not None else None
+    return result
+
+
+def branch_feedback_summary_from_row(row: sqlite3.Row) -> BranchFeedbackSummary:
+    return cast(BranchFeedbackSummary, _feedback_counts(row))
+
+
+def source_feedback_summary_from_row(row: sqlite3.Row) -> SourceFeedbackSummary:
+    return cast(SourceFeedbackSummary, _feedback_counts(row))
+
+
+incident_report_from_row = row_converter(IncidentReport)
+
+
+def unreviewed_incident_from_row(row: sqlite3.Row) -> UnreviewedIncident:
+    return cast(UnreviewedIncident, dict(row))
+
+
+incident_action_from_row = row_converter(IncidentAction)
+
+
+def overdue_action_from_row(row: sqlite3.Row) -> OverdueIncidentAction:
+    return cast(OverdueIncidentAction, dict(row))
+
+
+harm_summary_from_row = row_converter(HarmIncidentSummary)
+branch_incident_summary_from_row = row_converter(BranchIncidentSummary)

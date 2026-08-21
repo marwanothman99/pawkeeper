@@ -1,0 +1,228 @@
+"""Complaint ageing and summary reporting.
+
+The SLA lists judge due instants by calendar date at ``as_of``:
+a complaint received Monday morning is due its acknowledgement
+Wednesday morning, so it joins the overdue list on Thursday, with
+``days_overdue`` counting whole days past the due date. Summaries
+keep zero rows - a branch or category with no complaints still
+appears - and a period scopes the complaints counted by receipt.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from typing import TypeVar
+
+from vetora.branches import branch_filter_id
+from vetora.common import fetch_limited
+from vetora.common_summaries import (
+    count_columns,
+    dimension_rows,
+    fetch_branch_summary,
+    fetch_dimension_summary,
+)
+from vetora.complaints import CATEGORIES, COMPLAINT_HEAD, COMPLAINT_TAIL, STATUSES
+from vetora.results_complaints import (
+    REPEAT_COMPLAINT_THRESHOLD,
+    BranchComplaintSummary,
+    CategoryComplaintSummary,
+    EscalatedComplaint,
+    OverdueComplaint,
+    RepeatComplaintClient,
+    branch_complaint_summary_from_row,
+    category_complaint_summary_from_row,
+    escalated_complaint_from_row,
+    overdue_complaint_from_row,
+    repeat_client_from_row,
+)
+from vetora.store import Store
+from vetora.validation import optional_period_bounds, parse_as_of, require_bounded_int
+
+_Row = TypeVar("_Row")
+
+
+def _due_list(
+    store: Store,
+    *,
+    condition: str,
+    due_column: str,
+    alias: str,
+    convert: Callable[[sqlite3.Row], _Row],
+    as_of: str | None,
+    branch: str | int | None,
+    limit: int,
+) -> list[_Row]:
+    """One SLA ageing list: condition, due column and day count."""
+    today = parse_as_of(as_of, limit=limit)
+    return fetch_limited(
+        store,
+        COMPLAINT_HEAD + f", CAST(MAX(0, julianday(:today) - julianday(date(c.{due_column})))"
+        f" AS INTEGER) AS {alias}" + COMPLAINT_TAIL + f" WHERE {condition}"
+        " AND (:branch_id IS NULL OR c.branch_id = :branch_id)"
+        f" ORDER BY c.{due_column}, c.id",
+        {"today": today.isoformat(), "branch_id": branch_filter_id(store, branch)},
+        convert,
+        limit,
+    )
+
+
+def acknowledgement_overdue(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[OverdueComplaint]:
+    """Complaints still unacknowledged past the two-day SLA."""
+    return _due_list(
+        store,
+        condition="c.status = 'received'" " AND date(c.acknowledgement_due_at) < :today",
+        due_column="acknowledgement_due_at",
+        alias="days_overdue",
+        convert=overdue_complaint_from_row,
+        as_of=as_of,
+        branch=branch,
+        limit=limit,
+    )
+
+
+def response_overdue(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[OverdueComplaint]:
+    """Complaints with no substantive response past fourteen days."""
+    return _due_list(
+        store,
+        condition="c.status NOT IN ('responded', 'closed')" " AND date(c.response_due_at) < :today",
+        due_column="response_due_at",
+        alias="days_overdue",
+        convert=overdue_complaint_from_row,
+        as_of=as_of,
+        branch=branch,
+        limit=limit,
+    )
+
+
+def escalated_ageing(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[EscalatedComplaint]:
+    """Escalated complaints, longest-escalated first."""
+    return _due_list(
+        store,
+        condition="c.status = 'escalated'",
+        due_column="escalated_at",
+        alias="days_escalated",
+        convert=escalated_complaint_from_row,
+        as_of=as_of,
+        branch=branch,
+        limit=limit,
+    )
+
+
+def repeat_complaint_clients(
+    store: Store,
+    *,
+    min_count: int = REPEAT_COMPLAINT_THRESHOLD,
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    limit: int = 200,
+) -> list[RepeatComplaintClient]:
+    """Clients at or above ``min_count`` complaints, worst first."""
+    require_bounded_int(min_count, field="min count", minimum=1, maximum=1000)
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_limited(
+        store,
+        "SELECT o.id AS owner_id, o.full_name AS owner_name,"
+        " COUNT(c.id) AS complaints,"
+        " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
+        " COALESCE(SUM(c.status = 'escalated'), 0) AS escalated_complaints,"
+        " MAX(c.received_at) AS latest_received_at"
+        " FROM complaints c JOIN owners o ON o.id = c.owner_id"
+        " WHERE (:branch_id IS NULL OR c.branch_id = :branch_id)"
+        " AND (:start IS NULL OR c.received_at >= :start)"
+        " AND (:end IS NULL OR c.received_at < :end)"
+        " GROUP BY o.id HAVING COUNT(c.id) >= :min_count"
+        " ORDER BY complaints DESC, o.full_name, o.id",
+        {
+            "branch_id": branch_filter_id(store, branch),
+            "start": start,
+            "end": end,
+            "min_count": min_count,
+        },
+        repeat_client_from_row,
+        limit,
+    )
+
+
+def branch_complaint_summary(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[BranchComplaintSummary]:
+    """Every branch's complaints by status and SLA, zeroes included.
+
+    A period scopes the complaints counted (by receipt); the
+    overdue counts judge those complaints at ``as_of``.
+    """
+    today = parse_as_of(as_of)
+    start, end = optional_period_bounds(from_date, to_date)
+    counts = (
+        " COUNT(c.id) AS complaints,"
+        " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
+        + count_columns("c", "status", tuple((status, status) for status in STATUSES))
+        + " COALESCE(SUM(c.status = 'received'"
+        " AND date(c.acknowledgement_due_at) < :today), 0)"
+        " AS acknowledgement_overdue,"
+        " COALESCE(SUM(c.status NOT IN ('responded', 'closed')"
+        " AND date(c.response_due_at) < :today), 0) AS response_overdue,"
+        " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents"
+    )
+    return fetch_branch_summary(
+        store,
+        counts,
+        " LEFT JOIN complaints c ON c.branch_id = br.id"
+        " AND (:start IS NULL OR c.received_at >= :start)"
+        " AND (:end IS NULL OR c.received_at < :end)",
+        {"today": today.isoformat(), "start": start, "end": end},
+        branch_complaint_summary_from_row,
+    )
+
+
+def category_complaint_summary(
+    store: Store,
+    *,
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[CategoryComplaintSummary]:
+    """Complaints per category, zeroes included, in category order."""
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_dimension_summary(
+        store,
+        "SELECT d.category AS category,",
+        " COUNT(c.id) AS complaints,"
+        " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
+        " COALESCE(SUM(c.status = 'escalated'), 0) AS escalated,"
+        " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
+        " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents",
+        # Closed category tuple; values bind as parameters.
+        f" FROM ({dimension_rows(CATEGORIES, 'category')}) d"
+        " LEFT JOIN complaints c ON c.category = d.category"
+        " AND (:branch_id IS NULL OR c.branch_id = :branch_id)"
+        " AND (:start IS NULL OR c.received_at >= :start)"
+        " AND (:end IS NULL OR c.received_at < :end)",
+        " GROUP BY d.category ORDER BY d.ord",
+        {"branch_id": branch_filter_id(store, branch), "start": start, "end": end},
+        category_complaint_summary_from_row,
+    )
