@@ -263,6 +263,22 @@ CLINICAL_ENTITY_QUERIES: dict[str, str] = {
     "plan_entitlement_usage": "SELECT id, enrolment_id, entitlement_type,"
     " used_on, linked_record_reference, value_cents, created_by, created_at"
     " FROM plan_entitlement_usage ORDER BY id",
+    "complaints": "SELECT id, owner_id, animal_id, branch_id, received_at,"
+    " channel, category, severity, description, status, assigned_to,"
+    " acknowledgement_due_at, acknowledged_at, response_due_at,"
+    " responded_at, escalated_at, resolution, goodwill_cents,"
+    " created_by, created_at FROM complaints ORDER BY id",
+    "feedback_surveys": "SELECT id, owner_id, animal_id, branch_id,"
+    " visit_reference, rating, nps_score, comment, submitted_at, source,"
+    " created_by, created_at FROM feedback_surveys ORDER BY id",
+    "incident_reports": "SELECT id, branch_id, reported_by, occurred_at,"
+    " incident_type, harm_level, animal_id, description,"
+    " contributing_factors, status, reviewer_id, reviewed_at,"
+    " review_notes, created_by, created_at"
+    " FROM incident_reports ORDER BY id",
+    "incident_actions": "SELECT id, incident_id, action, owner_staff_id,"
+    " due_on, completed_on, created_by, created_at"
+    " FROM incident_actions ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }

@@ -53,7 +53,7 @@ RESPONSE_SLA_DAYS = 14
 MAX_GOODWILL_CENTS = 10_000_000
 
 TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "received": ("acknowledged", "investigating", "escalated"),
+    "received": ("acknowledged", "investigating", "responded", "escalated"),
     "acknowledged": ("investigating", "responded", "escalated"),
     "investigating": ("responded", "escalated"),
     "responded": ("closed", "escalated"),
