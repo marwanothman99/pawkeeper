@@ -67,64 +67,63 @@ def _due_list(
     )
 
 
-def acknowledgement_overdue(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    branch: str | int | None = None,
-    limit: int = 200,
-) -> list[OverdueComplaint]:
-    """Complaints still unacknowledged past the two-day SLA."""
-    return _due_list(
-        store,
-        condition="c.status = 'received'" " AND date(c.acknowledgement_due_at) < :today",
-        due_column="acknowledgement_due_at",
-        alias="days_overdue",
-        convert=overdue_complaint_from_row,
-        as_of=as_of,
-        branch=branch,
-        limit=limit,
-    )
+def _ageing_list(
+    condition: str,
+    due_column: str,
+    alias: str,
+    convert: Callable[[sqlite3.Row], _Row],
+    doc: str,
+) -> Callable[..., list[_Row]]:
+    """One named ageing list over ``_due_list``, signature and all.
+
+    The three lists differ only in condition, due column and the
+    day-count alias; the factory keeps their shared
+    ``(as_of, branch, limit)`` surface in one place.
+    """
+
+    def ageing(
+        store: Store,
+        *,
+        as_of: str | None = None,
+        branch: str | int | None = None,
+        limit: int = 200,
+    ) -> list[_Row]:
+        return _due_list(
+            store,
+            condition=condition,
+            due_column=due_column,
+            alias=alias,
+            convert=convert,
+            as_of=as_of,
+            branch=branch,
+            limit=limit,
+        )
+
+    ageing.__doc__ = doc
+    return ageing
 
 
-def response_overdue(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    branch: str | int | None = None,
-    limit: int = 200,
-) -> list[OverdueComplaint]:
-    """Complaints with no substantive response past fourteen days."""
-    return _due_list(
-        store,
-        condition="c.status NOT IN ('responded', 'closed')" " AND date(c.response_due_at) < :today",
-        due_column="response_due_at",
-        alias="days_overdue",
-        convert=overdue_complaint_from_row,
-        as_of=as_of,
-        branch=branch,
-        limit=limit,
-    )
-
-
-def escalated_ageing(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    branch: str | int | None = None,
-    limit: int = 200,
-) -> list[EscalatedComplaint]:
-    """Escalated complaints, longest-escalated first."""
-    return _due_list(
-        store,
-        condition="c.status = 'escalated'",
-        due_column="escalated_at",
-        alias="days_escalated",
-        convert=escalated_complaint_from_row,
-        as_of=as_of,
-        branch=branch,
-        limit=limit,
-    )
+acknowledgement_overdue: Callable[..., list[OverdueComplaint]] = _ageing_list(
+    "c.status = 'received' AND date(c.acknowledgement_due_at) < :today",
+    "acknowledgement_due_at",
+    "days_overdue",
+    overdue_complaint_from_row,
+    "Complaints still unacknowledged past the two-day SLA.",
+)
+response_overdue: Callable[..., list[OverdueComplaint]] = _ageing_list(
+    "c.status NOT IN ('responded', 'closed')" " AND date(c.response_due_at) < :today",
+    "response_due_at",
+    "days_overdue",
+    overdue_complaint_from_row,
+    "Complaints with no substantive response past fourteen days.",
+)
+escalated_ageing: Callable[..., list[EscalatedComplaint]] = _ageing_list(
+    "c.status = 'escalated'",
+    "escalated_at",
+    "days_escalated",
+    escalated_complaint_from_row,
+    "Escalated complaints, longest-escalated first.",
+)
 
 
 def repeat_complaint_clients(

@@ -162,42 +162,41 @@ def plan_revenue(
         raise ValidationError("to date must not be before from date")
     if (end - start).days + 1 > 366:
         raise ValidationError("reporting period must be at most 366 days")
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        "WITH due_agg AS ("
-        " SELECT e.branch_id, COUNT(*) AS payments_due,"
-        " SUM(pay.amount_cents) AS due_cents FROM plan_payments pay"
-        " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
-        " WHERE pay.due_on BETWEEN :from_date AND :to_date"
-        " GROUP BY e.branch_id),"
-        " collected_agg AS ("
-        " SELECT e.branch_id, COUNT(*) AS payments_collected,"
-        " SUM(pay.amount_cents) AS collected_cents FROM plan_payments pay"
-        " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
-        " WHERE pay.paid_on BETWEEN :from_date AND :to_date"
-        " GROUP BY e.branch_id),"
-        " started_agg AS ("
-        " SELECT branch_id, COUNT(*) AS enrolments_started"
-        " FROM plan_enrolments"
-        " WHERE started_on BETWEEN :from_date AND :to_date"
-        " GROUP BY branch_id)"
-        " SELECT br.id AS branch_id, br.code AS branch_code,"
         ' :from_date AS "from", :to_date AS "to",'
         " COALESCE(s.enrolments_started, 0) AS enrolments_started,"
         " COALESCE(d.payments_due, 0) AS payments_due,"
         " COALESCE(d.due_cents, 0) AS due_cents,"
         " COALESCE(c.payments_collected, 0) AS payments_collected,"
-        " COALESCE(c.collected_cents, 0) AS collected_cents"
-        " FROM branches br"
+        " COALESCE(c.collected_cents, 0) AS collected_cents",
         " LEFT JOIN due_agg d ON d.branch_id = br.id"
         " LEFT JOIN collected_agg c ON c.branch_id = br.id"
-        " LEFT JOIN started_agg s ON s.branch_id = br.id"
-        " WHERE (:branch_id IS NULL OR br.id = :branch_id)"
-        " ORDER BY br.code, br.id",
+        " LEFT JOIN started_agg s ON s.branch_id = br.id",
         {
             "from_date": start.isoformat(),
             "to_date": end.isoformat(),
             "branch_id": branch_filter_id(store, branch),
         },
-        convert=plan_revenue_from_row,
+        plan_revenue_from_row,
+        prefix=(
+            "WITH due_agg AS ("
+            " SELECT e.branch_id, COUNT(*) AS payments_due,"
+            " SUM(pay.amount_cents) AS due_cents FROM plan_payments pay"
+            " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
+            " WHERE pay.due_on BETWEEN :from_date AND :to_date"
+            " GROUP BY e.branch_id),"
+            " collected_agg AS ("
+            " SELECT e.branch_id, COUNT(*) AS payments_collected,"
+            " SUM(pay.amount_cents) AS collected_cents FROM plan_payments pay"
+            " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
+            " WHERE pay.paid_on BETWEEN :from_date AND :to_date"
+            " GROUP BY e.branch_id),"
+            " started_agg AS ("
+            " SELECT branch_id, COUNT(*) AS enrolments_started"
+            " FROM plan_enrolments"
+            " WHERE started_on BETWEEN :from_date AND :to_date"
+            " GROUP BY branch_id)"
+        ),
+        where=" WHERE (:branch_id IS NULL OR br.id = :branch_id)",
     )
