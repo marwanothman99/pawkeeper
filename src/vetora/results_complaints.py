@@ -14,7 +14,8 @@ or source with no surveys yet - zero rows, never missing rows.
 from __future__ import annotations
 
 import sqlite3
-from typing import TypedDict, cast
+from collections.abc import Callable
+from typing import Any, TypedDict, cast
 
 from vetora.common import row_converter
 from vetora.money import format_cents
@@ -25,12 +26,17 @@ from vetora.results import AuditedResult, BranchResult, DaysOverdueResult
 REPEAT_COMPLAINT_THRESHOLD = 3
 
 
-class Complaint(AuditedResult, BranchResult):
+class _ClientAnimalResult(AuditedResult, BranchResult):
+    """The client and optional animal a complaint or survey names."""
+
     id: int
     owner_id: int
     owner_name: str
     animal_id: int | None
     animal_name: str | None
+
+
+class Complaint(_ClientAnimalResult):
     received_at: str
     channel: str
     category: str
@@ -70,37 +76,33 @@ class RepeatComplaintClient(TypedDict):
     latest_received_at: str
 
 
-class BranchComplaintSummary(BranchResult):
+class _ComplaintCounts(TypedDict):
     complaints: int
     open_complaints: int
+    escalated: int
+    closed: int
+    goodwill_cents: int
+    goodwill: str
+
+
+class BranchComplaintSummary(_ComplaintCounts, BranchResult):
     received: int
     acknowledged: int
     investigating: int
     responded: int
-    escalated: int
-    closed: int
     acknowledgement_overdue: int
     response_overdue: int
-    goodwill_cents: int
-    goodwill: str
 
 
-class CategoryComplaintSummary(TypedDict):
+class CategoryComplaintSummary(_ComplaintCounts):
     category: str
-    complaints: int
-    open_complaints: int
-    escalated: int
-    closed: int
-    goodwill_cents: int
-    goodwill: str
 
 
-class FeedbackSurvey(AuditedResult, BranchResult):
-    id: int
-    owner_id: int
-    owner_name: str
-    animal_id: int | None
-    animal_name: str | None
+class SeverityComplaintSummary(_ComplaintCounts):
+    severity: str
+
+
+class FeedbackSurvey(_ClientAnimalResult):
     visit_reference: str | None
     rating: int
     nps_score: int | None
@@ -169,13 +171,20 @@ class OverdueIncidentAction(IncidentAction, DaysOverdueResult):
     """An incomplete corrective action past its due date."""
 
 
-class HarmIncidentSummary(TypedDict):
-    harm_level: str
+class _IncidentCounts(TypedDict):
     incidents: int
     open_incidents: int
     reviewed: int
     actions_complete: int
     branches: int
+
+
+class TypeIncidentSummary(_IncidentCounts):
+    incident_type: str
+
+
+class HarmIncidentSummary(_IncidentCounts):
+    harm_level: str
 
 
 class BranchIncidentSummary(BranchResult):
@@ -194,12 +203,16 @@ def complaint_from_row(row: sqlite3.Row) -> Complaint:
     return cast(Complaint, result)
 
 
-def overdue_complaint_from_row(row: sqlite3.Row) -> OverdueComplaint:
-    return cast(OverdueComplaint, complaint_from_row(row))
+def _derived(base: Callable[[sqlite3.Row], Any]) -> Callable[[sqlite3.Row], Any]:
+    """A converter for a shape that only adds SQL-derived keys to
+    its base shape: the base converter's derivation, unchanged."""
+    return lambda row: base(row)
 
 
-def escalated_complaint_from_row(row: sqlite3.Row) -> EscalatedComplaint:
-    return cast(EscalatedComplaint, complaint_from_row(row))
+overdue_complaint_from_row: Callable[[sqlite3.Row], OverdueComplaint] = _derived(complaint_from_row)
+escalated_complaint_from_row: Callable[[sqlite3.Row], EscalatedComplaint] = _derived(
+    complaint_from_row
+)
 
 
 repeat_client_from_row = row_converter(RepeatComplaintClient)
@@ -211,12 +224,15 @@ def _goodwill(row: sqlite3.Row) -> dict[str, object]:
     return result
 
 
-def branch_complaint_summary_from_row(row: sqlite3.Row) -> BranchComplaintSummary:
-    return cast(BranchComplaintSummary, _goodwill(row))
-
-
-def category_complaint_summary_from_row(row: sqlite3.Row) -> CategoryComplaintSummary:
-    return cast(CategoryComplaintSummary, _goodwill(row))
+branch_complaint_summary_from_row: Callable[[sqlite3.Row], BranchComplaintSummary] = _derived(
+    _goodwill
+)
+category_complaint_summary_from_row: Callable[[sqlite3.Row], CategoryComplaintSummary] = _derived(
+    _goodwill
+)
+severity_complaint_summary_from_row: Callable[[sqlite3.Row], SeverityComplaintSummary] = _derived(
+    _goodwill
+)
 
 
 feedback_survey_from_row = row_converter(FeedbackSurvey)
@@ -231,27 +247,26 @@ def _feedback_counts(row: sqlite3.Row) -> dict[str, object]:
     return result
 
 
-def branch_feedback_summary_from_row(row: sqlite3.Row) -> BranchFeedbackSummary:
-    return cast(BranchFeedbackSummary, _feedback_counts(row))
-
-
-def source_feedback_summary_from_row(row: sqlite3.Row) -> SourceFeedbackSummary:
-    return cast(SourceFeedbackSummary, _feedback_counts(row))
+branch_feedback_summary_from_row: Callable[[sqlite3.Row], BranchFeedbackSummary] = _derived(
+    _feedback_counts
+)
+source_feedback_summary_from_row: Callable[[sqlite3.Row], SourceFeedbackSummary] = _derived(
+    _feedback_counts
+)
 
 
 incident_report_from_row = row_converter(IncidentReport)
 
 
-def unreviewed_incident_from_row(row: sqlite3.Row) -> UnreviewedIncident:
-    return cast(UnreviewedIncident, dict(row))
+unreviewed_incident_from_row = row_converter(UnreviewedIncident)
 
 
 incident_action_from_row = row_converter(IncidentAction)
 
 
-def overdue_action_from_row(row: sqlite3.Row) -> OverdueIncidentAction:
-    return cast(OverdueIncidentAction, dict(row))
+overdue_action_from_row = row_converter(OverdueIncidentAction)
 
 
 harm_summary_from_row = row_converter(HarmIncidentSummary)
+type_summary_from_row = row_converter(TypeIncidentSummary)
 branch_incident_summary_from_row = row_converter(BranchIncidentSummary)

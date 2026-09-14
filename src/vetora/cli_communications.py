@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_id_verbs,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_status_argument,
     table_handler,
 )
@@ -56,7 +57,7 @@ _MESSAGE_FIELDS = (
 
 
 def _message_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(parser, required=True)
     add_animal_argument(parser)
     parser.add_argument("--channel", choices=CHANNELS, required=True)
     parser.add_argument("--purpose", choices=PURPOSES, required=True)
@@ -73,7 +74,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "--owner-id", type=int, required=True
     )
     setting = preference.add_parser("set", help="state or update preferences")
-    setting.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(setting, required=True)
     setting.add_argument("--preferred-channel", choices=PREFERRED_CHANNELS)
     setting.add_argument("--language", help="language tag, e.g. en-GB")
     for flag in ("marketing-opt-in", "appointment-reminders", "lab-notifications"):
@@ -84,17 +85,17 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     consent = add_group(commands, "consent", "communication consent records")
     record = consent.add_parser("record", help="record a consent position")
-    record.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(record, required=True)
     record.add_argument("--purpose", choices=PURPOSES, required=True)
     add_status_argument(record, CONSENT_STATUSES, required=True)
     record.add_argument("--method", choices=CONSENT_METHODS, required=True)
     record.add_argument("--notes")
     add_instant_argument(record, "--at")
     listing = consent.add_parser("list", help="consent history, latest marked current")
-    listing.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(listing, required=True)
     listing.add_argument("--purpose", choices=PURPOSES)
     check = consent.add_parser("check", help="can this owner be contacted for a purpose?")
-    check.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(check, required=True)
     check.add_argument("--purpose", choices=PURPOSES, required=True)
     check.add_argument("--channel", choices=PREFERRED_CHANNELS, required=True)
     add_instant_argument(check, "--at")
@@ -105,7 +106,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         communication.add_parser("record-inbound", help="record a message from the owner")
     )
     messages = communication.add_parser("list", help="list messages, newest first")
-    messages.add_argument("--owner-id", type=int)
+    add_owner_argument(messages)
     add_animal_argument(messages)
     messages.add_argument("--channel", choices=CHANNELS)
     messages.add_argument("--direction", choices=DIRECTIONS)
@@ -126,7 +127,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     for step in steps.values():
         add_instant_argument(step, "--at")
     summary = communication.add_parser("summary", help="counts by purpose and status")
-    summary.add_argument("--owner-id", type=int)
+    add_owner_argument(summary)
     stale = communication.add_parser("stale", help="queued messages nobody sent")
     stale.add_argument("--older-than-hours", type=int, default=48)
     add_instant_argument(stale, "--as-of")

@@ -10,6 +10,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_status_argument,
     table_handler,
@@ -30,10 +31,6 @@ from vetora.payroll_entries import (
 )
 from vetora.payroll_lifecycle import approve_timesheet, lock_timesheet, submit_timesheet
 from vetora.payroll_report import export_timesheet, timesheet_report
-
-
-def _period_id(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("period_id", type=int)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -63,19 +60,19 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         ("lock", "lock an exported period"),
         ("report", "minutes, overtime flags and gross per person"),
     ):
-        _period_id(sheet.add_parser(verb, help=help_text))
+        add_id_argument(sheet.add_parser(verb, help=help_text), "period_id")
     entry = sheet.add_parser("entry-add", help="add a manual entry to an open period")
-    _period_id(entry)
+    add_id_argument(entry, "period_id")
     entry.add_argument("--staff-id", type=int, required=True)
     entry.add_argument("--work-date", required=True, help="YYYY-MM-DD, inside the period")
     entry.add_argument("--minutes", type=int, required=True)
     entry.add_argument("--kind", choices=ENTRY_KINDS, default="regular")
     entry.add_argument("--note")
     removal = sheet.add_parser("entry-remove", help="remove an entry from an open period")
-    _period_id(removal)
+    add_id_argument(removal, "period_id")
     removal.add_argument("entry_id", type=int)
     export = sheet.add_parser("export", help="write the payroll CSV for an approved period")
-    _period_id(export)
+    add_id_argument(export, "period_id")
     export.add_argument("--out", dest="out_path", required=True, help="CSV path (written 0600)")
 
 

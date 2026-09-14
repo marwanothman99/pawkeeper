@@ -9,6 +9,7 @@ from vetora.cli_branches import add_branch_option
 from vetora.cli_dispatch import (
     Spec,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_status_argument,
     table_handler,
@@ -30,10 +31,6 @@ from vetora.procurement_receipt import (
     reorder_report,
 )
 from vetora.procurement_suppliers import create_supplier, deactivate_supplier, list_suppliers
-
-
-def _order_id(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("order_id", type=int)
 
 
 def _sku_quantity(parser: argparse.ArgumentParser) -> None:
@@ -65,11 +62,11 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     _supplier_expected_notes(create, "YYYY-MM-DD")
     add_branch_option(create)
     add_line = order.add_parser("add-line", help="add a medicine line to a draft")
-    _order_id(add_line)
+    add_id_argument(add_line, "order_id")
     _sku_quantity(add_line)
     add_line.add_argument("--unit-cost", required=True, help="decimal, e.g. 1.25")
     remove_line = order.add_parser("remove-line", help="remove a line from a draft")
-    _order_id(remove_line)
+    add_id_argument(remove_line, "order_id")
     remove_line.add_argument("--sku", required=True)
     listing = order.add_parser("list", help="list purchase orders, newest first")
     add_status_argument(listing, PO_STATUSES)
@@ -81,12 +78,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         ("submit", "submit a draft for approval"),
         ("approve", "approve a submitted order"),
     ):
-        _order_id(order.add_parser(verb, help=help_text))
+        add_id_argument(order.add_parser(verb, help=help_text), "order_id")
     cancel = order.add_parser("cancel", help="cancel an order before receipt")
-    _order_id(cancel)
+    add_id_argument(cancel, "order_id")
     cancel.add_argument("--reason")
     receive = order.add_parser("receive", help="receive goods against an approved order")
-    _order_id(receive)
+    add_id_argument(receive, "order_id")
     _sku_quantity(receive)
     receive.add_argument("--lot", required=True)
     receive.add_argument("--expires-on", required=True, help="YYYY-MM-DD, in the future")

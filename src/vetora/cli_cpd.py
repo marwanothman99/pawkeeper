@@ -11,6 +11,7 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_status_argument,
     table_handler,
@@ -42,10 +43,6 @@ from vetora.staff_registration_reporting import (
 )
 
 
-def _staff_id(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
-    parser.add_argument("--staff-id", type=int, required=required)
-
-
 def _year(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
     parser.add_argument("--year", type=int, required=required, help="calendar year")
 
@@ -53,7 +50,7 @@ def _year(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     registration = add_group(commands, "registration", "staff professional registration")
     add = registration.add_parser("add", help="record a registration with a professional body")
-    _staff_id(add, required=True)
+    add_id_argument(add, "--staff-id", required=True)
     add.add_argument("--body", required=True, help="professional body, e.g. a veterinary council")
     add.add_argument("--number", dest="registration_number", required=True)
     add_date_argument(add, "--registered-on", required=True)
@@ -61,7 +58,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_status_argument(add, REGISTRATION_STATUSES, default="active")
     add.add_argument("--status-reason")
     listing = registration.add_parser("list", help="list registrations, soonest renewal first")
-    _staff_id(listing)
+    add_id_argument(listing, "--staff-id")
     add_status_argument(listing, REGISTRATION_STATUSES)
     listing.add_argument("--body")
     add_branch_option(listing, only=True)
@@ -89,7 +86,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     cpd = add_group(commands, "cpd", "continuing professional development")
     record = cpd.add_parser("record", help="record a completed CPD activity")
-    _staff_id(record, required=True)
+    add_id_argument(record, "--staff-id", required=True)
     record.add_argument("--title", required=True)
     record.add_argument("--provider", required=True)
     add_date_argument(record, "--completed-on", required=True)
@@ -97,7 +94,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     record.add_argument("--category", choices=CPD_CATEGORIES, required=True)
     record.add_argument("--evidence-reference")
     records = cpd.add_parser("list", help="list CPD records, newest first")
-    _staff_id(records)
+    add_id_argument(records, "--staff-id")
     records.add_argument("--category", choices=CPD_CATEGORIES)
     _year(records)
     add_branch_option(records, only=True)

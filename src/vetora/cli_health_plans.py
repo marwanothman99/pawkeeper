@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
@@ -50,10 +51,6 @@ from vetora.health_plans import (
     list_health_plans,
     set_health_plan_active,
 )
-
-
-def _enrolment_id(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
-    parser.add_argument("--enrolment-id", type=int, required=required)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -122,7 +119,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     use.add_argument("--linked-record-reference", help="e.g. vaccination:12")
     use.add_argument("--value", default="0", help="list value consumed, e.g. 40.00")
     usage = enrolment.add_parser("usage", help="list entitlement usage, newest first")
-    _enrolment_id(usage)
+    add_id_argument(usage, "--enrolment-id")
     usage.add_argument("--type", dest="entitlement_type", choices=ENTITLEMENT_TYPES)
     add_limit_argument(usage)
     arrears = enrolment.add_parser("arrears", help="unpaid instalments past due")
@@ -142,7 +139,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     payment = add_group(commands, "plan-payment", "health plan instalments")
     payments = payment.add_parser("list", help="list instalments, soonest due first")
-    _enrolment_id(payments)
+    add_id_argument(payments, "--enrolment-id")
     add_status_argument(payments, PAYMENT_STATUSES)
     add_branch_option(payments, only=True)
     add_limit_argument(payments)

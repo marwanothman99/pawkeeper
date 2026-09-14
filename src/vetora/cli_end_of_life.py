@@ -22,6 +22,7 @@ from vetora.cli_dispatch import (
     add_group,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_period_arguments,
     add_status_argument,
     table_handler,
@@ -79,7 +80,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     record.add_argument("--owner-present", action="store_true", help="owner was present")
     listing = euthanasia.add_parser("list", help="list euthanasia records, performed first")
     add_animal_argument(listing)
-    listing.add_argument("--owner-id", type=int)
+    add_owner_argument(listing)
     add_branch_argument(listing)
     listing.add_argument("--reason-category", choices=REASON_CATEGORIES)
     add_limit_argument(listing)
@@ -102,7 +103,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     death_list = death.add_parser("list", help="list death records, died first")
     add_animal_argument(death_list)
-    death_list.add_argument("--owner-id", type=int)
+    add_owner_argument(death_list)
     add_branch_argument(death_list)
     death_list.add_argument("--manner", choices=MANNERS)
     add_period_arguments(death_list)
@@ -170,7 +171,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     send.add_argument("--notes")
     sent_list = condolence.add_parser("list", help="list condolences sent, sent first")
     sent_list.add_argument("--record-id", type=int, help="death record id")
-    sent_list.add_argument("--owner-id", type=int)
+    add_owner_argument(sent_list)
     sent_list.add_argument("--channel", choices=CHANNELS)
     add_limit_argument(sent_list)
     due = condolence.add_parser("due", help="deaths still owed a condolence past the deadline")

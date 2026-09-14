@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_id_verbs,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_period_arguments,
     add_status_argument,
     table_handler,
@@ -72,7 +73,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     listing = estimate.add_parser("list", help="list estimates, newest first")
     add_animal_argument(listing)
-    listing.add_argument("--owner-id", type=int)
+    add_owner_argument(listing)
     add_branch_argument(listing)
     add_status_argument(listing, EFFECTIVE_STATUSES)
     listing.add_argument("--created-by")

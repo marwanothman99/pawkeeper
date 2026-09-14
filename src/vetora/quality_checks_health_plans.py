@@ -13,7 +13,7 @@ own window arithmetic rather than re-deriving term years in SQL.
 from __future__ import annotations
 
 from vetora.health_plan_entitlements import entitlement_overuse
-from vetora.quality_types import CheckSpec, ProbeFinding, QualityContext, branch_check
+from vetora.quality_types import CheckSpec, ProbeFinding, QualityContext, branch_finding
 from vetora.store import Store
 
 
@@ -27,20 +27,19 @@ def _entitlement_overuse(store: Store, context: QualityContext) -> list[ProbeFin
 
 
 CHECKS: tuple[CheckSpec, ...] = (
-    branch_check(
+    branch_finding(
         "health_plan_arrears_over_30_days",
         "warning",
         "plan_payment",
         "Health plan instalments unpaid more than 30 days past due",
-        "SELECT pay.id AS entity_id,"
-        " a.name || ' (' || p.code || ') instalment ' || pay.sequence"
-        " || ' due ' || pay.due_on || ' is still unpaid' AS detail,"
-        " e.branch_id AS branch_id FROM plan_payments pay"
+        entity_id="pay.id",
+        detail="a.name || ' (' || p.code || ') instalment ' || pay.sequence"
+        " || ' due ' || pay.due_on || ' is still unpaid'",
+        source="plan_payments pay"
         " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
         " JOIN animals a ON a.id = e.animal_id"
-        " JOIN health_plans p ON p.id = e.plan_id"
-        " WHERE pay.paid_on IS NULL"
-        " AND e.status IN ('active', 'paused')"
+        " JOIN health_plans p ON p.id = e.plan_id",
+        where="pay.paid_on IS NULL AND e.status IN ('active', 'paused')"
         " AND pay.due_on < date(:today, '-30 days')",
         branch_column="e.branch_id",
         order="pay.id",
@@ -53,20 +52,20 @@ CHECKS: tuple[CheckSpec, ...] = (
         branch_scoped=True,
         probe=_entitlement_overuse,
     ),
-    branch_check(
+    branch_finding(
         "health_plan_deceased_enrolled",
         "warning",
         "plan_enrolment",
         "Open health plan enrolments for deceased animals",
-        "SELECT e.id AS entity_id,"
-        " a.name || ' is deceased (' || d.manner || ' death recorded '"
+        entity_id="e.id",
+        detail="a.name || ' is deceased (' || d.manner || ' death recorded '"
         " || d.died_at || ') but health plan ' || p.code"
-        " || ' enrolment is still ' || e.status AS detail,"
-        " e.branch_id AS branch_id FROM plan_enrolments e"
+        " || ' enrolment is still ' || e.status",
+        source="plan_enrolments e"
         " JOIN animals a ON a.id = e.animal_id"
         " JOIN health_plans p ON p.id = e.plan_id"
-        " JOIN death_records d ON d.animal_id = e.animal_id"
-        " WHERE e.status IN ('active', 'paused') AND e.ends_on >= :today",
+        " JOIN death_records d ON d.animal_id = e.animal_id",
+        where="e.status IN ('active', 'paused') AND e.ends_on >= :today",
         branch_column="e.branch_id",
         order="e.id",
     ),

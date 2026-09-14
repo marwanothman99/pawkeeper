@@ -18,6 +18,7 @@ from vetora.cli_dispatch import (
     Spec,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_status_argument,
     table_handler,
 )
@@ -43,7 +44,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     create = invoice.add_parser("create", help="draft an invoice")
-    create.add_argument("--owner-id", type=int)
+    add_owner_argument(create)
     create.add_argument("--visit-id", type=int)
     create.add_argument("--appointment-id", type=int)
     create.add_argument("--discount", default="0")
@@ -59,7 +60,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     line.add_argument("--quantity", type=int, default=1)
     line.add_argument("--unit-price")
     listing = invoice.add_parser("list", help="list invoices with balances")
-    listing.add_argument("--owner-id", type=int)
+    add_owner_argument(listing)
     add_status_argument(listing, INVOICE_STATUSES)
     add_limit_argument(listing, default=100)
     show = invoice.add_parser("show", help="show an invoice with lines and payments")

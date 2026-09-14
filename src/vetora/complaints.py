@@ -40,6 +40,7 @@ from vetora.validation import (
     parse_instant,
     past_instant_or_now,
     require_choice,
+    require_optional_ids,
     require_positive_id,
     require_text,
 )
@@ -171,13 +172,7 @@ def list_complaints(
     require_choice(status, STATUSES, field="status")
     require_choice(category, CATEGORIES, field="category")
     require_choice(severity, SEVERITIES, field="severity")
-    for value, field in (
-        (owner_id, "owner id"),
-        (animal_id, "animal id"),
-        (assigned_to, "assigned to"),
-    ):
-        if value is not None:
-            require_positive_id(value, field=field)
+    require_optional_ids(owner_id=owner_id, animal_id=animal_id, assigned_to=assigned_to)
     return fetch_filtered(
         store,
         COMPLAINT_SELECT,

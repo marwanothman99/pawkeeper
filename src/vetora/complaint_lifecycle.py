@@ -53,26 +53,37 @@ def _move(
     complaint_id: int,
     new_status: str,
     verb: str,
-    prepare: Callable[[Complaint], tuple[dict[str, Any], str]],
+    updates: dict[str, Any] | Callable[[Complaint], dict[str, Any]],
+    detail: str | Callable[[Complaint], str],
 ) -> Complaint:
     """One guarded lifecycle step: transition, stamps, audit, one row.
 
-    ``prepare`` derives the column updates and audit detail from
-    the complaint as read inside the transaction, so a stamp can
-    never be computed from a stale copy.
+    An update value or the detail may be a callable of the
+    complaint as read inside the transaction, so a stamp derived
+    from the current row can never be computed from a stale copy.
     """
     with mutation(store, actor) as actor:
         complaint = get_complaint(store, complaint_id)
         require_transition(
             TRANSITIONS, f"complaint {complaint_id}", complaint["status"], new_status
         )
-        updates, detail = prepare(complaint)
-        columns = ", ".join(f"{column} = ?" for column in updates)
+        raw = updates(complaint) if callable(updates) else updates
+        resolved = {
+            column: value(complaint) if callable(value) else value for column, value in raw.items()
+        }
+        columns = ", ".join(f"{column} = ?" for column in resolved)
         store.connection.execute(
             f"UPDATE complaints SET status = ?, {columns} WHERE id = ?",  # noqa: S608
-            (new_status, *updates.values(), complaint_id),
+            (new_status, *resolved.values(), complaint_id),
         )
-        audit_now(store, actor, verb, "complaint", complaint_id, detail)
+        audit_now(
+            store,
+            actor,
+            verb,
+            "complaint",
+            complaint_id,
+            detail(complaint) if callable(detail) else detail,
+        )
     return get_complaint(store, complaint_id)
 
 
@@ -80,18 +91,14 @@ def acknowledge_complaint(
     store: Store, *, actor: str, complaint_id: int, at: str | None = None
 ) -> Complaint:
     """Tell the client the complaint is in hand, stamping when."""
-
-    def prepare(complaint: Complaint) -> tuple[dict[str, Any], str]:
-        stamp = _stamp(at, complaint, field="acknowledged at")
-        return {"acknowledged_at": stamp}, stamp
-
     return _move(
         store,
         actor=actor,
         complaint_id=complaint_id,
         new_status="acknowledged",
         verb="acknowledge",
-        prepare=prepare,
+        updates={"acknowledged_at": lambda c: _stamp(at, c, field="acknowledged at")},
+        detail="acknowledged",
     )
 
 
@@ -99,18 +106,17 @@ def investigate_complaint(
     store: Store, *, actor: str, complaint_id: int, at: str | None = None
 ) -> Complaint:
     """Start investigating; acknowledgement is stamped if missing."""
-
-    def prepare(complaint: Complaint) -> tuple[dict[str, Any], str]:
-        stamp = complaint["acknowledged_at"] or _stamp(at, complaint, field="acknowledged at")
-        return {"acknowledged_at": stamp}, complaint["status"]
-
     return _move(
         store,
         actor=actor,
         complaint_id=complaint_id,
         new_status="investigating",
         verb="investigate",
-        prepare=prepare,
+        updates={
+            "acknowledged_at": lambda c: c["acknowledged_at"]
+            or _stamp(at, c, field="acknowledged at")
+        },
+        detail=lambda c: c["status"],
     )
 
 
@@ -124,18 +130,14 @@ def escalate_complaint(
 ) -> Complaint:
     """Escalate an open complaint; the reason rides the audit entry."""
     clean_reason = optional_text(reason, field="escalation reason", max_length=500)
-
-    def prepare(complaint: Complaint) -> tuple[dict[str, Any], str]:
-        stamp = _stamp(at, complaint, field="escalated at")
-        return {"escalated_at": stamp}, clean_reason or complaint["status"]
-
     return _move(
         store,
         actor=actor,
         complaint_id=complaint_id,
         new_status="escalated",
         verb="escalate",
-        prepare=prepare,
+        updates={"escalated_at": lambda c: _stamp(at, c, field="escalated at")},
+        detail=clean_reason or (lambda c: c["status"]),
     )
 
 
@@ -150,14 +152,13 @@ def respond_complaint(
     """Send the substantive response, recording its resolution."""
     clean_resolution = require_text(resolution, field="resolution", max_length=2000)
 
-    def prepare(complaint: Complaint) -> tuple[dict[str, Any], str]:
+    def updates(complaint: Complaint) -> dict[str, Any]:
         stamp = _stamp(at, complaint, field="responded at")
-        updates = {
+        return {
             "responded_at": stamp,
             "resolution": clean_resolution,
             "acknowledged_at": complaint["acknowledged_at"] or stamp,
         }
-        return updates, clean_resolution[:120]
 
     return _move(
         store,
@@ -165,7 +166,8 @@ def respond_complaint(
         complaint_id=complaint_id,
         new_status="responded",
         verb="respond",
-        prepare=prepare,
+        updates=updates,
+        detail=clean_resolution[:120],
     )
 
 
@@ -180,8 +182,6 @@ def close_complaint(
         complaint_id=complaint_id,
         new_status="closed",
         verb="close",
-        prepare=lambda complaint: (
-            {"goodwill_cents": cents},
-            f"goodwill {goodwill}" if goodwill else "no goodwill",
-        ),
+        updates={"goodwill_cents": cents},
+        detail=f"goodwill {goodwill}" if goodwill else "no goodwill",
     )

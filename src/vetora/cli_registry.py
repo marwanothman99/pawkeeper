@@ -11,6 +11,7 @@ from vetora.cli_dispatch import (
     add_animal_argument,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_status_argument,
     add_status_verbs,
     table_handler,
@@ -63,7 +64,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     add = animal.add_parser("add", help="register an animal")
-    add.add_argument("--owner-id", type=int, required=True)
+    add_owner_argument(add, required=True)
     add.add_argument("--name", required=True)
     add.add_argument("--species", required=True)
     add.add_argument("--breed")
@@ -73,7 +74,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--microchip")
     add.add_argument("--weight-grams", type=int)
     listing = animal.add_parser("list", help="list animals")
-    listing.add_argument("--owner-id", type=int)
+    add_owner_argument(listing)
     add_limit_argument(listing, default=100)
 
     staff = commands.add_parser("staff", help="manage staff").add_subparsers(

@@ -183,6 +183,21 @@ def add_as_of_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--as-of", help="YYYY-MM-DD (default today, UTC)")
 
 
+def add_id_argument(parser: argparse.ArgumentParser, name: str, *, required: bool = False) -> None:
+    """One integer id argument: positional (``complaint_id``) or an
+    option (``--staff-id``), the local helper every command module
+    used to define for its own record id."""
+    if name.startswith("--"):
+        parser.add_argument(name, type=int, required=required)
+    else:
+        parser.add_argument(name, type=int)
+
+
+def add_owner_argument(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
+    """The shared ``--owner-id`` argument client-scoped commands carry."""
+    parser.add_argument("--owner-id", type=int, required=required)
+
+
 def add_animal_argument(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
     """The shared ``--animal-id`` filter or target argument."""
     parser.add_argument("--animal-id", type=int, required=required)
