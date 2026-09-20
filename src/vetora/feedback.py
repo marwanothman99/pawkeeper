@@ -20,11 +20,7 @@ from vetora.common import (
     now_iso,
     result_getter,
 )
-from vetora.common_summaries import (
-    dimension_rows,
-    fetch_branch_summary,
-    fetch_dimension_summary,
-)
+from vetora.common_summaries import fetch_branch_summary, fetch_period_dimension
 from vetora.complaints import require_client_animal
 from vetora.results_complaints import (
     BranchFeedbackSummary,
@@ -41,7 +37,7 @@ from vetora.validation import (
     past_instant_or_now,
     require_bounded_int,
     require_choice,
-    require_positive_id,
+    require_optional_ids,
 )
 
 SOURCES = ("in_clinic", "email", "sms", "phone", "online", "other")
@@ -145,9 +141,7 @@ def list_feedback(
     require_choice(source, SOURCES, field="source")
     if min_rating is not None:
         require_bounded_int(min_rating, field="min rating", minimum=1, maximum=5)
-    for value, field in ((owner_id, "owner id"), (animal_id, "animal id")):
-        if value is not None:
-            require_positive_id(value, field=field)
+    require_optional_ids(owner_id=owner_id, animal_id=animal_id)
     start, end = optional_period_bounds(from_date, to_date)
     return fetch_filtered(
         store,
@@ -195,16 +189,47 @@ def source_feedback_summary(
     to_date: str | None = None,
 ) -> list[SourceFeedbackSummary]:
     """Rating and NPS per survey source, zeroes included."""
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_dimension_summary(
+    return fetch_period_dimension(
         store,
-        "SELECT d.source AS source,",
+        SOURCES,
+        "source",
         _COUNTS,
-        # Closed source tuple; values bind as parameters.
-        f" FROM ({dimension_rows(SOURCES, 'source')}) d"
-        " LEFT JOIN feedback_surveys f ON f.source = d.source"
-        " AND (:branch_id IS NULL OR f.branch_id = :branch_id)" + _PERIOD,
-        " GROUP BY d.source ORDER BY d.ord",
-        {"branch_id": branch_filter_id(store, branch), "start": start, "end": end},
-        source_feedback_summary_from_row,
+        table="feedback_surveys",
+        alias="f",
+        time_column="submitted_at",
+        convert=source_feedback_summary_from_row,
+        branch=branch,
+        from_date=from_date,
+        to_date=to_date,
+    )
+
+
+def detractor_feedback(
+    store: Store,
+    *,
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    limit: int = 200,
+) -> list[FeedbackSurvey]:
+    """Unhappy clients to follow up: rating 1-2 or NPS detractors.
+
+    Newest first, so the freshest unhappy client is called back
+    before the trail goes cold; a survey with no NPS score still
+    qualifies on its rating alone.
+    """
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_filtered(
+        store,
+        FEEDBACK_SELECT,
+        {"branch_id": ("f.branch_id = :branch_id", branch_filter_id(store, branch))},
+        extra_where=(
+            "(f.rating <= 2 OR f.nps_score <= 6)",
+            "(:start IS NULL OR f.submitted_at >= :start)",
+            "(:end IS NULL OR f.submitted_at < :end)",
+        ),
+        params={"start": start, "end": end},
+        order="f.submitted_at DESC, f.id DESC",
+        convert=feedback_survey_from_row,
+        limit=limit,
     )

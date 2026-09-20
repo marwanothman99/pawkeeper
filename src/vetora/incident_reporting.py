@@ -10,31 +10,38 @@ actions per branch, zeroes included.
 
 from __future__ import annotations
 
+import sqlite3
+from collections.abc import Callable
+from typing import TypeVar
+
 from vetora.branches import branch_filter_id
 from vetora.common import fetch_limited
 from vetora.common_summaries import (
     count_columns,
-    dimension_rows,
     fetch_branch_summary,
-    fetch_dimension_summary,
+    fetch_period_dimension,
 )
-from vetora.incidents import HARM_LEVELS, INCIDENT_SELECT
+from vetora.incidents import HARM_LEVELS, INCIDENT_SELECT, INCIDENT_TYPES
 from vetora.results_complaints import (
     BranchIncidentSummary,
     HarmIncidentSummary,
     OverdueIncidentAction,
+    TypeIncidentSummary,
     UnreviewedIncident,
     branch_incident_summary_from_row,
     harm_summary_from_row,
     overdue_action_from_row,
+    type_summary_from_row,
     unreviewed_incident_from_row,
 )
 from vetora.store import Store
-from vetora.validation import optional_period_bounds, parse_as_of, require_bounded_int
+from vetora.validation import parse_as_of, require_bounded_int
 
 # An open incident older than this many days is stale for review;
 # the quality check for severe harm uses the same threshold.
 UNREVIEWED_STALE_DAYS = 7
+
+_Summary = TypeVar("_Summary")
 
 
 def overdue_incident_actions(
@@ -104,6 +111,46 @@ def unreviewed_incidents(
     )
 
 
+# The count block the harm and type summaries share.
+_INCIDENT_COUNTS = (
+    " COUNT(i.id) AS incidents,"
+    + count_columns(
+        "i",
+        "status",
+        (
+            ("open", "open_incidents"),
+            ("reviewed", "reviewed"),
+            ("actions_complete", "actions_complete"),
+        ),
+    )
+    + " COUNT(DISTINCT i.branch_id) AS branches"
+)
+
+
+def _incident_dimension(
+    store: Store,
+    values: tuple[str, ...],
+    column: str,
+    convert: Callable[[sqlite3.Row], _Summary],
+    branch: str | int | None,
+    from_date: str | None,
+    to_date: str | None,
+) -> list[_Summary]:
+    return fetch_period_dimension(
+        store,
+        values,
+        column,
+        _INCIDENT_COUNTS,
+        table="incident_reports",
+        alias="i",
+        time_column="occurred_at",
+        convert=convert,
+        branch=branch,
+        from_date=from_date,
+        to_date=to_date,
+    )
+
+
 def harm_incident_summary(
     store: Store,
     *,
@@ -112,33 +159,33 @@ def harm_incident_summary(
     to_date: str | None = None,
 ) -> list[HarmIncidentSummary]:
     """Incidents per harm level, zeroes included, severity order."""
-    start, end = optional_period_bounds(from_date, to_date)
-    counts = (
-        " COUNT(i.id) AS incidents,"
-        + count_columns(
-            "i",
-            "status",
-            (
-                ("open", "open_incidents"),
-                ("reviewed", "reviewed"),
-                ("actions_complete", "actions_complete"),
-            ),
-        )
-        + " COUNT(DISTINCT i.branch_id) AS branches"
-    )
-    return fetch_dimension_summary(
+    return _incident_dimension(
         store,
-        "SELECT d.harm_level AS harm_level,",
-        counts,
-        # Closed harm tuple; values bind as parameters.
-        f" FROM ({dimension_rows(HARM_LEVELS, 'harm_level')}) d"
-        " LEFT JOIN incident_reports i ON i.harm_level = d.harm_level"
-        " AND (:branch_id IS NULL OR i.branch_id = :branch_id)"
-        " AND (:start IS NULL OR i.occurred_at >= :start)"
-        " AND (:end IS NULL OR i.occurred_at < :end)",
-        " GROUP BY d.harm_level ORDER BY d.ord",
-        {"branch_id": branch_filter_id(store, branch), "start": start, "end": end},
+        HARM_LEVELS,
+        "harm_level",
         harm_summary_from_row,
+        branch,
+        from_date,
+        to_date,
+    )
+
+
+def type_incident_summary(
+    store: Store,
+    *,
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[TypeIncidentSummary]:
+    """Incidents per type, zeroes included, in type order."""
+    return _incident_dimension(
+        store,
+        INCIDENT_TYPES,
+        "incident_type",
+        type_summary_from_row,
+        branch,
+        from_date,
+        to_date,
     )
 
 

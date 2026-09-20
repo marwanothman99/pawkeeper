@@ -38,6 +38,7 @@ from vetora.validation import (
     parse_past_or_today,
     past_instant_or_now,
     require_choice,
+    require_optional_ids,
     require_positive_id,
     require_text,
 )
@@ -160,9 +161,7 @@ def list_incidents(
     require_choice(status, STATUSES, field="status")
     require_choice(incident_type, INCIDENT_TYPES, field="incident type")
     require_choice(harm_level, HARM_LEVELS, field="harm level")
-    for value, field in ((animal_id, "animal id"), (reported_by, "reported by")):
-        if value is not None:
-            require_positive_id(value, field=field)
+    require_optional_ids(animal_id=animal_id, reported_by=reported_by)
     return fetch_filtered(
         store,
         INCIDENT_SELECT,
@@ -288,9 +287,7 @@ def list_incident_actions(
 ) -> list[IncidentAction]:
     """Corrective actions, soonest due first."""
     require_choice(status, ("open", "completed"), field="status")
-    for value, field in ((incident_id, "incident id"), (owner_staff_id, "owner staff id")):
-        if value is not None:
-            require_positive_id(value, field=field)
+    require_optional_ids(incident_id=incident_id, owner_staff_id=owner_staff_id)
     return fetch_filtered(
         store,
         ACTION_SELECT,

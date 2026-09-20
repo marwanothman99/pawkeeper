@@ -18,11 +18,16 @@ from vetora.branches import branch_filter_id
 from vetora.common import fetch_limited
 from vetora.common_summaries import (
     count_columns,
-    dimension_rows,
     fetch_branch_summary,
-    fetch_dimension_summary,
+    fetch_period_dimension,
 )
-from vetora.complaints import CATEGORIES, COMPLAINT_HEAD, COMPLAINT_TAIL, STATUSES
+from vetora.complaints import (
+    CATEGORIES,
+    COMPLAINT_HEAD,
+    COMPLAINT_TAIL,
+    SEVERITIES,
+    STATUSES,
+)
 from vetora.results_complaints import (
     REPEAT_COMPLAINT_THRESHOLD,
     BranchComplaintSummary,
@@ -30,16 +35,27 @@ from vetora.results_complaints import (
     EscalatedComplaint,
     OverdueComplaint,
     RepeatComplaintClient,
+    SeverityComplaintSummary,
     branch_complaint_summary_from_row,
     category_complaint_summary_from_row,
     escalated_complaint_from_row,
     overdue_complaint_from_row,
     repeat_client_from_row,
+    severity_complaint_summary_from_row,
 )
 from vetora.store import Store
 from vetora.validation import optional_period_bounds, parse_as_of, require_bounded_int
 
 _Row = TypeVar("_Row")
+
+# The count block the category and severity summaries share.
+_COMPLAINT_COUNTS = (
+    " COUNT(c.id) AS complaints,"
+    " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
+    " COALESCE(SUM(c.status = 'escalated'), 0) AS escalated,"
+    " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
+    " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents"
+)
 
 
 def _due_list(
@@ -206,22 +222,39 @@ def category_complaint_summary(
     to_date: str | None = None,
 ) -> list[CategoryComplaintSummary]:
     """Complaints per category, zeroes included, in category order."""
-    start, end = optional_period_bounds(from_date, to_date)
-    return fetch_dimension_summary(
+    return fetch_period_dimension(
         store,
-        "SELECT d.category AS category,",
-        " COUNT(c.id) AS complaints,"
-        " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
-        " COALESCE(SUM(c.status = 'escalated'), 0) AS escalated,"
-        " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
-        " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents",
-        # Closed category tuple; values bind as parameters.
-        f" FROM ({dimension_rows(CATEGORIES, 'category')}) d"
-        " LEFT JOIN complaints c ON c.category = d.category"
-        " AND (:branch_id IS NULL OR c.branch_id = :branch_id)"
-        " AND (:start IS NULL OR c.received_at >= :start)"
-        " AND (:end IS NULL OR c.received_at < :end)",
-        " GROUP BY d.category ORDER BY d.ord",
-        {"branch_id": branch_filter_id(store, branch), "start": start, "end": end},
-        category_complaint_summary_from_row,
+        CATEGORIES,
+        "category",
+        _COMPLAINT_COUNTS,
+        table="complaints",
+        alias="c",
+        time_column="received_at",
+        convert=category_complaint_summary_from_row,
+        branch=branch,
+        from_date=from_date,
+        to_date=to_date,
+    )
+
+
+def severity_complaint_summary(
+    store: Store,
+    *,
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[SeverityComplaintSummary]:
+    """Complaints per severity, zeroes included, mildest first."""
+    return fetch_period_dimension(
+        store,
+        SEVERITIES,
+        "severity",
+        _COMPLAINT_COUNTS,
+        table="complaints",
+        alias="c",
+        time_column="received_at",
+        convert=severity_complaint_summary_from_row,
+        branch=branch,
+        from_date=from_date,
+        to_date=to_date,
     )

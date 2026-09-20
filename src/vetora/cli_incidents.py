@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_instant_argument,
     add_limit_argument,
     add_period_arguments,
@@ -22,6 +23,7 @@ from vetora.incident_reporting import (
     branch_incident_summary,
     harm_incident_summary,
     overdue_incident_actions,
+    type_incident_summary,
     unreviewed_incidents,
 )
 from vetora.incidents import (
@@ -38,10 +40,6 @@ from vetora.incidents import (
     report_incident,
     review_incident,
 )
-
-
-def _incident_id(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("incident_id", type=int)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -64,16 +62,16 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_branch_option(listing, only=True)
     add_limit_argument(listing)
     show = incident.add_parser("show", help="show one incident report")
-    _incident_id(show)
+    add_id_argument(show, "incident_id")
     review = incident.add_parser("review", help="review an open incident")
-    _incident_id(review)
+    add_id_argument(review, "incident_id")
     review.add_argument("--reviewer-id", type=int, required=True)
     review.add_argument("--notes", dest="review_notes")
     add_instant_argument(review, "--at")
     complete = incident.add_parser("complete", help="sign a reviewed incident's actions complete")
-    _incident_id(complete)
+    add_id_argument(complete, "incident_id")
     action_add = incident.add_parser("action-add", help="agree a corrective action")
-    _incident_id(action_add)
+    add_id_argument(action_add, "incident_id")
     action_add.add_argument("--action", dest="action_text", required=True)
     action_add.add_argument("--owner-id", type=int, required=True, help="staff id")
     add_date_argument(action_add, "--due-on", required=True)
@@ -100,6 +98,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     harm = incident.add_parser("harm-summary", help="incidents per harm level")
     add_period_arguments(harm)
     add_branch_option(harm, only=True)
+    by_type = incident.add_parser("type-summary", help="incidents per type")
+    add_period_arguments(by_type)
+    add_branch_option(by_type, only=True)
     branch_summary = incident.add_parser(
         "branch-summary", help="incidents and stale work per branch"
     )
@@ -161,6 +162,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ),
     ("incident", "harm-summary"): (
         harm_incident_summary,
+        ("from_date", "to_date", "branch"),
+        False,
+    ),
+    ("incident", "type-summary"): (
+        type_incident_summary,
         ("from_date", "to_date", "branch"),
         False,
     ),

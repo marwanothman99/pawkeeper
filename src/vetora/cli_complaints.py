@@ -11,8 +11,10 @@ from vetora.cli_dispatch import (
     add_animal_argument,
     add_as_of_argument,
     add_group,
+    add_id_argument,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_period_arguments,
     add_status_argument,
     table_handler,
@@ -32,6 +34,7 @@ from vetora.complaint_reporting import (
     escalated_ageing,
     repeat_complaint_clients,
     response_overdue,
+    severity_complaint_summary,
 )
 from vetora.complaints import (
     CATEGORIES,
@@ -45,6 +48,7 @@ from vetora.complaints import (
 from vetora.feedback import (
     SOURCES,
     branch_feedback_summary,
+    detractor_feedback,
     get_feedback,
     list_feedback,
     record_feedback,
@@ -52,18 +56,10 @@ from vetora.feedback import (
 )
 
 
-def _owner_argument(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
-    parser.add_argument("--owner-id", type=int, required=required)
-
-
-def _complaint_id(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("complaint_id", type=int)
-
-
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     complaint = add_group(commands, "complaint", "client complaints and their SLAs")
     add = complaint.add_parser("add", help="log a client complaint")
-    _owner_argument(add, required=True)
+    add_owner_argument(add, required=True)
     add_animal_argument(add)
     add.add_argument("--category", choices=CATEGORIES, required=True)
     add.add_argument("--description", required=True)
@@ -73,7 +69,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add.add_argument("--assigned-to", type=int, help="staff id who owns it")
     add_branch_option(add)
     listing = complaint.add_parser("list", help="list complaints, oldest first")
-    _owner_argument(listing)
+    add_owner_argument(listing)
     add_animal_argument(listing)
     add_status_argument(listing, STATUSES)
     listing.add_argument("--category", choices=CATEGORIES)
@@ -82,27 +78,27 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_branch_option(listing, only=True)
     add_limit_argument(listing)
     show = complaint.add_parser("show", help="show one complaint")
-    _complaint_id(show)
+    add_id_argument(show, "complaint_id")
     assign = complaint.add_parser("assign", help="hand a complaint to a staff member")
-    _complaint_id(assign)
+    add_id_argument(assign, "complaint_id")
     assign.add_argument("--staff-id", type=int, required=True)
     for verb, help_text in (
         ("acknowledge", "stamp the acknowledgement to the client"),
         ("investigate", "start investigating"),
     ):
         step = complaint.add_parser(verb, help=help_text)
-        _complaint_id(step)
+        add_id_argument(step, "complaint_id")
         add_instant_argument(step, "--at")
     escalate = complaint.add_parser("escalate", help="escalate an open complaint")
-    _complaint_id(escalate)
+    add_id_argument(escalate, "complaint_id")
     escalate.add_argument("--reason")
     add_instant_argument(escalate, "--at")
     respond = complaint.add_parser("respond", help="send the substantive response")
-    _complaint_id(respond)
+    add_id_argument(respond, "complaint_id")
     respond.add_argument("--resolution", required=True)
     add_instant_argument(respond, "--at")
     close = complaint.add_parser("close", help="close a responded complaint")
-    _complaint_id(close)
+    add_id_argument(close, "complaint_id")
     close.add_argument("--goodwill", help="goodwill gesture, e.g. 25.00")
     for verb, help_text in (
         ("ack-overdue", "unacknowledged past the two-day SLA"),
@@ -128,10 +124,15 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     add_period_arguments(category_summary)
     add_branch_option(category_summary, only=True)
+    severity_summary = complaint.add_parser(
+        "severity-summary", help="complaints per severity, zeroes included"
+    )
+    add_period_arguments(severity_summary)
+    add_branch_option(severity_summary, only=True)
 
     feedback = add_group(commands, "feedback", "client feedback surveys")
     record = feedback.add_parser("record", help="record a feedback survey")
-    _owner_argument(record, required=True)
+    add_owner_argument(record, required=True)
     add_animal_argument(record)
     record.add_argument("--rating", type=int, required=True, help="1-5")
     record.add_argument("--nps", type=int, help="0-10 promoter score")
@@ -141,7 +142,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_instant_argument(record, "--submitted-at")
     add_branch_option(record)
     surveys = feedback.add_parser("list", help="list surveys, newest first")
-    _owner_argument(surveys)
+    add_owner_argument(surveys)
     add_animal_argument(surveys)
     surveys.add_argument("--source", choices=SOURCES)
     surveys.add_argument("--min-rating", type=int)
@@ -155,6 +156,12 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     source_ratings = feedback.add_parser("source-summary", help="rating average and NPS per source")
     add_period_arguments(source_ratings)
     add_branch_option(source_ratings, only=True)
+    detractors = feedback.add_parser(
+        "detractors", help="unhappy clients to follow up, newest first"
+    )
+    add_period_arguments(detractors)
+    add_branch_option(detractors, only=True)
+    add_limit_argument(detractors)
 
 
 _AGEING_FIELDS = ("as_of", "branch", "limit")
@@ -230,6 +237,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("from_date", "to_date", "branch"),
         False,
     ),
+    ("complaint", "severity-summary"): (
+        severity_complaint_summary,
+        ("from_date", "to_date", "branch"),
+        False,
+    ),
     ("feedback", "record"): (
         record_feedback,
         (
@@ -268,6 +280,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ("feedback", "source-summary"): (
         source_feedback_summary,
         ("from_date", "to_date", "branch"),
+        False,
+    ),
+    ("feedback", "detractors"): (
+        detractor_feedback,
+        ("from_date", "to_date", "branch", "limit"),
         False,
     ),
 }

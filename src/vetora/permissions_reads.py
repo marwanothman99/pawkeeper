@@ -43,8 +43,9 @@ READS = pairs(
             "repeat-clients",
             "branch-summary",
             "category-summary",
+            "severity-summary",
         ),
-        "feedback": ("list", "show", "branch-summary", "source-summary"),
+        "feedback": ("list", "show", "branch-summary", "source-summary", "detractors"),
         "incident": (
             "list",
             "show",
@@ -53,6 +54,7 @@ READS = pairs(
             "overdue-actions",
             "unreviewed",
             "harm-summary",
+            "type-summary",
             "branch-summary",
         ),
         "room": ("list",),
