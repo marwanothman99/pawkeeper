@@ -94,7 +94,8 @@ standard library.
    `quality_checks_clinical.py` / `quality_checks_care.py` /
    `quality_checks_finance.py` / `quality_checks_stock.py` /
    `quality_checks_operations.py` / `quality_checks_equipment.py` /
-   `quality_checks_workforce.py` / `quality_checks_health_plans.py`
+   `quality_checks_workforce.py` / `quality_checks_health_plans.py` /
+   `quality_checks_complaints.py`
    (the declarative data-quality
    registry: one set-based SQL check per spec, probes only where a
    proof already exists elsewhere), `quality.py` (the runner:
@@ -106,6 +107,14 @@ standard library.
    role/year targets and shortfall summaries; standing is flagged
    by quality checks, not enforced at the clinical boundary,
    because the actor name is attribution, not identity),
+   `complaints.py` / `complaint_lifecycle.py` /
+   `complaint_reporting.py` / `feedback.py` / `incidents.py` /
+   `incident_reporting.py` (client complaints with derived
+   acknowledgement/response SLAs and a closed-immutable
+   lifecycle, repeat-client flagging, feedback surveys with
+   SQL-derived rating averages and NPS, and clinical incidents
+   graded by harm with independent review for severe harm and
+   owned corrective actions),
    `health_plans.py` / `health_plan_enrolments.py` /
    `health_plan_payments.py` / `health_plan_entitlements.py` /
    `health_plan_reporting.py` (subscription wellness plans:
@@ -128,8 +137,8 @@ standard library.
    behaviour, home-visit, end-of-life, surgery, insurance, branch,
    inventory/stock, laboratory, diagnostic-imaging,
    emergency-triage/critical-care, pharmacy-dispensing and
-   treatment-estimate/client-consent, equipment-maintenance, staff-registration/CPD, pet-health-plan and
-   reminder/audit domains
+   treatment-estimate/client-consent, equipment-maintenance, staff-registration/CPD, pet-health-plan,
+   complaint/feedback/incident and reminder/audit domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -143,7 +152,8 @@ standard library.
    `migrations_imaging.py` 36, `migrations_triage.py` 37,
    `migrations_pharmacy.py` 38, `migrations_estimates.py` 39,
    `migrations_equipment.py` 40,
-   `migrations_cpd.py` 41, `migrations_health_plans.py` 42);
+   `migrations_cpd.py` 41, `migrations_health_plans.py` 42,
+   `migrations_complaints.py` 43);
    shared
    helpers live in
    `common.py` (the `mutation` context manager every write opens
@@ -220,7 +230,10 @@ expiring lists and the staff/category summaries),
 `results_health_plans.py` the health-plan shapes (`HealthPlan`,
 `PlanEnrolment`, `PlanPayment`, `EntitlementUsage`, the arrears/
 renewal lists, entitlement balances and the plan/branch/revenue
-summaries),
+summaries), `results_complaints.py` the complaint, feedback and
+incident shapes (`Complaint` with its repeat-client flag,
+`FeedbackSurvey`, `IncidentReport`, `IncidentAction`, the SLA
+ageing lists and the branch/category/source/harm summaries),
 `results_equipment.py` the equipment shapes
 (`EquipmentAsset`, `MaintenanceSchedule`, `MaintenanceRecord`,
 `FaultReport`, `TemperatureLog`, the due/warranty lists and the

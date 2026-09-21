@@ -1996,6 +1996,154 @@ needs a cashier or manager (or admin); the lists are reads.
 Payments export for the record only.
 
 
+## complaint
+
+```text
+vetora complaint add --owner-id ID [--animal-id ID]
+                     --category clinical|billing|communication|facilities|other
+                     --description TEXT
+                     [--channel phone|email|in_person|letter|online|other]
+                     [--severity low|medium|high|critical]
+                     [--received-at ISO-8601] [--assigned-to STAFF-ID]
+                     [--branch CODE]
+vetora complaint list [--owner-id ID] [--animal-id ID]
+                      [--status STATUS] [--category CATEGORY]
+                      [--severity SEVERITY] [--assigned-to STAFF-ID]
+                      [--branch CODE] [--limit N]
+vetora complaint show ID
+vetora complaint assign ID --staff-id ID
+vetora complaint acknowledge ID [--at ISO-8601]
+vetora complaint investigate ID [--at ISO-8601]
+vetora complaint escalate ID [--reason TEXT] [--at ISO-8601]
+vetora complaint respond ID --resolution TEXT [--at ISO-8601]
+vetora complaint close ID [--goodwill DECIMAL]
+vetora complaint ack-overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+vetora complaint response-overdue [--as-of YYYY-MM-DD] [--branch CODE]
+                                  [--limit N]
+vetora complaint escalated [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+vetora complaint repeat-clients [--min-count N]
+                                [--from YYYY-MM-DD --to YYYY-MM-DD]
+                                [--branch CODE] [--limit N]
+vetora complaint branch-summary [--as-of YYYY-MM-DD]
+                                [--from YYYY-MM-DD --to YYYY-MM-DD]
+vetora complaint category-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+                                  [--branch CODE]
+vetora complaint severity-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+                                  [--branch CODE]
+```
+
+A complaint is one client's grievance about one branch,
+optionally about one of their animals (another client's animal
+is refused). The acknowledgement due instant (receipt + 2 days)
+and response due instant (receipt + 14 days) are derived at
+intake and stored; `ack-overdue` and `response-overdue` judge
+them by calendar date at `--as-of`, with `days_overdue`. The
+lifecycle is received -> acknowledged -> investigating ->
+responded -> closed, with `escalate` reachable from every open
+state (including responded, when the client rejects the
+response) and back to investigating or responded; investigating
+or responding stamps the acknowledgement if it never happened,
+and responding straight from received is allowed. `respond`
+records the resolution; `close` may agree a `--goodwill`
+gesture, and a closed complaint is immutable - every verb
+refuses it. Each complaint carries the client's total complaint
+count and a `repeat_client` flag at three or more;
+`repeat-clients` names those clients, worst first, optionally
+scoped to a receipt period. Summaries keep zero rows per branch,
+category and severity. In strict mode `respond` and `close` need a
+manager (or admin); logging, assigning, acknowledging,
+investigating and escalating are open to any registered actor,
+and the reports are reads. Complaints export for the record
+only.
+
+## feedback
+
+```text
+vetora feedback record --owner-id ID [--animal-id ID] --rating 1-5
+                       [--nps 0-10] [--comment TEXT]
+                       [--visit-reference TEXT]
+                       [--source in_clinic|email|sms|phone|online|other]
+                       [--submitted-at ISO-8601] [--branch CODE]
+vetora feedback list [--owner-id ID] [--animal-id ID]
+                     [--source SOURCE] [--min-rating N]
+                     [--from YYYY-MM-DD --to YYYY-MM-DD]
+                     [--branch CODE] [--limit N]
+vetora feedback show ID
+vetora feedback branch-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+vetora feedback source-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+                               [--branch CODE]
+vetora feedback detractors [--from YYYY-MM-DD --to YYYY-MM-DD]
+                           [--branch CODE] [--limit N]
+```
+
+A survey is one client's verdict on one branch after a visit: a
+1-5 rating always, an optional 0-10 NPS score, and the visit
+named as free text (`--visit-reference`), because surveys arrive
+from outside systems that do not know visit ids. Summaries
+derive everything in SQL per branch and per source, zero rows
+included: survey count, rating average (two places, `null` when
+none), promoter (9-10), passive (7-8) and detractor (0-6)
+counts, scored responses, and NPS as promoters minus detractors
+over scored surveys (`null` when none scored, never a
+fabricated zero). A period scopes by submission. `detractors`
+lists unhappy clients to follow up - rating 1-2 or an NPS
+detractor score - newest first. In strict mode
+`record` is open to any registered actor and the summaries are
+reads. Surveys export for the record only.
+
+## incident
+
+```text
+vetora incident report --reported-by STAFF-ID
+                       --type medication|anaesthesia|surgical|fall|escape|equipment|other
+                       --harm none|near_miss|minor|moderate|severe|death
+                       --description TEXT [--contributing-factors TEXT]
+                       [--animal-id ID] [--occurred-at ISO-8601]
+                       [--branch CODE]
+vetora incident list [--status open|reviewed|actions_complete]
+                     [--type TYPE] [--harm HARM] [--animal-id ID]
+                     [--reported-by STAFF-ID] [--branch CODE] [--limit N]
+vetora incident show ID
+vetora incident review ID --reviewer-id STAFF-ID [--notes TEXT]
+                          [--at ISO-8601]
+vetora incident complete ID
+vetora incident action-add ID --action TEXT --owner-id STAFF-ID
+                              --due-on YYYY-MM-DD
+vetora incident action-list [--incident-id ID] [--owner-id STAFF-ID]
+                            [--status open|completed] [--limit N]
+vetora incident action-show ID
+vetora incident action-complete ID [--completed-on YYYY-MM-DD]
+vetora incident overdue-actions [--as-of YYYY-MM-DD]
+                                [--owner-id STAFF-ID] [--branch CODE]
+                                [--limit N]
+vetora incident unreviewed [--min-days N] [--as-of YYYY-MM-DD]
+                           [--branch CODE] [--limit N]
+vetora incident harm-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+                             [--branch CODE]
+vetora incident type-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+                             [--branch CODE]
+vetora incident branch-summary [--as-of YYYY-MM-DD]
+```
+
+An incident is a clinical safety event at one branch, reported
+by a named active staff member and graded by harm. `review` is
+a second pair of eyes: for `severe` harm or a `death` the
+reviewer cannot be the reporter. Corrective actions carry an
+owner and a due date; `overdue-actions` lists incomplete actions
+past due with `days_overdue`, and `unreviewed` lists open
+incidents waiting at least `--min-days` (default 7) with
+`days_open`. `complete` signs a reviewed incident's actions
+complete only when none is still open, and no new action can be
+added after sign-off. `harm-summary` lists every harm level in
+severity order and `type-summary` every type, zeroes included; `branch-summary` counts
+incidents, severe harm, stale unreviewed incidents and overdue
+actions per branch. In strict mode `review` and `complete` need
+a manager or veterinarian (or admin); reporting, adding and
+completing actions are open to any registered actor - reporting
+must never wait for permission - and the lists are reads.
+Incidents and actions export for the record only.
+
+
 ## supplier
 
 ```text
