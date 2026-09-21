@@ -23,9 +23,11 @@ from vetora.common import (
 from vetora.common_summaries import fetch_branch_summary, fetch_period_dimension
 from vetora.complaints import require_client_animal
 from vetora.results_complaints import (
+    BranchFeedbackDistribution,
     BranchFeedbackSummary,
     FeedbackSurvey,
     SourceFeedbackSummary,
+    branch_feedback_distribution_from_row,
     branch_feedback_summary_from_row,
     feedback_survey_from_row,
     source_feedback_summary_from_row,
@@ -68,6 +70,10 @@ _COUNTS = (
 _PERIOD = (
     " AND (:start IS NULL OR f.submitted_at >= :start)"
     " AND (:end IS NULL OR f.submitted_at < :end)"
+)
+_PERIOD_WHERE = (
+    "(:start IS NULL OR f.submitted_at >= :start)",
+    "(:end IS NULL OR f.submitted_at < :end)",
 )
 
 
@@ -153,10 +159,7 @@ def list_feedback(
             "source": ("f.source = :source", source),
             "min_rating": ("f.rating >= :min_rating", min_rating),
         },
-        extra_where=(
-            "(:start IS NULL OR f.submitted_at >= :start)",
-            "(:end IS NULL OR f.submitted_at < :end)",
-        ),
+        extra_where=_PERIOD_WHERE,
         params={"start": start, "end": end},
         order="f.submitted_at DESC, f.id DESC",
         convert=feedback_survey_from_row,
@@ -223,13 +226,50 @@ def detractor_feedback(
         store,
         FEEDBACK_SELECT,
         {"branch_id": ("f.branch_id = :branch_id", branch_filter_id(store, branch))},
-        extra_where=(
-            "(f.rating <= 2 OR f.nps_score <= 6)",
-            "(:start IS NULL OR f.submitted_at >= :start)",
-            "(:end IS NULL OR f.submitted_at < :end)",
-        ),
+        extra_where=("(f.rating <= 2 OR f.nps_score <= 6)", *_PERIOD_WHERE),
         params={"start": start, "end": end},
         order="f.submitted_at DESC, f.id DESC",
         convert=feedback_survey_from_row,
         limit=limit,
+    )
+
+
+def branch_feedback_distribution(
+    store: Store,
+    *,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[BranchFeedbackDistribution]:
+    """Rating spread and NPS bands per branch, zeroes included.
+
+    The branch summary's averages can hide a polarised branch - half
+    delighted, half furious averages like contentment - so this
+    spreads the same surveys over the five ratings and the three
+    NPS bands, with the unhappy (1-2) and delighted (5) shares the
+    practice actually manages. Unscored surveys are counted apart
+    rather than silently dropped from the bands.
+    """
+    start, end = optional_period_bounds(from_date, to_date)
+    counts = (
+        " COUNT(f.id) AS surveys,"
+        + "".join(
+            f" COALESCE(SUM(f.rating = {rating}), 0) AS rating_{rating},"
+            for rating in (1, 2, 3, 4, 5)
+        )
+        + " CASE WHEN COUNT(f.id) > 0 THEN ROUND("
+        "100.0 * SUM(f.rating <= 2) / COUNT(f.id), 1) END AS unhappy_pct,"
+        " CASE WHEN COUNT(f.id) > 0 THEN ROUND("
+        "100.0 * SUM(f.rating = 5) / COUNT(f.id), 1) END AS delighted_pct,"
+        " COALESCE(SUM(f.nps_score >= 9), 0) AS promoters,"
+        " COALESCE(SUM(f.nps_score BETWEEN 7 AND 8), 0) AS passives,"
+        " COALESCE(SUM(f.nps_score <= 6), 0) AS detractors,"
+        " COALESCE(SUM(f.id IS NOT NULL AND f.nps_score IS NULL), 0)"
+        " AS unscored"
+    )
+    return fetch_branch_summary(
+        store,
+        counts,
+        " LEFT JOIN feedback_surveys f ON f.branch_id = br.id" + _PERIOD,
+        {"start": start, "end": end},
+        branch_feedback_distribution_from_row,
     )

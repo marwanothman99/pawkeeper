@@ -30,12 +30,14 @@ from vetora.complaints import (
 )
 from vetora.results_complaints import (
     REPEAT_COMPLAINT_THRESHOLD,
+    BranchComplaintSla,
     BranchComplaintSummary,
     CategoryComplaintSummary,
     EscalatedComplaint,
     OverdueComplaint,
     RepeatComplaintClient,
     SeverityComplaintSummary,
+    branch_complaint_sla_from_row,
     branch_complaint_summary_from_row,
     category_complaint_summary_from_row,
     escalated_complaint_from_row,
@@ -214,6 +216,30 @@ def branch_complaint_summary(
     )
 
 
+def _complaint_dimension(
+    store: Store,
+    values: tuple[str, ...],
+    column: str,
+    convert: Callable[[sqlite3.Row], _Row],
+    branch: str | int | None,
+    from_date: str | None,
+    to_date: str | None,
+) -> list[_Row]:
+    return fetch_period_dimension(
+        store,
+        values,
+        column,
+        _COMPLAINT_COUNTS,
+        table="complaints",
+        alias="c",
+        time_column="received_at",
+        convert=convert,
+        branch=branch,
+        from_date=from_date,
+        to_date=to_date,
+    )
+
+
 def category_complaint_summary(
     store: Store,
     *,
@@ -222,18 +248,14 @@ def category_complaint_summary(
     to_date: str | None = None,
 ) -> list[CategoryComplaintSummary]:
     """Complaints per category, zeroes included, in category order."""
-    return fetch_period_dimension(
+    return _complaint_dimension(
         store,
         CATEGORIES,
         "category",
-        _COMPLAINT_COUNTS,
-        table="complaints",
-        alias="c",
-        time_column="received_at",
-        convert=category_complaint_summary_from_row,
-        branch=branch,
-        from_date=from_date,
-        to_date=to_date,
+        category_complaint_summary_from_row,
+        branch,
+        from_date,
+        to_date,
     )
 
 
@@ -245,16 +267,74 @@ def severity_complaint_summary(
     to_date: str | None = None,
 ) -> list[SeverityComplaintSummary]:
     """Complaints per severity, zeroes included, mildest first."""
-    return fetch_period_dimension(
+    return _complaint_dimension(
         store,
         SEVERITIES,
         "severity",
-        _COMPLAINT_COUNTS,
-        table="complaints",
-        alias="c",
-        time_column="received_at",
-        convert=severity_complaint_summary_from_row,
-        branch=branch,
-        from_date=from_date,
-        to_date=to_date,
+        severity_complaint_summary_from_row,
+        branch,
+        from_date,
+        to_date,
+    )
+
+
+def complaint_sla_summary(
+    store: Store,
+    *,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[BranchComplaintSla]:
+    """Acknowledgement and response SLA performance per branch.
+
+    Percentages judge only complaints that reached the stamp: an
+    unacknowledged complaint is overdue work, not a missed SLA
+    percentage, so it stays out of both numerator and denominator
+    until somebody acknowledges it. Averages run from receipt to
+    the stamp; a branch with no stamped complaints reports ``None``
+    rather than a flattering zero. Escalations count every
+    complaint that ever escalated, including ones since resolved,
+    because the escalation rate measures first-line handling.
+    """
+    start, end = optional_period_bounds(from_date, to_date)
+    counts = (
+        " COUNT(c.id) AS complaints,"
+        " COALESCE(SUM(c.acknowledged_at IS NOT NULL), 0) AS acknowledged,"
+        " COALESCE(SUM(c.acknowledged_at IS NOT NULL"
+        " AND c.acknowledged_at <= c.acknowledgement_due_at), 0)"
+        " AS acknowledged_within_sla,"
+        " CASE WHEN SUM(c.acknowledged_at IS NOT NULL) > 0 THEN ROUND("
+        "100.0 * SUM(c.acknowledged_at <= c.acknowledgement_due_at)"
+        " / SUM(c.acknowledged_at IS NOT NULL), 1) END"
+        " AS acknowledgement_sla_pct,"
+        " ROUND(AVG(CASE WHEN c.acknowledged_at IS NOT NULL THEN"
+        " (julianday(c.acknowledged_at) - julianday(c.received_at)) * 24"
+        " END), 1) AS avg_acknowledgement_hours,"
+        " COALESCE(SUM(c.responded_at IS NOT NULL), 0) AS responded,"
+        " COALESCE(SUM(c.responded_at IS NOT NULL"
+        " AND c.responded_at <= c.response_due_at), 0)"
+        " AS responded_within_sla,"
+        " CASE WHEN SUM(c.responded_at IS NOT NULL) > 0 THEN ROUND("
+        "100.0 * SUM(c.responded_at <= c.response_due_at)"
+        " / SUM(c.responded_at IS NOT NULL), 1) END AS response_sla_pct,"
+        " ROUND(AVG(CASE WHEN c.responded_at IS NOT NULL THEN"
+        " julianday(c.responded_at) - julianday(c.received_at) END), 1)"
+        " AS avg_response_days,"
+        " COALESCE(SUM(c.escalated_at IS NOT NULL), 0) AS ever_escalated,"
+        " CASE WHEN COUNT(c.id) > 0 THEN ROUND("
+        "100.0 * SUM(c.escalated_at IS NOT NULL) / COUNT(c.id), 1) END"
+        " AS escalation_pct,"
+        " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
+        " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents,"
+        " CASE WHEN SUM(c.status = 'closed') > 0 THEN CAST(ROUND("
+        "1.0 * SUM(c.goodwill_cents) / SUM(c.status = 'closed'))"
+        " AS INTEGER) END AS avg_goodwill_cents_per_closed"
+    )
+    return fetch_branch_summary(
+        store,
+        counts,
+        " LEFT JOIN complaints c ON c.branch_id = br.id"
+        " AND (:start IS NULL OR c.received_at >= :start)"
+        " AND (:end IS NULL OR c.received_at < :end)",
+        {"start": start, "end": end},
+        branch_complaint_sla_from_row,
     )

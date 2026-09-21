@@ -44,8 +44,16 @@ READS = pairs(
             "branch-summary",
             "category-summary",
             "severity-summary",
+            "sla-summary",
         ),
-        "feedback": ("list", "show", "branch-summary", "source-summary", "detractors"),
+        "feedback": (
+            "list",
+            "show",
+            "branch-summary",
+            "source-summary",
+            "detractors",
+            "distribution",
+        ),
         "incident": (
             "list",
             "show",

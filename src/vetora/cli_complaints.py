@@ -31,6 +31,7 @@ from vetora.complaint_reporting import (
     acknowledgement_overdue,
     branch_complaint_summary,
     category_complaint_summary,
+    complaint_sla_summary,
     escalated_ageing,
     repeat_complaint_clients,
     response_overdue,
@@ -47,6 +48,7 @@ from vetora.complaints import (
 )
 from vetora.feedback import (
     SOURCES,
+    branch_feedback_distribution,
     branch_feedback_summary,
     detractor_feedback,
     get_feedback,
@@ -129,6 +131,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     add_period_arguments(severity_summary)
     add_branch_option(severity_summary, only=True)
+    sla_summary = complaint.add_parser(
+        "sla-summary", help="acknowledgement and response SLA per branch"
+    )
+    add_period_arguments(sla_summary)
 
     feedback = add_group(commands, "feedback", "client feedback surveys")
     record = feedback.add_parser("record", help="record a feedback survey")
@@ -162,6 +168,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_period_arguments(detractors)
     add_branch_option(detractors, only=True)
     add_limit_argument(detractors)
+    distribution = feedback.add_parser(
+        "distribution", help="rating spread and NPS bands per branch"
+    )
+    add_period_arguments(distribution)
 
 
 _AGEING_FIELDS = ("as_of", "branch", "limit")
@@ -242,6 +252,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
         ("from_date", "to_date", "branch"),
         False,
     ),
+    ("complaint", "sla-summary"): (
+        complaint_sla_summary,
+        ("from_date", "to_date"),
+        False,
+    ),
     ("feedback", "record"): (
         record_feedback,
         (
@@ -285,6 +300,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ("feedback", "detractors"): (
         detractor_feedback,
         ("from_date", "to_date", "branch", "limit"),
+        False,
+    ),
+    ("feedback", "distribution"): (
+        branch_feedback_distribution,
+        ("from_date", "to_date"),
         False,
     ),
 }
