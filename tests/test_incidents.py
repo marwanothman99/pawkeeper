@@ -36,6 +36,7 @@ from vetora.incident_reporting import (
     unreviewed_incidents,
 )
 from vetora.incidents import (
+    INCIDENT_TYPES,
     complete_incident_action,
     complete_incident_actions,
     get_incident,
@@ -250,15 +251,7 @@ def test_incident_ageing_and_summaries(store: Store, clinic: dict[str, int]) -> 
     assert main["unreviewed_over_7_days"] == 1 and main["overdue_actions"] == 1
     assert north["incidents"] == 1 and north["overdue_actions"] == 0
     by_type = type_incident_summary(store)
-    assert [row["incident_type"] for row in by_type] == [
-        "medication",
-        "anaesthesia",
-        "surgical",
-        "fall",
-        "escape",
-        "equipment",
-        "other",
-    ]
+    assert [row["incident_type"] for row in by_type] == list(INCIDENT_TYPES)
     assert set(by_type[0]) == set(TypeIncidentSummary.__annotations__)
     assert by_type[0]["incidents"] == 1 and by_type[3]["incidents"] == 1
     assert by_type[1]["incidents"] == 0

@@ -25,14 +25,16 @@ from vetora.complaint_reporting import (
     acknowledgement_overdue,
     branch_complaint_summary,
     category_complaint_summary,
+    complaint_sla_summary,
     escalated_ageing,
     repeat_complaint_clients,
     response_overdue,
     severity_complaint_summary,
 )
-from vetora.complaints import create_complaint, get_complaint, list_complaints
+from vetora.complaints import SEVERITIES, create_complaint, get_complaint, list_complaints
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.feedback import (
+    branch_feedback_distribution,
     branch_feedback_summary,
     detractor_feedback,
     get_feedback,
@@ -43,7 +45,9 @@ from vetora.feedback import (
 from vetora.incidents import add_incident_action, report_incident
 from vetora.registry import create_owner
 from vetora.results_complaints import (
+    BranchComplaintSla,
     BranchComplaintSummary,
+    BranchFeedbackDistribution,
     BranchFeedbackSummary,
     CategoryComplaintSummary,
     Complaint,
@@ -344,15 +348,26 @@ def test_complaint_summaries_zero_rows(store: Store, clinic: dict[str, int]) -> 
     north_only = category_complaint_summary(store, branch="NORTH")
     assert north_only[0]["complaints"] == 0 and north_only[1]["complaints"] == 1
     severities = severity_complaint_summary(store)
-    assert [row["severity"] for row in severities] == [
-        "low",
-        "medium",
-        "high",
-        "critical",
-    ]
+    assert [row["severity"] for row in severities] == list(SEVERITIES)
     assert set(severities[0]) == set(SeverityComplaintSummary.__annotations__)
     assert severities[1]["complaints"] == 2 and severities[1]["closed"] == 1
     assert severities[3]["complaints"] == 0
+    sla = complaint_sla_summary(store)
+    assert set(sla[0]) == set(BranchComplaintSla.__annotations__)
+    main_sla = next(row for row in sla if row["branch_code"] == "MAIN")
+    assert main_sla["complaints"] == 1 and main_sla["acknowledged"] == 1
+    # Direct response on day four stamps acknowledgement late.
+    assert main_sla["acknowledged_within_sla"] == 0
+    assert main_sla["acknowledgement_sla_pct"] == 0.0
+    assert main_sla["avg_acknowledgement_hours"] == 95.0
+    assert main_sla["responded"] == 1 and main_sla["response_sla_pct"] == 100.0
+    assert main_sla["avg_response_days"] == 4.0
+    assert main_sla["escalation_pct"] == 0.0 and main_sla["closed"] == 1
+    assert main_sla["avg_goodwill_cents_per_closed"] == 1000
+    north_sla = next(row for row in sla if row["branch_code"] == "NORTH")
+    assert north_sla["acknowledgement_sla_pct"] is None
+    assert north_sla["avg_response_days"] is None
+    assert north_sla["avg_goodwill_cents_per_closed"] is None
 
 
 def test_feedback_record_list_and_summaries(store: Store, clinic: dict[str, int]) -> None:
@@ -408,6 +423,18 @@ def test_feedback_record_list_and_summaries(store: Store, clinic: dict[str, int]
     assert [
         f["id"] for f in detractor_feedback(store, from_date="2026-06-16", to_date="2026-06-16")
     ] == [2]
+    spread = branch_feedback_distribution(store)
+    assert set(spread[0]) == set(BranchFeedbackDistribution.__annotations__)
+    main_spread = next(row for row in spread if row["branch_code"] == "MAIN")
+    assert main_spread["surveys"] == 4
+    assert (main_spread["rating_2"], main_spread["rating_3"]) == (1, 1)
+    assert (main_spread["rating_4"], main_spread["rating_5"]) == (1, 1)
+    assert main_spread["unhappy_pct"] == 25.0
+    assert main_spread["delighted_pct"] == 25.0
+    assert (main_spread["promoters"], main_spread["passives"]) == (1, 1)
+    assert (main_spread["detractors"], main_spread["unscored"]) == (1, 1)
+    north_spread = next(row for row in spread if row["branch_code"] == "NORTH")
+    assert north_spread["surveys"] == 0 and north_spread["unhappy_pct"] is None
 
 
 @pytest.mark.parametrize(
