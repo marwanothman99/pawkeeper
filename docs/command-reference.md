@@ -2030,6 +2030,7 @@ vetora complaint category-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                   [--branch CODE]
 vetora complaint severity-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                   [--branch CODE]
+vetora complaint sla-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
 ```
 
 A complaint is one client's grievance about one branch,
@@ -2050,7 +2051,12 @@ refuses it. Each complaint carries the client's total complaint
 count and a `repeat_client` flag at three or more;
 `repeat-clients` names those clients, worst first, optionally
 scoped to a receipt period. Summaries keep zero rows per branch,
-category and severity. In strict mode `respond` and `close` need a
+category and severity. `sla-summary` reports, per branch, the
+share acknowledged and responded within SLA (judging only
+complaints that reached each stamp), average acknowledgement
+hours and response days, the ever-escalated rate and average
+goodwill per closed complaint; unstamped branches report nulls,
+not flattering zeroes. In strict mode `respond` and `close` need a
 manager (or admin); logging, assigning, acknowledging,
 investigating and escalating are open to any registered actor,
 and the reports are reads. Complaints export for the record
@@ -2074,6 +2080,7 @@ vetora feedback source-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                [--branch CODE]
 vetora feedback detractors [--from YYYY-MM-DD --to YYYY-MM-DD]
                            [--branch CODE] [--limit N]
+vetora feedback distribution [--from YYYY-MM-DD --to YYYY-MM-DD]
 ```
 
 A survey is one client's verdict on one branch after a visit: a
@@ -2087,7 +2094,9 @@ counts, scored responses, and NPS as promoters minus detractors
 over scored surveys (`null` when none scored, never a
 fabricated zero). A period scopes by submission. `detractors`
 lists unhappy clients to follow up - rating 1-2 or an NPS
-detractor score - newest first. In strict mode
+detractor score - newest first. `distribution` spreads each
+branch's surveys over the five ratings and NPS bands, with
+unhappy and delighted shares. In strict mode
 `record` is open to any registered actor and the summaries are
 reads. Surveys export for the record only.
 
