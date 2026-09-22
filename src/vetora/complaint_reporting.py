@@ -33,10 +33,12 @@ from vetora.results_complaints import (
     BranchComplaintSla,
     BranchComplaintSummary,
     CategoryComplaintSummary,
+    ComplaintAssigneeWorkload,
     EscalatedComplaint,
     OverdueComplaint,
     RepeatComplaintClient,
     SeverityComplaintSummary,
+    assignee_workload_from_row,
     branch_complaint_sla_from_row,
     branch_complaint_summary_from_row,
     category_complaint_summary_from_row,
@@ -337,4 +339,50 @@ def complaint_sla_summary(
         " AND (:end IS NULL OR c.received_at < :end)",
         {"start": start, "end": end},
         branch_complaint_sla_from_row,
+    )
+
+
+def complaint_assignee_workload(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[ComplaintAssigneeWorkload]:
+    """Open complaint load per assignee, heaviest first.
+
+    Only staff who hold at least one complaint appear - an empty
+    row per employee would bury the people actually carrying cases.
+    Overdue counts judge the assignee's open complaints at
+    ``as_of`` by the same calendar-date rule as the ageing lists,
+    and the oldest open receipt shows whose queue has waited
+    longest, which is where a manager reassigns first.
+    """
+    today = parse_as_of(as_of, limit=limit)
+    return fetch_limited(
+        store,
+        "SELECT s.id AS staff_id, s.full_name AS staff_name,"
+        " COUNT(c.id) AS assigned,"
+        " COALESCE(SUM(c.status <> 'closed'), 0) AS open_complaints,"
+        " COALESCE(SUM(c.status = 'escalated'), 0) AS escalated,"
+        " COALESCE(SUM(c.status = 'received'"
+        " AND date(c.acknowledgement_due_at) < :today), 0)"
+        " AS acknowledgement_overdue,"
+        " COALESCE(SUM(c.status NOT IN ('responded', 'closed')"
+        " AND date(c.response_due_at) < :today), 0) AS response_overdue,"
+        " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
+        " COALESCE(SUM(c.goodwill_cents), 0) AS goodwill_cents,"
+        " MIN(CASE WHEN c.status <> 'closed' THEN c.received_at END)"
+        " AS oldest_open_received_at,"
+        " ROUND(AVG(CASE WHEN c.responded_at IS NOT NULL THEN"
+        " julianday(c.responded_at) - julianday(c.received_at) END), 1)"
+        " AS avg_response_days"
+        " FROM complaints c JOIN staff s ON s.id = c.assigned_to"
+        " WHERE (:branch_id IS NULL OR c.branch_id = :branch_id)"
+        " GROUP BY s.id"
+        " ORDER BY open_complaints DESC, response_overdue DESC,"
+        " s.full_name, s.id",
+        {"today": today.isoformat(), "branch_id": branch_filter_id(store, branch)},
+        assignee_workload_from_row,
+        limit,
     )

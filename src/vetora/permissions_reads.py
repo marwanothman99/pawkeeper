@@ -45,6 +45,7 @@ READS = pairs(
             "category-summary",
             "severity-summary",
             "sla-summary",
+            "assignee-workload",
         ),
         "feedback": (
             "list",
@@ -63,6 +64,8 @@ READS = pairs(
             "unreviewed",
             "harm-summary",
             "type-summary",
+            "action-workload",
+            "review-timeliness",
             "branch-summary",
         ),
         "room": ("list",),

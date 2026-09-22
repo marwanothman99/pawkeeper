@@ -31,6 +31,7 @@ from vetora.complaint_reporting import (
     acknowledgement_overdue,
     branch_complaint_summary,
     category_complaint_summary,
+    complaint_assignee_workload,
     complaint_sla_summary,
     escalated_ageing,
     repeat_complaint_clients,
@@ -135,6 +136,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "sla-summary", help="acknowledgement and response SLA per branch"
     )
     add_period_arguments(sla_summary)
+    workload = complaint.add_parser("assignee-workload", help="open complaint load per assignee")
+    add_as_of_argument(workload)
+    add_branch_option(workload, only=True)
+    add_limit_argument(workload)
 
     feedback = add_group(commands, "feedback", "client feedback surveys")
     record = feedback.add_parser("record", help="record a feedback survey")
@@ -255,6 +260,11 @@ _SPECS: dict[tuple[str, str], Spec] = {
     ("complaint", "sla-summary"): (
         complaint_sla_summary,
         ("from_date", "to_date"),
+        False,
+    ),
+    ("complaint", "assignee-workload"): (
+        complaint_assignee_workload,
+        ("as_of", "branch", "limit"),
         False,
     ),
     ("feedback", "record"): (

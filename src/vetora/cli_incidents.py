@@ -22,6 +22,8 @@ from vetora.cli_dispatch import (
 from vetora.incident_reporting import (
     branch_incident_summary,
     harm_incident_summary,
+    incident_action_owner_workload,
+    incident_review_timeliness,
     overdue_incident_actions,
     type_incident_summary,
     unreviewed_incidents,
@@ -105,6 +107,14 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "branch-summary", help="incidents and stale work per branch"
     )
     add_as_of_argument(branch_summary)
+    action_workload = incident.add_parser(
+        "action-workload", help="corrective-action load per owner"
+    )
+    add_as_of_argument(action_workload)
+    add_branch_option(action_workload, only=True)
+    add_limit_argument(action_workload)
+    timeliness = incident.add_parser("review-timeliness", help="review promptness per branch")
+    add_period_arguments(timeliness)
 
 
 _SPECS: dict[tuple[str, str], Spec] = {
@@ -171,6 +181,16 @@ _SPECS: dict[tuple[str, str], Spec] = {
         False,
     ),
     ("incident", "branch-summary"): (branch_incident_summary, ("as_of",), False),
+    ("incident", "action-workload"): (
+        incident_action_owner_workload,
+        ("as_of", "branch", "limit"),
+        False,
+    ),
+    ("incident", "review-timeliness"): (
+        incident_review_timeliness,
+        ("from_date", "to_date"),
+        False,
+    ),
 }
 
 _RENAMES = {

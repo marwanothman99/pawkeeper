@@ -23,19 +23,23 @@ from vetora.common_summaries import (
 )
 from vetora.incidents import HARM_LEVELS, INCIDENT_SELECT, INCIDENT_TYPES
 from vetora.results_complaints import (
+    BranchIncidentReviewTimeliness,
     BranchIncidentSummary,
     HarmIncidentSummary,
+    IncidentActionOwnerWorkload,
     OverdueIncidentAction,
     TypeIncidentSummary,
     UnreviewedIncident,
+    action_owner_workload_from_row,
     branch_incident_summary_from_row,
     harm_summary_from_row,
     overdue_action_from_row,
+    review_timeliness_from_row,
     type_summary_from_row,
     unreviewed_incident_from_row,
 )
 from vetora.store import Store
-from vetora.validation import parse_as_of, require_bounded_int
+from vetora.validation import optional_period_bounds, parse_as_of, require_bounded_int
 
 # An open incident older than this many days is stale for review;
 # the quality check for severe harm uses the same threshold.
@@ -210,4 +214,99 @@ def branch_incident_summary(
         " LEFT JOIN incident_reports i ON i.branch_id = br.id",
         {"today": today.isoformat()},
         branch_incident_summary_from_row,
+    )
+
+
+def incident_action_owner_workload(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[IncidentActionOwnerWorkload]:
+    """Corrective-action load per owner, most overdue first.
+
+    On-time percentage judges completed actions only; the average
+    completion offset is signed, so a negative value means the
+    owner habitually finishes early and a positive one that
+    deadlines slip. ``next_due_on`` is the owner's nearest open
+    deadline, the date a review meeting asks about first.
+    """
+    today = parse_as_of(as_of, limit=limit)
+    return fetch_limited(
+        store,
+        "SELECT s.id AS staff_id, s.full_name AS staff_name,"
+        " COUNT(act.id) AS actions,"
+        " COALESCE(SUM(act.completed_on IS NULL), 0) AS open_actions,"
+        " COALESCE(SUM(act.completed_on IS NULL AND act.due_on < :today), 0)"
+        " AS overdue_actions,"
+        " COALESCE(SUM(act.completed_on IS NOT NULL), 0) AS completed,"
+        " COALESCE(SUM(act.completed_on > act.due_on), 0) AS completed_late,"
+        " CASE WHEN SUM(act.completed_on IS NOT NULL) > 0 THEN ROUND("
+        "100.0 * SUM(act.completed_on <= act.due_on)"
+        " / SUM(act.completed_on IS NOT NULL), 1) END AS on_time_pct,"
+        " ROUND(AVG(CASE WHEN act.completed_on IS NOT NULL THEN"
+        " julianday(act.completed_on) - julianday(act.due_on) END), 1)"
+        " AS avg_completion_offset_days,"
+        " MIN(CASE WHEN act.completed_on IS NULL THEN act.due_on END)"
+        " AS next_due_on"
+        " FROM incident_actions act"
+        " JOIN incident_reports i ON i.id = act.incident_id"
+        " JOIN staff s ON s.id = act.owner_staff_id"
+        " WHERE (:branch_id IS NULL OR i.branch_id = :branch_id)"
+        " GROUP BY s.id"
+        " ORDER BY overdue_actions DESC, open_actions DESC, s.full_name, s.id",
+        {"today": today.isoformat(), "branch_id": branch_filter_id(store, branch)},
+        action_owner_workload_from_row,
+        limit,
+    )
+
+
+def incident_review_timeliness(
+    store: Store,
+    *,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[BranchIncidentReviewTimeliness]:
+    """How promptly each branch reviews incidents, zeroes included.
+
+    The seven-day window matches the stale-review threshold the
+    ageing list and quality check use, so the percentage here is
+    the complement of that warning. Severe harm (severe and death)
+    is broken out because a branch can review trivia promptly
+    while its serious incidents wait; the oldest unreviewed
+    occurrence names the tail the averages hide.
+    """
+    start, end = optional_period_bounds(from_date, to_date)
+    counts = (
+        " COUNT(i.id) AS incidents,"
+        " COALESCE(SUM(i.reviewed_at IS NOT NULL), 0) AS reviewed,"
+        " COALESCE(SUM(i.reviewed_at IS NOT NULL AND"
+        " julianday(i.reviewed_at) - julianday(i.occurred_at) <= 7), 0)"
+        " AS reviewed_within_7d,"
+        " CASE WHEN SUM(i.reviewed_at IS NOT NULL) > 0 THEN ROUND("
+        "100.0 * SUM(julianday(i.reviewed_at) - julianday(i.occurred_at) <= 7)"
+        " / SUM(i.reviewed_at IS NOT NULL), 1) END AS within_7d_pct,"
+        " ROUND(AVG(CASE WHEN i.reviewed_at IS NOT NULL THEN"
+        " julianday(i.reviewed_at) - julianday(i.occurred_at) END), 1)"
+        " AS avg_review_days,"
+        " COALESCE(SUM(i.harm_level IN ('severe', 'death')), 0)"
+        " AS severe_incidents,"
+        " COALESCE(SUM(i.harm_level IN ('severe', 'death')"
+        " AND i.reviewed_at IS NOT NULL), 0) AS severe_reviewed,"
+        " ROUND(AVG(CASE WHEN i.harm_level IN ('severe', 'death')"
+        " AND i.reviewed_at IS NOT NULL THEN"
+        " julianday(i.reviewed_at) - julianday(i.occurred_at) END), 1)"
+        " AS severe_avg_review_days,"
+        " MIN(CASE WHEN i.status = 'open' THEN i.occurred_at END)"
+        " AS oldest_unreviewed_at"
+    )
+    return fetch_branch_summary(
+        store,
+        counts,
+        " LEFT JOIN incident_reports i ON i.branch_id = br.id"
+        " AND (:start IS NULL OR i.occurred_at >= :start)"
+        " AND (:end IS NULL OR i.occurred_at < :end)",
+        {"start": start, "end": end},
+        review_timeliness_from_row,
     )

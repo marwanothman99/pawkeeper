@@ -133,6 +133,49 @@ class BranchFeedbackDistribution(TypedDict):
     unscored: int
 
 
+class ComplaintAssigneeWorkload(TypedDict):
+    staff_id: int
+    staff_name: str
+    assigned: int
+    open_complaints: int
+    escalated: int
+    acknowledgement_overdue: int
+    response_overdue: int
+    closed: int
+    goodwill_cents: int
+    goodwill: str
+    oldest_open_received_at: str | None
+    avg_response_days: float | None
+
+
+class IncidentActionOwnerWorkload(TypedDict):
+    staff_id: int
+    staff_name: str
+    actions: int
+    open_actions: int
+    overdue_actions: int
+    completed: int
+    completed_late: int
+    on_time_pct: float | None
+    avg_completion_offset_days: float | None
+    next_due_on: str | None
+
+
+class BranchIncidentReviewTimeliness(TypedDict):
+    branch_id: int
+    branch_code: str
+    branch_name: str
+    incidents: int
+    reviewed: int
+    reviewed_within_7d: int
+    within_7d_pct: float | None
+    avg_review_days: float | None
+    severe_incidents: int
+    severe_reviewed: int
+    severe_avg_review_days: float | None
+    oldest_unreviewed_at: str | None
+
+
 class CategoryComplaintSummary(_ComplaintCounts):
     category: str
 
@@ -274,6 +317,9 @@ severity_complaint_summary_from_row: Callable[[sqlite3.Row], SeverityComplaintSu
 )
 branch_complaint_sla_from_row: Callable[[sqlite3.Row], BranchComplaintSla] = _derived(_goodwill)
 branch_feedback_distribution_from_row = row_converter(BranchFeedbackDistribution)
+assignee_workload_from_row: Callable[[sqlite3.Row], ComplaintAssigneeWorkload] = _derived(_goodwill)
+action_owner_workload_from_row = row_converter(IncidentActionOwnerWorkload)
+review_timeliness_from_row = row_converter(BranchIncidentReviewTimeliness)
 
 
 feedback_survey_from_row = row_converter(FeedbackSurvey)
