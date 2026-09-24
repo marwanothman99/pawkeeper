@@ -31,6 +31,8 @@ from vetora.health import health_report
 from vetora.incident_reporting import (
     branch_incident_summary,
     harm_incident_summary,
+    incident_action_owner_workload,
+    incident_review_timeliness,
     overdue_incident_actions,
     type_incident_summary,
     unreviewed_incidents,
@@ -47,9 +49,11 @@ from vetora.incidents import (
 )
 from vetora.permissions import authorize, create_actor, set_strict_actor
 from vetora.results_complaints import (
+    BranchIncidentReviewTimeliness,
     BranchIncidentSummary,
     HarmIncidentSummary,
     IncidentAction,
+    IncidentActionOwnerWorkload,
     IncidentReport,
     OverdueIncidentAction,
     TypeIncidentSummary,
@@ -513,3 +517,47 @@ def test_audit_trail(store: Store, clinic: dict[str, int]) -> None:
         (ACTOR, "create", "incident_report"),
         (ACTOR, "create", "incident_action"),
     ]
+
+
+def test_incident_workload_and_review_timeliness(store: Store, clinic: dict[str, int]) -> None:
+    create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
+    incident(store, clinic, harm_level="severe")
+    review_incident(
+        store,
+        actor="manager",
+        incident_id=1,
+        reviewer_id=clinic["veterinarian_id"],
+        at="2026-06-11T08:00:00Z",
+    )
+    action(store, clinic)
+    complete_incident_action(store, actor=ACTOR, action_id=1, completed_on="2026-06-08")
+    action(store, clinic, action="Audit the drug fridge", due_on="2026-06-09")
+    incident(store, clinic, occurred_at="2026-06-09T08:00:00Z")
+    review_incident(
+        store,
+        actor="manager",
+        incident_id=2,
+        reviewer_id=clinic["veterinarian_id"],
+        at="2026-06-11T08:00:00Z",
+    )
+    load = incident_action_owner_workload(store, as_of="2026-06-20")
+    assert set(load[0]) == set(IncidentActionOwnerWorkload.__annotations__)
+    assert len(load) == 1 and load[0]["staff_id"] == clinic["nurse_id"]
+    assert load[0]["actions"] == 2 and load[0]["open_actions"] == 1
+    assert load[0]["overdue_actions"] == 1 and load[0]["completed"] == 1
+    assert load[0]["completed_late"] == 1 and load[0]["on_time_pct"] == 0.0
+    assert load[0]["avg_completion_offset_days"] == 3.0
+    assert load[0]["next_due_on"] == "2026-06-09"
+    assert incident_action_owner_workload(store, branch="NORTH", as_of="2026-06-20") == []
+    timing = incident_review_timeliness(store)
+    assert set(timing[0]) == set(BranchIncidentReviewTimeliness.__annotations__)
+    main = next(row for row in timing if row["branch_code"] == "MAIN")
+    assert main["incidents"] == 2 and main["reviewed"] == 2
+    assert main["reviewed_within_7d"] == 1 and main["within_7d_pct"] == 50.0
+    assert main["avg_review_days"] == 6.0
+    assert main["severe_incidents"] == 1 and main["severe_reviewed"] == 1
+    assert main["severe_avg_review_days"] == 10.0
+    assert main["oldest_unreviewed_at"] is None
+    north = next(row for row in timing if row["branch_code"] == "NORTH")
+    assert north["incidents"] == 0 and north["within_7d_pct"] is None
+    assert north["avg_review_days"] is None and north["severe_avg_review_days"] is None

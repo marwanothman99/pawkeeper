@@ -25,6 +25,7 @@ from vetora.complaint_reporting import (
     acknowledgement_overdue,
     branch_complaint_summary,
     category_complaint_summary,
+    complaint_assignee_workload,
     complaint_sla_summary,
     escalated_ageing,
     repeat_complaint_clients,
@@ -51,6 +52,7 @@ from vetora.results_complaints import (
     BranchFeedbackSummary,
     CategoryComplaintSummary,
     Complaint,
+    ComplaintAssigneeWorkload,
     EscalatedComplaint,
     FeedbackSurvey,
     OverdueComplaint,
@@ -466,3 +468,35 @@ def test_second_animal_complaints_stay_with_owner(store: Store, clinic: dict[str
     row = complaint(store, clinic, animal_id=other["id"])
     assert row["animal_name"] == "Miso"
     assert [c["id"] for c in list_complaints(store, animal_id=other["id"])] == [1]
+
+
+def test_complaint_assignee_workload(store: Store, clinic: dict[str, int]) -> None:
+    complaint(store, clinic, assigned_to=clinic["veterinarian_id"])
+    complaint(
+        store,
+        clinic,
+        category="billing",
+        assigned_to=clinic["veterinarian_id"],
+        received_at="2026-06-10T10:00:00Z",
+    )
+    respond_complaint(
+        store, actor="manager", complaint_id=2, resolution="Refunded", at="2026-06-12T10:00:00Z"
+    )
+    close_complaint(store, actor="manager", complaint_id=2, goodwill="40.00")
+    complaint(store, clinic, category="facilities", assigned_to=clinic["nurse_id"])
+    escalate_complaint(store, actor=ACTOR, complaint_id=3, at="2026-06-04T09:00:00Z")
+    complaint(store, clinic, category="other")  # unassigned: no row
+    load = complaint_assignee_workload(store, as_of="2026-06-20")
+    assert set(load[0]) == set(ComplaintAssigneeWorkload.__annotations__)
+    # Equal open and overdue counts fall back to name order.
+    assert [row["staff_name"] for row in load] == ["Alan Turing", "Grace Hopper"]
+    by_staff = {row["staff_id"]: row for row in load}
+    vet = by_staff[clinic["veterinarian_id"]]
+    assert vet["assigned"] == 2 and vet["open_complaints"] == 1
+    assert vet["acknowledgement_overdue"] == 1 and vet["response_overdue"] == 1
+    assert vet["closed"] == 1 and vet["goodwill"] == "40.00"
+    assert vet["oldest_open_received_at"] == RECEIVED
+    assert vet["avg_response_days"] == 2.0
+    nurse = by_staff[clinic["nurse_id"]]
+    assert nurse["escalated"] == 1 and nurse["avg_response_days"] is None
+    assert complaint_assignee_workload(store, branch="MAIN", as_of="2026-06-20") == load
