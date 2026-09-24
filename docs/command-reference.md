@@ -2031,6 +2031,8 @@ vetora complaint category-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
 vetora complaint severity-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                   [--branch CODE]
 vetora complaint sla-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+vetora complaint assignee-workload [--as-of YYYY-MM-DD] [--branch CODE]
+                                   [--limit N]
 ```
 
 A complaint is one client's grievance about one branch,
@@ -2056,7 +2058,9 @@ share acknowledged and responded within SLA (judging only
 complaints that reached each stamp), average acknowledgement
 hours and response days, the ever-escalated rate and average
 goodwill per closed complaint; unstamped branches report nulls,
-not flattering zeroes. In strict mode `respond` and `close` need a
+not flattering zeroes. `assignee-workload` ranks staff holding
+complaints by open and response-overdue load, with each queue's
+oldest open receipt. In strict mode `respond` and `close` need a
 manager (or admin); logging, assigning, acknowledging,
 investigating and escalating are open to any registered actor,
 and the reports are reads. Complaints export for the record
@@ -2131,6 +2135,9 @@ vetora incident harm-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                              [--branch CODE]
 vetora incident type-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                              [--branch CODE]
+vetora incident action-workload [--as-of YYYY-MM-DD] [--branch CODE]
+                                [--limit N]
+vetora incident review-timeliness [--from YYYY-MM-DD --to YYYY-MM-DD]
 vetora incident branch-summary [--as-of YYYY-MM-DD]
 ```
 
@@ -2146,7 +2153,10 @@ complete only when none is still open, and no new action can be
 added after sign-off. `harm-summary` lists every harm level in
 severity order and `type-summary` every type, zeroes included; `branch-summary` counts
 incidents, severe harm, stale unreviewed incidents and overdue
-actions per branch. In strict mode `review` and `complete` need
+actions per branch. `action-workload` ranks action owners by
+overdue load with on-time completion rates; `review-timeliness`
+reports each branch's share reviewed within seven days, average
+review days and the severe-harm break-out. In strict mode `review` and `complete` need
 a manager or veterinarian (or admin); reporting, adding and
 completing actions are open to any registered actor - reporting
 must never wait for permission - and the lists are reads.

@@ -1704,6 +1704,7 @@ vetora --db clinic.db feedback detractors
 vetora --db clinic.db complaint severity-summary
 vetora --db clinic.db complaint sla-summary
 vetora --db clinic.db feedback distribution
+vetora --db clinic.db complaint assignee-workload
 vetora --db clinic.db --actor reception incident report \
   --reported-by 1 --type medication --harm moderate \
   --description "Dose given two hours late" --animal-id 1 \
@@ -1720,6 +1721,8 @@ vetora --db clinic.db --actor reception incident action-complete 1 \
 vetora --db clinic.db --actor manager incident complete 1
 vetora --db clinic.db incident harm-summary
 vetora --db clinic.db incident type-summary
+vetora --db clinic.db incident action-workload
+vetora --db clinic.db incident review-timeliness
 vetora --db clinic.db incident branch-summary --as-of 2026-06-20
 ```
 
