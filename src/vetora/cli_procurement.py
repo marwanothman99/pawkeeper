@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_id_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.procurement import (
@@ -97,46 +98,29 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_branch_option(generate)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("supplier", "add"): (
-        create_supplier,
-        ("code", "name", "email", "phone", "lead_time_days"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "supplier",
+    (
+        ("add", create_supplier, "code name email phone lead_time_days", True),
+        ("list", list_suppliers, "active_only", False),
+        ("deactivate", deactivate_supplier, "code", True),
     ),
-    ("supplier", "list"): (list_suppliers, ("active_only",), False),
-    ("supplier", "deactivate"): (deactivate_supplier, ("code",), True),
-    ("purchase-order", "create"): (
-        create_purchase_order,
-        ("supplier", "branch", "expected_on", "notes"),
-        True,
+) | spec_table(
+    "purchase-order",
+    (
+        ("create", create_purchase_order, "supplier branch expected_on notes", True),
+        ("add-line", add_purchase_order_line, "order_id sku quantity unit_cost", True),
+        ("remove-line", remove_purchase_order_line, "order_id sku", True),
+        ("list", list_purchase_orders, "status supplier branch limit", False),
+        ("show", get_purchase_order, "order_id", False),
+        ("submit", submit_purchase_order, "order_id", True),
+        ("approve", approve_purchase_order, "order_id", True),
+        ("cancel", cancel_purchase_order, "order_id reason", True),
+        ("receive", receive_purchase_order, "order_id sku lot expires_on quantity witness", True),
+        ("reorder", reorder_report, "branch supplier", False),
+        ("generate", generate_purchase_order, "supplier unit_cost branch expected_on notes", True),
     ),
-    ("purchase-order", "add-line"): (
-        add_purchase_order_line,
-        ("order_id", "sku", "quantity", "unit_cost"),
-        True,
-    ),
-    ("purchase-order", "remove-line"): (remove_purchase_order_line, ("order_id", "sku"), True),
-    ("purchase-order", "list"): (
-        list_purchase_orders,
-        ("status", "supplier", "branch", "limit"),
-        False,
-    ),
-    ("purchase-order", "show"): (get_purchase_order, ("order_id",), False),
-    ("purchase-order", "submit"): (submit_purchase_order, ("order_id",), True),
-    ("purchase-order", "approve"): (approve_purchase_order, ("order_id",), True),
-    ("purchase-order", "cancel"): (cancel_purchase_order, ("order_id", "reason"), True),
-    ("purchase-order", "receive"): (
-        receive_purchase_order,
-        ("order_id", "sku", "lot", "expires_on", "quantity", "witness"),
-        True,
-    ),
-    ("purchase-order", "reorder"): (reorder_report, ("branch", "supplier"), False),
-    ("purchase-order", "generate"): (
-        generate_purchase_order,
-        ("supplier", "unit_cost", "branch", "expected_on", "notes"),
-        True,
-    ),
-}
+)
 
 
 handle = table_handler(_SPECS)

@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.registry import STAFF_ROLES
@@ -121,42 +122,29 @@ def _set_enforcement(store: Store, *, actor: str, code: str, state: str) -> Any:
     return set_rota_enforcement(store, actor=actor, branch=code, enabled=state == "on")
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("rota", "add"): (
-        create_shift,
-        ("staff_id", "branch", "starts_at", "ends_at", "role"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "rota",
+    (
+        ("add", create_shift, "staff_id branch starts_at ends_at role", True),
+        ("list", list_shifts, "branch staff_id status from_date to_date limit", False),
+        ("show", get_shift, "shift_id", False),
+        ("update", update_shift, "shift_id starts_at ends_at", True),
+        ("cancel", cancel_shift, "shift_id reason", True),
+        ("complete", complete_shift, "shift_id", True),
+        ("weeks", list_weeks, "branch status", False),
+        ("publish", publish_week, "branch week", True),
+        ("enforcement", _set_enforcement, "code state", True),
+        ("coverage", coverage_report, "from_date to_date branch", False),
+        ("hours", staff_hours_report, "week branch", False),
+        ("swap-request", request_swap, "shift_id counterpart_shift_id reason", True),
+        ("swaps", list_swaps, "status staff_id", False),
+        ("swap-show", get_swap, "swap_id", False),
+        ("swap-respond", respond_swap, "swap_id staff_id accept", True),
+        ("swap-cancel", cancel_swap, "swap_id staff_id", True),
+        ("swap-approve", decide_swap, "swap_id", True, {"approve": True}),
+        ("swap-reject", decide_swap, "swap_id", True, {"approve": False}),
     ),
-    ("rota", "list"): (
-        list_shifts,
-        ("branch", "staff_id", "status", "from_date", "to_date", "limit"),
-        False,
-    ),
-    ("rota", "show"): (get_shift, ("shift_id",), False),
-    ("rota", "update"): (update_shift, ("shift_id", "starts_at", "ends_at"), True),
-    ("rota", "cancel"): (cancel_shift, ("shift_id", "reason"), True),
-    ("rota", "complete"): (complete_shift, ("shift_id",), True),
-    ("rota", "weeks"): (list_weeks, ("branch", "status"), False),
-    ("rota", "publish"): (publish_week, ("branch", "week"), True),
-    ("rota", "enforcement"): (_set_enforcement, ("code", "state"), True),
-    ("rota", "coverage"): (coverage_report, ("from_date", "to_date", "branch"), False),
-    ("rota", "hours"): (staff_hours_report, ("week", "branch"), False),
-    ("rota", "swap-request"): (
-        request_swap,
-        ("shift_id", "counterpart_shift_id", "reason"),
-        True,
-    ),
-    ("rota", "swaps"): (list_swaps, ("status", "staff_id"), False),
-    ("rota", "swap-show"): (get_swap, ("swap_id",), False),
-    ("rota", "swap-respond"): (
-        respond_swap,
-        ("swap_id", "staff_id", "accept"),
-        True,
-    ),
-    ("rota", "swap-cancel"): (cancel_swap, ("swap_id", "staff_id"), True),
-    ("rota", "swap-approve"): (decide_swap, ("swap_id",), True, {"approve": True}),
-    ("rota", "swap-reject"): (decide_swap, ("swap_id",), True, {"approve": False}),
-}
+)
 _RENAMES = {
     ("rota", "add"): {"role": "role_on_shift"},
     ("rota", "publish"): {"week": "week_start"},

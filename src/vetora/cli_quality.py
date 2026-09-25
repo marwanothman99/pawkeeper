@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.cli_branches import add_branch_option
-from vetora.cli_dispatch import Spec, table_handler
+from vetora.cli_dispatch import Spec, spec_table, table_handler
 from vetora.quality import list_checks, run_quality
 from vetora.quality_repairs import repair_quality
 from vetora.quality_types import DEFAULT_CLAIM_AGEING_DAYS, SEVERITIES
@@ -59,15 +59,14 @@ def _list_checks(store: Store) -> list[dict[str, Any]]:
 # Dispatch table, as in cli_registry. Repair is a mutation needing
 # the audited actor even for a dry-run, so strict mode can keep the
 # whole repair surface manager-only.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("quality", "check"): (
-        run_quality,
-        ("as_of", "checks", "severities", "branch", "claim_ageing_days"),
-        False,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "quality",
+    (
+        ("check", run_quality, "as_of checks severities branch claim_ageing_days", False),
+        ("list-checks", _list_checks, "", False),
+        ("repair", repair_quality, "check apply as_of branch", True),
     ),
-    ("quality", "list-checks"): (_list_checks, (), False),
-    ("quality", "repair"): (repair_quality, ("check", "apply", "as_of", "branch"), True),
-}
+)
 
 
 handle = table_handler(_SPECS)

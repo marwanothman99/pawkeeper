@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
-from vetora.cli_dispatch import Spec, add_animal_argument, table_handler
+from vetora.cli_dispatch import Spec, add_animal_argument, spec_table, table_handler
 from vetora.hl7 import export_animal_message, export_lab_message, validate_message_file
 
 
@@ -37,18 +37,21 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     check.add_argument("--in", dest="in_path", required=True)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("bundle", "export"): (
-        export_bundle_file,
-        ("animal_id", "out", "since", "branch"),
-        False,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "bundle",
+    (
+        ("export", export_bundle_file, "animal_id out since branch", False),
+        ("import", import_bundle_file, "in_path", True),
+        ("validate", validate_bundle_file, "in_path", False),
     ),
-    ("bundle", "import"): (import_bundle_file, ("in_path",), True),
-    ("bundle", "validate"): (validate_bundle_file, ("in_path",), False),
-    ("hl7", "lab"): (export_lab_message, ("order_id", "out"), False),
-    ("hl7", "animal"): (export_animal_message, ("animal_id", "out"), False),
-    ("hl7", "validate"): (validate_message_file, ("in_path",), False),
-}
+) | spec_table(
+    "hl7",
+    (
+        ("lab", export_lab_message, "order_id out", False),
+        ("animal", export_animal_message, "animal_id out", False),
+        ("validate", validate_message_file, "in_path", False),
+    ),
+)
 _RENAMES = {
     ("bundle", "export"): {"out": "out_path"},
     ("hl7", "lab"): {"out": "out_path"},

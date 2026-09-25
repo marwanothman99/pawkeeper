@@ -17,6 +17,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.incident_reporting import (
@@ -117,81 +118,40 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_period_arguments(timeliness)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("incident", "report"): (
-        report_incident,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "incident",
+    (
         (
-            "reported_by",
-            "incident_type",
-            "harm_level",
-            "description",
-            "contributing_factors",
-            "animal_id",
-            "occurred_at",
-            "branch",
+            "report",
+            report_incident,
+            (
+                "reported_by incident_type harm_level description",
+                "contributing_factors animal_id occurred_at branch",
+            ),
+            True,
         ),
-        True,
+        (
+            "list",
+            list_incidents,
+            "status incident_type harm_level animal_id reported_by branch limit",
+            False,
+        ),
+        ("show", get_incident, "incident_id", False),
+        ("review", review_incident, "incident_id reviewer_id review_notes at", True),
+        ("complete", complete_incident_actions, "incident_id", True),
+        ("action-add", add_incident_action, "incident_id action_text owner_id due_on", True),
+        ("action-list", list_incident_actions, "incident_id owner_id status limit", False),
+        ("action-show", get_incident_action, "action_id", False),
+        ("action-complete", complete_incident_action, "action_id completed_on", True),
+        ("overdue-actions", overdue_incident_actions, "as_of owner_id branch limit", False),
+        ("unreviewed", unreviewed_incidents, "min_days as_of branch limit", False),
+        ("harm-summary", harm_incident_summary, "from_date to_date branch", False),
+        ("type-summary", type_incident_summary, "from_date to_date branch", False),
+        ("branch-summary", branch_incident_summary, "as_of", False),
+        ("action-workload", incident_action_owner_workload, "as_of branch limit", False),
+        ("review-timeliness", incident_review_timeliness, "from_date to_date", False),
     ),
-    ("incident", "list"): (
-        list_incidents,
-        ("status", "incident_type", "harm_level", "animal_id", "reported_by", "branch", "limit"),
-        False,
-    ),
-    ("incident", "show"): (get_incident, ("incident_id",), False),
-    ("incident", "review"): (
-        review_incident,
-        ("incident_id", "reviewer_id", "review_notes", "at"),
-        True,
-    ),
-    ("incident", "complete"): (complete_incident_actions, ("incident_id",), True),
-    ("incident", "action-add"): (
-        add_incident_action,
-        ("incident_id", "action_text", "owner_id", "due_on"),
-        True,
-    ),
-    ("incident", "action-list"): (
-        list_incident_actions,
-        ("incident_id", "owner_id", "status", "limit"),
-        False,
-    ),
-    ("incident", "action-show"): (get_incident_action, ("action_id",), False),
-    ("incident", "action-complete"): (
-        complete_incident_action,
-        ("action_id", "completed_on"),
-        True,
-    ),
-    ("incident", "overdue-actions"): (
-        overdue_incident_actions,
-        ("as_of", "owner_id", "branch", "limit"),
-        False,
-    ),
-    ("incident", "unreviewed"): (
-        unreviewed_incidents,
-        ("min_days", "as_of", "branch", "limit"),
-        False,
-    ),
-    ("incident", "harm-summary"): (
-        harm_incident_summary,
-        ("from_date", "to_date", "branch"),
-        False,
-    ),
-    ("incident", "type-summary"): (
-        type_incident_summary,
-        ("from_date", "to_date", "branch"),
-        False,
-    ),
-    ("incident", "branch-summary"): (branch_incident_summary, ("as_of",), False),
-    ("incident", "action-workload"): (
-        incident_action_owner_workload,
-        ("as_of", "branch", "limit"),
-        False,
-    ),
-    ("incident", "review-timeliness"): (
-        incident_review_timeliness,
-        ("from_date", "to_date"),
-        False,
-    ),
-}
+)
 
 _RENAMES = {
     ("incident", "action-add"): {"action_text": "action", "owner_id": "owner_staff_id"},

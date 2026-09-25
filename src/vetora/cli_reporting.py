@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.reminders import REMINDER_STATUSES, generate_reminders, list_reminders, mark_reminder
@@ -90,25 +91,41 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # function, the argparse dests it takes, and whether it is a mutation
 # needing the audited actor. Dests that differ from the domain
 # parameter name are renamed through _RENAMES.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("report", "revenue"): (revenue_report, ("from_date", "to_date"), False),
-    ("report", "utilisation"): (utilisation_report, ("from_date", "to_date"), False),
-    ("report", "clinical"): (clinical_report, ("from_date", "to_date"), False),
-    ("report", "surgery"): (surgery_report, ("from_date", "to_date", "branch"), False),
-    ("report", "balances"): (outstanding_balances, ("limit",), False),
-    ("report", "vaccinations"): (vaccination_report, ("on_date", "within_days"), False),
-    ("report", "summary"): (operations_summary, ("date",), False),
-    ("audit", "list"): (
-        list_audit_log,
-        ("actor_filter", "entity", "entity_id", "audit_action", "since", "until", "limit"),
-        False,
-    ),
-    ("reminder", "generate"): (generate_reminders, ("on_date", "within_days"), True),
-    ("reminder", "list"): (list_reminders, ("status", "limit"), False),
-    ("reminder", "mark-sent"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
-    ("reminder", "mark-failed"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
-    ("reminder", "cancel"): (mark_reminder, ("reminder_id", "outcome", "error"), True),
-}
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "report",
+        (
+            ("revenue", revenue_report, "from_date to_date", False),
+            ("utilisation", utilisation_report, "from_date to_date", False),
+            ("clinical", clinical_report, "from_date to_date", False),
+            ("surgery", surgery_report, "from_date to_date branch", False),
+            ("balances", outstanding_balances, "limit", False),
+            ("vaccinations", vaccination_report, "on_date within_days", False),
+            ("summary", operations_summary, "date", False),
+        ),
+    )
+    | spec_table(
+        "audit",
+        (
+            (
+                "list",
+                list_audit_log,
+                "actor_filter entity entity_id audit_action since until limit",
+                False,
+            ),
+        ),
+    )
+    | spec_table(
+        "reminder",
+        (
+            ("generate", generate_reminders, "on_date within_days", True),
+            ("list", list_reminders, "status limit", False),
+            ("mark-sent", mark_reminder, "reminder_id outcome error", True),
+            ("mark-failed", mark_reminder, "reminder_id outcome error", True),
+            ("cancel", mark_reminder, "reminder_id outcome error", True),
+        ),
+    )
+)
 _RENAMES = {
     ("report", "summary"): {"date": "on_date"},
     ("audit", "list"): {"actor_filter": "actor", "audit_action": "action"},

@@ -17,6 +17,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
     transition_specs,
 )
@@ -143,72 +144,46 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         add_period_arguments(pharmacy.add_parser(name, help=help_text))
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("pharmacy", "prescribe"): (
-        create_prescription,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "pharmacy",
+    (
         (
-            "animal_id",
-            "prescriber_id",
-            "sku",
-            "dose_instructions",
-            "quantity",
-            "repeats",
-            "quantity_per_day",
-            "branch",
-            "schedule_id",
-            "issued_at",
-            "expires_on",
-            "warnings",
-            "notes",
+            "prescribe",
+            create_prescription,
+            (
+                "animal_id prescriber_id sku dose_instructions quantity",
+                "repeats quantity_per_day branch schedule_id issued_at",
+                "expires_on warnings notes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("pharmacy", "list"): (
-        list_prescriptions,
-        ("animal_id", "branch", "sku", "prescriber_id", "status", "limit"),
-        False,
-    ),
-    ("pharmacy", "show"): (prescription_detail, ("prescription_id",), False),
-    ("pharmacy", "cancel"): (
-        cancel_prescription,
-        ("prescription_id", "reason", "cancelled_at"),
-        True,
-    ),
-    ("pharmacy", "dispense"): (
-        dispense_prescription,
+        ("list", list_prescriptions, "animal_id branch sku prescriber_id status limit", False),
+        ("show", prescription_detail, "prescription_id", False),
+        ("cancel", cancel_prescription, "prescription_id reason cancelled_at", True),
         (
-            "prescription_id",
-            "dispensed_by",
-            "quantity",
-            "dispensed_at",
-            "witness",
-            "label_printed",
-            "refill_request_id",
-            "notes",
+            "dispense",
+            dispense_prescription,
+            (
+                "prescription_id dispensed_by quantity dispensed_at witness",
+                "label_printed refill_request_id notes",
+            ),
+            True,
         ),
-        True,
+        ("events", list_dispensing_events, "prescription_id animal_id branch sku limit", False),
+        ("label", dispensing_label, "event_id", False),
+        (
+            "refill-request",
+            request_refill,
+            "prescription_id requested_by channel requested_at quantity notes",
+            True,
+        ),
+        ("refill-list", list_refill_requests, "prescription_id status limit", False),
+        ("refill-due", refill_due, "as_of within_days branch limit", False),
+        ("branch-summary", branch_summary, "from_date to_date", False),
+        ("medicine-summary", medicine_summary, "from_date to_date", False),
+        ("prescriber-summary", prescriber_summary, "from_date to_date", False),
     ),
-    ("pharmacy", "events"): (
-        list_dispensing_events,
-        ("prescription_id", "animal_id", "branch", "sku", "limit"),
-        False,
-    ),
-    ("pharmacy", "label"): (dispensing_label, ("event_id",), False),
-    ("pharmacy", "refill-request"): (
-        request_refill,
-        ("prescription_id", "requested_by", "channel", "requested_at", "quantity", "notes"),
-        True,
-    ),
-    ("pharmacy", "refill-list"): (
-        list_refill_requests,
-        ("prescription_id", "status", "limit"),
-        False,
-    ),
-    ("pharmacy", "refill-due"): (refill_due, ("as_of", "within_days", "branch", "limit"), False),
-    ("pharmacy", "branch-summary"): (branch_summary, ("from_date", "to_date"), False),
-    ("pharmacy", "medicine-summary"): (medicine_summary, ("from_date", "to_date"), False),
-    ("pharmacy", "prescriber-summary"): (prescriber_summary, ("from_date", "to_date"), False),
-}
+)
 
 _SPECS.update(
     transition_specs(

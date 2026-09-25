@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 
@@ -55,50 +56,31 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(abnormal)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("lab", "order"): (
-        lab_domain.order_lab_test,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "lab",
+    (
         (
-            "animal_id",
-            "test_name",
-            "sample_type",
-            "ordered_by",
-            "visit_id",
-            "priority",
-            "ordered_at",
+            "order",
+            lab_domain.order_lab_test,
+            "animal_id test_name sample_type ordered_by visit_id priority ordered_at",
+            True,
         ),
-        True,
-    ),
-    ("lab", "list"): (
-        lab_domain.list_lab_orders,
-        ("animal_id", "status", "priority", "limit"),
-        False,
-    ),
-    ("lab", "show"): (lab_domain.lab_order_detail, ("order_id",), False),
-    ("lab", "collect"): (
-        lab_domain.collect_lab_sample,
-        ("order_id", "collected_at"),
-        True,
-    ),
-    ("lab", "cancel"): (lab_domain.cancel_lab_order, ("order_id",), True),
-    ("lab", "result"): (
-        lab_domain.add_lab_result,
+        ("list", lab_domain.list_lab_orders, "animal_id status priority limit", False),
+        ("show", lab_domain.lab_order_detail, "order_id", False),
+        ("collect", lab_domain.collect_lab_sample, "order_id collected_at", True),
+        ("cancel", lab_domain.cancel_lab_order, "order_id", True),
         (
-            "order_id",
-            "analyte",
-            "value",
-            "resulted_by",
-            "numeric_value",
-            "unit",
-            "reference_low",
-            "reference_high",
-            "abnormal",
-            "resulted_at",
+            "result",
+            lab_domain.add_lab_result,
+            (
+                "order_id analyte value resulted_by numeric_value unit",
+                "reference_low reference_high abnormal resulted_at",
+            ),
+            True,
         ),
-        True,
+        ("abnormal", lab_domain.abnormal_results, "limit", False),
     ),
-    ("lab", "abnormal"): (lab_domain.abnormal_results, ("limit",), False),
-}
+)
 
 
 handle = table_handler(_SPECS)

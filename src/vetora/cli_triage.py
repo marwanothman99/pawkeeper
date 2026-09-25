@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.critical_care import CHART_STATUSES, close_chart, list_charts, start_chart
@@ -128,93 +129,63 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     care_summary.add_argument("--as-of", help="ISO-8601 instant (default now)")
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("triage", "assess"): (
-        assess_triage,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "triage",
+    (
         (
-            "animal_id",
-            "assessed_by",
-            "presenting_complaint",
-            "category",
-            "branch",
-            "assessed_at",
-            "heart_rate",
-            "respiratory_rate",
-            "temperature_c",
-            "mucous_membrane",
-            "crt_seconds",
-            "pain_score",
-            "mentation",
+            "assess",
+            assess_triage,
+            (
+                "animal_id assessed_by presenting_complaint category branch",
+                "assessed_at heart_rate respiratory_rate temperature_c",
+                "mucous_membrane crt_seconds pain_score mentation disposition",
+                "admission_id cause notes",
+            ),
+            True,
+        ),
+        (
+            "list",
+            list_assessments,
+            "animal_id branch category disposition pending_only limit",
+            False,
+        ),
+        ("show", get_assessment, "assessment_id", False),
+        (
             "disposition",
-            "admission_id",
-            "cause",
-            "notes",
+            set_disposition,
+            "assessment_id disposition disposition_at admission_id",
+            True,
         ),
-        True,
+        ("reassessment-overdue", reassessment_overdue, "as_of branch limit", False),
+        ("summary", category_summary, "from_date to_date", False),
     ),
-    ("triage", "list"): (
-        list_assessments,
-        ("animal_id", "branch", "category", "disposition", "pending_only", "limit"),
-        False,
-    ),
-    ("triage", "show"): (get_assessment, ("assessment_id",), False),
-    ("triage", "disposition"): (
-        set_disposition,
-        ("assessment_id", "disposition", "disposition_at", "admission_id"),
-        True,
-    ),
-    ("triage", "reassessment-overdue"): (
-        reassessment_overdue,
-        ("as_of", "branch", "limit"),
-        False,
-    ),
-    ("triage", "summary"): (category_summary, ("from_date", "to_date"), False),
-    ("critical-care", "chart-start"): (
-        start_chart,
+) | spec_table(
+    "critical-care",
+    (
         (
-            "animal_id",
-            "admission_id",
-            "started_by",
-            "interval_minutes",
-            "branch",
-            "started_at",
-            "notes",
+            "chart-start",
+            start_chart,
+            "animal_id admission_id started_by interval_minutes branch started_at notes",
+            True,
         ),
-        True,
-    ),
-    ("critical-care", "chart-list"): (
-        list_charts,
-        ("animal_id", "admission_id", "branch", "status", "limit"),
-        False,
-    ),
-    ("critical-care", "chart-show"): (chart_detail, ("chart_id",), False),
-    ("critical-care", "chart-close"): (
-        close_chart,
-        ("chart_id", "closed_by", "reason", "closed_at"),
-        True,
-    ),
-    ("critical-care", "observe"): (
-        record_observation,
+        ("chart-list", list_charts, "animal_id admission_id branch status limit", False),
+        ("chart-show", chart_detail, "chart_id", False),
+        ("chart-close", close_chart, "chart_id closed_by reason closed_at", True),
         (
-            "chart_id",
-            "observer_id",
-            "observed_at",
-            "heart_rate",
-            "respiratory_rate",
-            "temperature_c",
-            "spo2_percent",
-            "systolic_bp",
-            "diastolic_bp",
-            "pain_score",
-            "mentation",
-            "notes",
+            "observe",
+            record_observation,
+            (
+                "chart_id observer_id observed_at heart_rate respiratory_rate",
+                "temperature_c spo2_percent systolic_bp diastolic_bp",
+                "pain_score mentation notes",
+            ),
+            True,
         ),
-        True,
+        ("observations", list_observations, "chart_id limit", False),
+        ("trend", chart_trend, "chart_id", False),
+        ("overdue", observations_overdue, "as_of branch limit", False),
+        ("summary", branch_summary, "as_of", False),
     ),
-    ("critical-care", "observations"): (list_observations, ("chart_id", "limit"), False),
-    ("critical-care", "trend"): (chart_trend, ("chart_id",), False),
-    ("critical-care", "overdue"): (observations_overdue, ("as_of", "branch", "limit"), False),
-    ("critical-care", "summary"): (branch_summary, ("as_of",), False),
-}
+)
 
 handle = table_handler(_SPECS)

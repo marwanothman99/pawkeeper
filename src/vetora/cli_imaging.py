@@ -16,6 +16,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.imaging import (
@@ -123,78 +124,39 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_period_arguments(branches)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("imaging", "request"): (
-        request_study,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "imaging",
+    (
         (
-            "animal_id",
-            "modality",
-            "body_region",
-            "indication",
-            "requested_by",
-            "branch",
-            "visit_id",
-            "priority",
-            "requested_at",
-            "sedation_type",
-            "sedation_notes",
-            "external_referral",
-            "external_provider",
-            "fee",
-            "notes",
+            "request",
+            request_study,
+            (
+                "animal_id modality body_region indication requested_by",
+                "branch visit_id priority requested_at sedation_type",
+                "sedation_notes external_referral external_provider fee notes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("imaging", "list"): (
-        list_studies,
-        ("animal_id", "branch", "modality", "status", "priority", "limit"),
-        False,
-    ),
-    ("imaging", "show"): (study_detail, ("study_id",), False),
-    ("imaging", "schedule"): (schedule_study, ("study_id", "scheduled_at"), True),
-    ("imaging", "perform"): (
-        perform_study,
-        ("study_id", "performed_by", "performed_at"),
-        True,
-    ),
-    ("imaging", "cancel"): (cancel_study, ("study_id", "reason", "cancelled_at"), True),
-    ("imaging", "report"): (
-        report_study,
+        ("list", list_studies, "animal_id branch modality status priority limit", False),
+        ("show", study_detail, "study_id", False),
+        ("schedule", schedule_study, "study_id scheduled_at", True),
+        ("perform", perform_study, "study_id performed_by performed_at", True),
+        ("cancel", cancel_study, "study_id reason cancelled_at", True),
         (
-            "study_id",
-            "reporter_id",
-            "findings",
-            "impression",
-            "recommendation",
-            "critical",
-            "reported_at",
+            "report",
+            report_study,
+            "study_id reporter_id findings impression recommendation critical reported_at",
+            True,
         ),
-        True,
+        ("measure", add_measurement, "study_id label value unit recorded_by recorded_at", True),
+        ("communicate", communicate_critical, "study_id communicated_to communicated_at", True),
+        ("close", close_study, "study_id", True),
+        ("unreported-overdue", unreported_overdue, "as_of days limit", False),
+        ("critical-uncommunicated", critical_uncommunicated, "as_of limit", False),
+        ("turnaround", turnaround, "branch from_date to_date", False),
+        ("modality-summary", modality_summary, "from_date to_date", False),
+        ("branch-summary", branch_summary, "from_date to_date", False),
     ),
-    ("imaging", "measure"): (
-        add_measurement,
-        ("study_id", "label", "value", "unit", "recorded_by", "recorded_at"),
-        True,
-    ),
-    ("imaging", "communicate"): (
-        communicate_critical,
-        ("study_id", "communicated_to", "communicated_at"),
-        True,
-    ),
-    ("imaging", "close"): (close_study, ("study_id",), True),
-    ("imaging", "unreported-overdue"): (
-        unreported_overdue,
-        ("as_of", "days", "limit"),
-        False,
-    ),
-    ("imaging", "critical-uncommunicated"): (
-        critical_uncommunicated,
-        ("as_of", "limit"),
-        False,
-    ),
-    ("imaging", "turnaround"): (turnaround, ("branch", "from_date", "to_date"), False),
-    ("imaging", "modality-summary"): (modality_summary, ("from_date", "to_date"), False),
-    ("imaging", "branch-summary"): (branch_summary, ("from_date", "to_date"), False),
-}
+)
 
 handle = table_handler(_SPECS)

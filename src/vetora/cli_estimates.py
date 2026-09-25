@@ -18,6 +18,7 @@ from vetora.cli_dispatch import (
     add_owner_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.estimates import CONSENT_CHANNELS, EFFECTIVE_STATUSES, create_estimate, list_estimates
@@ -155,82 +156,55 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         add_period_arguments(estimate.add_parser(name, help=help_text))
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("estimate", "create"): (
-        create_estimate,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "estimate",
+    (
         (
-            "animal_id",
-            "title",
-            "valid_until",
-            "branch",
-            "discount",
-            "tax_rate_bps",
-            "deposit",
-            "deposit_percent_bps",
-            "notes",
+            "create",
+            create_estimate,
+            (
+                "animal_id title valid_until branch discount tax_rate_bps",
+                "deposit deposit_percent_bps notes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("estimate", "list"): (
-        list_estimates,
-        ("animal_id", "owner_id", "branch", "status", "created_by", "limit"),
-        False,
-    ),
-    ("estimate", "show"): (estimate_detail, ("estimate_id",), False),
-    ("estimate", "document"): (estimate_document, ("estimate_id",), False),
-    ("estimate", "add-line"): (
-        add_estimate_line,
-        ("estimate_id", "description", "price_code", "medicine_sku", "quantity", "unit_price"),
-        True,
-    ),
-    ("estimate", "remove-line"): (remove_estimate_line, ("estimate_id", "line_id"), True),
-    ("estimate", "update"): (
-        update_estimate,
+        ("list", list_estimates, "animal_id owner_id branch status created_by limit", False),
+        ("show", estimate_detail, "estimate_id", False),
+        ("document", estimate_document, "estimate_id", False),
         (
-            "estimate_id",
-            "title",
-            "valid_until",
-            "discount",
-            "tax_rate_bps",
-            "deposit",
-            "deposit_percent_bps",
-            "clear_deposit",
-            "notes",
+            "add-line",
+            add_estimate_line,
+            "estimate_id description price_code medicine_sku quantity unit_price",
+            True,
         ),
-        True,
-    ),
-    ("estimate", "send"): (send_estimate, ("estimate_id", "sent_at"), True),
-    ("estimate", "consent"): (
-        record_estimate_consent,
+        ("remove-line", remove_estimate_line, "estimate_id line_id", True),
         (
-            "estimate_id",
-            "accepted_by",
-            "channel",
-            "recorded_at",
-            "consent_text",
-            "consent_text_version",
-            "notes",
+            "update",
+            update_estimate,
+            (
+                "estimate_id title valid_until discount tax_rate_bps deposit",
+                "deposit_percent_bps clear_deposit notes",
+            ),
+            True,
         ),
-        True,
+        ("send", send_estimate, "estimate_id sent_at", True),
+        (
+            "consent",
+            record_estimate_consent,
+            "estimate_id accepted_by channel recorded_at consent_text consent_text_version notes",
+            True,
+        ),
+        ("accept", accept_estimate, "estimate_id decided_at", True),
+        ("decline", decline_estimate, "estimate_id reason decided_at", True),
+        ("revise", revise_estimate, "estimate_id title valid_until notes", True),
+        ("convert", convert_estimate, "estimate_id converted_at", True),
+        ("deposit", record_estimate_deposit, "estimate_id amount method reference paid_at", True),
+        ("expiring", expiring_soon, "as_of within_days branch limit", False),
+        ("variance", estimate_variance, "branch limit", False),
+        ("pipeline", estimate_pipeline, "branch", False),
+        ("branch-summary", branch_acceptance, "from_date to_date", False),
+        ("creator-summary", creator_acceptance, "from_date to_date", False),
     ),
-    ("estimate", "accept"): (accept_estimate, ("estimate_id", "decided_at"), True),
-    ("estimate", "decline"): (decline_estimate, ("estimate_id", "reason", "decided_at"), True),
-    ("estimate", "revise"): (
-        revise_estimate,
-        ("estimate_id", "title", "valid_until", "notes"),
-        True,
-    ),
-    ("estimate", "convert"): (convert_estimate, ("estimate_id", "converted_at"), True),
-    ("estimate", "deposit"): (
-        record_estimate_deposit,
-        ("estimate_id", "amount", "method", "reference", "paid_at"),
-        True,
-    ),
-    ("estimate", "expiring"): (expiring_soon, ("as_of", "within_days", "branch", "limit"), False),
-    ("estimate", "variance"): (estimate_variance, ("branch", "limit"), False),
-    ("estimate", "pipeline"): (estimate_pipeline, ("branch",), False),
-    ("estimate", "branch-summary"): (branch_acceptance, ("from_date", "to_date"), False),
-    ("estimate", "creator-summary"): (creator_acceptance, ("from_date", "to_date"), False),
-}
+)
 
 handle = table_handler(_SPECS)

@@ -13,6 +13,7 @@ from vetora.cli_dispatch import (
     add_id_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.payroll import (
@@ -76,25 +77,28 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     export.add_argument("--out", dest="out_path", required=True, help="CSV path (written 0600)")
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("pay-rate", "set"): (set_pay_rate, ("staff_id", "hourly", "effective_from"), True),
-    ("pay-rate", "list"): (list_pay_rates, ("staff_id", "limit"), False),
-    ("timesheet", "create"): (create_timesheet, ("starts_on", "ends_on", "branch"), True),
-    ("timesheet", "list"): (list_timesheets, ("branch", "status", "limit"), False),
-    ("timesheet", "show"): (get_timesheet, ("period_id",), False),
-    ("timesheet", "generate"): (generate_timesheet_entries, ("period_id",), True),
-    ("timesheet", "entry-add"): (
-        add_timesheet_entry,
-        ("period_id", "staff_id", "work_date", "minutes", "kind", "note"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "pay-rate",
+    (
+        ("set", set_pay_rate, "staff_id hourly effective_from", True),
+        ("list", list_pay_rates, "staff_id limit", False),
     ),
-    ("timesheet", "entry-remove"): (remove_timesheet_entry, ("period_id", "entry_id"), True),
-    ("timesheet", "submit"): (submit_timesheet, ("period_id",), True),
-    ("timesheet", "approve"): (approve_timesheet, ("period_id",), True),
-    ("timesheet", "export"): (export_timesheet, ("period_id", "out_path"), True),
-    ("timesheet", "lock"): (lock_timesheet, ("period_id",), True),
-    ("timesheet", "report"): (timesheet_report, ("period_id",), False),
-}
+) | spec_table(
+    "timesheet",
+    (
+        ("create", create_timesheet, "starts_on ends_on branch", True),
+        ("list", list_timesheets, "branch status limit", False),
+        ("show", get_timesheet, "period_id", False),
+        ("generate", generate_timesheet_entries, "period_id", True),
+        ("entry-add", add_timesheet_entry, "period_id staff_id work_date minutes kind note", True),
+        ("entry-remove", remove_timesheet_entry, "period_id entry_id", True),
+        ("submit", submit_timesheet, "period_id", True),
+        ("approve", approve_timesheet, "period_id", True),
+        ("export", export_timesheet, "period_id out_path", True),
+        ("lock", lock_timesheet, "period_id", True),
+        ("report", timesheet_report, "period_id", False),
+    ),
+)
 
 
 handle = table_handler(_SPECS)

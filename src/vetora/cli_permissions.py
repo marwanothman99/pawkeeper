@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from vetora.cli_dispatch import Spec, table_handler
+from vetora.cli_dispatch import Spec, spec_table, table_handler
 from vetora.errors import ValidationError
 from vetora.permissions import (
     ACTOR_ROLES,
@@ -48,12 +48,17 @@ def _strict_actor(store: Store, *, actor: str, on: bool, off: bool) -> StrictAct
     return {"strict_actor": strict_actor_enabled(store)}
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("actor", "add"): (create_actor, ("name", "role", "staff_id"), True),
-    ("actor", "list"): (list_actors, (), False),
-    ("actor", "deactivate"): (deactivate_actor, ("name",), True),
-    ("settings", "strict-actor"): (_strict_actor, ("on", "off"), True),
-}
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "actor",
+    (
+        ("add", create_actor, "name role staff_id", True),
+        ("list", list_actors, "", False),
+        ("deactivate", deactivate_actor, "name", True),
+    ),
+) | spec_table(
+    "settings",
+    (("strict-actor", _strict_actor, "on off", True),),
+)
 
 
 handle = table_handler(_SPECS)

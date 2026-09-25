@@ -37,6 +37,7 @@ from vetora.cli_dispatch import (
     add_group,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 
@@ -121,78 +122,69 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_animal_argument(summary, required=True)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("heat-cycle", "record"): (
-        record_heat_cycle,
-        ("animal_id", "started_on", "ended_on", "signs", "recorded_by"),
-        True,
-    ),
-    ("heat-cycle", "list"): (list_heat_cycles, ("animal_id", "limit"), False),
-    ("mating", "record"): (
-        record_mating,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "heat-cycle",
         (
-            "female_id",
-            "male_id",
-            "external_sire",
-            "method",
-            "mated_on",
-            "performed_by",
-            "notes",
+            ("record", record_heat_cycle, "animal_id started_on ended_on signs recorded_by", True),
+            ("list", list_heat_cycles, "animal_id limit", False),
         ),
-        True,
-    ),
-    ("mating", "list"): (
-        list_matings,
-        ("female_id", "male_id", "method", "limit"),
-        False,
-    ),
-    ("pregnancy-check", "record"): (
-        record_pregnancy_check,
+    )
+    | spec_table(
+        "mating",
         (
-            "animal_id",
-            "mating_id",
-            "checked_on",
-            "method",
-            "result",
-            "estimated_due_on",
-            "foetus_count",
-            "checked_by",
+            (
+                "record",
+                record_mating,
+                "female_id male_id external_sire method mated_on performed_by notes",
+                True,
+            ),
+            ("list", list_matings, "female_id male_id method limit", False),
         ),
-        True,
-    ),
-    ("pregnancy-check", "list"): (
-        list_pregnancy_checks,
-        ("animal_id", "result", "limit"),
-        False,
-    ),
-    ("pregnancy-check", "due"): (
-        due_pregnancies,
-        ("as_of", "within_days", "limit"),
-        False,
-    ),
-    ("litter", "record"): (
-        record_litter,
+    )
+    | spec_table(
+        "pregnancy-check",
         (
-            "mother_id",
-            "mating_id",
-            "born_on",
-            "total_born",
-            "born_alive",
-            "stillborn",
-            "complications",
-            "attended_by",
+            (
+                "record",
+                record_pregnancy_check,
+                (
+                    "animal_id mating_id checked_on method result",
+                    "estimated_due_on foetus_count checked_by",
+                ),
+                True,
+            ),
+            ("list", list_pregnancy_checks, "animal_id result limit", False),
+            ("due", due_pregnancies, "as_of within_days limit", False),
         ),
-        True,
-    ),
-    ("litter", "list"): (list_litters, ("mother_id", "limit"), False),
-    ("litter", "show"): (get_litter, ("litter_id",), False),
-    ("neonate", "add"): (
-        add_neonate,
-        ("litter_id", "animal_id", "sex", "status", "birth_weight_grams", "notes"),
-        True,
-    ),
-    ("neonate", "list"): (list_neonates, ("litter_id", "status", "limit"), False),
-    ("breeding", "summary"): (breeding_summary, ("animal_id",), False),
-}
+    )
+    | spec_table(
+        "litter",
+        (
+            (
+                "record",
+                record_litter,
+                (
+                    "mother_id mating_id born_on total_born born_alive stillborn",
+                    "complications attended_by",
+                ),
+                True,
+            ),
+            ("list", list_litters, "mother_id limit", False),
+            ("show", get_litter, "litter_id", False),
+        ),
+    )
+    | spec_table(
+        "neonate",
+        (
+            ("add", add_neonate, "litter_id animal_id sex status birth_weight_grams notes", True),
+            ("list", list_neonates, "litter_id status limit", False),
+        ),
+    )
+    | spec_table(
+        "breeding",
+        (("summary", breeding_summary, "animal_id", False),),
+    )
+)
 
 handle = table_handler(_SPECS)

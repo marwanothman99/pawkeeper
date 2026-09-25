@@ -14,6 +14,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_owner_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.communication_consent import (
@@ -134,60 +135,56 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_limit_argument(stale)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("preference", "show"): (get_owner_preferences, ("owner_id",), False),
-    ("preference", "set"): (
-        set_owner_preferences,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "preference",
         (
-            "owner_id",
-            "preferred_channel",
-            "language",
-            "marketing_opt_in",
-            "appointment_reminders",
-            "lab_notifications",
-            "quiet_hours_start",
-            "quiet_hours_end",
-            "clear_quiet_hours",
+            ("show", get_owner_preferences, "owner_id", False),
+            (
+                "set",
+                set_owner_preferences,
+                (
+                    "owner_id preferred_channel language marketing_opt_in",
+                    "appointment_reminders lab_notifications quiet_hours_start",
+                    "quiet_hours_end clear_quiet_hours",
+                ),
+                True,
+            ),
         ),
-        True,
-    ),
-    ("consent", "record"): (
-        record_communication_consent,
-        ("owner_id", "purpose", "status", "method", "notes", "at"),
-        True,
-    ),
-    ("consent", "list"): (list_communication_consents, ("owner_id", "purpose"), False),
-    ("consent", "check"): (can_contact, ("owner_id", "purpose", "channel", "at"), False),
-    ("communication", "queue"): (queue_communication, _MESSAGE_FIELDS, True),
-    ("communication", "record-inbound"): (record_inbound_communication, _MESSAGE_FIELDS, True),
-    ("communication", "list"): (
-        list_communications,
-        ("owner_id", "animal_id", "channel", "direction", "purpose", "status", "limit"),
-        False,
-    ),
-    ("communication", "show"): (get_communication, ("communication_id",), False),
-    ("communication", "mark-sent"): (
-        mark_communication_sent,
-        ("communication_id", "at"),
-        True,
-    ),
-    ("communication", "mark-delivered"): (
-        mark_communication_delivered,
-        ("communication_id", "at"),
-        True,
-    ),
-    ("communication", "mark-failed"): (
-        mark_communication_failed,
-        ("communication_id", "failure_reason", "at"),
-        True,
-    ),
-    ("communication", "summary"): (communication_summary, ("owner_id",), False),
-    ("communication", "stale"): (
-        stale_queued_communications,
-        ("older_than_hours", "as_of", "limit"),
-        False,
-    ),
-}
+    )
+    | spec_table(
+        "consent",
+        (
+            (
+                "record",
+                record_communication_consent,
+                "owner_id purpose status method notes at",
+                True,
+            ),
+            ("list", list_communication_consents, "owner_id purpose", False),
+            ("check", can_contact, "owner_id purpose channel at", False),
+        ),
+    )
+    | spec_table(
+        "communication",
+        (
+            ("queue", queue_communication, _MESSAGE_FIELDS, True),
+            ("record-inbound", record_inbound_communication, _MESSAGE_FIELDS, True),
+            (
+                "list",
+                list_communications,
+                "owner_id animal_id channel direction purpose status limit",
+                False,
+            ),
+            ("show", get_communication, "communication_id", False),
+            ("mark-sent", mark_communication_sent, "communication_id at", True),
+            ("mark-delivered", mark_communication_delivered, "communication_id at", True),
+            ("mark-failed", mark_communication_failed, "communication_id failure_reason at", True),
+            ("summary", communication_summary, "owner_id", False),
+            ("stale", stale_queued_communications, "older_than_hours as_of limit", False),
+        ),
+    )
+)
 
 
 handle = table_handler(_SPECS)

@@ -14,6 +14,7 @@ from vetora.cli_dispatch import (
     add_owner_argument,
     add_status_argument,
     add_status_verbs,
+    spec_table,
     table_handler,
 )
 from vetora.registry import (
@@ -163,87 +164,79 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # needing the audited actor. Dests that differ from the domain
 # parameter name are renamed through _RENAMES; appointment status
 # verbs share change_status with their target appended.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("owner", "add"): (create_owner, ("name", "email", "phone", "address"), True),
-    ("owner", "list"): (list_owners, ("search", "limit"), False),
-    ("animal", "add"): (
-        create_animal,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "owner",
         (
-            "owner_id",
-            "name",
-            "species",
-            "breed",
-            "sex",
-            "neutered",
-            "birth_date",
-            "microchip",
-            "weight_grams",
+            ("add", create_owner, "name email phone address", True),
+            ("list", list_owners, "search limit", False),
         ),
-        True,
-    ),
-    ("animal", "list"): (list_animals, ("owner_id", "limit"), False),
-    ("staff", "add"): (create_staff, ("name", "role", "email", "branch"), True),
-    ("staff", "list"): (list_staff, ("role", "branch"), False),
-    ("room", "add"): (create_room, ("name", "kind", "branch"), True),
-    ("room", "list"): (list_rooms, ("branch",), False),
-    ("appointment", "book"): (
-        book_appointment,
-        ("animal_id", "veterinarian_id", "room_id", "starts_at", "duration_minutes", "reason"),
-        True,
-    ),
-    ("appointment", "list"): (
-        list_appointments,
-        ("status", "veterinarian_id", "date", "branch", "limit"),
-        False,
-    ),
-    ("appointment", "check-in"): (
-        change_status,
-        ("appointment_id", "target_status"),
-        True,
-    ),
-    ("appointment", "complete"): (
-        change_status,
-        ("appointment_id", "target_status"),
-        True,
-    ),
-    ("appointment", "cancel"): (
-        change_status,
-        ("appointment_id", "target_status"),
-        True,
-    ),
-    ("appointment", "no-show"): (
-        change_status,
-        ("appointment_id", "target_status"),
-        True,
-    ),
-    ("appointment", "summary"): (daily_summary, ("date",), False),
-    ("appointment", "reschedule"): (
-        reschedule_appointment,
-        ("appointment_id", "starts_at", "duration_minutes"),
-        True,
-    ),
-    ("waitlist", "add"): (
-        add_waitlist_entry,
+    )
+    | spec_table(
+        "animal",
         (
-            "animal_id",
-            "earliest_at",
-            "latest_at",
-            "duration_minutes",
-            "reason",
-            "veterinarian_id",
-            "room_id",
+            (
+                "add",
+                create_animal,
+                "owner_id name species breed sex neutered birth_date microchip weight_grams",
+                True,
+            ),
+            ("list", list_animals, "owner_id limit", False),
         ),
-        True,
-    ),
-    ("waitlist", "list"): (list_waitlist, ("status", "limit"), False),
-    ("waitlist", "cancel"): (cancel_waitlist_entry, ("entry_id",), True),
-    ("waitlist", "promote"): (
-        promote_waitlist_entry,
-        ("entry_id", "starts_at", "veterinarian_id", "room_id"),
-        True,
-    ),
-    ("waitlist", "expire"): (expire_waitlist, ("before",), True),
-}
+    )
+    | spec_table(
+        "staff",
+        (
+            ("add", create_staff, "name role email branch", True),
+            ("list", list_staff, "role branch", False),
+        ),
+    )
+    | spec_table(
+        "room",
+        (
+            ("add", create_room, "name kind branch", True),
+            ("list", list_rooms, "branch", False),
+        ),
+    )
+    | spec_table(
+        "appointment",
+        (
+            (
+                "book",
+                book_appointment,
+                "animal_id veterinarian_id room_id starts_at duration_minutes reason",
+                True,
+            ),
+            ("list", list_appointments, "status veterinarian_id date branch limit", False),
+            ("check-in", change_status, "appointment_id target_status", True),
+            ("complete", change_status, "appointment_id target_status", True),
+            ("cancel", change_status, "appointment_id target_status", True),
+            ("no-show", change_status, "appointment_id target_status", True),
+            ("summary", daily_summary, "date", False),
+            (
+                "reschedule",
+                reschedule_appointment,
+                "appointment_id starts_at duration_minutes",
+                True,
+            ),
+        ),
+    )
+    | spec_table(
+        "waitlist",
+        (
+            (
+                "add",
+                add_waitlist_entry,
+                "animal_id earliest_at latest_at duration_minutes reason veterinarian_id room_id",
+                True,
+            ),
+            ("list", list_waitlist, "status limit", False),
+            ("cancel", cancel_waitlist_entry, "entry_id", True),
+            ("promote", promote_waitlist_entry, "entry_id starts_at veterinarian_id room_id", True),
+            ("expire", expire_waitlist, "before", True),
+        ),
+    )
+)
 _RENAMES = {
     ("owner", "add"): {"name": "full_name"},
     ("staff", "add"): {"name": "full_name"},

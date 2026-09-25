@@ -24,17 +24,31 @@ Spec = (
 
 def spec_table(
     command: str,
-    rows: Iterable[tuple[str, Callable[..., Any], tuple[str, ...], bool]],
+    rows: Iterable[
+        tuple[str, Callable[..., Any], str | tuple[str, ...], bool]
+        | tuple[str, Callable[..., Any], str | tuple[str, ...], bool, dict[str, Any]]
+    ],
 ) -> dict[tuple[str, str], Spec]:
     """A dispatch table for one command group, from verb rows.
 
     Each row is the verb, its domain function, the dests it takes
-    and whether it mutates; the ``(command, verb)`` key every entry
-    repeated is built here, so a large group reads as a table.
+    (a space-separated string, or a tuple when a shared field set
+    is named), whether it mutates, and optionally the constant
+    kwargs the verb implies. The ``(command, verb)`` key every
+    entry repeated is built here, so a large group reads as a
+    table with one row per verb.
     """
-    return {
-        (command, verb): (function, fields, mutation) for verb, function, fields, mutation in rows
-    }
+    table: dict[tuple[str, str], Spec] = {}
+    for verb, function, fields, mutation, *constants in rows:
+        names = (
+            tuple(fields.split())
+            if isinstance(fields, str)
+            else tuple(name for chunk in fields for name in chunk.split())
+        )
+        table[(command, verb)] = (
+            (function, names, mutation, constants[0]) if constants else (function, names, mutation)
+        )
+    return table
 
 
 def dispatch_spec(

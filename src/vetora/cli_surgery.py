@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_instant_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.clinical import SEVERITIES
@@ -137,136 +138,127 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # names it takes (argparse dests match domain parameters), and whether
 # it is a mutation needing the audited actor. Advance verbs share
 # ``advance_case`` with their target status as a constant.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("procedure", "add"): (
-        create_procedure,
-        ("code", "name", "typical_duration_minutes", "price_code"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "procedure",
+    (
+        ("add", create_procedure, "code name typical_duration_minutes price_code", True),
+        ("list", list_procedures, "active_only", False),
+        ("deactivate", deactivate_procedure, "code", True),
     ),
-    ("procedure", "list"): (list_procedures, ("active_only",), False),
-    ("procedure", "deactivate"): (deactivate_procedure, ("code",), True),
-    ("surgery", "schedule"): (
-        surgery.schedule_case,
+) | spec_table(
+    "surgery",
+    (
         (
-            "animal_id",
-            "procedure_code",
-            "surgeon_id",
-            "anaesthetist_id",
-            "theatre_room_id",
-            "starts_at",
-            "duration_minutes",
+            "schedule",
+            surgery.schedule_case,
+            (
+                "animal_id procedure_code surgeon_id anaesthetist_id",
+                "theatre_room_id starts_at duration_minutes",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("surgery", "list"): (
-        surgery.list_cases,
-        ("status", "animal_id", "surgeon_id", "date", "branch", "limit"),
-        False,
-    ),
-    ("surgery", "show"): (surgery_observations.surgery_record, ("case_id",), False),
-    ("surgery", "checklist"): (
-        surgery.update_checklist,
-        ("case_id", "fasting_confirmed", "consent_signed", "bloodwork_done", "weight_grams"),
-        True,
-    ),
-    ("surgery", "admit"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "admitted"},
-    ),
-    ("surgery", "anaesthetise"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "anaesthetised"},
-    ),
-    ("surgery", "start"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "in_progress"},
-    ),
-    ("surgery", "recovery"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "recovery"},
-    ),
-    ("surgery", "cancel"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "cancelled"},
-    ),
-    ("surgery", "postpone"): (
-        surgery_lifecycle.advance_case,
-        ("case_id", "at", "reason"),
-        True,
-        {"new_status": "postponed"},
-    ),
-    ("surgery", "reschedule"): (
-        surgery_lifecycle.reschedule_case,
-        ("case_id", "starts_at", "duration_minutes"),
-        True,
-    ),
-    ("surgery", "discharge"): (
-        surgery_lifecycle.discharge_case,
+        ("list", surgery.list_cases, "status animal_id surgeon_id date branch limit", False),
+        ("show", surgery_observations.surgery_record, "case_id", False),
         (
-            "case_id",
-            "instructions",
-            "outcome",
-            "at",
-            "follow_up_at",
-            "follow_up_room_id",
-            "follow_up_duration_minutes",
+            "checklist",
+            surgery.update_checklist,
+            "case_id fasting_confirmed consent_signed bloodwork_done weight_grams",
+            True,
         ),
-        True,
-    ),
-    ("surgery", "plan-drug"): (
-        anaesthesia.plan_drug,
         (
-            "case_id",
-            "sku",
-            "dose_mg_per_kg",
-            "concentration_mg_per_ml",
-            "quantity_units",
-            "price_code",
+            "admit",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "admitted"},
         ),
-        True,
-    ),
-    ("surgery", "administer-drug"): (
-        anaesthesia.administer_drug,
-        ("drug_id", "witness", "administered_at", "dose_mg_per_kg", "quantity_units"),
-        True,
-    ),
-    ("surgery", "cancel-drug"): (anaesthesia.cancel_drug, ("drug_id",), True),
-    ("surgery", "vitals"): (
-        surgery_observations.record_vitals,
         (
-            "case_id",
-            "recorded_at",
-            "heart_rate_bpm",
-            "respiratory_rate",
-            "spo2_percent",
-            "temperature_c",
-            "systolic_bp",
-            "diastolic_bp",
+            "anaesthetise",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "anaesthetised"},
         ),
-        True,
+        (
+            "start",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "in_progress"},
+        ),
+        (
+            "recovery",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "recovery"},
+        ),
+        (
+            "cancel",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "cancelled"},
+        ),
+        (
+            "postpone",
+            surgery_lifecycle.advance_case,
+            "case_id at reason",
+            True,
+            {"new_status": "postponed"},
+        ),
+        (
+            "reschedule",
+            surgery_lifecycle.reschedule_case,
+            "case_id starts_at duration_minutes",
+            True,
+        ),
+        (
+            "discharge",
+            surgery_lifecycle.discharge_case,
+            (
+                "case_id instructions outcome at follow_up_at",
+                "follow_up_room_id follow_up_duration_minutes",
+            ),
+            True,
+        ),
+        (
+            "plan-drug",
+            anaesthesia.plan_drug,
+            "case_id sku dose_mg_per_kg concentration_mg_per_ml quantity_units price_code",
+            True,
+        ),
+        (
+            "administer-drug",
+            anaesthesia.administer_drug,
+            "drug_id witness administered_at dose_mg_per_kg quantity_units",
+            True,
+        ),
+        ("cancel-drug", anaesthesia.cancel_drug, "drug_id", True),
+        (
+            "vitals",
+            surgery_observations.record_vitals,
+            (
+                "case_id recorded_at heart_rate_bpm respiratory_rate",
+                "spo2_percent temperature_c systolic_bp diastolic_bp",
+            ),
+            True,
+        ),
+        ("vitals-trend", surgery_observations.vitals_trend, "case_id", False),
+        (
+            "complication",
+            surgery_observations.add_complication,
+            "case_id description severity recorded_at",
+            True,
+        ),
+        (
+            "complication-resolve",
+            surgery_observations.resolve_complication,
+            "complication_id resolved_at",
+            True,
+        ),
     ),
-    ("surgery", "vitals-trend"): (surgery_observations.vitals_trend, ("case_id",), False),
-    ("surgery", "complication"): (
-        surgery_observations.add_complication,
-        ("case_id", "description", "severity", "recorded_at"),
-        True,
-    ),
-    ("surgery", "complication-resolve"): (
-        surgery_observations.resolve_complication,
-        ("complication_id", "resolved_at"),
-        True,
-    ),
-}
+)
 
 
 handle = table_handler(_SPECS, extra_renames={"date": "on_date"})

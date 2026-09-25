@@ -23,6 +23,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
+    spec_table,
     table_handler,
 )
 from vetora.clinical import (
@@ -144,86 +145,84 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     history.add_argument("plan_id", type=int)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("visit", "open"): (
-        open_visit,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "visit",
         (
-            "animal_id",
-            "veterinarian_id",
-            "started_at",
-            "complaint",
-            "appointment_id",
-            "notes",
-            "weight_grams",
+            (
+                "open",
+                open_visit,
+                "animal_id veterinarian_id started_at complaint appointment_id notes weight_grams",
+                True,
+            ),
+            ("list", list_visits, "animal_id status limit", False),
+            ("show", visit_record, "visit_id", False),
+            ("close", close_visit, "visit_id ended_at notes", True),
         ),
-        True,
-    ),
-    ("visit", "list"): (list_visits, ("animal_id", "status", "limit"), False),
-    ("visit", "show"): (visit_record, ("visit_id",), False),
-    ("visit", "close"): (close_visit, ("visit_id", "ended_at", "notes"), True),
-    ("diagnosis", "add"): (
-        add_diagnosis,
-        ("visit_id", "code", "description", "severity"),
-        True,
-    ),
-    ("diagnosis", "status"): (set_diagnosis_status, ("diagnosis_id", "status"), True),
-    ("treatment", "add"): (
-        add_treatment,
-        ("visit_id", "kind", "description", "quantity", "price_code"),
-        True,
-    ),
-    ("treatment", "done"): (
-        set_treatment_status,
-        ("treatment_id", "performed_by", "performed_at"),
-        True,
-        {"status": "done"},
-    ),
-    ("treatment", "cancel"): (
-        set_treatment_status,
-        ("treatment_id", "performed_by", "performed_at"),
-        True,
-        {"status": "cancelled"},
-    ),
-    ("vaccination", "record"): (
-        record_vaccination,
+    )
+    | spec_table(
+        "diagnosis",
         (
-            "animal_id",
-            "vaccine",
-            "administered_on",
-            "interval_days",
-            "administered_by",
-            "batch",
-            "visit_id",
+            ("add", add_diagnosis, "visit_id code description severity", True),
+            ("status", set_diagnosis_status, "diagnosis_id status", True),
         ),
-        True,
-    ),
-    ("vaccination", "due"): (vaccinations_due, ("on_or_before", "limit"), False),
-    ("plan", "add"): (
-        create_care_plan,
+    )
+    | spec_table(
+        "treatment",
         (
-            "animal_id",
-            "kind",
-            "name",
-            "interval_days",
-            "starts_on",
-            "ends_on",
-            "price_code",
-            "notes",
+            ("add", add_treatment, "visit_id kind description quantity price_code", True),
+            (
+                "done",
+                set_treatment_status,
+                "treatment_id performed_by performed_at",
+                True,
+                {"status": "done"},
+            ),
+            (
+                "cancel",
+                set_treatment_status,
+                "treatment_id performed_by performed_at",
+                True,
+                {"status": "cancelled"},
+            ),
         ),
-        True,
-    ),
-    ("plan", "list"): (list_care_plans, ("animal_id", "status", "limit"), False),
-    ("plan", "due"): (care_plans_due, ("on_or_before", "limit"), False),
-    ("plan", "complete"): (
-        complete_care_plan,
-        ("plan_id", "completed_on", "visit_id", "administered_by", "batch", "notes"),
-        True,
-    ),
-    ("plan", "history"): (care_plan_history, ("plan_id",), False),
-    ("plan", "pause"): (change_care_plan_status, ("plan_id", "target_status"), True),
-    ("plan", "resume"): (change_care_plan_status, ("plan_id", "target_status"), True),
-    ("plan", "cancel"): (change_care_plan_status, ("plan_id", "target_status"), True),
-}
+    )
+    | spec_table(
+        "vaccination",
+        (
+            (
+                "record",
+                record_vaccination,
+                "animal_id vaccine administered_on interval_days administered_by batch visit_id",
+                True,
+            ),
+            ("due", vaccinations_due, "on_or_before limit", False),
+        ),
+    )
+    | spec_table(
+        "plan",
+        (
+            (
+                "add",
+                create_care_plan,
+                "animal_id kind name interval_days starts_on ends_on price_code notes",
+                True,
+            ),
+            ("list", list_care_plans, "animal_id status limit", False),
+            ("due", care_plans_due, "on_or_before limit", False),
+            (
+                "complete",
+                complete_care_plan,
+                "plan_id completed_on visit_id administered_by batch notes",
+                True,
+            ),
+            ("history", care_plan_history, "plan_id", False),
+            ("pause", change_care_plan_status, "plan_id target_status", True),
+            ("resume", change_care_plan_status, "plan_id target_status", True),
+            ("cancel", change_care_plan_status, "plan_id target_status", True),
+        ),
+    )
+)
 _RENAMES = {
     ("visit", "open"): {"complaint": "presenting_complaint"},
     ("plan", "pause"): {"target_status": "new_status"},

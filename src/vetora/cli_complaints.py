@@ -17,6 +17,7 @@ from vetora.cli_dispatch import (
     add_owner_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.complaint_lifecycle import (
@@ -181,143 +182,68 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
 _AGEING_FIELDS = ("as_of", "branch", "limit")
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("complaint", "add"): (
-        create_complaint,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "complaint",
+    (
         (
-            "owner_id",
-            "animal_id",
-            "category",
-            "description",
-            "channel",
-            "severity",
-            "received_at",
-            "assigned_to",
-            "branch",
+            "add",
+            create_complaint,
+            (
+                "owner_id animal_id category description channel severity",
+                "received_at assigned_to branch",
+            ),
+            True,
         ),
-        True,
-    ),
-    ("complaint", "list"): (
-        list_complaints,
         (
-            "owner_id",
-            "animal_id",
-            "status",
-            "category",
-            "severity",
-            "assigned_to",
-            "branch",
-            "limit",
+            "list",
+            list_complaints,
+            "owner_id animal_id status category severity assigned_to branch limit",
+            False,
         ),
-        False,
-    ),
-    ("complaint", "show"): (get_complaint, ("complaint_id",), False),
-    ("complaint", "assign"): (assign_complaint, ("complaint_id", "staff_id"), True),
-    ("complaint", "acknowledge"): (
-        acknowledge_complaint,
-        ("complaint_id", "at"),
-        True,
-    ),
-    ("complaint", "investigate"): (
-        investigate_complaint,
-        ("complaint_id", "at"),
-        True,
-    ),
-    ("complaint", "escalate"): (
-        escalate_complaint,
-        ("complaint_id", "reason", "at"),
-        True,
-    ),
-    ("complaint", "respond"): (
-        respond_complaint,
-        ("complaint_id", "resolution", "at"),
-        True,
-    ),
-    ("complaint", "close"): (close_complaint, ("complaint_id", "goodwill"), True),
-    ("complaint", "ack-overdue"): (acknowledgement_overdue, _AGEING_FIELDS, False),
-    ("complaint", "response-overdue"): (response_overdue, _AGEING_FIELDS, False),
-    ("complaint", "escalated"): (escalated_ageing, _AGEING_FIELDS, False),
-    ("complaint", "repeat-clients"): (
-        repeat_complaint_clients,
-        ("min_count", "from_date", "to_date", "branch", "limit"),
-        False,
-    ),
-    ("complaint", "branch-summary"): (
-        branch_complaint_summary,
-        ("as_of", "from_date", "to_date"),
-        False,
-    ),
-    ("complaint", "category-summary"): (
-        category_complaint_summary,
-        ("from_date", "to_date", "branch"),
-        False,
-    ),
-    ("complaint", "severity-summary"): (
-        severity_complaint_summary,
-        ("from_date", "to_date", "branch"),
-        False,
-    ),
-    ("complaint", "sla-summary"): (
-        complaint_sla_summary,
-        ("from_date", "to_date"),
-        False,
-    ),
-    ("complaint", "assignee-workload"): (
-        complaint_assignee_workload,
-        ("as_of", "branch", "limit"),
-        False,
-    ),
-    ("feedback", "record"): (
-        record_feedback,
+        ("show", get_complaint, "complaint_id", False),
+        ("assign", assign_complaint, "complaint_id staff_id", True),
+        ("acknowledge", acknowledge_complaint, "complaint_id at", True),
+        ("investigate", investigate_complaint, "complaint_id at", True),
+        ("escalate", escalate_complaint, "complaint_id reason at", True),
+        ("respond", respond_complaint, "complaint_id resolution at", True),
+        ("close", close_complaint, "complaint_id goodwill", True),
+        ("ack-overdue", acknowledgement_overdue, _AGEING_FIELDS, False),
+        ("response-overdue", response_overdue, _AGEING_FIELDS, False),
+        ("escalated", escalated_ageing, _AGEING_FIELDS, False),
         (
-            "owner_id",
-            "animal_id",
-            "rating",
-            "nps",
-            "comment",
-            "visit_reference",
-            "source",
-            "submitted_at",
-            "branch",
+            "repeat-clients",
+            repeat_complaint_clients,
+            "min_count from_date to_date branch limit",
+            False,
         ),
-        True,
+        ("branch-summary", branch_complaint_summary, "as_of from_date to_date", False),
+        ("category-summary", category_complaint_summary, "from_date to_date branch", False),
+        ("severity-summary", severity_complaint_summary, "from_date to_date branch", False),
+        ("sla-summary", complaint_sla_summary, "from_date to_date", False),
+        ("assignee-workload", complaint_assignee_workload, "as_of branch limit", False),
     ),
-    ("feedback", "list"): (
-        list_feedback,
+) | spec_table(
+    "feedback",
+    (
         (
-            "owner_id",
-            "animal_id",
-            "source",
-            "min_rating",
-            "from_date",
-            "to_date",
-            "branch",
-            "limit",
+            "record",
+            record_feedback,
+            "owner_id animal_id rating nps comment visit_reference source submitted_at branch",
+            True,
         ),
-        False,
+        (
+            "list",
+            list_feedback,
+            "owner_id animal_id source min_rating from_date to_date branch limit",
+            False,
+        ),
+        ("show", get_feedback, "survey_id", False),
+        ("branch-summary", branch_feedback_summary, "from_date to_date", False),
+        ("source-summary", source_feedback_summary, "from_date to_date branch", False),
+        ("detractors", detractor_feedback, "from_date to_date branch limit", False),
+        ("distribution", branch_feedback_distribution, "from_date to_date", False),
     ),
-    ("feedback", "show"): (get_feedback, ("survey_id",), False),
-    ("feedback", "branch-summary"): (
-        branch_feedback_summary,
-        ("from_date", "to_date"),
-        False,
-    ),
-    ("feedback", "source-summary"): (
-        source_feedback_summary,
-        ("from_date", "to_date", "branch"),
-        False,
-    ),
-    ("feedback", "detractors"): (
-        detractor_feedback,
-        ("from_date", "to_date", "branch", "limit"),
-        False,
-    ),
-    ("feedback", "distribution"): (
-        branch_feedback_distribution,
-        ("from_date", "to_date"),
-        False,
-    ),
-}
+)
 
 _RENAMES = {
     ("complaint", "assign"): {"staff_id": "assigned_to"},
