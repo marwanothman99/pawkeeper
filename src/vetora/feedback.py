@@ -16,7 +16,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -77,6 +77,7 @@ _PERIOD_WHERE = (
 )
 
 
+@mutating
 def record_feedback(
     store: Store,
     *,
@@ -92,39 +93,38 @@ def record_feedback(
     source: str = "in_clinic",
 ) -> FeedbackSurvey:
     """Record one survey; rating 1-5, NPS 0-10 when given."""
-    with mutation(store, actor) as actor:
-        require_bounded_int(rating, field="rating", minimum=1, maximum=5)
-        if nps_score is not None:
-            require_bounded_int(nps_score, field="nps score", minimum=0, maximum=10)
-        require_choice(source, SOURCES, field="source")
-        require_client_animal(store, owner_id, animal_id)
-        site = resolve_branch(store, branch)
-        clean_reference = optional_text(visit_reference, field="visit reference", max_length=120)
-        clean_comment = optional_text(comment, field="comment", max_length=2000)
-        submitted = past_instant_or_now(submitted_at, field="submitted at")
-        survey_id = insert_created(
-            store,
-            "INSERT INTO feedback_surveys (owner_id, animal_id, branch_id,"
-            " visit_reference, rating, nps_score, comment, submitted_at,"
-            " source, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                owner_id,
-                animal_id,
-                site["id"],
-                clean_reference,
-                rating,
-                nps_score,
-                clean_comment,
-                submitted,
-                source,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="feedback_survey",
-            detail=f"rating {rating} via {source}",
-        )
+    require_bounded_int(rating, field="rating", minimum=1, maximum=5)
+    if nps_score is not None:
+        require_bounded_int(nps_score, field="nps score", minimum=0, maximum=10)
+    require_choice(source, SOURCES, field="source")
+    require_client_animal(store, owner_id, animal_id)
+    site = resolve_branch(store, branch)
+    clean_reference = optional_text(visit_reference, field="visit reference", max_length=120)
+    clean_comment = optional_text(comment, field="comment", max_length=2000)
+    submitted = past_instant_or_now(submitted_at, field="submitted at")
+    survey_id = insert_created(
+        store,
+        "INSERT INTO feedback_surveys (owner_id, animal_id, branch_id,"
+        " visit_reference, rating, nps_score, comment, submitted_at,"
+        " source, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            owner_id,
+            animal_id,
+            site["id"],
+            clean_reference,
+            rating,
+            nps_score,
+            clean_comment,
+            submitted,
+            source,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="feedback_survey",
+        detail=f"rating {rating} via {source}",
+    )
     return get_feedback(store, survey_id)
 
 

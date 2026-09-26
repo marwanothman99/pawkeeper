@@ -21,7 +21,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -71,6 +71,7 @@ ADMISSION_SELECT = (
 )
 
 
+@mutating
 def create_ward_cage(
     store: Store,
     *,
@@ -82,33 +83,32 @@ def create_ward_cage(
     active: bool = True,
     branch: str | int | None = None,
 ) -> WardCage:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="cage name", max_length=80)
-        require_choice(kind, CAGE_KINDS, field="cage kind")
-        require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAGE_CAPACITY)
-        if kind == "isolation" and capacity != 1:
-            raise ValidationError("an isolation cage must have capacity 1")
-        if not isinstance(active, bool):
-            raise ValidationError("active must be true or false")
-        site = resolve_branch(store, branch, require_active=True)
-        cage_id = insert_or_conflict(
-            store,
-            "INSERT INTO ward_cages (branch_id, kind, name, capacity,"
-            " max_weight_grams, active, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                site["id"],
-                kind,
-                clean_name,
-                capacity,
-                max_weight_grams,
-                int(active),
-                actor,
-                now_iso(),
-            ),
-            conflict=f"branch {site['code']} already has a ward cage named {clean_name}",
-        )
-        audit_now(store, actor, "create", "ward_cage", cage_id, f"{kind} {clean_name}")
+    clean_name = require_text(name, field="cage name", max_length=80)
+    require_choice(kind, CAGE_KINDS, field="cage kind")
+    require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAGE_CAPACITY)
+    if kind == "isolation" and capacity != 1:
+        raise ValidationError("an isolation cage must have capacity 1")
+    if not isinstance(active, bool):
+        raise ValidationError("active must be true or false")
+    site = resolve_branch(store, branch, require_active=True)
+    cage_id = insert_or_conflict(
+        store,
+        "INSERT INTO ward_cages (branch_id, kind, name, capacity,"
+        " max_weight_grams, active, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            site["id"],
+            kind,
+            clean_name,
+            capacity,
+            max_weight_grams,
+            int(active),
+            actor,
+            now_iso(),
+        ),
+        conflict=f"branch {site['code']} already has a ward cage named {clean_name}",
+    )
+    audit_now(store, actor, "create", "ward_cage", cage_id, f"{kind} {clean_name}")
     return get_ward_cage(store, cage_id)
 
 
@@ -134,6 +134,7 @@ def list_ward_cages(
     )
 
 
+@mutating
 def admit_animal(
     store: Store,
     *,
@@ -147,87 +148,84 @@ def admit_animal(
     admitted_at: str | None = None,
     estimated_discharge_on: str | None = None,
 ) -> Admission:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=500)
-        clean_diagnosis = optional_text(diagnosis, field="diagnosis", max_length=500)
-        if not isinstance(contagious, bool):
-            raise ValidationError("contagious must be true or false")
-        stamp = past_instant_or_now(admitted_at, field="admitted at")
-        estimated = None
-        if estimated_discharge_on is not None:
-            estimated = parse_date(estimated_discharge_on, field="estimated discharge on")
-            if estimated < parse_instant(stamp, field="admitted at").date():
-                raise ValidationError("estimated discharge on must not be before admission")
-        animal = get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="admission")
-        cage = get_ward_cage(store, cage_id)
-        resolve_branch(store, cage["branch_id"], require_active=True)
-        if not cage["active"]:
-            raise InvalidStateError(f"ward cage {cage['name']} is inactive")
-        vet = require_active_veterinarian(store, attending_vet_id)
-        if vet["branch_id"] != cage["branch_id"]:
-            raise ValidationError(
-                f"cage {cage['name']} is at branch {cage['branch_code']} but"
-                f" attending veterinarian {attending_vet_id} is based at"
-                f" branch {vet['branch_code']}; inpatients are attended"
-                " by a veterinarian based at the ward's branch"
-            )
-        if contagious and cage["kind"] != "isolation":
-            raise ValidationError(
-                f"a contagious animal needs an isolation cage, not {cage['kind']}"
-                f" cage {cage['name']}"
-            )
-        if not contagious and cage["kind"] == "isolation":
-            raise ValidationError(
-                f"isolation cage {cage['name']} is reserved for contagious animals"
-            )
-        refuse_overweight(
-            animal_id=animal_id,
-            weight_grams=animal["weight_grams"],
-            limit=cage["max_weight_grams"],
-            kind="ward cage",
-            name=cage["name"],
+    clean_reason = require_text(reason, field="reason", max_length=500)
+    clean_diagnosis = optional_text(diagnosis, field="diagnosis", max_length=500)
+    if not isinstance(contagious, bool):
+        raise ValidationError("contagious must be true or false")
+    stamp = past_instant_or_now(admitted_at, field="admitted at")
+    estimated = None
+    if estimated_discharge_on is not None:
+        estimated = parse_date(estimated_discharge_on, field="estimated discharge on")
+        if estimated < parse_instant(stamp, field="admitted at").date():
+            raise ValidationError("estimated discharge on must not be before admission")
+    animal = get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="admission")
+    cage = get_ward_cage(store, cage_id)
+    resolve_branch(store, cage["branch_id"], require_active=True)
+    if not cage["active"]:
+        raise InvalidStateError(f"ward cage {cage['name']} is inactive")
+    vet = require_active_veterinarian(store, attending_vet_id)
+    if vet["branch_id"] != cage["branch_id"]:
+        raise ValidationError(
+            f"cage {cage['name']} is at branch {cage['branch_code']} but"
+            f" attending veterinarian {attending_vet_id} is based at"
+            f" branch {vet['branch_code']}; inpatients are attended"
+            " by a veterinarian based at the ward's branch"
         )
-        clash = store.connection.execute(
-            "SELECT id, status FROM admissions WHERE animal_id = ?"
-            " AND (discharged_at IS NULL OR discharged_at > ?)"
-            " ORDER BY admitted_at, id LIMIT 1",
-            (animal_id, stamp),
-        ).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"animal {animal_id} already has admission {clash['id']}"
-                f" ({clash['status']}) overlapping {stamp}"
-            )
-        occupied = store.connection.execute(
-            "SELECT COUNT(*) FROM admissions WHERE cage_id = ?"
-            " AND (discharged_at IS NULL OR discharged_at > ?)",
-            (cage_id, stamp),
-        ).fetchone()[0]
-        if int(occupied) >= cage["capacity"]:
-            raise ConflictError(
-                f"ward cage {cage['name']} is full (capacity {cage['capacity']}) at {stamp}"
-            )
-        admission_id = insert_row(
-            store,
-            "INSERT INTO admissions (animal_id, cage_id, attending_vet_id,"
-            " admitted_at, status, reason, diagnosis, contagious,"
-            " estimated_discharge_on, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, 'admitted', ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                cage_id,
-                attending_vet_id,
-                stamp,
-                clean_reason,
-                clean_diagnosis,
-                int(contagious),
-                estimated.isoformat() if estimated else None,
-                actor,
-                now_iso(),
-            ),
+    if contagious and cage["kind"] != "isolation":
+        raise ValidationError(
+            f"a contagious animal needs an isolation cage, not {cage['kind']}"
+            f" cage {cage['name']}"
         )
-        audit_now(store, actor, "admit", "admission", admission_id, cage["name"])
+    if not contagious and cage["kind"] == "isolation":
+        raise ValidationError(f"isolation cage {cage['name']} is reserved for contagious animals")
+    refuse_overweight(
+        animal_id=animal_id,
+        weight_grams=animal["weight_grams"],
+        limit=cage["max_weight_grams"],
+        kind="ward cage",
+        name=cage["name"],
+    )
+    clash = store.connection.execute(
+        "SELECT id, status FROM admissions WHERE animal_id = ?"
+        " AND (discharged_at IS NULL OR discharged_at > ?)"
+        " ORDER BY admitted_at, id LIMIT 1",
+        (animal_id, stamp),
+    ).fetchone()
+    if clash is not None:
+        raise ConflictError(
+            f"animal {animal_id} already has admission {clash['id']}"
+            f" ({clash['status']}) overlapping {stamp}"
+        )
+    occupied = store.connection.execute(
+        "SELECT COUNT(*) FROM admissions WHERE cage_id = ?"
+        " AND (discharged_at IS NULL OR discharged_at > ?)",
+        (cage_id, stamp),
+    ).fetchone()[0]
+    if int(occupied) >= cage["capacity"]:
+        raise ConflictError(
+            f"ward cage {cage['name']} is full (capacity {cage['capacity']}) at {stamp}"
+        )
+    admission_id = insert_row(
+        store,
+        "INSERT INTO admissions (animal_id, cage_id, attending_vet_id,"
+        " admitted_at, status, reason, diagnosis, contagious,"
+        " estimated_discharge_on, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, 'admitted', ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            cage_id,
+            attending_vet_id,
+            stamp,
+            clean_reason,
+            clean_diagnosis,
+            int(contagious),
+            estimated.isoformat() if estimated else None,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "admit", "admission", admission_id, cage["name"])
     return get_admission(store, admission_id)
 
 

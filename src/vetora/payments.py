@@ -14,7 +14,7 @@ from vetora.billing import get_invoice
 from vetora.common import (
     audit_now,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -119,6 +119,7 @@ def _insert_movement(
     return movement_id
 
 
+@mutating
 def record_payment(
     store: Store,
     *,
@@ -129,29 +130,28 @@ def record_payment(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> InvoicePayment:
-    with mutation(store, actor) as actor:
-        require_choice(method, ALL_PAYMENT_METHODS, field="method")
-        cents, clean_reference, stamp = _money_input(
-            amount, noun="payment", reference=reference, paid_at=paid_at
+    require_choice(method, ALL_PAYMENT_METHODS, field="method")
+    cents, clean_reference, stamp = _money_input(
+        amount, noun="payment", reference=reference, paid_at=paid_at
+    )
+    invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="payment")
+    if cents > invoice["balance_cents"]:
+        raise ValidationError(
+            f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
         )
-        invoice = _require_money_invoice(store, invoice_id, actor=actor, movement="payment")
-        if cents > invoice["balance_cents"]:
-            raise ValidationError(
-                f"payment {format_cents(cents)} exceeds the balance {invoice['balance']}"
-            )
-        payment_id = _insert_movement(
-            store,
-            actor=actor,
-            invoice_id=invoice_id,
-            sql="INSERT INTO payments (invoice_id, amount_cents, method, reference,"
-            " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params=(invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
-            noun="payment",
-            conflict_noun="payment",
-            reference=clean_reference,
-            audit_action="payment",
-            detail=f"payment {{id}}: {format_cents(cents)}",
-        )
+    payment_id = _insert_movement(
+        store,
+        actor=actor,
+        invoice_id=invoice_id,
+        sql="INSERT INTO payments (invoice_id, amount_cents, method, reference,"
+        " recorded_by, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params=(invoice_id, cents, method, clean_reference, actor, stamp, now_iso()),
+        noun="payment",
+        conflict_noun="payment",
+        reference=clean_reference,
+        audit_action="payment",
+        detail=f"payment {{id}}: {format_cents(cents)}",
+    )
     return {**get_invoice(store, invoice_id), "payment_id": payment_id}
 
 

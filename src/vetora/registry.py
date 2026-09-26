@@ -17,7 +17,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_limited,
     fetch_results,
-    mutation,
+    mutating,
     result_getter,
 )
 from vetora.common import insert_or_conflict as _insert
@@ -61,6 +61,7 @@ _ROOM_SELECT = (
 )
 
 
+@mutating
 def create_owner(
     store: Store,
     *,
@@ -70,19 +71,18 @@ def create_owner(
     phone: str | None = None,
     address: str | None = None,
 ) -> Owner:
-    with mutation(store, actor) as actor:
-        name = require_text(full_name, field="full name")
-        clean_email = require_email(email)
-        clean_phone = optional_phone(phone)
-        clean_address = optional_text(address, field="address")
-        owner_id = _insert(
-            store,
-            "INSERT INTO owners (full_name, email, phone, address, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (name, clean_email, clean_phone, clean_address, _now()),
-            conflict=f"an owner with email {clean_email} already exists",
-        )
-        audit_now(store, actor, "create", "owner", owner_id, clean_email)
+    name = require_text(full_name, field="full name")
+    clean_email = require_email(email)
+    clean_phone = optional_phone(phone)
+    clean_address = optional_text(address, field="address")
+    owner_id = _insert(
+        store,
+        "INSERT INTO owners (full_name, email, phone, address, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (name, clean_email, clean_phone, clean_address, _now()),
+        conflict=f"an owner with email {clean_email} already exists",
+    )
+    audit_now(store, actor, "create", "owner", owner_id, clean_email)
     return get_owner(store, owner_id)
 
 
@@ -107,6 +107,7 @@ def list_owners(store: Store, *, search: str | None = None, limit: int = 100) ->
     )
 
 
+@mutating
 def create_animal(
     store: Store,
     *,
@@ -121,36 +122,35 @@ def create_animal(
     microchip: str | None = None,
     weight_grams: int | None = None,
 ) -> Animal:
-    with mutation(store, actor) as actor:
-        require_positive_id(owner_id, field="owner id")
-        clean_name = require_text(name, field="animal name", max_length=80)
-        clean_species = require_text(species, field="species", max_length=60).lower()
-        clean_breed = optional_text(breed, field="breed", max_length=80)
-        require_choice(sex, SEXES, field="sex")
-        clean_birth = _validate_birth_date(birth_date)
-        clean_chip = optional_text(microchip, field="microchip", max_length=32)
-        require_weight_grams(weight_grams)
-        get_owner(store, owner_id)
-        animal_id = _insert(
-            store,
-            "INSERT INTO animals (owner_id, name, species, breed, sex, neutered,"
-            " birth_date, microchip, weight_grams, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                owner_id,
-                clean_name,
-                clean_species,
-                clean_breed,
-                sex,
-                1 if neutered else 0,
-                clean_birth,
-                clean_chip,
-                weight_grams,
-                _now(),
-            ),
-            conflict=f"microchip {clean_chip} is already registered",
-        )
-        audit_now(store, actor, "create", "animal", animal_id, clean_name)
+    require_positive_id(owner_id, field="owner id")
+    clean_name = require_text(name, field="animal name", max_length=80)
+    clean_species = require_text(species, field="species", max_length=60).lower()
+    clean_breed = optional_text(breed, field="breed", max_length=80)
+    require_choice(sex, SEXES, field="sex")
+    clean_birth = _validate_birth_date(birth_date)
+    clean_chip = optional_text(microchip, field="microchip", max_length=32)
+    require_weight_grams(weight_grams)
+    get_owner(store, owner_id)
+    animal_id = _insert(
+        store,
+        "INSERT INTO animals (owner_id, name, species, breed, sex, neutered,"
+        " birth_date, microchip, weight_grams, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            owner_id,
+            clean_name,
+            clean_species,
+            clean_breed,
+            sex,
+            1 if neutered else 0,
+            clean_birth,
+            clean_chip,
+            weight_grams,
+            _now(),
+        ),
+        conflict=f"microchip {clean_chip} is already registered",
+    )
+    audit_now(store, actor, "create", "animal", animal_id, clean_name)
     return get_animal(store, animal_id)
 
 
@@ -205,6 +205,7 @@ def list_animals(store: Store, *, owner_id: int | None = None, limit: int = 100)
     )
 
 
+@mutating
 def create_staff(
     store: Store,
     *,
@@ -215,19 +216,18 @@ def create_staff(
     active: bool | None = None,
     branch: str | int | None = None,
 ) -> StaffMember:
-    with mutation(store, actor) as actor:
-        name = require_text(full_name, field="full name")
-        require_choice(role, STAFF_ROLES, field="role")
-        clean_email = require_email(email)
-        home = resolve_branch(store, branch, require_active=True)
-        staff_id = _insert(
-            store,
-            "INSERT INTO staff (branch_id, full_name, role, email, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (home["id"], name, role, clean_email, 0 if active is False else 1, _now()),
-            conflict=f"a staff member with email {clean_email} already exists",
-        )
-        audit_now(store, actor, "create", "staff", staff_id, role)
+    name = require_text(full_name, field="full name")
+    require_choice(role, STAFF_ROLES, field="role")
+    clean_email = require_email(email)
+    home = resolve_branch(store, branch, require_active=True)
+    staff_id = _insert(
+        store,
+        "INSERT INTO staff (branch_id, full_name, role, email, active, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (home["id"], name, role, clean_email, 0 if active is False else 1, _now()),
+        conflict=f"a staff member with email {clean_email} already exists",
+    )
+    audit_now(store, actor, "create", "staff", staff_id, role)
     return get_staff(store, staff_id)
 
 
@@ -268,20 +268,20 @@ def list_staff(
     )
 
 
+@mutating
 def create_room(
     store: Store, *, actor: str, name: str, kind: str, branch: str | int | None = None
 ) -> Room:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="room name", max_length=80)
-        require_choice(kind, ROOM_KINDS, field="room kind")
-        site = resolve_branch(store, branch, require_active=True)
-        room_id = _insert(
-            store,
-            "INSERT INTO rooms (branch_id, name, kind, created_at) VALUES (?, ?, ?, ?)",
-            (site["id"], clean_name, kind, _now()),
-            conflict=f"branch {site['code']} already has a room named {clean_name}",
-        )
-        audit_now(store, actor, "create", "room", room_id, kind)
+    clean_name = require_text(name, field="room name", max_length=80)
+    require_choice(kind, ROOM_KINDS, field="room kind")
+    site = resolve_branch(store, branch, require_active=True)
+    room_id = _insert(
+        store,
+        "INSERT INTO rooms (branch_id, name, kind, created_at) VALUES (?, ?, ?, ?)",
+        (site["id"], clean_name, kind, _now()),
+        conflict=f"branch {site['code']} already has a room named {clean_name}",
+    )
+    audit_now(store, actor, "create", "room", room_id, kind)
     return get_room(store, room_id)
 
 

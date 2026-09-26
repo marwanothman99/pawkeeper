@@ -22,7 +22,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -91,6 +91,7 @@ def _target(
     return target_metric, unit, low, high
 
 
+@mutating
 def create_condition(
     store: Store,
     *,
@@ -109,60 +110,59 @@ def create_condition(
     next_review_on: str | None = None,
     notes: str | None = None,
 ) -> ChronicCondition:
-    with mutation(store, actor) as actor:
-        require_choice(condition_code, CONDITION_CODES, field="condition code")
-        clean_label = optional_text(label, field="label", max_length=120)
-        if condition_code == "other" and clean_label is None:
-            raise ValidationError("an 'other' condition needs a label naming it")
-        diagnosed = parse_past_date(diagnosed_on, field="diagnosed on")
-        interval = require_bounded_int(
-            review_interval_days, field="review interval days", minimum=1, maximum=3650
-        )
-        review = (
-            parse_date(next_review_on, field="next review on")
-            if next_review_on
-            else diagnosed + timedelta(days=interval)
-        )
-        if review < diagnosed:
-            raise ValidationError("next review on must not be before the diagnosis")
-        metric, unit, low, high = _target(
-            target_metric, target_unit, target_low_milli, target_high_milli
-        )
-        clean_stage = optional_text(stage, field="stage", max_length=60)
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        get_animal(store, animal_id)
-        require_active_veterinarian(store, diagnosed_by)
-        condition_id = insert_or_conflict(
-            store,
-            "INSERT INTO chronic_conditions (animal_id, condition_code,"
-            " label, diagnosed_on, diagnosed_by, stage, status,"
-            " target_metric, target_unit, target_low_milli,"
-            " target_high_milli, review_interval_days, next_review_on,"
-            " notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                condition_code,
-                clean_label,
-                diagnosed.isoformat(),
-                diagnosed_by,
-                clean_stage,
-                metric,
-                unit,
-                low,
-                high,
-                interval,
-                review.isoformat(),
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=(
-                f"animal {animal_id} already has an open {condition_code} condition"
-                + (f" labelled {clean_label}" if clean_label else "")
-            ),
-        )
-        audit_now(store, actor, "create", "chronic_condition", condition_id, condition_code)
+    require_choice(condition_code, CONDITION_CODES, field="condition code")
+    clean_label = optional_text(label, field="label", max_length=120)
+    if condition_code == "other" and clean_label is None:
+        raise ValidationError("an 'other' condition needs a label naming it")
+    diagnosed = parse_past_date(diagnosed_on, field="diagnosed on")
+    interval = require_bounded_int(
+        review_interval_days, field="review interval days", minimum=1, maximum=3650
+    )
+    review = (
+        parse_date(next_review_on, field="next review on")
+        if next_review_on
+        else diagnosed + timedelta(days=interval)
+    )
+    if review < diagnosed:
+        raise ValidationError("next review on must not be before the diagnosis")
+    metric, unit, low, high = _target(
+        target_metric, target_unit, target_low_milli, target_high_milli
+    )
+    clean_stage = optional_text(stage, field="stage", max_length=60)
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    get_animal(store, animal_id)
+    require_active_veterinarian(store, diagnosed_by)
+    condition_id = insert_or_conflict(
+        store,
+        "INSERT INTO chronic_conditions (animal_id, condition_code,"
+        " label, diagnosed_on, diagnosed_by, stage, status,"
+        " target_metric, target_unit, target_low_milli,"
+        " target_high_milli, review_interval_days, next_review_on,"
+        " notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            condition_code,
+            clean_label,
+            diagnosed.isoformat(),
+            diagnosed_by,
+            clean_stage,
+            metric,
+            unit,
+            low,
+            high,
+            interval,
+            review.isoformat(),
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=(
+            f"animal {animal_id} already has an open {condition_code} condition"
+            + (f" labelled {clean_label}" if clean_label else "")
+        ),
+    )
+    audit_now(store, actor, "create", "chronic_condition", condition_id, condition_code)
     return get_condition(store, condition_id)
 
 

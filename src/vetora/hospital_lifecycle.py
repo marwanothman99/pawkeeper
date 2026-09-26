@@ -15,7 +15,7 @@ marks the animal deceased everywhere, exactly as euthanasia does.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_result, insert_or_conflict, mutation, now_iso
+from vetora.common import audit_now, fetch_result, insert_or_conflict, mutating, now_iso
 from vetora.common_guards import apply_transition, audit_status
 from vetora.death import insert_death_record
 from vetora.errors import InvalidStateError, ValidationError
@@ -94,6 +94,7 @@ def change_admission_status(
     return get_admission(store, admission_id)
 
 
+@mutating
 def discharge_admission(
     store: Store,
     *,
@@ -105,50 +106,48 @@ def discharge_admission(
     follow_up_on: str | None = None,
     at: str | None = None,
 ) -> Admission:
-    with mutation(store, actor) as actor:
-        clean_summary = require_text(summary, field="summary", max_length=2000)
-        clean_medications = optional_text(medications, field="medications", max_length=1000)
-        follow_up = parse_date(follow_up_on, field="follow up on") if follow_up_on else None
-        admission = require_open_admission(store, admission_id)
-        stamp = _exit_stamp(admission, at)
-        if follow_up is not None and follow_up < parse_instant(stamp, field="at").date():
-            raise ValidationError("follow up on must not be before discharge")
-        require_active_veterinarian(store, discharged_by)
-        active_fluids = store.connection.execute(
-            "SELECT COUNT(*) FROM fluid_orders WHERE admission_id = ? AND status = 'active'",
-            (admission_id,),
-        ).fetchone()[0]
-        if int(active_fluids):
-            raise InvalidStateError(
-                f"admission {admission_id} has {active_fluids} active fluid"
-                " order(s); stop or complete them before discharge"
-            )
-        summary_id = insert_or_conflict(
-            store,
-            "INSERT INTO discharge_summaries (admission_id, summary, medications,"
-            " follow_up_on, discharged_by, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                admission_id,
-                clean_summary,
-                clean_medications,
-                follow_up.isoformat() if follow_up else None,
-                discharged_by,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"admission {admission_id} already has a discharge summary",
+    clean_summary = require_text(summary, field="summary", max_length=2000)
+    clean_medications = optional_text(medications, field="medications", max_length=1000)
+    follow_up = parse_date(follow_up_on, field="follow up on") if follow_up_on else None
+    admission = require_open_admission(store, admission_id)
+    stamp = _exit_stamp(admission, at)
+    if follow_up is not None and follow_up < parse_instant(stamp, field="at").date():
+        raise ValidationError("follow up on must not be before discharge")
+    require_active_veterinarian(store, discharged_by)
+    active_fluids = store.connection.execute(
+        "SELECT COUNT(*) FROM fluid_orders WHERE admission_id = ? AND status = 'active'",
+        (admission_id,),
+    ).fetchone()[0]
+    if int(active_fluids):
+        raise InvalidStateError(
+            f"admission {admission_id} has {active_fluids} active fluid"
+            " order(s); stop or complete them before discharge"
         )
-        audit_now(store, actor, "create", "discharge_summary", summary_id, clean_summary[:80])
-        _close_admission(
-            store,
-            actor=actor,
-            admission=admission,
-            new_status="discharged",
-            update_sql="UPDATE admissions SET status = 'discharged', discharged_at = ?"
-            " WHERE id = ?",
-            update_params=(stamp, admission_id),
-        )
+    summary_id = insert_or_conflict(
+        store,
+        "INSERT INTO discharge_summaries (admission_id, summary, medications,"
+        " follow_up_on, discharged_by, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            admission_id,
+            clean_summary,
+            clean_medications,
+            follow_up.isoformat() if follow_up else None,
+            discharged_by,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"admission {admission_id} already has a discharge summary",
+    )
+    audit_now(store, actor, "create", "discharge_summary", summary_id, clean_summary[:80])
+    _close_admission(
+        store,
+        actor=actor,
+        admission=admission,
+        new_status="discharged",
+        update_sql="UPDATE admissions SET status = 'discharged', discharged_at = ?" " WHERE id = ?",
+        update_params=(stamp, admission_id),
+    )
     return get_admission(store, admission_id)
 
 

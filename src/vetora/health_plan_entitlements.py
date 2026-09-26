@@ -19,7 +19,7 @@ import json
 from datetime import date
 from typing import TypedDict
 
-from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, mutating, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.health_plan_enrolments import get_plan_enrolment
 from vetora.health_plans import (
@@ -67,6 +67,7 @@ USAGE_SELECT = (
 )
 
 
+@mutating
 def record_entitlement_usage(
     store: Store,
     *,
@@ -77,67 +78,64 @@ def record_entitlement_usage(
     linked_record_reference: str | None = None,
     value: str = "0",
 ) -> EntitlementUsage:
-    with mutation(store, actor) as actor:
-        require_choice(entitlement_type, ENTITLEMENT_TYPES, field="entitlement type")
-        used = parse_past_or_today(used_on, field="used on")
-        reference = optional_text(
-            linked_record_reference, field="linked record reference", max_length=200
+    require_choice(entitlement_type, ENTITLEMENT_TYPES, field="entitlement type")
+    used = parse_past_or_today(used_on, field="used on")
+    reference = optional_text(
+        linked_record_reference, field="linked record reference", max_length=200
+    )
+    value_cents = require_non_negative(parse_cents(value, field="value"), field="value")
+    if value_cents > 10_000_000:
+        raise ValidationError("value must be at most 100000.00")
+    enrolment = get_plan_enrolment(store, enrolment_id)
+    if enrolment["stored_status"] == "paused":
+        raise InvalidStateError(
+            f"plan enrolment {enrolment_id} is paused; entitlement use is frozen"
+            " until it resumes"
         )
-        value_cents = require_non_negative(parse_cents(value, field="value"), field="value")
-        if value_cents > 10_000_000:
-            raise ValidationError("value must be at most 100000.00")
-        enrolment = get_plan_enrolment(store, enrolment_id)
-        if enrolment["stored_status"] == "paused":
-            raise InvalidStateError(
-                f"plan enrolment {enrolment_id} is paused; entitlement use is frozen"
-                " until it resumes"
-            )
-        if enrolment["stored_status"] != "active":
-            raise InvalidStateError(
-                f"plan enrolment {enrolment_id} is {enrolment['stored_status']}"
-                " and cannot consume entitlements"
-            )
-        started = parse_date(enrolment["started_on"], field="started on")
-        ends = parse_date(enrolment["ends_on"], field="ends on")
-        if used < started or used > ends:
-            raise ValidationError(
-                f"used on must fall inside the enrolment term"
-                f" {enrolment['started_on']}..{enrolment['ends_on']}"
-            )
-        plan = get_health_plan(store, enrolment["plan_id"])
-        included = included_count(plan, entitlement_type)
-        if included == 0:
-            raise InvalidStateError(
-                f"health plan {plan['code']} includes no {entitlement_type} entitlement"
-            )
-        window_start, window_end = entitlement_window(started, ends, used)
-        used_count = _used_in_window(
-            store, enrolment_id, entitlement_type, window_start, window_end
+    if enrolment["stored_status"] != "active":
+        raise InvalidStateError(
+            f"plan enrolment {enrolment_id} is {enrolment['stored_status']}"
+            " and cannot consume entitlements"
         )
-        if used_count >= included:
-            raise InvalidStateError(
-                f"plan enrolment {enrolment_id} has used all {included}"
-                f" {entitlement_type} entitlement(s) for the term year"
-                f" {window_start.isoformat()}..{window_end.isoformat()}"
-            )
-        usage_id = insert_created(
-            store,
-            "INSERT INTO plan_entitlement_usage (enrolment_id, entitlement_type,"
-            " used_on, linked_record_reference, value_cents, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                enrolment_id,
-                entitlement_type,
-                used.isoformat(),
-                reference,
-                value_cents,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="plan_entitlement_usage",
-            detail=f"{entitlement_type} enrolment {enrolment_id}",
+    started = parse_date(enrolment["started_on"], field="started on")
+    ends = parse_date(enrolment["ends_on"], field="ends on")
+    if used < started or used > ends:
+        raise ValidationError(
+            f"used on must fall inside the enrolment term"
+            f" {enrolment['started_on']}..{enrolment['ends_on']}"
         )
+    plan = get_health_plan(store, enrolment["plan_id"])
+    included = included_count(plan, entitlement_type)
+    if included == 0:
+        raise InvalidStateError(
+            f"health plan {plan['code']} includes no {entitlement_type} entitlement"
+        )
+    window_start, window_end = entitlement_window(started, ends, used)
+    used_count = _used_in_window(store, enrolment_id, entitlement_type, window_start, window_end)
+    if used_count >= included:
+        raise InvalidStateError(
+            f"plan enrolment {enrolment_id} has used all {included}"
+            f" {entitlement_type} entitlement(s) for the term year"
+            f" {window_start.isoformat()}..{window_end.isoformat()}"
+        )
+    usage_id = insert_created(
+        store,
+        "INSERT INTO plan_entitlement_usage (enrolment_id, entitlement_type,"
+        " used_on, linked_record_reference, value_cents, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            enrolment_id,
+            entitlement_type,
+            used.isoformat(),
+            reference,
+            value_cents,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="plan_entitlement_usage",
+        detail=f"{entitlement_type} enrolment {enrolment_id}",
+    )
     return get_entitlement_usage(store, usage_id)
 
 

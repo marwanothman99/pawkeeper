@@ -27,7 +27,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -149,6 +149,7 @@ def _room_branch(
     return site["id"], room_id
 
 
+@mutating
 def create_equipment_asset(
     store: Store,
     *,
@@ -167,42 +168,41 @@ def create_equipment_asset(
     storage_max_c: str | None = None,
     notes: str | None = None,
 ) -> EquipmentAsset:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="name", max_length=160)
-        require_choice(category, ASSET_CATEGORIES, field="category")
-        acquired, warranty = _dates(acquired_on, warranty_until)
-        low, high = storage_range(storage_min_c, storage_max_c)
-        serial = optional_text(serial_number, field="serial number", max_length=80)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        branch_id, room = _room_branch(store, branch, room_id)
-        asset_id = insert_created(
-            store,
-            "INSERT INTO equipment_assets (branch_id, room_id, name, category,"
-            " manufacturer, model, serial_number, acquired_on, warranty_until,"
-            " location, storage_min_tenths, storage_max_tenths, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                branch_id,
-                room,
-                clean_name,
-                category,
-                optional_text(manufacturer, field="manufacturer", max_length=120),
-                optional_text(model, field="model", max_length=120),
-                serial,
-                acquired.isoformat(),
-                warranty.isoformat() if warranty else None,
-                optional_text(location, field="location", max_length=160),
-                low,
-                high,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="equipment_asset",
-            detail=f"{category} {clean_name}",
-            conflict=f"an equipment asset with serial number {serial} already exists",
-        )
+    clean_name = require_text(name, field="name", max_length=160)
+    require_choice(category, ASSET_CATEGORIES, field="category")
+    acquired, warranty = _dates(acquired_on, warranty_until)
+    low, high = storage_range(storage_min_c, storage_max_c)
+    serial = optional_text(serial_number, field="serial number", max_length=80)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    branch_id, room = _room_branch(store, branch, room_id)
+    asset_id = insert_created(
+        store,
+        "INSERT INTO equipment_assets (branch_id, room_id, name, category,"
+        " manufacturer, model, serial_number, acquired_on, warranty_until,"
+        " location, storage_min_tenths, storage_max_tenths, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            branch_id,
+            room,
+            clean_name,
+            category,
+            optional_text(manufacturer, field="manufacturer", max_length=120),
+            optional_text(model, field="model", max_length=120),
+            serial,
+            acquired.isoformat(),
+            warranty.isoformat() if warranty else None,
+            optional_text(location, field="location", max_length=160),
+            low,
+            high,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="equipment_asset",
+        detail=f"{category} {clean_name}",
+        conflict=f"an equipment asset with serial number {serial} already exists",
+    )
     return get_equipment_asset(store, asset_id)
 
 

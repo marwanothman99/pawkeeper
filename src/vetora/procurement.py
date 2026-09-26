@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_now, insert_or_conflict, insert_row, mutation, now_iso
+from vetora.common import audit_now, insert_or_conflict, insert_row, mutating, now_iso
 from vetora.common_guards import audit_status, require_transition, status_step
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine
@@ -69,6 +69,7 @@ _STAMP_SQL = {
 }
 
 
+@mutating
 def create_purchase_order(
     store: Store,
     *,
@@ -78,29 +79,28 @@ def create_purchase_order(
     expected_on: str | None = None,
     notes: str | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        expected = parse_date(expected_on, field="expected on") if expected_on else None
-        if expected is not None and expected < utc_today():
-            raise ValidationError("expected on must not be in the past")
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        chosen = require_active_supplier(store, supplier)
-        site = resolve_branch(store, branch, require_active=True)
-        order_id = insert_row(
-            store,
-            "INSERT INTO purchase_orders (supplier_id, branch_id, status, created_by,"
-            " expected_on, notes, created_at) VALUES (?, ?, 'draft', ?, ?, ?, ?)",
-            (
-                chosen["id"],
-                site["id"],
-                actor,
-                expected.isoformat() if expected else None,
-                clean_notes,
-                now_iso(),
-            ),
-        )
-        audit_now(
-            store, actor, "create", "purchase_order", order_id, f"{chosen['code']} {site['code']}"
-        )
+    expected = parse_date(expected_on, field="expected on") if expected_on else None
+    if expected is not None and expected < utc_today():
+        raise ValidationError("expected on must not be in the past")
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    chosen = require_active_supplier(store, supplier)
+    site = resolve_branch(store, branch, require_active=True)
+    order_id = insert_row(
+        store,
+        "INSERT INTO purchase_orders (supplier_id, branch_id, status, created_by,"
+        " expected_on, notes, created_at) VALUES (?, ?, 'draft', ?, ?, ?, ?)",
+        (
+            chosen["id"],
+            site["id"],
+            actor,
+            expected.isoformat() if expected else None,
+            clean_notes,
+            now_iso(),
+        ),
+    )
+    audit_now(
+        store, actor, "create", "purchase_order", order_id, f"{chosen['code']} {site['code']}"
+    )
     return get_purchase_order(store, order_id)
 
 
@@ -113,39 +113,39 @@ def _draft_order(store: Store, order_id: int, verb: str) -> dict[str, Any]:
     return order
 
 
+@mutating
 def add_purchase_order_line(
     store: Store, *, actor: str, order_id: int, sku: str, quantity: int, unit_cost: str
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
-        cents = parse_cents(unit_cost, field="unit cost")
-        require_bounded_int(cents, field="unit cost cents", minimum=1, maximum=100_000_000)
-        _draft_order(store, order_id, "be added")
-        medicine = get_medicine(store, sku)
-        insert_or_conflict(
-            store,
-            "INSERT INTO purchase_order_lines (order_id, medicine_id, quantity_ordered,"
-            " unit_cost_cents, created_at) VALUES (?, ?, ?, ?, ?)",
-            (order_id, medicine["id"], qty, cents, now_iso()),
-            conflict=f"purchase order {order_id} already has a line for {medicine['sku']}",
-        )
-        audit_now(store, actor, "add_line", "purchase_order", order_id, f"{medicine['sku']} x{qty}")
+    qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
+    cents = parse_cents(unit_cost, field="unit cost")
+    require_bounded_int(cents, field="unit cost cents", minimum=1, maximum=100_000_000)
+    _draft_order(store, order_id, "be added")
+    medicine = get_medicine(store, sku)
+    insert_or_conflict(
+        store,
+        "INSERT INTO purchase_order_lines (order_id, medicine_id, quantity_ordered,"
+        " unit_cost_cents, created_at) VALUES (?, ?, ?, ?, ?)",
+        (order_id, medicine["id"], qty, cents, now_iso()),
+        conflict=f"purchase order {order_id} already has a line for {medicine['sku']}",
+    )
+    audit_now(store, actor, "add_line", "purchase_order", order_id, f"{medicine['sku']} x{qty}")
     return get_purchase_order(store, order_id)
 
 
+@mutating
 def remove_purchase_order_line(
     store: Store, *, actor: str, order_id: int, sku: str
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        _draft_order(store, order_id, "be removed")
-        medicine = get_medicine(store, sku)
-        cursor = store.connection.execute(
-            "DELETE FROM purchase_order_lines WHERE order_id = ? AND medicine_id = ?",
-            (order_id, medicine["id"]),
-        )
-        if cursor.rowcount == 0:
-            raise NotFoundError(f"purchase order {order_id} has no line for {medicine['sku']}")
-        audit_now(store, actor, "remove_line", "purchase_order", order_id, str(medicine["sku"]))
+    _draft_order(store, order_id, "be removed")
+    medicine = get_medicine(store, sku)
+    cursor = store.connection.execute(
+        "DELETE FROM purchase_order_lines WHERE order_id = ? AND medicine_id = ?",
+        (order_id, medicine["id"]),
+    )
+    if cursor.rowcount == 0:
+        raise NotFoundError(f"purchase order {order_id} has no line for {medicine['sku']}")
+    audit_now(store, actor, "remove_line", "purchase_order", order_id, str(medicine["sku"]))
     return get_purchase_order(store, order_id)
 
 

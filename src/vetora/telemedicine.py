@@ -28,7 +28,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_row, mutating, now_iso, result_getter
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
 from vetora.resource_conflicts import refuse_resource_conflicts
 from vetora.results_telemedicine import TeleConsult, tele_consult_from_row
@@ -71,6 +71,7 @@ _SELECT = (
 )
 
 
+@mutating
 def book_tele_consult(
     store: Store,
     *,
@@ -85,52 +86,51 @@ def book_tele_consult(
     meeting_ref: str | None = None,
     recording_requested: bool = False,
 ) -> TeleConsult:
-    with mutation(store, actor) as actor:
-        require_choice(channel, CHANNELS, field="channel")
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        clean_ref = optional_text(meeting_ref, field="meeting ref", max_length=500)
-        minutes = require_bounded_int(
-            duration_minutes, field="duration minutes", minimum=MIN_MINUTES, maximum=MAX_MINUTES
-        )
-        start = parse_instant(starts_at, field="starts at")
-        end = start + timedelta(minutes=minutes)
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="tele consult")
-        require_active_veterinarian(store, veterinarian_id)
-        branch_id = (
-            resolve_branch(store, branch, require_active=True)["id"] if branch is not None else None
-        )
-        # No room is occupied; -1 can never match a real room id, so
-        # only the veterinarian and animal arms of the check can fire.
-        refuse_resource_conflicts(
-            store,
-            animal_id=animal_id,
-            staff=((veterinarian_id, "veterinarian"),),
-            room_id=-1,
-            start=start,
-            end=end,
-        )
-        consult_id = insert_row(
-            store,
-            "INSERT INTO tele_consults (animal_id, veterinarian_id, branch_id,"
-            " channel, starts_at, ends_at, status, reason, meeting_ref,"
-            " recording_requested, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                veterinarian_id,
-                branch_id,
-                channel,
-                format_instant(start),
-                format_instant(end),
-                clean_reason,
-                clean_ref,
-                1 if recording_requested else 0,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "book", "tele_consult", consult_id, clean_reason)
+    require_choice(channel, CHANNELS, field="channel")
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    clean_ref = optional_text(meeting_ref, field="meeting ref", max_length=500)
+    minutes = require_bounded_int(
+        duration_minutes, field="duration minutes", minimum=MIN_MINUTES, maximum=MAX_MINUTES
+    )
+    start = parse_instant(starts_at, field="starts at")
+    end = start + timedelta(minutes=minutes)
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="tele consult")
+    require_active_veterinarian(store, veterinarian_id)
+    branch_id = (
+        resolve_branch(store, branch, require_active=True)["id"] if branch is not None else None
+    )
+    # No room is occupied; -1 can never match a real room id, so
+    # only the veterinarian and animal arms of the check can fire.
+    refuse_resource_conflicts(
+        store,
+        animal_id=animal_id,
+        staff=((veterinarian_id, "veterinarian"),),
+        room_id=-1,
+        start=start,
+        end=end,
+    )
+    consult_id = insert_row(
+        store,
+        "INSERT INTO tele_consults (animal_id, veterinarian_id, branch_id,"
+        " channel, starts_at, ends_at, status, reason, meeting_ref,"
+        " recording_requested, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            veterinarian_id,
+            branch_id,
+            channel,
+            format_instant(start),
+            format_instant(end),
+            clean_reason,
+            clean_ref,
+            1 if recording_requested else 0,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "book", "tele_consult", consult_id, clean_reason)
     return get_tele_consult(store, consult_id)
 
 

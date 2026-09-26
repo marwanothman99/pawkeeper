@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_filtered, fetch_result, insert_row, mutation, now_iso
+from vetora.common import audit_now, fetch_filtered, fetch_result, insert_row, mutating, now_iso
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import get_medicine, require_witness
 from vetora.pharmacy import get_prescription
@@ -181,6 +181,7 @@ def _require_fillable(
         )
 
 
+@mutating
 def dispense_prescription(
     store: Store,
     *,
@@ -194,87 +195,86 @@ def dispense_prescription(
     refill_request_id: int | None = None,
     notes: str | None = None,
 ) -> DispensingResult:
-    with mutation(store, actor) as actor:
-        if not isinstance(label_printed, bool):
-            raise ValidationError("label printed must be true or false")
-        fill = (
-            require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
-            if quantity is not None
-            else None
-        )
-        stamp = past_instant_or_now(dispensed_at, field="dispensed at")
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        prescription = get_prescription(store, prescription_id)
-        _require_dispenser(store, dispensed_by)
-        amount = fill if fill is not None else prescription["quantity_prescribed"]
-        _require_fillable(store, prescription, quantity=amount, stamp=stamp)
-        site = resolve_branch(store, prescription["branch_id"], require_active=True)
-        medicine = get_medicine(store, prescription["sku"])
-        clean_witness = require_witness(medicine, actor, witness)
-        if refill_request_id is not None:
-            require_approved_refill(store, refill_request_id, prescription_id)
-        movements = dispense_fefo(
+    if not isinstance(label_printed, bool):
+        raise ValidationError("label printed must be true or false")
+    fill = (
+        require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
+        if quantity is not None
+        else None
+    )
+    stamp = past_instant_or_now(dispensed_at, field="dispensed at")
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    prescription = get_prescription(store, prescription_id)
+    _require_dispenser(store, dispensed_by)
+    amount = fill if fill is not None else prescription["quantity_prescribed"]
+    _require_fillable(store, prescription, quantity=amount, stamp=stamp)
+    site = resolve_branch(store, prescription["branch_id"], require_active=True)
+    medicine = get_medicine(store, prescription["sku"])
+    clean_witness = require_witness(medicine, actor, witness)
+    if refill_request_id is not None:
+        require_approved_refill(store, refill_request_id, prescription_id)
+    movements = dispense_fefo(
+        store,
+        medicine=medicine,
+        site=site,
+        quantity=amount,
+        today=parse_date(stamp[:10], field="dispensed at"),
+        actor=actor,
+        witness=clean_witness,
+        animal_id=prescription["animal_id"],
+        reason=f"prescription {prescription_id}",
+    )
+    event_id = insert_row(
+        store,
+        "INSERT INTO dispensing_events (prescription_id, dispensed_by,"
+        " dispensed_at, quantity, label_printed, witness, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            prescription_id,
+            dispensed_by,
+            stamp,
+            amount,
+            1 if label_printed else 0,
+            clean_witness,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    for movement in movements:
+        insert_row(
             store,
-            medicine=medicine,
-            site=site,
-            quantity=amount,
-            today=parse_date(stamp[:10], field="dispensed at"),
-            actor=actor,
-            witness=clean_witness,
-            animal_id=prescription["animal_id"],
-            reason=f"prescription {prescription_id}",
-        )
-        event_id = insert_row(
-            store,
-            "INSERT INTO dispensing_events (prescription_id, dispensed_by,"
-            " dispensed_at, quantity, label_printed, witness, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO dispensing_event_batches (event_id, batch_id,"
+            " movement_id, lot, expires_on, quantity)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
             (
-                prescription_id,
-                dispensed_by,
-                stamp,
-                amount,
-                1 if label_printed else 0,
-                clean_witness,
-                clean_notes,
-                actor,
-                now_iso(),
+                event_id,
+                movement["batch_id"],
+                movement["movement_id"],
+                movement["lot"],
+                movement["expires_on"],
+                -movement["quantity_delta"],
             ),
         )
-        for movement in movements:
-            insert_row(
-                store,
-                "INSERT INTO dispensing_event_batches (event_id, batch_id,"
-                " movement_id, lot, expires_on, quantity)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    event_id,
-                    movement["batch_id"],
-                    movement["movement_id"],
-                    movement["lot"],
-                    movement["expires_on"],
-                    -movement["quantity_delta"],
-                ),
-            )
-        if refill_request_id is not None:
-            store.connection.execute(
-                "UPDATE refill_requests SET dispensing_event_id = ? WHERE id = ?",
-                (event_id, refill_request_id),
-            )
-        if amount == prescription["quantity_remaining"]:
-            store.connection.execute(
-                "UPDATE prescriptions SET status = 'completed', status_at = ?,"
-                " status_reason = 'authorised quantity dispensed' WHERE id = ?",
-                (stamp, prescription_id),
-            )
-        audit_now(
-            store,
-            actor,
-            "dispense",
-            "prescription",
-            prescription_id,
-            f"{site['code']} {medicine['sku']} x{amount} event {event_id}",
+    if refill_request_id is not None:
+        store.connection.execute(
+            "UPDATE refill_requests SET dispensing_event_id = ? WHERE id = ?",
+            (event_id, refill_request_id),
         )
+    if amount == prescription["quantity_remaining"]:
+        store.connection.execute(
+            "UPDATE prescriptions SET status = 'completed', status_at = ?,"
+            " status_reason = 'authorised quantity dispensed' WHERE id = ?",
+            (stamp, prescription_id),
+        )
+    audit_now(
+        store,
+        actor,
+        "dispense",
+        "prescription",
+        prescription_id,
+        f"{site['code']} {medicine['sku']} x{amount} event {event_id}",
+    )
     event = get_dispensing_event(store, event_id)
     updated = get_prescription(store, prescription_id)
     return {

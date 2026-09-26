@@ -13,13 +13,14 @@ from the actor on every movement.
 from __future__ import annotations
 
 from vetora.branches import resolve_branch
-from vetora.common import fetch_row, insert_created, insert_row, mutation, now_iso
+from vetora.common import fetch_row, insert_created, insert_row, mutating, now_iso
 from vetora.errors import ValidationError
 from vetora.results_inventory import Medicine, StockCountLine, medicine_from_row
 from vetora.store import Store
 from vetora.validation import optional_text, require_text
 
 
+@mutating
 def create_medicine(
     store: Store,
     *,
@@ -30,22 +31,21 @@ def create_medicine(
     controlled: bool = False,
     reorder_level: int = 0,
 ) -> Medicine:
-    with mutation(store, actor) as actor:
-        clean_sku = require_text(sku, field="sku", max_length=64).upper()
-        clean_name = require_text(name, field="name", max_length=200)
-        clean_unit = require_text(unit, field="unit", max_length=32)
-        if reorder_level < 0:
-            raise ValidationError("reorder level must not be negative")
-        insert_created(
-            store,
-            "INSERT INTO medicines (sku, name, unit, controlled, reorder_level, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (clean_sku, clean_name, clean_unit, 1 if controlled else 0, reorder_level, now_iso()),
-            actor=actor,
-            entity="medicine",
-            detail=clean_sku,
-            conflict=f"medicine sku {clean_sku} already exists",
-        )
+    clean_sku = require_text(sku, field="sku", max_length=64).upper()
+    clean_name = require_text(name, field="name", max_length=200)
+    clean_unit = require_text(unit, field="unit", max_length=32)
+    if reorder_level < 0:
+        raise ValidationError("reorder level must not be negative")
+    insert_created(
+        store,
+        "INSERT INTO medicines (sku, name, unit, controlled, reorder_level, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (clean_sku, clean_name, clean_unit, 1 if controlled else 0, reorder_level, now_iso()),
+        actor=actor,
+        entity="medicine",
+        detail=clean_sku,
+        conflict=f"medicine sku {clean_sku} already exists",
+    )
     return get_medicine(store, clean_sku)
 
 

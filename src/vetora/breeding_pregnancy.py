@@ -33,7 +33,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -68,6 +68,7 @@ PREGNANCY_CHECK_SELECT = (
 )
 
 
+@mutating
 def record_pregnancy_check(
     store: Store,
     *,
@@ -81,69 +82,67 @@ def record_pregnancy_check(
     estimated_due_on: str | None = None,
     foetus_count: int | None = None,
 ) -> PregnancyCheck:
-    with mutation(store, actor) as actor:
-        require_choice(method, CHECK_METHODS, field="pregnancy check method")
-        require_choice(result, CHECK_RESULTS, field="pregnancy check result")
-        checked = parse_past_date(checked_on, field="checked on")
-        supplied_due = (
-            parse_date(estimated_due_on, field="estimated due on") if estimated_due_on else None
+    require_choice(method, CHECK_METHODS, field="pregnancy check method")
+    require_choice(result, CHECK_RESULTS, field="pregnancy check result")
+    checked = parse_past_date(checked_on, field="checked on")
+    supplied_due = (
+        parse_date(estimated_due_on, field="estimated due on") if estimated_due_on else None
+    )
+    if foetus_count is not None:
+        require_bounded_int(foetus_count, field="foetus count", minimum=1, maximum=MAX_FOETUSES)
+    if result != "pregnant" and (supplied_due is not None or foetus_count is not None):
+        raise ValidationError(
+            "only a pregnant result carries an estimated due date or foetus count"
         )
-        if foetus_count is not None:
-            require_bounded_int(foetus_count, field="foetus count", minimum=1, maximum=MAX_FOETUSES)
-        if result != "pregnant" and (supplied_due is not None or foetus_count is not None):
+    animal = require_intact_female(store, animal_id, role="animal")
+    require_active_veterinarian(store, checked_by)
+    due = supplied_due
+    if mating_id is not None:
+        mating = get_mating(store, mating_id)
+        if mating["female_id"] != animal_id:
             raise ValidationError(
-                "only a pregnant result carries an estimated due date or foetus count"
+                f"mating {mating_id} is for female {mating['female_id']},"
+                f" not animal {animal_id}"
             )
-        animal = require_intact_female(store, animal_id, role="animal")
-        require_active_veterinarian(store, checked_by)
-        due = supplied_due
-        if mating_id is not None:
-            mating = get_mating(store, mating_id)
-            if mating["female_id"] != animal_id:
-                raise ValidationError(
-                    f"mating {mating_id} is for female {mating['female_id']},"
-                    f" not animal {animal_id}"
-                )
-            mated = parse_date(mating["mated_on"], field="mated on")
-            if checked < mated:
-                raise ValidationError(
-                    f"checked on {checked.isoformat()} is before the mating"
-                    f" on {mating['mated_on']}"
-                )
-            if result == "pregnant":
-                derived = estimated_due(str(animal["species"]), mated)
-                if supplied_due is not None and supplied_due != derived:
-                    raise ValidationError(
-                        f"estimated due on {supplied_due.isoformat()} disagrees"
-                        f" with the {derived.isoformat()} the mating date and"
-                        f" {animal['species']} gestation imply"
-                    )
-                due = derived
-        if result == "pregnant" and due is not None and due <= checked:
+        mated = parse_date(mating["mated_on"], field="mated on")
+        if checked < mated:
             raise ValidationError(
-                f"estimated due on {due.isoformat()} is not after the check"
-                f" on {checked.isoformat()}; a pregnancy past its due date"
-                " needs a litter record or a fresh mating, not this check"
+                f"checked on {checked.isoformat()} is before the mating" f" on {mating['mated_on']}"
             )
-        check_id = insert_row(
-            store,
-            "INSERT INTO pregnancy_checks (mating_id, animal_id, checked_on,"
-            " method, result, estimated_due_on, foetus_count, checked_by,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                mating_id,
-                animal_id,
-                checked.isoformat(),
-                method,
-                result,
-                due.isoformat() if due else None,
-                foetus_count,
-                checked_by,
-                actor,
-                now_iso(),
-            ),
+        if result == "pregnant":
+            derived = estimated_due(str(animal["species"]), mated)
+            if supplied_due is not None and supplied_due != derived:
+                raise ValidationError(
+                    f"estimated due on {supplied_due.isoformat()} disagrees"
+                    f" with the {derived.isoformat()} the mating date and"
+                    f" {animal['species']} gestation imply"
+                )
+            due = derived
+    if result == "pregnant" and due is not None and due <= checked:
+        raise ValidationError(
+            f"estimated due on {due.isoformat()} is not after the check"
+            f" on {checked.isoformat()}; a pregnancy past its due date"
+            " needs a litter record or a fresh mating, not this check"
         )
-        audit_now(store, actor, "record", "pregnancy_check", check_id, result)
+    check_id = insert_row(
+        store,
+        "INSERT INTO pregnancy_checks (mating_id, animal_id, checked_on,"
+        " method, result, estimated_due_on, foetus_count, checked_by,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            mating_id,
+            animal_id,
+            checked.isoformat(),
+            method,
+            result,
+            due.isoformat() if due else None,
+            foetus_count,
+            checked_by,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "pregnancy_check", check_id, result)
     return get_pregnancy_check(store, check_id)
 
 

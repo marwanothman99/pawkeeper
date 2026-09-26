@@ -15,7 +15,7 @@ names it beside the invoice actuals.
 from __future__ import annotations
 
 from vetora.billing import add_invoice_line, create_invoice
-from vetora.common import audit_now, mutation
+from vetora.common import audit_now, mutating
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.estimates import get_estimate
 from vetora.estimates_lines import estimate_lines
@@ -75,6 +75,7 @@ def convert_estimate(
     return {"estimate": get_estimate(store, estimate_id), "invoice_id": invoice["id"]}
 
 
+@mutating
 def record_estimate_deposit(
     store: Store,
     *,
@@ -85,33 +86,32 @@ def record_estimate_deposit(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> Estimate:
-    with mutation(store, actor) as actor:
-        require_choice(method, PAYMENT_METHODS, field="method")
-        cents = parse_cents(amount, field="amount")
-        if cents <= 0:
-            raise ValidationError("deposit amount must be positive")
-        clean_reference = optional_text(reference, field="reference", max_length=120)
-        stamp = past_instant_or_now(paid_at, field="paid at")
-        estimate = get_estimate(store, estimate_id)
-        if estimate["status"] not in ("sent", "accepted"):
-            raise InvalidStateError(
-                f"estimate {estimate_id} is {estimate['effective_status']};"
-                " deposits are taken on sent or accepted estimates"
-            )
-        if estimate["deposit_due_cents"] == 0:
-            raise InvalidStateError(f"estimate {estimate_id} requires no deposit")
-        if cents > estimate["deposit_balance_cents"]:
-            raise ValidationError(
-                f"deposit {format_cents(cents)} exceeds the deposit balance"
-                f" {estimate['deposit_balance']}"
-            )
-        store.connection.execute(
-            "UPDATE estimates SET deposit_paid_cents = deposit_paid_cents + ?,"
-            " deposit_method = ?, deposit_reference = ?, deposit_paid_at = ?"
-            " WHERE id = ?",
-            (cents, method, clean_reference, stamp, estimate_id),
+    require_choice(method, PAYMENT_METHODS, field="method")
+    cents = parse_cents(amount, field="amount")
+    if cents <= 0:
+        raise ValidationError("deposit amount must be positive")
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    stamp = past_instant_or_now(paid_at, field="paid at")
+    estimate = get_estimate(store, estimate_id)
+    if estimate["status"] not in ("sent", "accepted"):
+        raise InvalidStateError(
+            f"estimate {estimate_id} is {estimate['effective_status']};"
+            " deposits are taken on sent or accepted estimates"
         )
-        audit_now(
-            store, actor, "deposit", "estimate", estimate_id, f"{format_cents(cents)} via {method}"
+    if estimate["deposit_due_cents"] == 0:
+        raise InvalidStateError(f"estimate {estimate_id} requires no deposit")
+    if cents > estimate["deposit_balance_cents"]:
+        raise ValidationError(
+            f"deposit {format_cents(cents)} exceeds the deposit balance"
+            f" {estimate['deposit_balance']}"
         )
+    store.connection.execute(
+        "UPDATE estimates SET deposit_paid_cents = deposit_paid_cents + ?,"
+        " deposit_method = ?, deposit_reference = ?, deposit_paid_at = ?"
+        " WHERE id = ?",
+        (cents, method, clean_reference, stamp, estimate_id),
+    )
+    audit_now(
+        store, actor, "deposit", "estimate", estimate_id, f"{format_cents(cents)} via {method}"
+    )
     return get_estimate(store, estimate_id)

@@ -18,7 +18,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -91,6 +91,7 @@ ACTION_SELECT = (
 )
 
 
+@mutating
 def report_incident(
     store: Store,
     *,
@@ -105,41 +106,40 @@ def report_incident(
     contributing_factors: str | None = None,
 ) -> IncidentReport:
     """Report a safety event; the reporter is named and active."""
-    with mutation(store, actor) as actor:
-        require_choice(incident_type, INCIDENT_TYPES, field="incident type")
-        require_choice(harm_level, HARM_LEVELS, field="harm level")
-        clean_description = require_text(description, field="description", max_length=2000)
-        clean_factors = optional_text(
-            contributing_factors, field="contributing factors", max_length=2000
-        )
-        require_active_staff(store, reported_by)
-        if animal_id is not None:
-            require_positive_id(animal_id, field="animal id")
-            get_animal(store, animal_id)
-        site = resolve_branch(store, branch)
-        occurred = past_instant_or_now(occurred_at, field="occurred at")
-        incident_id = insert_created(
-            store,
-            "INSERT INTO incident_reports (branch_id, reported_by, occurred_at,"
-            " incident_type, harm_level, animal_id, description,"
-            " contributing_factors, status, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-            (
-                site["id"],
-                reported_by,
-                occurred,
-                incident_type,
-                harm_level,
-                animal_id,
-                clean_description,
-                clean_factors,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="incident_report",
-            detail=f"{incident_type}/{harm_level}",
-        )
+    require_choice(incident_type, INCIDENT_TYPES, field="incident type")
+    require_choice(harm_level, HARM_LEVELS, field="harm level")
+    clean_description = require_text(description, field="description", max_length=2000)
+    clean_factors = optional_text(
+        contributing_factors, field="contributing factors", max_length=2000
+    )
+    require_active_staff(store, reported_by)
+    if animal_id is not None:
+        require_positive_id(animal_id, field="animal id")
+        get_animal(store, animal_id)
+    site = resolve_branch(store, branch)
+    occurred = past_instant_or_now(occurred_at, field="occurred at")
+    incident_id = insert_created(
+        store,
+        "INSERT INTO incident_reports (branch_id, reported_by, occurred_at,"
+        " incident_type, harm_level, animal_id, description,"
+        " contributing_factors, status, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+        (
+            site["id"],
+            reported_by,
+            occurred,
+            incident_type,
+            harm_level,
+            animal_id,
+            clean_description,
+            clean_factors,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="incident_report",
+        detail=f"{incident_type}/{harm_level}",
+    )
     return get_incident(store, incident_id)
 
 
@@ -179,6 +179,7 @@ def list_incidents(
     )
 
 
+@mutating
 def review_incident(
     store: Store,
     *,
@@ -189,56 +190,52 @@ def review_incident(
     at: str | None = None,
 ) -> IncidentReport:
     """Review an open incident; severe harm needs another reviewer."""
-    with mutation(store, actor) as actor:
-        incident = get_incident(store, incident_id)
-        require_transition(
-            TRANSITIONS, f"incident report {incident_id}", incident["status"], "reviewed"
+    incident = get_incident(store, incident_id)
+    require_transition(
+        TRANSITIONS, f"incident report {incident_id}", incident["status"], "reviewed"
+    )
+    reviewer = require_active_staff(store, reviewer_id)
+    if incident["harm_level"] in INDEPENDENT_REVIEW_HARM and reviewer_id == incident["reported_by"]:
+        raise ValidationError(
+            f"a {incident['harm_level']} incident cannot be reviewed by its reporter;"
+            " an independent reviewer is required"
         )
-        reviewer = require_active_staff(store, reviewer_id)
-        if (
-            incident["harm_level"] in INDEPENDENT_REVIEW_HARM
-            and reviewer_id == incident["reported_by"]
-        ):
-            raise ValidationError(
-                f"a {incident['harm_level']} incident cannot be reviewed by its reporter;"
-                " an independent reviewer is required"
-            )
-        stamp = past_instant_or_now(at, field="reviewed at")
-        if stamp < incident["occurred_at"]:
-            raise ValidationError("reviewed at must not be before the incident occurred")
-        clean_notes = optional_text(review_notes, field="review notes", max_length=2000)
-        store.connection.execute(
-            "UPDATE incident_reports SET status = 'reviewed', reviewer_id = ?,"
-            " reviewed_at = ?, review_notes = ? WHERE id = ?",
-            (reviewer_id, stamp, clean_notes, incident_id),
-        )
-        audit_now(store, actor, "review", "incident_report", incident_id, reviewer["full_name"])
+    stamp = past_instant_or_now(at, field="reviewed at")
+    if stamp < incident["occurred_at"]:
+        raise ValidationError("reviewed at must not be before the incident occurred")
+    clean_notes = optional_text(review_notes, field="review notes", max_length=2000)
+    store.connection.execute(
+        "UPDATE incident_reports SET status = 'reviewed', reviewer_id = ?,"
+        " reviewed_at = ?, review_notes = ? WHERE id = ?",
+        (reviewer_id, stamp, clean_notes, incident_id),
+    )
+    audit_now(store, actor, "review", "incident_report", incident_id, reviewer["full_name"])
     return get_incident(store, incident_id)
 
 
+@mutating
 def complete_incident_actions(store: Store, *, actor: str, incident_id: int) -> IncidentReport:
     """Sign a reviewed incident's actions complete, none still open."""
-    with mutation(store, actor) as actor:
-        incident = get_incident(store, incident_id)
-        require_transition(
-            TRANSITIONS,
-            f"incident report {incident_id}",
-            incident["status"],
-            "actions_complete",
+    incident = get_incident(store, incident_id)
+    require_transition(
+        TRANSITIONS,
+        f"incident report {incident_id}",
+        incident["status"],
+        "actions_complete",
+    )
+    if incident["open_actions"]:
+        raise InvalidStateError(
+            f"incident report {incident_id} still has" f" {incident['open_actions']} open action(s)"
         )
-        if incident["open_actions"]:
-            raise InvalidStateError(
-                f"incident report {incident_id} still has"
-                f" {incident['open_actions']} open action(s)"
-            )
-        store.connection.execute(
-            "UPDATE incident_reports SET status = 'actions_complete' WHERE id = ?",
-            (incident_id,),
-        )
-        audit_now(store, actor, "actions_complete", "incident_report", incident_id, "complete")
+    store.connection.execute(
+        "UPDATE incident_reports SET status = 'actions_complete' WHERE id = ?",
+        (incident_id,),
+    )
+    audit_now(store, actor, "actions_complete", "incident_report", incident_id, "complete")
     return get_incident(store, incident_id)
 
 
+@mutating
 def add_incident_action(
     store: Store,
     *,
@@ -249,26 +246,25 @@ def add_incident_action(
     due_on: str,
 ) -> IncidentAction:
     """Agree a corrective action with an owner and a due date."""
-    with mutation(store, actor) as actor:
-        incident = get_incident(store, incident_id)
-        if incident["status"] == "actions_complete":
-            raise InvalidStateError(
-                f"incident report {incident_id} is actions_complete;" " no new action can be added"
-            )
-        clean_action = require_text(action, field="action", max_length=1000)
-        require_active_staff(store, owner_staff_id)
-        due = parse_date(due_on, field="due on")
-        if due.isoformat() < incident["occurred_at"][:10]:
-            raise ValidationError("due on must not be before the incident occurred")
-        action_id = insert_created(
-            store,
-            "INSERT INTO incident_actions (incident_id, action, owner_staff_id,"
-            " due_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (incident_id, clean_action, owner_staff_id, due.isoformat(), actor, now_iso()),
-            actor=actor,
-            entity="incident_action",
-            detail=clean_action[:120],
+    incident = get_incident(store, incident_id)
+    if incident["status"] == "actions_complete":
+        raise InvalidStateError(
+            f"incident report {incident_id} is actions_complete;" " no new action can be added"
         )
+    clean_action = require_text(action, field="action", max_length=1000)
+    require_active_staff(store, owner_staff_id)
+    due = parse_date(due_on, field="due on")
+    if due.isoformat() < incident["occurred_at"][:10]:
+        raise ValidationError("due on must not be before the incident occurred")
+    action_id = insert_created(
+        store,
+        "INSERT INTO incident_actions (incident_id, action, owner_staff_id,"
+        " due_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (incident_id, clean_action, owner_staff_id, due.isoformat(), actor, now_iso()),
+        actor=actor,
+        entity="incident_action",
+        detail=clean_action[:120],
+    )
     return get_incident_action(store, action_id)
 
 
@@ -305,6 +301,7 @@ def list_incident_actions(
     )
 
 
+@mutating
 def complete_incident_action(
     store: Store,
     *,
@@ -313,19 +310,18 @@ def complete_incident_action(
     completed_on: str | None = None,
 ) -> IncidentAction:
     """Mark one corrective action done, stamping the date."""
-    with mutation(store, actor) as actor:
-        row = get_incident_action(store, action_id)
-        if row["completed_on"] is not None:
-            raise InvalidStateError(
-                f"incident action {action_id} was already completed on {row['completed_on']}"
-            )
-        completed = parse_past_or_today(completed_on, field="completed on")
-        incident = get_incident(store, row["incident_id"])
-        if completed.isoformat() < incident["occurred_at"][:10]:
-            raise ValidationError("completed on must not be before the incident occurred")
-        store.connection.execute(
-            "UPDATE incident_actions SET completed_on = ? WHERE id = ?",
-            (completed.isoformat(), action_id),
+    row = get_incident_action(store, action_id)
+    if row["completed_on"] is not None:
+        raise InvalidStateError(
+            f"incident action {action_id} was already completed on {row['completed_on']}"
         )
-        audit_now(store, actor, "complete", "incident_action", action_id, completed.isoformat())
+    completed = parse_past_or_today(completed_on, field="completed on")
+    incident = get_incident(store, row["incident_id"])
+    if completed.isoformat() < incident["occurred_at"][:10]:
+        raise ValidationError("completed on must not be before the incident occurred")
+    store.connection.execute(
+        "UPDATE incident_actions SET completed_on = ? WHERE id = ?",
+        (completed.isoformat(), action_id),
+    )
+    audit_now(store, actor, "complete", "incident_action", action_id, completed.isoformat())
     return get_incident_action(store, action_id)

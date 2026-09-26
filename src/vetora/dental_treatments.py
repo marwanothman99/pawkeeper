@@ -17,7 +17,7 @@ from vetora.common import (
     audit_now,
     fetch_limited,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -60,6 +60,7 @@ TREATMENT_SELECT = (
 )
 
 
+@mutating
 def plan_dental_treatment(
     store: Store,
     *,
@@ -72,34 +73,33 @@ def plan_dental_treatment(
     price_code: str | None = None,
     notes: str | None = None,
 ) -> DentalTreatment:
-    with mutation(store, actor) as actor:
-        require_choice(procedure, PROCEDURES, field="procedure")
-        planned = parse_date(planned_on, field="planned on")
-        code = require_tooth_code(tooth_code) if tooth_code is not None else None
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        get_animal(store, animal_id)
-        if chart_id is not None:
-            require_same_animal(get_dental_chart(store, chart_id), animal_id, label="dental chart")
-        clean_price = active_price_code(store, price_code)
-        treatment_id = insert_or_conflict(
-            store,
-            "INSERT INTO dental_treatments (animal_id, chart_id, tooth_code,"
-            " procedure, status, price_code, planned_on, notes, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                chart_id,
-                code,
-                procedure,
-                clean_price,
-                planned.isoformat(),
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"dental treatment for animal {animal_id} already exists",
-        )
-        audit_now(store, actor, "plan", "dental_treatment", treatment_id, procedure)
+    require_choice(procedure, PROCEDURES, field="procedure")
+    planned = parse_date(planned_on, field="planned on")
+    code = require_tooth_code(tooth_code) if tooth_code is not None else None
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    get_animal(store, animal_id)
+    if chart_id is not None:
+        require_same_animal(get_dental_chart(store, chart_id), animal_id, label="dental chart")
+    clean_price = active_price_code(store, price_code)
+    treatment_id = insert_or_conflict(
+        store,
+        "INSERT INTO dental_treatments (animal_id, chart_id, tooth_code,"
+        " procedure, status, price_code, planned_on, notes, created_by,"
+        " created_at) VALUES (?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            chart_id,
+            code,
+            procedure,
+            clean_price,
+            planned.isoformat(),
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"dental treatment for animal {animal_id} already exists",
+    )
+    audit_now(store, actor, "plan", "dental_treatment", treatment_id, procedure)
     return get_dental_treatment(store, treatment_id)
 
 
@@ -150,6 +150,7 @@ def _require_anaesthesia_case(
     return case_id
 
 
+@mutating
 def change_dental_treatment_status(
     store: Store,
     *,
@@ -161,24 +162,21 @@ def change_dental_treatment_status(
     performed_by: int | None = None,
     anaesthesia_case_id: int | None = None,
 ) -> DentalTreatment:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, TREATMENT_STATUSES, field="status")
-        treatment = get_dental_treatment(store, treatment_id)
-        require_transition(
-            TRANSITIONS, f"dental treatment {treatment_id}", treatment["status"], new_status
+    require_choice(new_status, TREATMENT_STATUSES, field="status")
+    treatment = get_dental_treatment(store, treatment_id)
+    require_transition(
+        TRANSITIONS, f"dental treatment {treatment_id}", treatment["status"], new_status
+    )
+    if new_status == "scheduled":
+        _schedule(store, treatment, planned_on)
+    elif new_status == "done":
+        _complete(store, treatment, done_on, performed_by, anaesthesia_case_id)
+    else:
+        store.connection.execute(
+            "UPDATE dental_treatments SET status = 'cancelled' WHERE id = ?",
+            (treatment_id,),
         )
-        if new_status == "scheduled":
-            _schedule(store, treatment, planned_on)
-        elif new_status == "done":
-            _complete(store, treatment, done_on, performed_by, anaesthesia_case_id)
-        else:
-            store.connection.execute(
-                "UPDATE dental_treatments SET status = 'cancelled' WHERE id = ?",
-                (treatment_id,),
-            )
-        audit_status(
-            store, actor, "dental_treatment", treatment_id, treatment["status"], new_status
-        )
+    audit_status(store, actor, "dental_treatment", treatment_id, treatment["status"], new_status)
     return get_dental_treatment(store, treatment_id)
 
 

@@ -11,7 +11,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -21,6 +21,7 @@ from vetora.store import Store
 from vetora.validation import require_text
 
 
+@mutating
 def create_price_item(
     store: Store,
     *,
@@ -30,20 +31,17 @@ def create_price_item(
     unit_price: str,
     active: bool | None = None,
 ) -> PriceItem:
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="price code", max_length=64).upper()
-        clean_name = require_text(name, field="name", max_length=200)
-        cents = require_non_negative(
-            parse_cents(unit_price, field="unit price"), field="unit price"
-        )
-        item_id = insert_or_conflict(
-            store,
-            "INSERT INTO price_items (code, name, unit_cents, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (clean_code, clean_name, cents, 0 if active is False else 1, now_iso()),
-            conflict=f"price code {clean_code} already exists",
-        )
-        audit_now(store, actor, "create", "price_item", item_id, clean_code)
+    clean_code = require_text(code, field="price code", max_length=64).upper()
+    clean_name = require_text(name, field="name", max_length=200)
+    cents = require_non_negative(parse_cents(unit_price, field="unit price"), field="unit price")
+    item_id = insert_or_conflict(
+        store,
+        "INSERT INTO price_items (code, name, unit_cents, active, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (clean_code, clean_name, cents, 0 if active is False else 1, now_iso()),
+        conflict=f"price code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "price_item", item_id, clean_code)
     return get_price_item(store, clean_code)
 
 
@@ -116,11 +114,11 @@ def list_price_items(store: Store, *, active_only: bool = False) -> list[PriceIt
     )
 
 
+@mutating
 def deactivate_price_item(store: Store, *, actor: str, code: str) -> PriceItem:
-    with mutation(store, actor) as actor:
-        item = get_price_item(store, code)
-        if not item["active"]:
-            raise InvalidStateError(f"price code {item['code']} is already inactive")
-        store.connection.execute("UPDATE price_items SET active = 0 WHERE id = ?", (item["id"],))
-        audit_now(store, actor, "deactivate", "price_item", item["id"], item["code"])
+    item = get_price_item(store, code)
+    if not item["active"]:
+        raise InvalidStateError(f"price code {item['code']} is already inactive")
+    store.connection.execute("UPDATE price_items SET active = 0 WHERE id = ?", (item["id"],))
+    audit_now(store, actor, "deactivate", "price_item", item["id"], item["code"])
     return get_price_item(store, code)

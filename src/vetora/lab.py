@@ -17,7 +17,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.common_guards import require_same_animal, require_transition
@@ -69,6 +69,7 @@ _RESULT_SELECT = (
 )
 
 
+@mutating
 def order_lab_test(
     store: Store,
     *,
@@ -81,24 +82,23 @@ def order_lab_test(
     priority: str = "routine",
     ordered_at: str | None = None,
 ) -> LabOrder:
-    with mutation(store, actor) as actor:
-        clean_test = require_text(test_name, field="test name", max_length=200)
-        clean_sample = require_text(sample_type, field="sample type", max_length=80)
-        require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
-        stamp = instant_or_now(ordered_at, field="ordered at")
-        get_animal(store, animal_id)
-        get_staff(store, ordered_by)
-        if visit_id is not None:
-            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
-        order_id = insert_or_conflict(
-            store,
-            "INSERT INTO lab_orders (animal_id, visit_id, test_name, sample_type,"
-            " priority, status, ordered_by, ordered_at, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 'ordered', ?, ?, ?)",
-            (animal_id, visit_id, clean_test, clean_sample, priority, ordered_by, stamp, now_iso()),
-            conflict="lab order conflicts with an existing record",
-        )
-        audit_now(store, actor, "order", "lab_order", order_id, clean_test)
+    clean_test = require_text(test_name, field="test name", max_length=200)
+    clean_sample = require_text(sample_type, field="sample type", max_length=80)
+    require_choice(priority, LAB_PRIORITIES, field="priority", include_value=False)
+    stamp = instant_or_now(ordered_at, field="ordered at")
+    get_animal(store, animal_id)
+    get_staff(store, ordered_by)
+    if visit_id is not None:
+        require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
+    order_id = insert_or_conflict(
+        store,
+        "INSERT INTO lab_orders (animal_id, visit_id, test_name, sample_type,"
+        " priority, status, ordered_by, ordered_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?, 'ordered', ?, ?, ?)",
+        (animal_id, visit_id, clean_test, clean_sample, priority, ordered_by, stamp, now_iso()),
+        conflict="lab order conflicts with an existing record",
+    )
+    audit_now(store, actor, "order", "lab_order", order_id, clean_test)
     return get_lab_order(store, order_id)
 
 
@@ -143,29 +143,27 @@ def _transition(store: Store, order_id: int, new_status: str) -> LabOrder:
     return order
 
 
+@mutating
 def collect_lab_sample(
     store: Store, *, actor: str, order_id: int, collected_at: str | None = None
 ) -> LabOrder:
-    with mutation(store, actor) as actor:
-        stamp = instant_or_now(collected_at, field="collected at")
-        order = _transition(store, order_id, "collected")
-        if stamp < order["ordered_at"]:
-            raise ValidationError("collected at must not be before the order")
-        store.connection.execute(
-            "UPDATE lab_orders SET status = 'collected', collected_at = ? WHERE id = ?",
-            (stamp, order_id),
-        )
-        audit_now(store, actor, "collect", "lab_order", order_id, "")
+    stamp = instant_or_now(collected_at, field="collected at")
+    order = _transition(store, order_id, "collected")
+    if stamp < order["ordered_at"]:
+        raise ValidationError("collected at must not be before the order")
+    store.connection.execute(
+        "UPDATE lab_orders SET status = 'collected', collected_at = ? WHERE id = ?",
+        (stamp, order_id),
+    )
+    audit_now(store, actor, "collect", "lab_order", order_id, "")
     return get_lab_order(store, order_id)
 
 
+@mutating
 def cancel_lab_order(store: Store, *, actor: str, order_id: int) -> LabOrder:
-    with mutation(store, actor) as actor:
-        _transition(store, order_id, "cancelled")
-        store.connection.execute(
-            "UPDATE lab_orders SET status = 'cancelled' WHERE id = ?", (order_id,)
-        )
-        audit_now(store, actor, "cancel", "lab_order", order_id, "")
+    _transition(store, order_id, "cancelled")
+    store.connection.execute("UPDATE lab_orders SET status = 'cancelled' WHERE id = ?", (order_id,))
+    audit_now(store, actor, "cancel", "lab_order", order_id, "")
     return get_lab_order(store, order_id)
 
 

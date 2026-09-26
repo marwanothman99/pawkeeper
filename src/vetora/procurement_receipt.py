@@ -28,7 +28,7 @@ from datetime import timedelta
 from typing import Any
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_dicts, mutation
+from vetora.common import audit_now, fetch_dicts, mutating
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import ensure_batch, get_medicine, require_witness
 from vetora.procurement import (
@@ -51,6 +51,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def receive_purchase_order(
     store: Store,
     *,
@@ -62,73 +63,67 @@ def receive_purchase_order(
     quantity: int,
     witness: str | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
-        clean_lot = require_text(lot, field="lot", max_length=64)
-        expiry = parse_date(expires_on, field="expires on")
-        if expiry <= utc_today():
-            raise ValidationError("cannot receive stock that is expired or expires today")
-        order = fetch_order(store, order_id)
-        if order["status"] not in ("approved", "partially_received"):
-            raise InvalidStateError(
-                f"purchase order {order_id} is {order['status']};"
-                " only an approved order can be received against"
-            )
-        site = resolve_branch(store, int(order["branch_id"]), require_active=True)
-        medicine = get_medicine(store, sku)
-        clean_witness = require_witness(medicine, actor, witness)
-        line = next(
-            (
-                item
-                for item in order_lines(store, order_id)
-                if item["medicine_id"] == medicine["id"]
-            ),
-            None,
+    qty = require_bounded_int(quantity, field="quantity", minimum=1, maximum=1_000_000)
+    clean_lot = require_text(lot, field="lot", max_length=64)
+    expiry = parse_date(expires_on, field="expires on")
+    if expiry <= utc_today():
+        raise ValidationError("cannot receive stock that is expired or expires today")
+    order = fetch_order(store, order_id)
+    if order["status"] not in ("approved", "partially_received"):
+        raise InvalidStateError(
+            f"purchase order {order_id} is {order['status']};"
+            " only an approved order can be received against"
         )
-        if line is None:
-            raise NotFoundError(f"purchase order {order_id} has no line for {medicine['sku']}")
-        outstanding = int(line["quantity_outstanding"])
-        if qty > outstanding:
-            raise InvalidStateError(
-                f"receiving {qty} of {medicine['sku']} would over-receive purchase order"
-                f" {order_id}; only {outstanding} outstanding"
-            )
-        batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
-        movement = apply_movement(
-            store,
-            batch_id=batch_id,
-            kind="receive",
-            delta=qty,
-            reason=f"purchase order {order_id} receipt",
-            actor=actor,
-            witness=clean_witness,
+    site = resolve_branch(store, int(order["branch_id"]), require_active=True)
+    medicine = get_medicine(store, sku)
+    clean_witness = require_witness(medicine, actor, witness)
+    line = next(
+        (item for item in order_lines(store, order_id) if item["medicine_id"] == medicine["id"]),
+        None,
+    )
+    if line is None:
+        raise NotFoundError(f"purchase order {order_id} has no line for {medicine['sku']}")
+    outstanding = int(line["quantity_outstanding"])
+    if qty > outstanding:
+        raise InvalidStateError(
+            f"receiving {qty} of {medicine['sku']} would over-receive purchase order"
+            f" {order_id}; only {outstanding} outstanding"
         )
-        store.connection.execute(
-            "UPDATE purchase_order_lines SET quantity_received = quantity_received + ?"
-            " WHERE id = ?",
-            (qty, line["id"]),
-        )
-        remaining = store.connection.execute(
-            "SELECT COALESCE(SUM(quantity_ordered - quantity_received), 0)"
-            " FROM purchase_order_lines WHERE order_id = ?",
-            (order_id,),
-        ).fetchone()[0]
-        new_status = "received" if int(remaining) == 0 else "partially_received"
-        store.connection.execute(
-            "UPDATE purchase_orders SET status = ? WHERE id = ?", (new_status, order_id)
-        )
-        audit_now(
-            store,
-            actor,
-            "receive",
-            "purchase_order",
-            order_id,
-            f"{medicine['sku']} {clean_lot} x{qty} at {site['code']}",
-        )
-        landed = f"{site['code']} {clean_lot} via purchase order {order_id}"
-        audit_now(store, actor, "receive", "medicine", int(medicine["id"]), landed)
-        if new_status != order["status"]:
-            audit_order_status(store, actor=actor, order=order, new_status=new_status)
+    batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
+    movement = apply_movement(
+        store,
+        batch_id=batch_id,
+        kind="receive",
+        delta=qty,
+        reason=f"purchase order {order_id} receipt",
+        actor=actor,
+        witness=clean_witness,
+    )
+    store.connection.execute(
+        "UPDATE purchase_order_lines SET quantity_received = quantity_received + ?" " WHERE id = ?",
+        (qty, line["id"]),
+    )
+    remaining = store.connection.execute(
+        "SELECT COALESCE(SUM(quantity_ordered - quantity_received), 0)"
+        " FROM purchase_order_lines WHERE order_id = ?",
+        (order_id,),
+    ).fetchone()[0]
+    new_status = "received" if int(remaining) == 0 else "partially_received"
+    store.connection.execute(
+        "UPDATE purchase_orders SET status = ? WHERE id = ?", (new_status, order_id)
+    )
+    audit_now(
+        store,
+        actor,
+        "receive",
+        "purchase_order",
+        order_id,
+        f"{medicine['sku']} {clean_lot} x{qty} at {site['code']}",
+    )
+    landed = f"{site['code']} {clean_lot} via purchase order {order_id}"
+    audit_now(store, actor, "receive", "medicine", int(medicine["id"]), landed)
+    if new_status != order["status"]:
+        audit_order_status(store, actor=actor, order=order, new_status=new_status)
     result = get_purchase_order(store, order_id)
     result["receipt"] = {
         **movement,

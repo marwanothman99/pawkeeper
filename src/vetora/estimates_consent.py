@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 
-from vetora.common import insert_audited, mutation
+from vetora.common import insert_audited, mutating
 from vetora.errors import InvalidStateError
 from vetora.estimates import CONSENT_CHANNELS, CONSENT_TEXT_VERSION, get_estimate
 from vetora.estimates_lines import estimate_consent
@@ -29,6 +29,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def record_estimate_consent(
     store: Store,
     *,
@@ -41,52 +42,51 @@ def record_estimate_consent(
     consent_text_version: str | None = None,
     notes: str | None = None,
 ) -> EstimateConsent:
-    with mutation(store, actor) as actor:
-        client = require_text(accepted_by, field="accepted by", max_length=200)
-        require_choice(channel, CONSENT_CHANNELS, field="channel")
-        stamp = past_instant_or_now(recorded_at, field="recorded at")
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        estimate = get_estimate(store, estimate_id)
-        if estimate["status"] != "sent":
-            raise InvalidStateError(
-                f"estimate {estimate_id} is {estimate['effective_status']};"
-                " consent is recorded against a sent estimate"
-            )
-        if stamp[:10] > estimate["valid_until"]:
-            raise InvalidStateError(
-                f"estimate {estimate_id} expired on {estimate['valid_until']};"
-                " consent after validity does not bind - revise it instead"
-            )
-        if estimate_consent(store, estimate_id) is not None:
-            raise InvalidStateError(f"estimate {estimate_id} already has a recorded consent")
-        text = (
-            require_text(consent_text, field="consent text", max_length=2000)
-            if consent_text is not None
-            else (
-                f"I, {client}, consent to estimate {estimate_id}"
-                f" '{estimate['title']}' for {estimate['animal_name']}"
-                f" totalling {estimate['total']}"
-                f" (valid until {estimate['valid_until']})"
-                f" at branch {estimate['branch_code']}."
-            )
+    client = require_text(accepted_by, field="accepted by", max_length=200)
+    require_choice(channel, CONSENT_CHANNELS, field="channel")
+    stamp = past_instant_or_now(recorded_at, field="recorded at")
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    estimate = get_estimate(store, estimate_id)
+    if estimate["status"] != "sent":
+        raise InvalidStateError(
+            f"estimate {estimate_id} is {estimate['effective_status']};"
+            " consent is recorded against a sent estimate"
         )
-        version = (
-            require_text(consent_text_version, field="consent text version", max_length=64)
-            if consent_text_version is not None
-            else (CONSENT_TEXT_VERSION if consent_text is None else "custom")
+    if stamp[:10] > estimate["valid_until"]:
+        raise InvalidStateError(
+            f"estimate {estimate_id} expired on {estimate['valid_until']};"
+            " consent after validity does not bind - revise it instead"
         )
-        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        insert_audited(
-            store,
-            "INSERT INTO estimate_consents (estimate_id, accepted_by, channel,"
-            " recorded_by, recorded_at, consent_text_version, consent_text,"
-            " consent_hash, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (estimate_id, client, channel, actor, stamp, version, text, digest, clean_notes),
-            actor=actor,
-            action="consent",
-            entity="estimate",
-            detail=f"{client} via {channel} ({version})",
+    if estimate_consent(store, estimate_id) is not None:
+        raise InvalidStateError(f"estimate {estimate_id} already has a recorded consent")
+    text = (
+        require_text(consent_text, field="consent text", max_length=2000)
+        if consent_text is not None
+        else (
+            f"I, {client}, consent to estimate {estimate_id}"
+            f" '{estimate['title']}' for {estimate['animal_name']}"
+            f" totalling {estimate['total']}"
+            f" (valid until {estimate['valid_until']})"
+            f" at branch {estimate['branch_code']}."
         )
+    )
+    version = (
+        require_text(consent_text_version, field="consent text version", max_length=64)
+        if consent_text_version is not None
+        else (CONSENT_TEXT_VERSION if consent_text is None else "custom")
+    )
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    insert_audited(
+        store,
+        "INSERT INTO estimate_consents (estimate_id, accepted_by, channel,"
+        " recorded_by, recorded_at, consent_text_version, consent_text,"
+        " consent_hash, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (estimate_id, client, channel, actor, stamp, version, text, digest, clean_notes),
+        actor=actor,
+        action="consent",
+        entity="estimate",
+        detail=f"{client} via {channel} ({version})",
+    )
     consent = estimate_consent(store, estimate_id)
     if consent is None:  # pragma: no cover - the insert above just wrote it
         raise InvalidStateError(f"estimate {estimate_id} consent was not recorded")

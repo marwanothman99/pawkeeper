@@ -31,7 +31,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -141,6 +141,7 @@ def _admission_for_death(store: Store, admission_id: int, animal_id: int, died_a
     return int(str(row["branch_id"]))
 
 
+@mutating
 def record_death(
     store: Store,
     *,
@@ -154,56 +155,55 @@ def record_death(
     notes: str | None = None,
     admission_id: int | None = None,
 ) -> DeathRecord:
-    with mutation(store, actor) as actor:
-        require_choice(manner, MANNERS, field="manner")
-        if manner == "euthanasia":
-            raise ValidationError(
-                "a euthanasia death is recorded with 'euthanasia record', which"
-                " creates the linked death record in the same transaction"
-            )
-        if manner == "inpatient" and admission_id is None:
-            raise ValidationError("an inpatient death requires --admission-id")
-        if manner != "inpatient" and admission_id is not None:
-            raise ValidationError("only an inpatient death links an admission")
-        clean_cause = optional_text(cause, field="cause", max_length=500)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = actual_instant(died_at, field="died at")
-        animal = get_animal(store, animal_id)
-        recorder = require_active_staff(store, recorded_by)
-        admission_branch = (
-            _admission_for_death(store, admission_id, animal_id, stamp)
-            if admission_id is not None
-            else None
+    require_choice(manner, MANNERS, field="manner")
+    if manner == "euthanasia":
+        raise ValidationError(
+            "a euthanasia death is recorded with 'euthanasia record', which"
+            " creates the linked death record in the same transaction"
         )
-        default_branch = admission_branch if admission_branch is not None else recorder["branch_id"]
-        site = resolve_branch(
-            store, branch if branch is not None else default_branch, require_active=True
+    if manner == "inpatient" and admission_id is None:
+        raise ValidationError("an inpatient death requires --admission-id")
+    if manner != "inpatient" and admission_id is not None:
+        raise ValidationError("only an inpatient death links an admission")
+    clean_cause = optional_text(cause, field="cause", max_length=500)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = actual_instant(died_at, field="died at")
+    animal = get_animal(store, animal_id)
+    recorder = require_active_staff(store, recorded_by)
+    admission_branch = (
+        _admission_for_death(store, admission_id, animal_id, stamp)
+        if admission_id is not None
+        else None
+    )
+    default_branch = admission_branch if admission_branch is not None else recorder["branch_id"]
+    site = resolve_branch(
+        store, branch if branch is not None else default_branch, require_active=True
+    )
+    death_id = insert_death_record(
+        store,
+        actor=actor,
+        animal_id=animal_id,
+        owner_id=animal["owner_id"],
+        branch_id=site["id"],
+        manner=manner,
+        died_at=stamp,
+        recorded_by=recorded_by,
+        cause=clean_cause,
+        notes=clean_notes,
+        admission_id=admission_id,
+    )
+    if admission_id is not None:
+        # The linked admission ends at the death, in the same
+        # transaction, exactly as the hospital deceased exit does.
+        status_row = store.connection.execute(
+            "SELECT status FROM admissions WHERE id = ?", (admission_id,)
+        ).fetchone()
+        store.connection.execute(
+            "UPDATE admissions SET status = 'deceased', discharged_at = ?,"
+            " outcome_reason = ? WHERE id = ?",
+            (stamp, clean_cause or clean_notes or "inpatient death", admission_id),
         )
-        death_id = insert_death_record(
-            store,
-            actor=actor,
-            animal_id=animal_id,
-            owner_id=animal["owner_id"],
-            branch_id=site["id"],
-            manner=manner,
-            died_at=stamp,
-            recorded_by=recorded_by,
-            cause=clean_cause,
-            notes=clean_notes,
-            admission_id=admission_id,
-        )
-        if admission_id is not None:
-            # The linked admission ends at the death, in the same
-            # transaction, exactly as the hospital deceased exit does.
-            status_row = store.connection.execute(
-                "SELECT status FROM admissions WHERE id = ?", (admission_id,)
-            ).fetchone()
-            store.connection.execute(
-                "UPDATE admissions SET status = 'deceased', discharged_at = ?,"
-                " outcome_reason = ? WHERE id = ?",
-                (stamp, clean_cause or clean_notes or "inpatient death", admission_id),
-            )
-            audit_status(store, actor, "admission", admission_id, str(status_row[0]), "deceased")
+        audit_status(store, actor, "admission", admission_id, str(status_row[0]), "deceased")
     return get_death_record(store, death_id)
 
 

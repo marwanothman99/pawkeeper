@@ -25,7 +25,7 @@ from vetora.common import (
     audit_now,
     fetch_dicts,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
     row_dict,
@@ -69,6 +69,7 @@ _SELECT = (
 )
 
 
+@mutating
 def request_swap(
     store: Store,
     *,
@@ -77,50 +78,49 @@ def request_swap(
     counterpart_shift_id: int,
     reason: str | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        clean_reason = optional_text(reason, field="reason", max_length=300)
-        if shift_id == counterpart_shift_id:
-            raise ValidationError("a shift cannot be swapped with itself")
-        shift = get_shift(store, shift_id)
-        counterpart = get_shift(store, counterpart_shift_id)
-        for candidate in (shift, counterpart):
-            if candidate["status"] != "published":
-                raise InvalidStateError(
-                    f"shift {candidate['id']} is {candidate['status']};"
-                    " only published shifts swap - edit a draft instead"
-                )
-        if shift["staff_id"] == counterpart["staff_id"]:
-            raise ValidationError("both shifts belong to the same staff member")
-        if shift["role_on_shift"] != counterpart["role_on_shift"]:
-            raise ValidationError(
-                f"a {shift['role_on_shift']} shift cannot swap with a"
-                f" {counterpart['role_on_shift']} shift"
+    clean_reason = optional_text(reason, field="reason", max_length=300)
+    if shift_id == counterpart_shift_id:
+        raise ValidationError("a shift cannot be swapped with itself")
+    shift = get_shift(store, shift_id)
+    counterpart = get_shift(store, counterpart_shift_id)
+    for candidate in (shift, counterpart):
+        if candidate["status"] != "published":
+            raise InvalidStateError(
+                f"shift {candidate['id']} is {candidate['status']};"
+                " only published shifts swap - edit a draft instead"
             )
-        pending = store.connection.execute(
-            "SELECT id FROM shift_swaps WHERE status IN"
-            " ('pending_counterpart', 'pending_manager')"
-            " AND (shift_id IN (?, ?) OR counterpart_shift_id IN (?, ?))"
-            " ORDER BY id LIMIT 1",
-            (shift_id, counterpart_shift_id, shift_id, counterpart_shift_id),
-        ).fetchone()
-        if pending is not None:
-            raise ConflictError(f"swap {pending[0]} is already pending for one of these shifts")
-        swap_id = insert_row(
-            store,
-            "INSERT INTO shift_swaps (shift_id, counterpart_shift_id,"
-            " requested_by_staff_id, counterpart_staff_id, status, reason,"
-            " created_at, updated_at) VALUES (?, ?, ?, ?, 'pending_counterpart', ?, ?, ?)",
-            (
-                shift_id,
-                counterpart_shift_id,
-                shift["staff_id"],
-                counterpart["staff_id"],
-                clean_reason,
-                now_iso(),
-                now_iso(),
-            ),
+    if shift["staff_id"] == counterpart["staff_id"]:
+        raise ValidationError("both shifts belong to the same staff member")
+    if shift["role_on_shift"] != counterpart["role_on_shift"]:
+        raise ValidationError(
+            f"a {shift['role_on_shift']} shift cannot swap with a"
+            f" {counterpart['role_on_shift']} shift"
         )
-        audit_now(store, actor, "request", "shift_swap", swap_id, clean_reason or "")
+    pending = store.connection.execute(
+        "SELECT id FROM shift_swaps WHERE status IN"
+        " ('pending_counterpart', 'pending_manager')"
+        " AND (shift_id IN (?, ?) OR counterpart_shift_id IN (?, ?))"
+        " ORDER BY id LIMIT 1",
+        (shift_id, counterpart_shift_id, shift_id, counterpart_shift_id),
+    ).fetchone()
+    if pending is not None:
+        raise ConflictError(f"swap {pending[0]} is already pending for one of these shifts")
+    swap_id = insert_row(
+        store,
+        "INSERT INTO shift_swaps (shift_id, counterpart_shift_id,"
+        " requested_by_staff_id, counterpart_staff_id, status, reason,"
+        " created_at, updated_at) VALUES (?, ?, ?, ?, 'pending_counterpart', ?, ?, ?)",
+        (
+            shift_id,
+            counterpart_shift_id,
+            shift["staff_id"],
+            counterpart["staff_id"],
+            clean_reason,
+            now_iso(),
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "request", "shift_swap", swap_id, clean_reason or "")
     return get_swap(store, swap_id)
 
 
@@ -176,14 +176,14 @@ def respond_swap(
     return get_swap(store, swap_id)
 
 
+@mutating
 def cancel_swap(store: Store, *, actor: str, swap_id: int, staff_id: int) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        swap = get_swap(store, swap_id)
-        if swap["status"] not in _PENDING:
-            raise InvalidStateError(f"swap {swap_id} is {swap['status']} and final")
-        if staff_id != swap["requested_by_staff_id"]:
-            raise ValidationError("only the requester can cancel this swap")
-        _set_status(store, actor, swap_id, "cancelled", "cancel")
+    swap = get_swap(store, swap_id)
+    if swap["status"] not in _PENDING:
+        raise InvalidStateError(f"swap {swap_id} is {swap['status']} and final")
+    if staff_id != swap["requested_by_staff_id"]:
+        raise ValidationError("only the requester can cancel this swap")
+    _set_status(store, actor, swap_id, "cancelled", "cancel")
     return get_swap(store, swap_id)
 
 

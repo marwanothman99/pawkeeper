@@ -11,7 +11,7 @@ from typing import Any
 
 from vetora.anaesthesia import ADMINISTER_STATUSES, DRUG_SELECT
 from vetora.clinical import SEVERITIES
-from vetora.common import audit_now, insert_row, mutation, now_iso, result_getter, row_dict
+from vetora.common import audit_now, insert_row, mutating, now_iso, result_getter, row_dict
 from vetora.common_summaries import metric_trend
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_surgery import drug_from_row
@@ -30,6 +30,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def record_vitals(
     store: Store,
     *,
@@ -43,45 +44,44 @@ def record_vitals(
     systolic_bp: int | None = None,
     diastolic_bp: int | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        stamp = format_instant(parse_instant(recorded_at, field="recorded at"))
-        values = {
-            "heart_rate_bpm": heart_rate_bpm,
-            "respiratory_rate": respiratory_rate,
-            "spo2_percent": spo2_percent,
-            "systolic_bp": systolic_bp,
-            "diastolic_bp": diastolic_bp,
-        }
-        require_vitals(**values)
-        require_blood_pressure(systolic_bp, diastolic_bp)
-        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-        if all(value is None for value in values.values()) and tenths is None:
-            raise ValidationError("record at least one vital sign")
-        case = get_case(store, case_id)
-        if case["status"] not in ADMINISTER_STATUSES:
-            raise InvalidStateError(
-                f"surgery case {case_id} is {case['status']};"
-                " vitals are recorded from admission to recovery"
-            )
-        vitals_id = insert_row(
-            store,
-            "INSERT INTO surgery_vitals (case_id, recorded_at, heart_rate_bpm,"
-            " respiratory_rate, spo2_percent, temperature_c_tenths, systolic_bp,"
-            " diastolic_bp, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                case_id,
-                stamp,
-                heart_rate_bpm,
-                respiratory_rate,
-                spo2_percent,
-                tenths,
-                systolic_bp,
-                diastolic_bp,
-                actor,
-                now_iso(),
-            ),
+    stamp = format_instant(parse_instant(recorded_at, field="recorded at"))
+    values = {
+        "heart_rate_bpm": heart_rate_bpm,
+        "respiratory_rate": respiratory_rate,
+        "spo2_percent": spo2_percent,
+        "systolic_bp": systolic_bp,
+        "diastolic_bp": diastolic_bp,
+    }
+    require_vitals(**values)
+    require_blood_pressure(systolic_bp, diastolic_bp)
+    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+    if all(value is None for value in values.values()) and tenths is None:
+        raise ValidationError("record at least one vital sign")
+    case = get_case(store, case_id)
+    if case["status"] not in ADMINISTER_STATUSES:
+        raise InvalidStateError(
+            f"surgery case {case_id} is {case['status']};"
+            " vitals are recorded from admission to recovery"
         )
-        audit_now(store, actor, "vitals", "surgery_case", case_id, stamp)
+    vitals_id = insert_row(
+        store,
+        "INSERT INTO surgery_vitals (case_id, recorded_at, heart_rate_bpm,"
+        " respiratory_rate, spo2_percent, temperature_c_tenths, systolic_bp,"
+        " diastolic_bp, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            case_id,
+            stamp,
+            heart_rate_bpm,
+            respiratory_rate,
+            spo2_percent,
+            tenths,
+            systolic_bp,
+            diastolic_bp,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "vitals", "surgery_case", case_id, stamp)
     return _get_vitals(store, vitals_id)
 
 
@@ -119,6 +119,7 @@ def vitals_trend(store: Store, case_id: int) -> dict[str, Any]:
     return {"case_id": case_id, **trend}
 
 
+@mutating
 def add_complication(
     store: Store,
     *,
@@ -128,23 +129,22 @@ def add_complication(
     severity: str = "moderate",
     recorded_at: str | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        require_choice(severity, SEVERITIES, field="severity")
-        clean = require_text(description, field="description", max_length=1000)
-        stamp = instant_or_now(recorded_at, field="recorded at")
-        case = get_case(store, case_id)
-        if case["status"] in ("scheduled", "postponed", "cancelled"):
-            raise InvalidStateError(
-                f"surgery case {case_id} is {case['status']};"
-                " complications belong to a case that has started"
-            )
-        complication_id = insert_row(
-            store,
-            "INSERT INTO surgery_complications (case_id, recorded_at, severity,"
-            " description, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (case_id, stamp, severity, clean, actor, now_iso()),
+    require_choice(severity, SEVERITIES, field="severity")
+    clean = require_text(description, field="description", max_length=1000)
+    stamp = instant_or_now(recorded_at, field="recorded at")
+    case = get_case(store, case_id)
+    if case["status"] in ("scheduled", "postponed", "cancelled"):
+        raise InvalidStateError(
+            f"surgery case {case_id} is {case['status']};"
+            " complications belong to a case that has started"
         )
-        audit_now(store, actor, "complication", "surgery_case", case_id, severity)
+    complication_id = insert_row(
+        store,
+        "INSERT INTO surgery_complications (case_id, recorded_at, severity,"
+        " description, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (case_id, stamp, severity, clean, actor, now_iso()),
+    )
+    audit_now(store, actor, "complication", "surgery_case", case_id, severity)
     return _get_complication(store, complication_id)
 
 
@@ -157,23 +157,23 @@ _get_complication = result_getter(
 )
 
 
+@mutating
 def resolve_complication(
     store: Store, *, actor: str, complication_id: int, resolved_at: str | None = None
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        stamp = instant_or_now(resolved_at, field="resolved at")
-        complication = _get_complication(store, complication_id)
-        if complication["resolved_at"] is not None:
-            raise InvalidStateError(f"complication {complication_id} is already resolved")
-        if stamp < str(complication["recorded_at"]):
-            raise ValidationError("resolved at must not be before it was recorded")
-        store.connection.execute(
-            "UPDATE surgery_complications SET resolved_at = ? WHERE id = ?",
-            (stamp, complication_id),
-        )
-        audit_now(
-            store, actor, "complication_resolved", "surgery_case", int(complication["case_id"]), ""
-        )
+    stamp = instant_or_now(resolved_at, field="resolved at")
+    complication = _get_complication(store, complication_id)
+    if complication["resolved_at"] is not None:
+        raise InvalidStateError(f"complication {complication_id} is already resolved")
+    if stamp < str(complication["recorded_at"]):
+        raise ValidationError("resolved at must not be before it was recorded")
+    store.connection.execute(
+        "UPDATE surgery_complications SET resolved_at = ? WHERE id = ?",
+        (stamp, complication_id),
+    )
+    audit_now(
+        store, actor, "complication_resolved", "surgery_case", int(complication["case_id"]), ""
+    )
     return _get_complication(store, complication_id)
 
 

@@ -26,7 +26,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -74,6 +74,7 @@ EUTHANASIA_SELECT = (
 )
 
 
+@mutating
 def record_euthanasia(
     store: Store,
     *,
@@ -91,65 +92,64 @@ def record_euthanasia(
     witness_staff_id: int | None = None,
     owner_present: bool = False,
 ) -> EuthanasiaRecord:
-    with mutation(store, actor) as actor:
-        clean_reference = require_text(consent_reference, field="consent reference", max_length=120)
-        require_choice(reason_category, REASON_CATEGORIES, field="reason category")
-        clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
-        clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
-        consent_stamp = actual_instant(consent_at, field="consent at")
-        performed_stamp = actual_instant(performed_at, field="performed at")
-        if consent_stamp > performed_stamp:
-            raise ValidationError("client consent must be recorded at or before the euthanasia")
-        if witness_staff_id is not None and witness_staff_id == attending_staff_id:
-            raise ValidationError("the witness must differ from the attending veterinarian")
-        animal = get_animal(store, animal_id)
-        attending = require_active_veterinarian(store, attending_staff_id)
-        require_active_staff(store, consent_recorded_by)
-        if witness_staff_id is not None:
-            require_active_staff(store, witness_staff_id)
-        site = resolve_branch(
-            store, branch if branch is not None else attending["branch_id"], require_active=True
-        )
-        record_id = insert_or_conflict(
-            store,
-            "INSERT INTO euthanasia_records (animal_id, owner_id, branch_id,"
-            " attending_staff_id, consent_reference, consent_recorded_by,"
-            " consent_at, performed_at, reason_category, reason_notes,"
-            " method_notes, witness_staff_id, owner_present, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                animal["owner_id"],
-                site["id"],
-                attending_staff_id,
-                clean_reference,
-                consent_recorded_by,
-                consent_stamp,
-                performed_stamp,
-                reason_category,
-                clean_reason_notes,
-                clean_method_notes,
-                witness_staff_id,
-                1 if owner_present else 0,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"animal {animal_id} already has a euthanasia record",
-        )
-        insert_death_record(
-            store,
-            actor=actor,
-            animal_id=animal_id,
-            owner_id=animal["owner_id"],
-            branch_id=site["id"],
-            manner="euthanasia",
-            died_at=performed_stamp,
-            recorded_by=attending_staff_id,
-            cause=reason_category,
-            notes=clean_reason_notes,
-            euthanasia_record_id=record_id,
-        )
-        audit_now(store, actor, "record", "euthanasia_record", record_id, reason_category)
+    clean_reference = require_text(consent_reference, field="consent reference", max_length=120)
+    require_choice(reason_category, REASON_CATEGORIES, field="reason category")
+    clean_reason_notes = optional_text(reason_notes, field="reason notes", max_length=1000)
+    clean_method_notes = optional_text(method_notes, field="method notes", max_length=1000)
+    consent_stamp = actual_instant(consent_at, field="consent at")
+    performed_stamp = actual_instant(performed_at, field="performed at")
+    if consent_stamp > performed_stamp:
+        raise ValidationError("client consent must be recorded at or before the euthanasia")
+    if witness_staff_id is not None and witness_staff_id == attending_staff_id:
+        raise ValidationError("the witness must differ from the attending veterinarian")
+    animal = get_animal(store, animal_id)
+    attending = require_active_veterinarian(store, attending_staff_id)
+    require_active_staff(store, consent_recorded_by)
+    if witness_staff_id is not None:
+        require_active_staff(store, witness_staff_id)
+    site = resolve_branch(
+        store, branch if branch is not None else attending["branch_id"], require_active=True
+    )
+    record_id = insert_or_conflict(
+        store,
+        "INSERT INTO euthanasia_records (animal_id, owner_id, branch_id,"
+        " attending_staff_id, consent_reference, consent_recorded_by,"
+        " consent_at, performed_at, reason_category, reason_notes,"
+        " method_notes, witness_staff_id, owner_present, created_by,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            animal["owner_id"],
+            site["id"],
+            attending_staff_id,
+            clean_reference,
+            consent_recorded_by,
+            consent_stamp,
+            performed_stamp,
+            reason_category,
+            clean_reason_notes,
+            clean_method_notes,
+            witness_staff_id,
+            1 if owner_present else 0,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"animal {animal_id} already has a euthanasia record",
+    )
+    insert_death_record(
+        store,
+        actor=actor,
+        animal_id=animal_id,
+        owner_id=animal["owner_id"],
+        branch_id=site["id"],
+        manner="euthanasia",
+        died_at=performed_stamp,
+        recorded_by=attending_staff_id,
+        cause=reason_category,
+        notes=clean_reason_notes,
+        euthanasia_record_id=record_id,
+    )
+    audit_now(store, actor, "record", "euthanasia_record", record_id, reason_category)
     return get_euthanasia_record(store, record_id)
 
 

@@ -16,7 +16,7 @@ from datetime import date, datetime, timezone
 
 from vetora.branches import resolve_branch
 from vetora.clinical import get_visit
-from vetora.common import audit_now, fetch_row, mutation, now_iso
+from vetora.common import audit_now, fetch_row, mutating, now_iso
 from vetora.common_guards import require_same_animal
 from vetora.controlled_signoffs import require_period_open
 from vetora.errors import InvalidStateError, NotFoundError, StorageError, ValidationError
@@ -190,6 +190,7 @@ def _site_medicine_witness(
     return site, medicine, require_witness(medicine, actor, witness)
 
 
+@mutating
 def receive_stock(
     store: Store,
     *,
@@ -202,28 +203,27 @@ def receive_stock(
     witness: str | None = None,
     branch: str | int | None = None,
 ) -> StockCommandResult:
-    with mutation(store, actor) as actor:
-        clean_lot = require_text(lot, field="lot", max_length=64)
-        expiry = parse_date(expires_on, field="expires on")
-        if expiry < datetime.now(timezone.utc).date():
-            raise ValidationError("cannot receive stock that is already expired")
-        if quantity <= 0:
-            raise ValidationError("quantity must be positive")
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
-        batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
-        movement = apply_movement(
-            store,
-            batch_id=batch_id,
-            kind="receive",
-            delta=quantity,
-            reason=clean_reason,
-            actor=actor,
-            witness=clean_witness,
-        )
-        audit_now(
-            store, actor, "receive", "medicine", int(medicine["id"]), f"{site['code']} {clean_lot}"
-        )
+    clean_lot = require_text(lot, field="lot", max_length=64)
+    expiry = parse_date(expires_on, field="expires on")
+    if expiry < datetime.now(timezone.utc).date():
+        raise ValidationError("cannot receive stock that is already expired")
+    if quantity <= 0:
+        raise ValidationError("quantity must be positive")
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    site, medicine, clean_witness = _site_medicine_witness(store, branch, sku, actor, witness)
+    batch_id = ensure_batch(store, medicine["id"], site["id"], clean_lot, expiry.isoformat())
+    movement = apply_movement(
+        store,
+        batch_id=batch_id,
+        kind="receive",
+        delta=quantity,
+        reason=clean_reason,
+        actor=actor,
+        witness=clean_witness,
+    )
+    audit_now(
+        store, actor, "receive", "medicine", int(medicine["id"]), f"{site['code']} {clean_lot}"
+    )
     return _stock_result(store, sku, site, movement=movement)
 
 

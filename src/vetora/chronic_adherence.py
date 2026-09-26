@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from vetora.chronic_medication import get_schedule
-from vetora.common import audit_now, fetch_result, insert_or_conflict, mutation, now_iso
+from vetora.common import audit_now, fetch_result, insert_or_conflict, mutating, now_iso
 from vetora.errors import ValidationError
 from vetora.results_chronic import AdherenceLog, AdherenceReport, adherence_from_row
 from vetora.store import Store
@@ -27,6 +27,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def log_adherence(
     store: Store,
     *,
@@ -37,38 +38,34 @@ def log_adherence(
     recorded_by: str,
     note: str | None = None,
 ) -> AdherenceLog:
-    with mutation(store, actor) as actor:
-        if not isinstance(taken, bool):
-            raise ValidationError("taken must be true or false")
-        due = parse_past_date(due_on, field="due on")
-        recorder = require_text(recorded_by, field="recorded by", max_length=80)
-        clean_note = optional_text(note, field="note", max_length=500)
-        schedule = get_schedule(store, schedule_id)
-        if due < parse_date(schedule["starts_on"], field="starts on") or (
-            schedule["ends_on"] is not None
-            and due > parse_date(schedule["ends_on"], field="ends on")
-        ):
-            raise ValidationError(
-                f"due on {due.isoformat()} is outside schedule {schedule_id}'s"
-                f" window {schedule['starts_on']} to {schedule['ends_on'] or 'open-ended'}"
-            )
-        log_id = insert_or_conflict(
-            store,
-            "INSERT INTO adherence_logs (schedule_id, due_on, taken,"
-            " recorded_by, recorded_at, note) VALUES (?, ?, ?, ?, ?, ?)",
-            (schedule_id, due.isoformat(), int(taken), recorder, now_iso(), clean_note),
-            conflict=(
-                f"schedule {schedule_id} already has an adherence log" f" for {due.isoformat()}"
-            ),
+    if not isinstance(taken, bool):
+        raise ValidationError("taken must be true or false")
+    due = parse_past_date(due_on, field="due on")
+    recorder = require_text(recorded_by, field="recorded by", max_length=80)
+    clean_note = optional_text(note, field="note", max_length=500)
+    schedule = get_schedule(store, schedule_id)
+    if due < parse_date(schedule["starts_on"], field="starts on") or (
+        schedule["ends_on"] is not None and due > parse_date(schedule["ends_on"], field="ends on")
+    ):
+        raise ValidationError(
+            f"due on {due.isoformat()} is outside schedule {schedule_id}'s"
+            f" window {schedule['starts_on']} to {schedule['ends_on'] or 'open-ended'}"
         )
-        audit_now(
-            store,
-            actor,
-            "log",
-            "adherence_log",
-            log_id,
-            f"{due.isoformat()} {'taken' if taken else 'missed'}",
-        )
+    log_id = insert_or_conflict(
+        store,
+        "INSERT INTO adherence_logs (schedule_id, due_on, taken,"
+        " recorded_by, recorded_at, note) VALUES (?, ?, ?, ?, ?, ?)",
+        (schedule_id, due.isoformat(), int(taken), recorder, now_iso(), clean_note),
+        conflict=(f"schedule {schedule_id} already has an adherence log" f" for {due.isoformat()}"),
+    )
+    audit_now(
+        store,
+        actor,
+        "log",
+        "adherence_log",
+        log_id,
+        f"{due.isoformat()} {'taken' if taken else 'missed'}",
+    )
     return fetch_result(
         store,
         "SELECT id, schedule_id, due_on, taken, recorded_by, recorded_at,"

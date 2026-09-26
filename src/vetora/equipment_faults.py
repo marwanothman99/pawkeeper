@@ -18,7 +18,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -57,6 +57,7 @@ FAULT_SELECT = (
 get_fault_report = result_getter(FAULT_SELECT, "f", "fault report", fault_from_row)
 
 
+@mutating
 def report_fault(
     store: Store,
     *,
@@ -67,34 +68,33 @@ def report_fault(
     description: str,
     reported_at: str | None = None,
 ) -> FaultReport:
-    with mutation(store, actor) as actor:
-        require_choice(severity, FAULT_SEVERITIES, field="severity")
-        clean_description = require_text(description, field="description", max_length=1000)
-        stamp = past_instant_or_now(reported_at, field="reported at")
-        asset = get_equipment_asset(store, asset_id)
-        require_asset_usable(asset, what="fault reports")
-        if stamp[:10] < asset["acquired_on"]:
-            raise ValidationError("reported at must not be before the asset was acquired")
-        require_active_staff(store, reported_by_staff_id)
-        fault_id = insert_created(
+    require_choice(severity, FAULT_SEVERITIES, field="severity")
+    clean_description = require_text(description, field="description", max_length=1000)
+    stamp = past_instant_or_now(reported_at, field="reported at")
+    asset = get_equipment_asset(store, asset_id)
+    require_asset_usable(asset, what="fault reports")
+    if stamp[:10] < asset["acquired_on"]:
+        raise ValidationError("reported at must not be before the asset was acquired")
+    require_active_staff(store, reported_by_staff_id)
+    fault_id = insert_created(
+        store,
+        "INSERT INTO fault_reports (asset_id, reported_by_staff_id, reported_at,"
+        " severity, description, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (asset_id, reported_by_staff_id, stamp, severity, clean_description, actor, now_iso()),
+        actor=actor,
+        entity="fault_report",
+        detail=f"{severity} fault on asset {asset_id}",
+    )
+    if severity == "critical" and asset["status"] == "in_service":
+        set_asset_status(
             store,
-            "INSERT INTO fault_reports (asset_id, reported_by_staff_id, reported_at,"
-            " severity, description, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (asset_id, reported_by_staff_id, stamp, severity, clean_description, actor, now_iso()),
             actor=actor,
-            entity="fault_report",
-            detail=f"{severity} fault on asset {asset_id}",
+            asset=asset,
+            status="out_of_service",
+            reason=f"critical fault {fault_id}",
+            detail=f"critical fault {fault_id}",
         )
-        if severity == "critical" and asset["status"] == "in_service":
-            set_asset_status(
-                store,
-                actor=actor,
-                asset=asset,
-                status="out_of_service",
-                reason=f"critical fault {fault_id}",
-                detail=f"critical fault {fault_id}",
-            )
     return get_fault_report(store, fault_id)
 
 
@@ -126,18 +126,19 @@ def list_fault_reports(
     )
 
 
+@mutating
 def start_fault(store: Store, *, actor: str, fault_id: int) -> FaultReport:
-    with mutation(store, actor) as actor:
-        fault = get_fault_report(store, fault_id)
-        if fault["status"] != "open":
-            raise InvalidStateError(f"fault report {fault_id} is {fault['status']}, not open")
-        store.connection.execute(
-            "UPDATE fault_reports SET status = 'in_progress' WHERE id = ?", (fault_id,)
-        )
-        audit_now(store, actor, "status", "fault_report", fault_id, "open -> in_progress")
+    fault = get_fault_report(store, fault_id)
+    if fault["status"] != "open":
+        raise InvalidStateError(f"fault report {fault_id} is {fault['status']}, not open")
+    store.connection.execute(
+        "UPDATE fault_reports SET status = 'in_progress' WHERE id = ?", (fault_id,)
+    )
+    audit_now(store, actor, "status", "fault_report", fault_id, "open -> in_progress")
     return get_fault_report(store, fault_id)
 
 
+@mutating
 def resolve_fault(
     store: Store,
     *,
@@ -147,21 +148,18 @@ def resolve_fault(
     resolution: str,
     resolved_at: str | None = None,
 ) -> FaultReport:
-    with mutation(store, actor) as actor:
-        clean_resolution = require_text(resolution, field="resolution", max_length=1000)
-        stamp = past_instant_or_now(resolved_at, field="resolved at")
-        fault = get_fault_report(store, fault_id)
-        if fault["status"] == "resolved":
-            raise InvalidStateError(f"fault report {fault_id} is already resolved")
-        if stamp < fault["reported_at"]:
-            raise ValidationError("resolved at must not be before the fault was reported")
-        require_active_staff(store, resolved_by_staff_id)
-        store.connection.execute(
-            "UPDATE fault_reports SET status = 'resolved', resolved_by_staff_id = ?,"
-            " resolved_at = ?, resolution = ? WHERE id = ?",
-            (resolved_by_staff_id, stamp, clean_resolution, fault_id),
-        )
-        audit_now(
-            store, actor, "status", "fault_report", fault_id, f"{fault['status']} -> resolved"
-        )
+    clean_resolution = require_text(resolution, field="resolution", max_length=1000)
+    stamp = past_instant_or_now(resolved_at, field="resolved at")
+    fault = get_fault_report(store, fault_id)
+    if fault["status"] == "resolved":
+        raise InvalidStateError(f"fault report {fault_id} is already resolved")
+    if stamp < fault["reported_at"]:
+        raise ValidationError("resolved at must not be before the fault was reported")
+    require_active_staff(store, resolved_by_staff_id)
+    store.connection.execute(
+        "UPDATE fault_reports SET status = 'resolved', resolved_by_staff_id = ?,"
+        " resolved_at = ?, resolution = ? WHERE id = ?",
+        (resolved_by_staff_id, stamp, clean_resolution, fault_id),
+    )
+    audit_now(store, actor, "status", "fault_report", fault_id, f"{fault['status']} -> resolved")
     return get_fault_report(store, fault_id)

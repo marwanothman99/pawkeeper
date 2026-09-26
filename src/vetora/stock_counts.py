@@ -22,7 +22,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
@@ -48,36 +48,34 @@ from vetora.validation import (
 COUNT_STATUSES = ("open", "completed", "cancelled")
 
 
+@mutating
 def start_stock_count(
     store: Store, *, actor: str, counted_on: str, branch: str | int | None = None
 ) -> StockCount:
-    with mutation(store, actor) as actor:
-        day = parse_date(counted_on, field="counted on")
-        site = resolve_branch(store, branch, require_active=True)
-        open_count = store.connection.execute(
-            "SELECT id FROM stock_counts WHERE status = 'open' AND branch_id = ?"
-            " ORDER BY id LIMIT 1",
-            (site["id"],),
-        ).fetchone()
-        if open_count is not None:
-            raise InvalidStateError(
-                f"stock count {open_count[0]} is still open at branch {site['code']};"
-                " complete or cancel it first"
-            )
-        count_id = insert_row(
-            store,
-            "INSERT INTO stock_counts (branch_id, counted_on, status, created_by, created_at)"
-            " VALUES (?, ?, 'open', ?, ?)",
-            (site["id"], day.isoformat(), actor, now_iso()),
+    day = parse_date(counted_on, field="counted on")
+    site = resolve_branch(store, branch, require_active=True)
+    open_count = store.connection.execute(
+        "SELECT id FROM stock_counts WHERE status = 'open' AND branch_id = ?"
+        " ORDER BY id LIMIT 1",
+        (site["id"],),
+    ).fetchone()
+    if open_count is not None:
+        raise InvalidStateError(
+            f"stock count {open_count[0]} is still open at branch {site['code']};"
+            " complete or cancel it first"
         )
-        store.connection.execute(
-            "INSERT INTO stock_count_lines (count_id, batch_id, expected_quantity)"
-            " SELECT ?, id, quantity_on_hand FROM medicine_batches WHERE branch_id = ?",
-            (count_id, site["id"]),
-        )
-        audit_now(
-            store, actor, "start", "stock_count", count_id, f"{site['code']} {day.isoformat()}"
-        )
+    count_id = insert_row(
+        store,
+        "INSERT INTO stock_counts (branch_id, counted_on, status, created_by, created_at)"
+        " VALUES (?, ?, 'open', ?, ?)",
+        (site["id"], day.isoformat(), actor, now_iso()),
+    )
+    store.connection.execute(
+        "INSERT INTO stock_count_lines (count_id, batch_id, expected_quantity)"
+        " SELECT ?, id, quantity_on_hand FROM medicine_batches WHERE branch_id = ?",
+        (count_id, site["id"]),
+    )
+    audit_now(store, actor, "start", "stock_count", count_id, f"{site['code']} {day.isoformat()}")
     return get_stock_count(store, count_id)
 
 
@@ -153,35 +151,35 @@ def _require_open(store: Store, count_id: int) -> StockCount:
     return count
 
 
+@mutating
 def record_counted_quantity(
     store: Store, *, actor: str, count_id: int, sku: str, lot: str, quantity: int
 ) -> StockCount:
-    with mutation(store, actor) as actor:
-        if quantity < 0:
-            raise ValidationError("counted quantity must not be negative")
-        clean_lot = require_text(lot, field="lot", max_length=64)
-        count = _require_open(store, count_id)
-        medicine = get_medicine(store, sku)
-        cursor = store.connection.execute(
-            "UPDATE stock_count_lines SET counted_quantity = ?"
-            " WHERE count_id = ? AND batch_id = ("
-            "   SELECT id FROM medicine_batches"
-            "   WHERE medicine_id = ? AND branch_id = ? AND lot = ?)",
-            (quantity, count_id, medicine["id"], count["branch_id"], clean_lot),
+    if quantity < 0:
+        raise ValidationError("counted quantity must not be negative")
+    clean_lot = require_text(lot, field="lot", max_length=64)
+    count = _require_open(store, count_id)
+    medicine = get_medicine(store, sku)
+    cursor = store.connection.execute(
+        "UPDATE stock_count_lines SET counted_quantity = ?"
+        " WHERE count_id = ? AND batch_id = ("
+        "   SELECT id FROM medicine_batches"
+        "   WHERE medicine_id = ? AND branch_id = ? AND lot = ?)",
+        (quantity, count_id, medicine["id"], count["branch_id"], clean_lot),
+    )
+    if cursor.rowcount == 0:
+        raise NotFoundError(
+            f"lot {clean_lot} of {medicine['sku']} at branch {count['branch_code']}"
+            f" is not part of count {count_id}"
         )
-        if cursor.rowcount == 0:
-            raise NotFoundError(
-                f"lot {clean_lot} of {medicine['sku']} at branch {count['branch_code']}"
-                f" is not part of count {count_id}"
-            )
-        audit_now(
-            store,
-            actor,
-            "record",
-            "stock_count",
-            count_id,
-            f"{medicine['sku']} {clean_lot}: {quantity}",
-        )
+    audit_now(
+        store,
+        actor,
+        "record",
+        "stock_count",
+        count_id,
+        f"{medicine['sku']} {clean_lot}: {quantity}",
+    )
     return get_stock_count(store, count_id)
 
 
@@ -241,11 +239,11 @@ def complete_stock_count(
     return {"count": get_stock_count(store, count_id), "adjustments": adjustments}
 
 
+@mutating
 def cancel_stock_count(store: Store, *, actor: str, count_id: int) -> StockCount:
-    with mutation(store, actor) as actor:
-        _require_open(store, count_id)
-        store.connection.execute(
-            "UPDATE stock_counts SET status = 'cancelled' WHERE id = ?", (count_id,)
-        )
-        audit_now(store, actor, "cancel", "stock_count", count_id, "")
+    _require_open(store, count_id)
+    store.connection.execute(
+        "UPDATE stock_counts SET status = 'cancelled' WHERE id = ?", (count_id,)
+    )
+    audit_now(store, actor, "cancel", "stock_count", count_id, "")
     return get_stock_count(store, count_id)

@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import (
     get_animal,
@@ -195,6 +195,7 @@ def require_case_slot(
     )
 
 
+@mutating
 def schedule_case(
     store: Store,
     *,
@@ -207,54 +208,54 @@ def schedule_case(
     starts_at: str,
     duration_minutes: int | None = None,
 ) -> SurgeryCase:
-    with mutation(store, actor) as actor:
-        start = parse_instant(starts_at, field="starts at")
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="surgery case")
-        procedure = get_procedure(store, procedure_code)
-        if not procedure["active"]:
-            raise InvalidStateError(f"procedure {procedure['code']} is inactive")
-        minutes = duration_minutes or procedure["typical_duration_minutes"]
-        require_duration(minutes)
-        end = start + timedelta(minutes=minutes)
-        theatre = get_room(store, theatre_room_id)
-        if theatre["kind"] != "surgery":
-            raise ValidationError(
-                f"room {theatre['name']} is a {theatre['kind']} room;"
-                " surgery needs a surgery theatre"
-            )
-        resolve_branch(store, theatre["branch_id"], require_active=True)
-        require_case_slot(
-            store,
-            animal_id=animal_id,
-            surgeon_id=surgeon_id,
-            anaesthetist_id=anaesthetist_id,
-            theatre=theatre,
-            start=start,
-            end=end,
-            exclude=None,
+    start = parse_instant(starts_at, field="starts at")
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="surgery case")
+    procedure = get_procedure(store, procedure_code)
+    if not procedure["active"]:
+        raise InvalidStateError(f"procedure {procedure['code']} is inactive")
+    minutes = duration_minutes or procedure["typical_duration_minutes"]
+    require_duration(minutes)
+    end = start + timedelta(minutes=minutes)
+    theatre = get_room(store, theatre_room_id)
+    if theatre["kind"] != "surgery":
+        raise ValidationError(
+            f"room {theatre['name']} is a {theatre['kind']} room;"
+            " surgery needs a surgery theatre"
         )
-        case_id = insert_row(
-            store,
-            "INSERT INTO surgery_cases (animal_id, procedure_id, surgeon_id,"
-            " anaesthetist_id, theatre_room_id, starts_at, ends_at, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                procedure["id"],
-                surgeon_id,
-                anaesthetist_id,
-                theatre_room_id,
-                format_instant(start),
-                format_instant(end),
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "schedule", "surgery_case", case_id, procedure["code"])
+    resolve_branch(store, theatre["branch_id"], require_active=True)
+    require_case_slot(
+        store,
+        animal_id=animal_id,
+        surgeon_id=surgeon_id,
+        anaesthetist_id=anaesthetist_id,
+        theatre=theatre,
+        start=start,
+        end=end,
+        exclude=None,
+    )
+    case_id = insert_row(
+        store,
+        "INSERT INTO surgery_cases (animal_id, procedure_id, surgeon_id,"
+        " anaesthetist_id, theatre_room_id, starts_at, ends_at, created_by,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            procedure["id"],
+            surgeon_id,
+            anaesthetist_id,
+            theatre_room_id,
+            format_instant(start),
+            format_instant(end),
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "schedule", "surgery_case", case_id, procedure["code"])
     return get_case(store, case_id)
 
 
+@mutating
 def update_checklist(
     store: Store,
     *,
@@ -265,32 +266,30 @@ def update_checklist(
     bloodwork_done: bool | None = None,
     weight_grams: int | None = None,
 ) -> SurgeryCase:
-    with mutation(store, actor) as actor:
-        require_weight_grams(weight_grams)
-        if all(
-            value is None
-            for value in (fasting_confirmed, consent_signed, bloodwork_done, weight_grams)
-        ):
-            raise ValidationError("give at least one checklist item to record")
-        case = get_case(store, case_id)
-        if case["status"] not in ("scheduled", "admitted"):
-            raise InvalidStateError(
-                f"surgery case {case_id} is {case['status']};"
-                " the checklist closes once anaesthesia starts"
-            )
-        store.connection.execute(
-            "UPDATE surgery_cases SET"
-            " fasting_confirmed = COALESCE(?, fasting_confirmed),"
-            " consent_signed = COALESCE(?, consent_signed),"
-            " bloodwork_done = COALESCE(?, bloodwork_done),"
-            " weight_grams = COALESCE(?, weight_grams) WHERE id = ?",
-            (
-                None if fasting_confirmed is None else int(fasting_confirmed),
-                None if consent_signed is None else int(consent_signed),
-                None if bloodwork_done is None else int(bloodwork_done),
-                weight_grams,
-                case_id,
-            ),
+    require_weight_grams(weight_grams)
+    if all(
+        value is None for value in (fasting_confirmed, consent_signed, bloodwork_done, weight_grams)
+    ):
+        raise ValidationError("give at least one checklist item to record")
+    case = get_case(store, case_id)
+    if case["status"] not in ("scheduled", "admitted"):
+        raise InvalidStateError(
+            f"surgery case {case_id} is {case['status']};"
+            " the checklist closes once anaesthesia starts"
         )
-        audit_now(store, actor, "checklist", "surgery_case", case_id, "")
+    store.connection.execute(
+        "UPDATE surgery_cases SET"
+        " fasting_confirmed = COALESCE(?, fasting_confirmed),"
+        " consent_signed = COALESCE(?, consent_signed),"
+        " bloodwork_done = COALESCE(?, bloodwork_done),"
+        " weight_grams = COALESCE(?, weight_grams) WHERE id = ?",
+        (
+            None if fasting_confirmed is None else int(fasting_confirmed),
+            None if consent_signed is None else int(consent_signed),
+            None if bloodwork_done is None else int(bloodwork_done),
+            weight_grams,
+            case_id,
+        ),
+    )
+    audit_now(store, actor, "checklist", "surgery_case", case_id, "")
     return get_case(store, case_id)

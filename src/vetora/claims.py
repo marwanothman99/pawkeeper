@@ -27,7 +27,7 @@ from vetora.clinical import get_visit
 from vetora.common import (
     audit_now,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
     row_dict,
@@ -77,6 +77,7 @@ def _claim_money(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+@mutating
 def create_claim(
     store: Store,
     *,
@@ -89,121 +90,119 @@ def create_claim(
     diagnosis_code: str | None = None,
     requires_lab: bool = False,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        clean_description = require_text(description, field="description", max_length=500)
-        incident = parse_date(incident_on, field="incident on")
-        clean_code = (
-            require_text(diagnosis_code, field="diagnosis code", max_length=32).upper()
-            if diagnosis_code
-            else None
+    clean_description = require_text(description, field="description", max_length=500)
+    incident = parse_date(incident_on, field="incident on")
+    clean_code = (
+        require_text(diagnosis_code, field="diagnosis code", max_length=32).upper()
+        if diagnosis_code
+        else None
+    )
+    if not invoice_ids or len(set(invoice_ids)) != len(invoice_ids):
+        raise ValidationError("give each invoice id once, at least one")
+    for invoice_id in invoice_ids:
+        require_positive_id(invoice_id, field="invoice id")
+    policy = get_policy(store, policy_id)
+    if policy["status"] == "cancelled":
+        raise InvalidStateError(f"policy {policy_id} is cancelled; no new claims")
+    if not str(policy["starts_on"]) <= incident.isoformat() <= str(policy["ends_on"]):
+        raise ValidationError(
+            f"incident {incident} is outside the policy period"
+            f" {policy['starts_on']} to {policy['ends_on']}"
         )
-        if not invoice_ids or len(set(invoice_ids)) != len(invoice_ids):
-            raise ValidationError("give each invoice id once, at least one")
-        for invoice_id in invoice_ids:
-            require_positive_id(invoice_id, field="invoice id")
-        policy = get_policy(store, policy_id)
-        if policy["status"] == "cancelled":
-            raise InvalidStateError(f"policy {policy_id} is cancelled; no new claims")
-        if not str(policy["starts_on"]) <= incident.isoformat() <= str(policy["ends_on"]):
+    if visit_id is not None and get_visit(store, visit_id)["animal_id"] != policy["animal_id"]:
+        raise ValidationError("visit is for a different animal than the policy")
+    invoices = [get_invoice(store, invoice_id) for invoice_id in invoice_ids]
+    for invoice in invoices:
+        if invoice["owner_id"] != policy["owner_id"]:
             raise ValidationError(
-                f"incident {incident} is outside the policy period"
-                f" {policy['starts_on']} to {policy['ends_on']}"
+                f"invoice {invoice['id']} belongs to a different owner than the policy"
             )
-        if visit_id is not None and get_visit(store, visit_id)["animal_id"] != policy["animal_id"]:
-            raise ValidationError("visit is for a different animal than the policy")
-        invoices = [get_invoice(store, invoice_id) for invoice_id in invoice_ids]
-        for invoice in invoices:
-            if invoice["owner_id"] != policy["owner_id"]:
-                raise ValidationError(
-                    f"invoice {invoice['id']} belongs to a different owner than the policy"
-                )
-            if invoice["status"] not in ("issued", "partially_paid", "paid"):
-                raise InvalidStateError(
-                    f"invoice {invoice['id']} is {invoice['status']};"
-                    " claims need an issued invoice"
-                )
-        lines = store.connection.execute(
-            "SELECT id, invoice_id, description, quantity * unit_cents AS amount_cents"
-            " FROM invoice_lines"
-            " WHERE invoice_id IN (SELECT value FROM json_each(?)) ORDER BY invoice_id, id",
-            (json.dumps(list(invoice_ids)),),
-        ).fetchall()
-        if not lines:
-            raise ValidationError("the given invoices have no lines to claim")
-        exclusions = store.connection.execute(
-            "SELECT kind, pattern FROM policy_exclusions WHERE policy_id = ?", (policy_id,)
-        ).fetchall()
-        codes = {str(row["pattern"]) for row in exclusions if row["kind"] == "diagnosis_code"}
-        texts = [str(row["pattern"]).lower() for row in exclusions if row["kind"] == "text"]
-        diagnosis_excluded = clean_code is not None and clean_code in codes
-        assessed: list[tuple[Any, str | None]] = []
-        for line in lines:
-            reason = None
-            if diagnosis_excluded:
-                reason = f"diagnosis {clean_code} is excluded"
-            else:
-                matched = next(
-                    (text for text in texts if text in str(line["description"]).lower()), None
-                )
-                if matched is not None:
-                    reason = f"matches excluded text {matched!r}"
-            assessed.append((line, reason))
-        claimed = sum(int(line["amount_cents"]) for line, _ in assessed)
-        excluded = sum(int(line["amount_cents"]) for line, reason in assessed if reason)
-        figures = recompute_eligibility(
+        if invoice["status"] not in ("issued", "partially_paid", "paid"):
+            raise InvalidStateError(
+                f"invoice {invoice['id']} is {invoice['status']};" " claims need an issued invoice"
+            )
+    lines = store.connection.execute(
+        "SELECT id, invoice_id, description, quantity * unit_cents AS amount_cents"
+        " FROM invoice_lines"
+        " WHERE invoice_id IN (SELECT value FROM json_each(?)) ORDER BY invoice_id, id",
+        (json.dumps(list(invoice_ids)),),
+    ).fetchall()
+    if not lines:
+        raise ValidationError("the given invoices have no lines to claim")
+    exclusions = store.connection.execute(
+        "SELECT kind, pattern FROM policy_exclusions WHERE policy_id = ?", (policy_id,)
+    ).fetchall()
+    codes = {str(row["pattern"]) for row in exclusions if row["kind"] == "diagnosis_code"}
+    texts = [str(row["pattern"]).lower() for row in exclusions if row["kind"] == "text"]
+    diagnosis_excluded = clean_code is not None and clean_code in codes
+    assessed: list[tuple[Any, str | None]] = []
+    for line in lines:
+        reason = None
+        if diagnosis_excluded:
+            reason = f"diagnosis {clean_code} is excluded"
+        else:
+            matched = next(
+                (text for text in texts if text in str(line["description"]).lower()), None
+            )
+            if matched is not None:
+                reason = f"matches excluded text {matched!r}"
+        assessed.append((line, reason))
+    claimed = sum(int(line["amount_cents"]) for line, _ in assessed)
+    excluded = sum(int(line["amount_cents"]) for line, reason in assessed if reason)
+    figures = recompute_eligibility(
+        store,
+        policy,
+        claim_id=None,
+        incident_on=incident.isoformat(),
+        claimable_cents=claimed - excluded,
+    )
+    claim_id = insert_or_conflict(
+        store,
+        "INSERT INTO claims (policy_id, visit_id, incident_on, diagnosis_code,"
+        " description, requires_lab, claimed_cents, excluded_cents,"
+        " deductible_applied_cents, excess_applied_cents, eligible_cents,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            policy_id,
+            visit_id,
+            incident.isoformat(),
+            clean_code,
+            clean_description,
+            1 if requires_lab else 0,
+            claimed,
+            excluded,
+            figures["deductible_applied_cents"],
+            figures["excess_applied_cents"],
+            figures["eligible_cents"],
+            actor,
+            now_iso(),
+        ),
+        conflict="claim conflicts with an existing record",
+    )
+    shares = split_cents(
+        figures["eligible_cents"],
+        [0 if reason else int(line["amount_cents"]) for line, reason in assessed],
+    )
+    for (line, reason), share in zip(assessed, shares, strict=True):
+        insert_or_conflict(
             store,
-            policy,
-            claim_id=None,
-            incident_on=incident.isoformat(),
-            claimable_cents=claimed - excluded,
-        )
-        claim_id = insert_or_conflict(
-            store,
-            "INSERT INTO claims (policy_id, visit_id, incident_on, diagnosis_code,"
-            " description, requires_lab, claimed_cents, excluded_cents,"
-            " deductible_applied_cents, excess_applied_cents, eligible_cents,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO claim_lines (claim_id, invoice_id, invoice_line_id,"
+            " description, amount_cents, excluded, exclusion_reason,"
+            " eligible_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                policy_id,
-                visit_id,
-                incident.isoformat(),
-                clean_code,
-                clean_description,
-                1 if requires_lab else 0,
-                claimed,
-                excluded,
-                figures["deductible_applied_cents"],
-                figures["excess_applied_cents"],
-                figures["eligible_cents"],
-                actor,
+                claim_id,
+                line["invoice_id"],
+                line["id"],
+                line["description"],
+                line["amount_cents"],
+                1 if reason else 0,
+                reason,
+                share,
                 now_iso(),
             ),
-            conflict="claim conflicts with an existing record",
+            conflict=f"invoice line {line['id']} is already on a claim",
         )
-        shares = split_cents(
-            figures["eligible_cents"],
-            [0 if reason else int(line["amount_cents"]) for line, reason in assessed],
-        )
-        for (line, reason), share in zip(assessed, shares, strict=True):
-            insert_or_conflict(
-                store,
-                "INSERT INTO claim_lines (claim_id, invoice_id, invoice_line_id,"
-                " description, amount_cents, excluded, exclusion_reason,"
-                " eligible_cents, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    claim_id,
-                    line["invoice_id"],
-                    line["id"],
-                    line["description"],
-                    line["amount_cents"],
-                    1 if reason else 0,
-                    reason,
-                    share,
-                    now_iso(),
-                ),
-                conflict=f"invoice line {line['id']} is already on a claim",
-            )
-        audit_now(store, actor, "create", "claim", claim_id, clean_description)
+    audit_now(store, actor, "create", "claim", claim_id, clean_description)
     return claim_detail(store, claim_id)
 
 

@@ -34,7 +34,7 @@ from vetora.common import (
     audit_now,
     fetch_limited,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -76,6 +76,7 @@ NEONATE_SELECT = (
 )
 
 
+@mutating
 def record_litter(
     store: Store,
     *,
@@ -89,72 +90,70 @@ def record_litter(
     mating_id: int | None = None,
     complications: str | None = None,
 ) -> Litter:
-    with mutation(store, actor) as actor:
-        born = parse_past_date(born_on, field="born on")
-        require_bounded_int(total_born, field="total born", minimum=1, maximum=MAX_LITTER_SIZE)
-        require_bounded_int(born_alive, field="born alive", minimum=0, maximum=MAX_LITTER_SIZE)
-        require_bounded_int(stillborn, field="stillborn", minimum=0, maximum=MAX_LITTER_SIZE)
-        if born_alive + stillborn != total_born:
-            raise ValidationError(
-                f"born alive {born_alive} plus stillborn {stillborn} does not"
-                f" equal total born {total_born}"
-            )
-        clean_complications = optional_text(complications, field="complications", max_length=1000)
-        mother = get_animal(store, mother_id)
-        if mother["sex"] != "female":
-            raise ValidationError(
-                f"mother {mother_id} is {mother['sex']}, not female; "
-                "only a female whelps a litter"
-            )
-        require_parent_age(dict(mother), born, role="mother", maximum=MAX_MOTHER_AGE_DAYS)
-        require_active_staff(store, attended_by)
-        if mating_id is not None:
-            mating = get_mating(store, mating_id)
-            if mating["female_id"] != mother_id:
-                raise ValidationError(
-                    f"mating {mating_id} is for female {mating['female_id']},"
-                    f" not mother {mother_id}"
-                )
-            mated = parse_date(mating["mated_on"], field="mated on")
-            gestation = gestation_days(mother["species"])
-            earliest = mated + timedelta(days=gestation - GESTATION_TOLERANCE_DAYS)
-            latest = mated + timedelta(days=gestation + GESTATION_TOLERANCE_DAYS)
-            if not earliest <= born <= latest:
-                raise ValidationError(
-                    f"born on {born.isoformat()} is outside the"
-                    f" {earliest.isoformat()} to {latest.isoformat()} window"
-                    f" a {mother['species']} gestation from the"
-                    f" {mating['mated_on']} mating implies"
-                )
-            clash = store.connection.execute(
-                "SELECT id FROM litters WHERE mating_id = ? ORDER BY id LIMIT 1",
-                (mating_id,),
-            ).fetchone()
-            if clash is not None:
-                raise ConflictError(
-                    f"mating {mating_id} already produced litter {clash['id']};"
-                    " one mating, one litter"
-                )
-        litter_id = insert_or_conflict(
-            store,
-            "INSERT INTO litters (mother_id, mating_id, born_on, total_born,"
-            " born_alive, stillborn, complications, attended_by, created_by,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                mother_id,
-                mating_id,
-                born.isoformat(),
-                total_born,
-                born_alive,
-                stillborn,
-                clean_complications,
-                attended_by,
-                actor,
-                now_iso(),
-            ),
-            conflict="litter counts do not add up",
+    born = parse_past_date(born_on, field="born on")
+    require_bounded_int(total_born, field="total born", minimum=1, maximum=MAX_LITTER_SIZE)
+    require_bounded_int(born_alive, field="born alive", minimum=0, maximum=MAX_LITTER_SIZE)
+    require_bounded_int(stillborn, field="stillborn", minimum=0, maximum=MAX_LITTER_SIZE)
+    if born_alive + stillborn != total_born:
+        raise ValidationError(
+            f"born alive {born_alive} plus stillborn {stillborn} does not"
+            f" equal total born {total_born}"
         )
-        audit_now(store, actor, "record", "litter", litter_id, f"{total_born} born")
+    clean_complications = optional_text(complications, field="complications", max_length=1000)
+    mother = get_animal(store, mother_id)
+    if mother["sex"] != "female":
+        raise ValidationError(
+            f"mother {mother_id} is {mother['sex']}, not female; " "only a female whelps a litter"
+        )
+    require_parent_age(dict(mother), born, role="mother", maximum=MAX_MOTHER_AGE_DAYS)
+    require_active_staff(store, attended_by)
+    if mating_id is not None:
+        mating = get_mating(store, mating_id)
+        if mating["female_id"] != mother_id:
+            raise ValidationError(
+                f"mating {mating_id} is for female {mating['female_id']},"
+                f" not mother {mother_id}"
+            )
+        mated = parse_date(mating["mated_on"], field="mated on")
+        gestation = gestation_days(mother["species"])
+        earliest = mated + timedelta(days=gestation - GESTATION_TOLERANCE_DAYS)
+        latest = mated + timedelta(days=gestation + GESTATION_TOLERANCE_DAYS)
+        if not earliest <= born <= latest:
+            raise ValidationError(
+                f"born on {born.isoformat()} is outside the"
+                f" {earliest.isoformat()} to {latest.isoformat()} window"
+                f" a {mother['species']} gestation from the"
+                f" {mating['mated_on']} mating implies"
+            )
+        clash = store.connection.execute(
+            "SELECT id FROM litters WHERE mating_id = ? ORDER BY id LIMIT 1",
+            (mating_id,),
+        ).fetchone()
+        if clash is not None:
+            raise ConflictError(
+                f"mating {mating_id} already produced litter {clash['id']};"
+                " one mating, one litter"
+            )
+    litter_id = insert_or_conflict(
+        store,
+        "INSERT INTO litters (mother_id, mating_id, born_on, total_born,"
+        " born_alive, stillborn, complications, attended_by, created_by,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            mother_id,
+            mating_id,
+            born.isoformat(),
+            total_born,
+            born_alive,
+            stillborn,
+            clean_complications,
+            attended_by,
+            actor,
+            now_iso(),
+        ),
+        conflict="litter counts do not add up",
+    )
+    audit_now(store, actor, "record", "litter", litter_id, f"{total_born} born")
     return get_litter(store, litter_id)
 
 
@@ -173,6 +172,7 @@ def list_litters(store: Store, *, mother_id: int | None = None, limit: int = 200
     )
 
 
+@mutating
 def add_neonate(
     store: Store,
     *,
@@ -184,61 +184,60 @@ def add_neonate(
     birth_weight_grams: int | None = None,
     notes: str | None = None,
 ) -> Neonate:
-    with mutation(store, actor) as actor:
-        require_choice(sex, NEONATE_SEXES, field="sex")
-        require_choice(status, NEONATE_STATUSES, field="neonate status")
-        if birth_weight_grams is not None:
-            require_bounded_int(
-                birth_weight_grams,
-                field="birth weight grams",
-                minimum=1,
-                maximum=MAX_BIRTH_WEIGHT_GRAMS,
-            )
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        litter = get_litter(store, litter_id)
-        if animal_id is not None:
-            _require_neonate_animal(store, litter, animal_id, sex)
-        counts = store.connection.execute(
-            "SELECT COUNT(*) AS recorded,"
-            " SUM(status = 'stillborn') AS stillborn_recorded"
-            " FROM neonates WHERE litter_id = ?",
-            (litter_id,),
-        ).fetchone()
-        recorded = int(counts["recorded"])
-        if recorded >= litter["total_born"]:
-            raise ConflictError(
-                f"litter {litter_id} already has {recorded} neonates recorded"
-                f" of {litter['total_born']} born; no more can be added"
-            )
-        if status == "stillborn" and int(counts["stillborn_recorded"] or 0) >= litter["stillborn"]:
-            raise ConflictError(
-                f"litter {litter_id} had {litter['stillborn']} stillborn and"
-                " that many are already recorded"
-            )
-        living_recorded = recorded - int(counts["stillborn_recorded"] or 0)
-        if status in LIVING_STATUSES and living_recorded >= litter["born_alive"]:
-            raise ConflictError(
-                f"litter {litter_id} had {litter['born_alive']} born alive and"
-                " that many living neonates are already recorded"
-            )
-        neonate_id = insert_or_conflict(
-            store,
-            "INSERT INTO neonates (litter_id, animal_id, sex,"
-            " birth_weight_grams, status, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                litter_id,
-                animal_id,
-                sex,
-                birth_weight_grams,
-                status,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"animal {animal_id} is already recorded as a neonate",
+    require_choice(sex, NEONATE_SEXES, field="sex")
+    require_choice(status, NEONATE_STATUSES, field="neonate status")
+    if birth_weight_grams is not None:
+        require_bounded_int(
+            birth_weight_grams,
+            field="birth weight grams",
+            minimum=1,
+            maximum=MAX_BIRTH_WEIGHT_GRAMS,
         )
-        audit_now(store, actor, "record", "neonate", neonate_id, status)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    litter = get_litter(store, litter_id)
+    if animal_id is not None:
+        _require_neonate_animal(store, litter, animal_id, sex)
+    counts = store.connection.execute(
+        "SELECT COUNT(*) AS recorded,"
+        " SUM(status = 'stillborn') AS stillborn_recorded"
+        " FROM neonates WHERE litter_id = ?",
+        (litter_id,),
+    ).fetchone()
+    recorded = int(counts["recorded"])
+    if recorded >= litter["total_born"]:
+        raise ConflictError(
+            f"litter {litter_id} already has {recorded} neonates recorded"
+            f" of {litter['total_born']} born; no more can be added"
+        )
+    if status == "stillborn" and int(counts["stillborn_recorded"] or 0) >= litter["stillborn"]:
+        raise ConflictError(
+            f"litter {litter_id} had {litter['stillborn']} stillborn and"
+            " that many are already recorded"
+        )
+    living_recorded = recorded - int(counts["stillborn_recorded"] or 0)
+    if status in LIVING_STATUSES and living_recorded >= litter["born_alive"]:
+        raise ConflictError(
+            f"litter {litter_id} had {litter['born_alive']} born alive and"
+            " that many living neonates are already recorded"
+        )
+    neonate_id = insert_or_conflict(
+        store,
+        "INSERT INTO neonates (litter_id, animal_id, sex,"
+        " birth_weight_grams, status, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            litter_id,
+            animal_id,
+            sex,
+            birth_weight_grams,
+            status,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"animal {animal_id} is already recorded as a neonate",
+    )
+    audit_now(store, actor, "record", "neonate", neonate_id, status)
     return get_neonate(store, neonate_id)
 
 

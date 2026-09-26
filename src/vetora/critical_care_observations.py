@@ -11,7 +11,7 @@ deceased, refuses new observations until it is closed.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.critical_care import get_chart
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
@@ -38,6 +38,7 @@ OBSERVATION_SELECT = (
 )
 
 
+@mutating
 def record_observation(
     store: Store,
     *,
@@ -55,61 +56,60 @@ def record_observation(
     mentation: str | None = None,
     notes: str | None = None,
 ) -> MonitoringObservation:
-    with mutation(store, actor) as actor:
-        require_choice(mentation, MENTATIONS, field="mentation")
-        require_vitals(
-            heart_rate=heart_rate,
-            respiratory_rate=respiratory_rate,
-            spo2_percent=spo2_percent,
-            systolic_bp=systolic_bp,
-            diastolic_bp=diastolic_bp,
-            pain_score=pain_score,
+    require_choice(mentation, MENTATIONS, field="mentation")
+    require_vitals(
+        heart_rate=heart_rate,
+        respiratory_rate=respiratory_rate,
+        spo2_percent=spo2_percent,
+        systolic_bp=systolic_bp,
+        diastolic_bp=diastolic_bp,
+        pain_score=pain_score,
+    )
+    require_blood_pressure(systolic_bp, diastolic_bp, pair=True)
+    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+    # The charted values in column order: the at-least-one check and
+    # the insert below read the same tuple.
+    clinical = (
+        heart_rate,
+        respiratory_rate,
+        tenths,
+        spo2_percent,
+        systolic_bp,
+        diastolic_bp,
+        pain_score,
+        mentation,
+    )
+    if all(value is None for value in clinical):
+        raise ValidationError("record at least one observation")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = past_instant_or_now(observed_at, field="observed at")
+    chart = get_chart(store, chart_id)
+    if chart["status"] != "active":
+        raise InvalidStateError(
+            f"monitoring chart {chart_id} is closed; observations"
+            " are recorded only while a chart is active"
         )
-        require_blood_pressure(systolic_bp, diastolic_bp, pair=True)
-        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-        # The charted values in column order: the at-least-one check and
-        # the insert below read the same tuple.
-        clinical = (
-            heart_rate,
-            respiratory_rate,
-            tenths,
-            spo2_percent,
-            systolic_bp,
-            diastolic_bp,
-            pain_score,
-            mentation,
-        )
-        if all(value is None for value in clinical):
-            raise ValidationError("record at least one observation")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = past_instant_or_now(observed_at, field="observed at")
-        chart = get_chart(store, chart_id)
-        if chart["status"] != "active":
+    if stamp < chart["started_at"]:
+        raise ValidationError("observed at must not be before the chart started")
+    require_living_animal(store, chart["animal_id"], what="monitoring observation")
+    if chart["admission_id"] is not None:
+        admission = admission_ward_row(store, chart["admission_id"])
+        if admission["status"] not in ("admitted", "stable", "critical"):
             raise InvalidStateError(
-                f"monitoring chart {chart_id} is closed; observations"
-                " are recorded only while a chart is active"
+                f"admission {chart['admission_id']} is {admission['status']};"
+                " close the monitoring chart instead of charting on it"
             )
-        if stamp < chart["started_at"]:
-            raise ValidationError("observed at must not be before the chart started")
-        require_living_animal(store, chart["animal_id"], what="monitoring observation")
-        if chart["admission_id"] is not None:
-            admission = admission_ward_row(store, chart["admission_id"])
-            if admission["status"] not in ("admitted", "stable", "critical"):
-                raise InvalidStateError(
-                    f"admission {chart['admission_id']} is {admission['status']};"
-                    " close the monitoring chart instead of charting on it"
-                )
-        require_active_staff(store, observer_id)
-        observation_id = insert_row(
-            store,
-            "INSERT INTO monitoring_observations (chart_id, observed_at,"
-            " observer_id, heart_rate, respiratory_rate, temperature_tenths,"
-            " spo2_percent, systolic_bp, diastolic_bp, pain_score, mentation,"
-            " notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (chart_id, stamp, observer_id, *clinical, clean_notes, actor, now_iso()),
-        )
-        audit_now(store, actor, "observe", "monitoring_chart", chart_id, stamp)
+    require_active_staff(store, observer_id)
+    observation_id = insert_row(
+        store,
+        "INSERT INTO monitoring_observations (chart_id, observed_at,"
+        " observer_id, heart_rate, respiratory_rate, temperature_tenths,"
+        " spo2_percent, systolic_bp, diastolic_bp, pain_score, mentation,"
+        " notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (chart_id, stamp, observer_id, *clinical, clean_notes, actor, now_iso()),
+    )
+    audit_now(store, actor, "observe", "monitoring_chart", chart_id, stamp)
     return get_observation(store, observation_id)
 
 

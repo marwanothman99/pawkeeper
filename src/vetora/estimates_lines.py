@@ -12,7 +12,7 @@ estimate means revising it (``vetora.estimates_lifecycle``).
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_results, insert_audited, mutation, now_iso
+from vetora.common import audit_now, fetch_results, insert_audited, mutating, now_iso
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.estimates import _terms, get_estimate
 from vetora.inventory import get_medicine
@@ -84,6 +84,7 @@ def require_draft(store: Store, estimate_id: int) -> Estimate:
     return estimate
 
 
+@mutating
 def add_estimate_line(
     store: Store,
     *,
@@ -95,45 +96,44 @@ def add_estimate_line(
     quantity: int = 1,
     unit_price: str | None = None,
 ) -> EstimateLine:
-    with mutation(store, actor) as actor:
-        count = require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
-        if price_code is not None and medicine_sku is not None:
-            raise ValidationError("give a price code or a medicine sku, not both")
-        require_draft(store, estimate_id)
-        medicine_id = None
-        if medicine_sku is not None:
-            medicine = get_medicine(store, medicine_sku)
-            medicine_id = medicine["id"]
-            description = description or medicine["name"]
-        clean_code, clean_description, cents = resolve_charge_line(
-            store, description=description, price_code=price_code, unit_price=unit_price
-        )
-        line_id = insert_audited(
-            store,
-            "INSERT INTO estimate_lines (estimate_id, price_code, medicine_id,"
-            " description, quantity, unit_cents, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (estimate_id, clean_code, medicine_id, clean_description, count, cents, now_iso()),
-            actor=actor,
-            action="add_line",
-            entity="estimate",
-            detail=clean_description,
-        )
+    count = require_bounded_int(quantity, field="quantity", minimum=1, maximum=100000)
+    if price_code is not None and medicine_sku is not None:
+        raise ValidationError("give a price code or a medicine sku, not both")
+    require_draft(store, estimate_id)
+    medicine_id = None
+    if medicine_sku is not None:
+        medicine = get_medicine(store, medicine_sku)
+        medicine_id = medicine["id"]
+        description = description or medicine["name"]
+    clean_code, clean_description, cents = resolve_charge_line(
+        store, description=description, price_code=price_code, unit_price=unit_price
+    )
+    line_id = insert_audited(
+        store,
+        "INSERT INTO estimate_lines (estimate_id, price_code, medicine_id,"
+        " description, quantity, unit_cents, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (estimate_id, clean_code, medicine_id, clean_description, count, cents, now_iso()),
+        actor=actor,
+        action="add_line",
+        entity="estimate",
+        detail=clean_description,
+    )
     return next(line for line in estimate_lines(store, estimate_id) if line["id"] == line_id)
 
 
+@mutating
 def remove_estimate_line(
     store: Store, *, actor: str, estimate_id: int, line_id: int
 ) -> EstimateDetail:
-    with mutation(store, actor) as actor:
-        require_positive_id(line_id, field="line id")
-        require_draft(store, estimate_id)
-        cursor = store.connection.execute(
-            "DELETE FROM estimate_lines WHERE id = ? AND estimate_id = ?", (line_id, estimate_id)
-        )
-        if cursor.rowcount == 0:
-            raise NotFoundError(f"estimate {estimate_id} has no line {line_id}")
-        audit_now(store, actor, "remove_line", "estimate", estimate_id, f"line {line_id}")
+    require_positive_id(line_id, field="line id")
+    require_draft(store, estimate_id)
+    cursor = store.connection.execute(
+        "DELETE FROM estimate_lines WHERE id = ? AND estimate_id = ?", (line_id, estimate_id)
+    )
+    if cursor.rowcount == 0:
+        raise NotFoundError(f"estimate {estimate_id} has no line {line_id}")
+    audit_now(store, actor, "remove_line", "estimate", estimate_id, f"line {line_id}")
     return estimate_detail(store, estimate_id)
 
 

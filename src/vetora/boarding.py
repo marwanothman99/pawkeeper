@@ -25,7 +25,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -72,6 +72,7 @@ _STAY_SELECT = (
 )
 
 
+@mutating
 def create_kennel(
     store: Store,
     *,
@@ -82,20 +83,19 @@ def create_kennel(
     isolation: bool = False,
     branch: str | int | None = None,
 ) -> Kennel:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="kennel name", max_length=80)
-        require_capacity_weight(capacity, max_weight_grams)
-        if isolation and capacity != 1:
-            raise ValidationError("an isolation kennel must have capacity 1")
-        site = resolve_branch(store, branch, require_active=True)
-        kennel_id = insert_or_conflict(
-            store,
-            "INSERT INTO kennels (branch_id, name, capacity, max_weight_grams,"
-            " isolation, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (site["id"], clean_name, capacity, max_weight_grams, 1 if isolation else 0, now_iso()),
-            conflict=f"branch {site['code']} already has a kennel named {clean_name}",
-        )
-        audit_now(store, actor, "create", "kennel", kennel_id, clean_name)
+    clean_name = require_text(name, field="kennel name", max_length=80)
+    require_capacity_weight(capacity, max_weight_grams)
+    if isolation and capacity != 1:
+        raise ValidationError("an isolation kennel must have capacity 1")
+    site = resolve_branch(store, branch, require_active=True)
+    kennel_id = insert_or_conflict(
+        store,
+        "INSERT INTO kennels (branch_id, name, capacity, max_weight_grams,"
+        " isolation, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (site["id"], clean_name, capacity, max_weight_grams, 1 if isolation else 0, now_iso()),
+        conflict=f"branch {site['code']} already has a kennel named {clean_name}",
+    )
+    audit_now(store, actor, "create", "kennel", kennel_id, clean_name)
     return get_kennel(store, kennel_id)
 
 
@@ -112,6 +112,7 @@ def list_kennels(store: Store, *, branch: str | int | None = None) -> list[Kenne
     )
 
 
+@mutating
 def reserve_stay(
     store: Store,
     *,
@@ -123,75 +124,72 @@ def reserve_stay(
     feeding_notes: str | None = None,
     medication_notes: str | None = None,
 ) -> BoardingStay:
-    with mutation(store, actor) as actor:
-        start = parse_instant(starts_at, field="starts at")
-        end = parse_instant(ends_at, field="ends at")
-        if end <= start:
-            raise ValidationError("ends at must be after starts at")
-        if (end - start).days > MAX_STAY_DAYS:
-            raise ValidationError(f"a stay must be at most {MAX_STAY_DAYS} days")
-        clean_feeding = optional_text(feeding_notes, field="feeding notes", max_length=1000)
-        clean_medication = optional_text(
-            medication_notes, field="medication notes", max_length=1000
-        )
-        animal = get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="boarding stay")
-        refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
-        kennel = get_kennel(store, kennel_id)
-        resolve_branch(store, kennel["branch_id"], require_active=True)
-        refuse_overweight(
-            animal_id=animal_id,
-            weight_grams=animal["weight_grams"],
-            limit=kennel["max_weight_grams"],
-            kind="kennel",
-            name=kennel["name"],
-        )
-        overlapping = store.connection.execute(
-            "SELECT b.id, b.animal_id, b.kennel_id, a.species, b.starts_at, b.ends_at"
-            " FROM boarding_stays b JOIN animals a ON a.id = b.animal_id"
-            " WHERE b.status IN (SELECT value FROM json_each(?))"
-            " AND b.starts_at < ? AND b.ends_at > ?"
-            " AND (b.animal_id = ? OR b.kennel_id = ?) ORDER BY b.starts_at, b.id",
-            (
-                json.dumps(list(BLOCKING_STATUSES)),
-                format_instant(end),
-                format_instant(start),
-                animal_id,
-                kennel_id,
-            ),
-        ).fetchall()
-        same_kennel = [row for row in overlapping if row["kennel_id"] == kennel_id]
-        for row in overlapping:
-            if row["animal_id"] == animal_id:
-                raise ConflictError(
-                    f"animal is already boarding in stay {row['id']}"
-                    f" from {row['starts_at']} to {row['ends_at']}"
-                )
-        for row in same_kennel:
-            if row["species"] != animal["species"]:
-                raise ConflictError(
-                    f"kennel {kennel['name']} already holds a {row['species']}"
-                    " in that window; species are not mixed"
-                )
-        if len(same_kennel) >= kennel["capacity"]:
+    start = parse_instant(starts_at, field="starts at")
+    end = parse_instant(ends_at, field="ends at")
+    if end <= start:
+        raise ValidationError("ends at must be after starts at")
+    if (end - start).days > MAX_STAY_DAYS:
+        raise ValidationError(f"a stay must be at most {MAX_STAY_DAYS} days")
+    clean_feeding = optional_text(feeding_notes, field="feeding notes", max_length=1000)
+    clean_medication = optional_text(medication_notes, field="medication notes", max_length=1000)
+    animal = get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="boarding stay")
+    refuse_open_severe_incident(store, animal_id=animal_id, booking="boarding")
+    kennel = get_kennel(store, kennel_id)
+    resolve_branch(store, kennel["branch_id"], require_active=True)
+    refuse_overweight(
+        animal_id=animal_id,
+        weight_grams=animal["weight_grams"],
+        limit=kennel["max_weight_grams"],
+        kind="kennel",
+        name=kennel["name"],
+    )
+    overlapping = store.connection.execute(
+        "SELECT b.id, b.animal_id, b.kennel_id, a.species, b.starts_at, b.ends_at"
+        " FROM boarding_stays b JOIN animals a ON a.id = b.animal_id"
+        " WHERE b.status IN (SELECT value FROM json_each(?))"
+        " AND b.starts_at < ? AND b.ends_at > ?"
+        " AND (b.animal_id = ? OR b.kennel_id = ?) ORDER BY b.starts_at, b.id",
+        (
+            json.dumps(list(BLOCKING_STATUSES)),
+            format_instant(end),
+            format_instant(start),
+            animal_id,
+            kennel_id,
+        ),
+    ).fetchall()
+    same_kennel = [row for row in overlapping if row["kennel_id"] == kennel_id]
+    for row in overlapping:
+        if row["animal_id"] == animal_id:
             raise ConflictError(
-                f"kennel {kennel['name']} is full (capacity {kennel['capacity']})" " in that window"
+                f"animal is already boarding in stay {row['id']}"
+                f" from {row['starts_at']} to {row['ends_at']}"
             )
-        stay_id = insert_row(
-            store,
-            "INSERT INTO boarding_stays (animal_id, kennel_id, starts_at, ends_at,"
-            " feeding_notes, medication_notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                kennel_id,
-                format_instant(start),
-                format_instant(end),
-                clean_feeding,
-                clean_medication,
-                now_iso(),
-            ),
+    for row in same_kennel:
+        if row["species"] != animal["species"]:
+            raise ConflictError(
+                f"kennel {kennel['name']} already holds a {row['species']}"
+                " in that window; species are not mixed"
+            )
+    if len(same_kennel) >= kennel["capacity"]:
+        raise ConflictError(
+            f"kennel {kennel['name']} is full (capacity {kennel['capacity']})" " in that window"
         )
-        audit_now(store, actor, "reserve", "boarding_stay", stay_id, kennel["name"])
+    stay_id = insert_row(
+        store,
+        "INSERT INTO boarding_stays (animal_id, kennel_id, starts_at, ends_at,"
+        " feeding_notes, medication_notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            kennel_id,
+            format_instant(start),
+            format_instant(end),
+            clean_feeding,
+            clean_medication,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "reserve", "boarding_stay", stay_id, kennel["name"])
     return get_stay(store, stay_id)
 
 
@@ -232,26 +230,26 @@ def list_stays(
     )
 
 
+@mutating
 def change_stay_status(
     store: Store, *, actor: str, stay_id: int, new_status: str, at: str | None = None
 ) -> BoardingStay:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, STAY_STATUSES, field="status")
-        stamp = instant_or_now(at, field="at")
-        stay = get_stay(store, stay_id)
-        require_transition(TRANSITIONS, f"stay {stay_id}", stay["status"], new_status)
-        if new_status == "checked_out" and stay["checked_in_at"] and stamp < stay["checked_in_at"]:
-            raise ValidationError("check-out must not be before check-in")
-        column = _STAMP_COLUMNS.get(new_status)
-        if column is not None:
-            # Column names come from the closed map above, never input.
-            store.connection.execute(
-                f"UPDATE boarding_stays SET status = ?, {column} = ? WHERE id = ?",  # noqa: S608
-                (new_status, stamp, stay_id),
-            )
-        else:
-            store.connection.execute(
-                "UPDATE boarding_stays SET status = ? WHERE id = ?", (new_status, stay_id)
-            )
-        audit_status(store, actor, "boarding_stay", stay_id, stay["status"], new_status)
+    require_choice(new_status, STAY_STATUSES, field="status")
+    stamp = instant_or_now(at, field="at")
+    stay = get_stay(store, stay_id)
+    require_transition(TRANSITIONS, f"stay {stay_id}", stay["status"], new_status)
+    if new_status == "checked_out" and stay["checked_in_at"] and stamp < stay["checked_in_at"]:
+        raise ValidationError("check-out must not be before check-in")
+    column = _STAMP_COLUMNS.get(new_status)
+    if column is not None:
+        # Column names come from the closed map above, never input.
+        store.connection.execute(
+            f"UPDATE boarding_stays SET status = ?, {column} = ? WHERE id = ?",  # noqa: S608
+            (new_status, stamp, stay_id),
+        )
+    else:
+        store.connection.execute(
+            "UPDATE boarding_stays SET status = ? WHERE id = ?", (new_status, stay_id)
+        )
+    audit_status(store, actor, "boarding_stay", stay_id, stay["status"], new_status)
     return get_stay(store, stay_id)

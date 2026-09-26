@@ -24,7 +24,7 @@ from vetora.branches import branch_filter_id, resolve_branch
 from vetora.common import (
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -99,6 +99,7 @@ def require_client_animal(store: Store, owner_id: int, animal_id: int | None) ->
             )
 
 
+@mutating
 def create_complaint(
     store: Store,
     *,
@@ -114,42 +115,41 @@ def create_complaint(
     assigned_to: int | None = None,
 ) -> Complaint:
     """Log a complaint; the SLA due instants derive from receipt."""
-    with mutation(store, actor) as actor:
-        require_choice(channel, CHANNELS, field="channel")
-        require_choice(category, CATEGORIES, field="category")
-        require_choice(severity, SEVERITIES, field="severity")
-        clean_description = require_text(description, field="description", max_length=2000)
-        require_client_animal(store, owner_id, animal_id)
-        site = resolve_branch(store, branch)
-        if assigned_to is not None:
-            require_active_staff(store, assigned_to)
-        received = past_instant_or_now(received_at, field="received at")
-        moment = parse_instant(received, field="received at")
-        complaint_id = insert_created(
-            store,
-            "INSERT INTO complaints (owner_id, animal_id, branch_id, received_at,"
-            " channel, category, severity, description, status, assigned_to,"
-            " acknowledgement_due_at, response_due_at, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?, ?, ?, ?)",
-            (
-                owner_id,
-                animal_id,
-                site["id"],
-                received,
-                channel,
-                category,
-                severity,
-                clean_description,
-                assigned_to,
-                format_instant(moment + timedelta(days=ACKNOWLEDGEMENT_SLA_DAYS)),
-                format_instant(moment + timedelta(days=RESPONSE_SLA_DAYS)),
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="complaint",
-            detail=f"{category}/{severity} via {channel}",
-        )
+    require_choice(channel, CHANNELS, field="channel")
+    require_choice(category, CATEGORIES, field="category")
+    require_choice(severity, SEVERITIES, field="severity")
+    clean_description = require_text(description, field="description", max_length=2000)
+    require_client_animal(store, owner_id, animal_id)
+    site = resolve_branch(store, branch)
+    if assigned_to is not None:
+        require_active_staff(store, assigned_to)
+    received = past_instant_or_now(received_at, field="received at")
+    moment = parse_instant(received, field="received at")
+    complaint_id = insert_created(
+        store,
+        "INSERT INTO complaints (owner_id, animal_id, branch_id, received_at,"
+        " channel, category, severity, description, status, assigned_to,"
+        " acknowledgement_due_at, response_due_at, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'received', ?, ?, ?, ?, ?)",
+        (
+            owner_id,
+            animal_id,
+            site["id"],
+            received,
+            channel,
+            category,
+            severity,
+            clean_description,
+            assigned_to,
+            format_instant(moment + timedelta(days=ACKNOWLEDGEMENT_SLA_DAYS)),
+            format_instant(moment + timedelta(days=RESPONSE_SLA_DAYS)),
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="complaint",
+        detail=f"{category}/{severity} via {channel}",
+    )
     return get_complaint(store, complaint_id)
 
 

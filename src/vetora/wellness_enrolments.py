@@ -17,7 +17,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -55,6 +55,7 @@ ENROLMENT_SELECT = (
 )
 
 
+@mutating
 def enrol_animal(
     store: Store,
     *,
@@ -65,37 +66,36 @@ def enrol_animal(
     enrolled_on: str | None = None,
     next_due_on: str | None = None,
 ) -> WellnessEnrolment:
-    with mutation(store, actor) as actor:
-        enrolled = parse_past_or_today(enrolled_on, field="enrolled on")
-        due = parse_date(next_due_on, field="next due on") if next_due_on else enrolled
-        if due < enrolled:
-            raise ValidationError("next due on must not be before the enrolment")
-        animal = get_animal(store, animal_id)
-        protocol = get_protocol(store, protocol_id)
-        if not protocol["active"]:
-            raise InvalidStateError(f"protocol {protocol['code']} is inactive")
-        require_protocol_match(
-            protocol, species=animal["species"], birth_date=animal["birth_date"], on=enrolled
-        )
-        require_active_staff(store, enrolled_by)
-        enrolment_id = insert_or_conflict(
-            store,
-            "INSERT INTO wellness_enrolments (animal_id, protocol_id, enrolled_on,"
-            " next_due_on, status, enrolled_by, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
-            (
-                animal_id,
-                protocol_id,
-                enrolled.isoformat(),
-                due.isoformat(),
-                enrolled_by,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"animal {animal_id} already has an open enrolment"
-            f" on protocol {protocol['code']}",
-        )
-        audit_now(store, actor, "create", "wellness_enrolment", enrolment_id, protocol["code"])
+    enrolled = parse_past_or_today(enrolled_on, field="enrolled on")
+    due = parse_date(next_due_on, field="next due on") if next_due_on else enrolled
+    if due < enrolled:
+        raise ValidationError("next due on must not be before the enrolment")
+    animal = get_animal(store, animal_id)
+    protocol = get_protocol(store, protocol_id)
+    if not protocol["active"]:
+        raise InvalidStateError(f"protocol {protocol['code']} is inactive")
+    require_protocol_match(
+        protocol, species=animal["species"], birth_date=animal["birth_date"], on=enrolled
+    )
+    require_active_staff(store, enrolled_by)
+    enrolment_id = insert_or_conflict(
+        store,
+        "INSERT INTO wellness_enrolments (animal_id, protocol_id, enrolled_on,"
+        " next_due_on, status, enrolled_by, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, 'active', ?, ?, ?)",
+        (
+            animal_id,
+            protocol_id,
+            enrolled.isoformat(),
+            due.isoformat(),
+            enrolled_by,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"animal {animal_id} already has an open enrolment"
+        f" on protocol {protocol['code']}",
+    )
+    audit_now(store, actor, "create", "wellness_enrolment", enrolment_id, protocol["code"])
     return get_enrolment(store, enrolment_id)
 
 

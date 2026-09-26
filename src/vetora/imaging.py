@@ -16,7 +16,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -82,6 +82,7 @@ STUDY_SELECT = (
 )
 
 
+@mutating
 def request_study(
     store: Store,
     *,
@@ -102,63 +103,62 @@ def request_study(
     fee: str | None = None,
     notes: str | None = None,
 ) -> ImagingStudy:
-    with mutation(store, actor) as actor:
-        require_choice(modality, MODALITIES, field="modality")
-        require_choice(body_region, BODY_REGIONS, field="body region")
-        require_choice(priority, PRIORITIES, field="priority")
-        require_choice(sedation_type, SEDATION_TYPES, field="sedation type")
-        clean_indication = require_text(indication, field="indication", max_length=500)
-        clean_sedation = optional_text(sedation_notes, field="sedation notes", max_length=500)
-        if (sedation_type != "none") != (clean_sedation is not None):
-            raise ValidationError(
-                "sedation notes (the anaesthesia link) are required exactly when"
-                " the animal is sedated or anaesthetised"
-            )
-        clean_provider = optional_text(external_provider, field="external provider", max_length=200)
-        if external_referral != (clean_provider is not None):
-            raise ValidationError(
-                "an external provider is named exactly when the study is referred out"
-            )
-        fee_cents = parse_optional_fee_cents(fee, field="fee")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = instant_or_now(requested_at, field="requested at")
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="imaging study")
-        requester = require_active_staff(store, requested_by)
-        if visit_id is not None:
-            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
-        site = resolve_branch(
-            store, branch if branch is not None else requester["branch_id"], require_active=True
+    require_choice(modality, MODALITIES, field="modality")
+    require_choice(body_region, BODY_REGIONS, field="body region")
+    require_choice(priority, PRIORITIES, field="priority")
+    require_choice(sedation_type, SEDATION_TYPES, field="sedation type")
+    clean_indication = require_text(indication, field="indication", max_length=500)
+    clean_sedation = optional_text(sedation_notes, field="sedation notes", max_length=500)
+    if (sedation_type != "none") != (clean_sedation is not None):
+        raise ValidationError(
+            "sedation notes (the anaesthesia link) are required exactly when"
+            " the animal is sedated or anaesthetised"
         )
-        study_id = insert_or_conflict(
-            store,
-            "INSERT INTO imaging_studies (animal_id, branch_id, visit_id, modality,"
-            " body_region, indication, priority, status, requested_by, requested_at,"
-            " sedation_type, sedation_notes, external_referral, external_provider,"
-            " fee_cents, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                site["id"],
-                visit_id,
-                modality,
-                body_region,
-                clean_indication,
-                priority,
-                requested_by,
-                stamp,
-                sedation_type,
-                clean_sedation,
-                1 if external_referral else 0,
-                clean_provider,
-                fee_cents,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict="imaging study conflicts with an existing record",
+    clean_provider = optional_text(external_provider, field="external provider", max_length=200)
+    if external_referral != (clean_provider is not None):
+        raise ValidationError(
+            "an external provider is named exactly when the study is referred out"
         )
-        audit_now(store, actor, "request", "imaging_study", study_id, modality)
+    fee_cents = parse_optional_fee_cents(fee, field="fee")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = instant_or_now(requested_at, field="requested at")
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="imaging study")
+    requester = require_active_staff(store, requested_by)
+    if visit_id is not None:
+        require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
+    site = resolve_branch(
+        store, branch if branch is not None else requester["branch_id"], require_active=True
+    )
+    study_id = insert_or_conflict(
+        store,
+        "INSERT INTO imaging_studies (animal_id, branch_id, visit_id, modality,"
+        " body_region, indication, priority, status, requested_by, requested_at,"
+        " sedation_type, sedation_notes, external_referral, external_provider,"
+        " fee_cents, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'requested', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            site["id"],
+            visit_id,
+            modality,
+            body_region,
+            clean_indication,
+            priority,
+            requested_by,
+            stamp,
+            sedation_type,
+            clean_sedation,
+            1 if external_referral else 0,
+            clean_provider,
+            fee_cents,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict="imaging study conflicts with an existing record",
+    )
+    audit_now(store, actor, "request", "imaging_study", study_id, modality)
     return get_study(store, study_id)
 
 
@@ -231,23 +231,24 @@ def stamp_not_before(value: str | None, field: str, floor: str, floor_label: str
     return stamp
 
 
+@mutating
 def schedule_study(store: Store, *, actor: str, study_id: int, scheduled_at: str) -> ImagingStudy:
-    with mutation(store, actor) as actor:
-        stamp = format_instant(parse_instant(scheduled_at, field="scheduled at"))
-        study = require_study_transition(store, study_id, "scheduled")
-        if stamp < study["requested_at"]:
-            raise ValidationError("scheduled at must not be before the request")
-        return apply_study_update(
-            store,
-            actor=actor,
-            study_id=study_id,
-            action="schedule",
-            detail=stamp,
-            sql="UPDATE imaging_studies SET status = 'scheduled', scheduled_at = ? WHERE id = ?",
-            params=(stamp, study_id),
-        )
+    stamp = format_instant(parse_instant(scheduled_at, field="scheduled at"))
+    study = require_study_transition(store, study_id, "scheduled")
+    if stamp < study["requested_at"]:
+        raise ValidationError("scheduled at must not be before the request")
+    return apply_study_update(
+        store,
+        actor=actor,
+        study_id=study_id,
+        action="schedule",
+        detail=stamp,
+        sql="UPDATE imaging_studies SET status = 'scheduled', scheduled_at = ? WHERE id = ?",
+        params=(stamp, study_id),
+    )
 
 
+@mutating
 def perform_study(
     store: Store,
     *,
@@ -256,22 +257,22 @@ def perform_study(
     performed_by: int,
     performed_at: str | None = None,
 ) -> ImagingStudy:
-    with mutation(store, actor) as actor:
-        study = require_study_transition(store, study_id, "performed")
-        require_active_staff(store, performed_by)
-        stamp = stamp_not_before(performed_at, "performed at", study["requested_at"], "the request")
-        return apply_study_update(
-            store,
-            actor=actor,
-            study_id=study_id,
-            action="perform",
-            detail=study["modality"],
-            sql="UPDATE imaging_studies SET status = 'performed', performed_by = ?,"
-            " performed_at = ? WHERE id = ?",
-            params=(performed_by, stamp, study_id),
-        )
+    study = require_study_transition(store, study_id, "performed")
+    require_active_staff(store, performed_by)
+    stamp = stamp_not_before(performed_at, "performed at", study["requested_at"], "the request")
+    return apply_study_update(
+        store,
+        actor=actor,
+        study_id=study_id,
+        action="perform",
+        detail=study["modality"],
+        sql="UPDATE imaging_studies SET status = 'performed', performed_by = ?,"
+        " performed_at = ? WHERE id = ?",
+        params=(performed_by, stamp, study_id),
+    )
 
 
+@mutating
 def cancel_study(
     store: Store,
     *,
@@ -280,17 +281,16 @@ def cancel_study(
     reason: str,
     cancelled_at: str | None = None,
 ) -> ImagingStudy:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="cancel reason", max_length=500)
-        study = require_study_transition(store, study_id, "cancelled")
-        stamp = stamp_not_before(cancelled_at, "cancelled at", study["requested_at"], "the request")
-        return apply_study_update(
-            store,
-            actor=actor,
-            study_id=study_id,
-            action="cancel",
-            detail=clean_reason,
-            sql="UPDATE imaging_studies SET status = 'cancelled', cancel_reason = ?,"
-            " cancelled_at = ? WHERE id = ?",
-            params=(clean_reason, stamp, study_id),
-        )
+    clean_reason = require_text(reason, field="cancel reason", max_length=500)
+    study = require_study_transition(store, study_id, "cancelled")
+    stamp = stamp_not_before(cancelled_at, "cancelled at", study["requested_at"], "the request")
+    return apply_study_update(
+        store,
+        actor=actor,
+        study_id=study_id,
+        action="cancel",
+        detail=clean_reason,
+        sql="UPDATE imaging_studies SET status = 'cancelled', cancel_reason = ?,"
+        " cancelled_at = ? WHERE id = ?",
+        params=(clean_reason, stamp, study_id),
+    )

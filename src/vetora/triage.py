@@ -27,7 +27,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from vetora.branches import resolve_branch
-from vetora.common import audit_now, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, insert_row, mutating, now_iso, result_getter
 from vetora.death import insert_death_record
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.hospital import admission_ward_row
@@ -101,6 +101,7 @@ def check_admission_link(
         raise ValidationError("admission must not predate the triage assessment")
 
 
+@mutating
 def assess_triage(
     store: Store,
     *,
@@ -123,97 +124,94 @@ def assess_triage(
     cause: str | None = None,
     notes: str | None = None,
 ) -> TriageAssessment:
-    with mutation(store, actor) as actor:
-        require_bounded_int(category, field="category", minimum=1, maximum=5)
-        require_choice(disposition, DISPOSITIONS, field="disposition")
-        require_choice(mucous_membrane, MUCOUS_MEMBRANES, field="mucous membrane")
-        require_choice(mentation, MENTATIONS, field="mentation")
-        require_vitals(
-            heart_rate=heart_rate,
-            respiratory_rate=respiratory_rate,
-            pain_score=pain_score,
-        )
-        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-        crt = _crt_tenths(crt_seconds)
-        complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        clean_cause = optional_text(cause, field="cause", max_length=500)
-        if clean_cause is not None and disposition != "dead_on_arrival":
-            raise ValidationError("a cause is recorded only for a dead-on-arrival assessment")
-        if admission_id is not None and disposition != "admit":
-            raise ValidationError("only an admit disposition links an admission")
-        snapshot = (
-            heart_rate,
-            respiratory_rate,
-            tenths,
-            mucous_membrane,
-            crt,
-            pain_score,
-            mentation,
-        )
-        if disposition == "dead_on_arrival":
-            if category != 1:
-                raise ValidationError("a dead-on-arrival assessment is category 1 (red)")
-            if any(value is not None for value in snapshot):
-                raise ValidationError("a dead-on-arrival assessment records no vitals snapshot")
-        stamp = past_instant_or_now(assessed_at, field="assessed at")
-        animal = get_animal(store, animal_id)
-        assessor = require_active_staff(store, assessed_by)
-        site = resolve_branch(
-            store, branch if branch is not None else assessor["branch_id"], require_active=True
-        )
-        death_record_id: int | None = None
-        if animal["deceased"]:
-            death_record_id = _link_existing_doa(store, animal_id, disposition)
-        elif disposition == "dead_on_arrival":
-            death_record_id = insert_death_record(
-                store,
-                actor=actor,
-                animal_id=animal_id,
-                owner_id=animal["owner_id"],
-                branch_id=site["id"],
-                manner="dead_on_arrival",
-                died_at=stamp,
-                recorded_by=assessed_by,
-                cause=clean_cause,
-                notes=clean_notes,
-            )
-        if admission_id is not None:
-            check_admission_link(
-                store,
-                admission_id,
-                animal_id=animal_id,
-                branch_id=site["id"],
-                assessed_at=stamp,
-            )
-        assessment_id = insert_row(
+    require_bounded_int(category, field="category", minimum=1, maximum=5)
+    require_choice(disposition, DISPOSITIONS, field="disposition")
+    require_choice(mucous_membrane, MUCOUS_MEMBRANES, field="mucous membrane")
+    require_choice(mentation, MENTATIONS, field="mentation")
+    require_vitals(
+        heart_rate=heart_rate,
+        respiratory_rate=respiratory_rate,
+        pain_score=pain_score,
+    )
+    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+    crt = _crt_tenths(crt_seconds)
+    complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    clean_cause = optional_text(cause, field="cause", max_length=500)
+    if clean_cause is not None and disposition != "dead_on_arrival":
+        raise ValidationError("a cause is recorded only for a dead-on-arrival assessment")
+    if admission_id is not None and disposition != "admit":
+        raise ValidationError("only an admit disposition links an admission")
+    snapshot = (
+        heart_rate,
+        respiratory_rate,
+        tenths,
+        mucous_membrane,
+        crt,
+        pain_score,
+        mentation,
+    )
+    if disposition == "dead_on_arrival":
+        if category != 1:
+            raise ValidationError("a dead-on-arrival assessment is category 1 (red)")
+        if any(value is not None for value in snapshot):
+            raise ValidationError("a dead-on-arrival assessment records no vitals snapshot")
+    stamp = past_instant_or_now(assessed_at, field="assessed at")
+    animal = get_animal(store, animal_id)
+    assessor = require_active_staff(store, assessed_by)
+    site = resolve_branch(
+        store, branch if branch is not None else assessor["branch_id"], require_active=True
+    )
+    death_record_id: int | None = None
+    if animal["deceased"]:
+        death_record_id = _link_existing_doa(store, animal_id, disposition)
+    elif disposition == "dead_on_arrival":
+        death_record_id = insert_death_record(
             store,
-            "INSERT INTO triage_assessments (animal_id, branch_id, assessed_by,"
-            " assessed_at, presenting_complaint, category, heart_rate,"
-            " respiratory_rate, temperature_tenths, mucous_membrane, crt_tenths,"
-            " pain_score, mentation, disposition, disposition_at, admission_id,"
-            " death_record_id, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                site["id"],
-                assessed_by,
-                stamp,
-                complaint,
-                category,
-                *snapshot,
-                disposition,
-                stamp if disposition is not None else None,
-                admission_id,
-                death_record_id,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
+            actor=actor,
+            animal_id=animal_id,
+            owner_id=animal["owner_id"],
+            branch_id=site["id"],
+            manner="dead_on_arrival",
+            died_at=stamp,
+            recorded_by=assessed_by,
+            cause=clean_cause,
+            notes=clean_notes,
         )
-        audit_now(
-            store, actor, "assess", "triage_assessment", assessment_id, f"category {category}"
+    if admission_id is not None:
+        check_admission_link(
+            store,
+            admission_id,
+            animal_id=animal_id,
+            branch_id=site["id"],
+            assessed_at=stamp,
         )
+    assessment_id = insert_row(
+        store,
+        "INSERT INTO triage_assessments (animal_id, branch_id, assessed_by,"
+        " assessed_at, presenting_complaint, category, heart_rate,"
+        " respiratory_rate, temperature_tenths, mucous_membrane, crt_tenths,"
+        " pain_score, mentation, disposition, disposition_at, admission_id,"
+        " death_record_id, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            site["id"],
+            assessed_by,
+            stamp,
+            complaint,
+            category,
+            *snapshot,
+            disposition,
+            stamp if disposition is not None else None,
+            admission_id,
+            death_record_id,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "assess", "triage_assessment", assessment_id, f"category {category}")
     return get_assessment(store, assessment_id)
 
 

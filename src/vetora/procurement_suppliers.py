@@ -18,7 +18,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -50,6 +50,7 @@ def _clean_supplier_code(code: str) -> str:
     return cleaned
 
 
+@mutating
 def create_supplier(
     store: Store,
     *,
@@ -61,31 +62,30 @@ def create_supplier(
     lead_time_days: int | None = 0,
     active: bool | None = None,
 ) -> Supplier:
-    with mutation(store, actor) as actor:
-        clean_code = _clean_supplier_code(code)
-        lead = require_bounded_int(
-            0 if lead_time_days is None else lead_time_days,
-            field="lead time days",
-            minimum=0,
-            maximum=365,
-        )
-        values = (
-            clean_code,
-            require_text(name, field="supplier name", max_length=200),
-            require_email(email, field="supplier email") if email else None,
-            optional_phone(phone, field="supplier phone"),
-            lead,
-            0 if active is False else 1,
-            now_iso(),
-        )
-        supplier_id = insert_or_conflict(
-            store,
-            "INSERT INTO suppliers (code, name, email, phone, lead_time_days, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            values,
-            conflict=f"supplier code {clean_code} already exists",
-        )
-        audit_now(store, actor, "create", "supplier", supplier_id, clean_code)
+    clean_code = _clean_supplier_code(code)
+    lead = require_bounded_int(
+        0 if lead_time_days is None else lead_time_days,
+        field="lead time days",
+        minimum=0,
+        maximum=365,
+    )
+    values = (
+        clean_code,
+        require_text(name, field="supplier name", max_length=200),
+        require_email(email, field="supplier email") if email else None,
+        optional_phone(phone, field="supplier phone"),
+        lead,
+        0 if active is False else 1,
+        now_iso(),
+    )
+    supplier_id = insert_or_conflict(
+        store,
+        "INSERT INTO suppliers (code, name, email, phone, lead_time_days, active, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        values,
+        conflict=f"supplier code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "supplier", supplier_id, clean_code)
     return get_supplier(store, clean_code)
 
 
@@ -116,25 +116,25 @@ def list_suppliers(store: Store, *, active_only: bool = False) -> list[Supplier]
     )
 
 
+@mutating
 def deactivate_supplier(store: Store, *, actor: str, code: str) -> Supplier:
-    with mutation(store, actor) as actor:
-        supplier = get_supplier(store, code)
-        if not supplier["active"]:
-            raise InvalidStateError(f"supplier {supplier['code']} is already inactive")
-        open_orders = int(
-            store.connection.execute(
-                "SELECT COUNT(*) FROM purchase_orders WHERE supplier_id = ?"
-                " AND status IN ('draft', 'submitted', 'approved', 'partially_received')",
-                (supplier["id"],),
-            ).fetchone()[0]
+    supplier = get_supplier(store, code)
+    if not supplier["active"]:
+        raise InvalidStateError(f"supplier {supplier['code']} is already inactive")
+    open_orders = int(
+        store.connection.execute(
+            "SELECT COUNT(*) FROM purchase_orders WHERE supplier_id = ?"
+            " AND status IN ('draft', 'submitted', 'approved', 'partially_received')",
+            (supplier["id"],),
+        ).fetchone()[0]
+    )
+    if open_orders:
+        raise InvalidStateError(
+            f"supplier {supplier['code']} still has {open_orders} open purchase order(s);"
+            " finish or cancel them before deactivating"
         )
-        if open_orders:
-            raise InvalidStateError(
-                f"supplier {supplier['code']} still has {open_orders} open purchase order(s);"
-                " finish or cancel them before deactivating"
-            )
-        store.connection.execute("UPDATE suppliers SET active = 0 WHERE id = ?", (supplier["id"],))
-        audit_now(store, actor, "deactivate", "supplier", supplier["id"], supplier["code"])
+    store.connection.execute("UPDATE suppliers SET active = 0 WHERE id = ?", (supplier["id"],))
+    audit_now(store, actor, "deactivate", "supplier", supplier["id"], supplier["code"])
     return get_supplier(store, code)
 
 

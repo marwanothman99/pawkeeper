@@ -12,7 +12,7 @@ prescription needs a new prescription, not a refill.
 
 from __future__ import annotations
 
-from vetora.common import fetch_filtered, insert_audited, mutation, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_audited, mutating, now_iso, result_getter
 from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.pharmacy import get_prescription
@@ -67,6 +67,7 @@ def _require_refillable(prescription: Prescription, stamp: str, *, verb: str) ->
         )
 
 
+@mutating
 def request_refill(
     store: Store,
     *,
@@ -78,51 +79,50 @@ def request_refill(
     quantity_requested: int | None = None,
     notes: str | None = None,
 ) -> RefillRequest:
-    with mutation(store, actor) as actor:
-        requester = require_text(requested_by, field="requested by", max_length=120)
-        require_choice(channel, REFILL_CHANNELS, field="channel")
-        stamp = past_instant_or_now(requested_at, field="requested at")
-        quantity = (
-            require_bounded_int(
-                quantity_requested, field="quantity requested", minimum=1, maximum=100000
-            )
-            if quantity_requested is not None
-            else None
+    requester = require_text(requested_by, field="requested by", max_length=120)
+    require_choice(channel, REFILL_CHANNELS, field="channel")
+    stamp = past_instant_or_now(requested_at, field="requested at")
+    quantity = (
+        require_bounded_int(
+            quantity_requested, field="quantity requested", minimum=1, maximum=100000
         )
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        prescription = get_prescription(store, prescription_id)
-        _require_refillable(prescription, stamp, verb="requested")
-        if prescription["quantity_remaining"] <= 0:
-            raise InvalidStateError(
-                f"prescription {prescription_id} has no authorised quantity"
-                " remaining; a new prescription is needed"
-            )
-        if quantity is not None and quantity > prescription["quantity_prescribed"]:
-            raise ValidationError(
-                f"a refill may not exceed the {prescription['quantity_prescribed']}"
-                f" {prescription['unit']} prescribed per fill"
-            )
-        request_id = insert_audited(
-            store,
-            "INSERT INTO refill_requests (prescription_id, requested_by,"
-            " channel, requested_at, quantity_requested, status, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
-            (
-                prescription_id,
-                requester,
-                channel,
-                stamp,
-                quantity,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            action="request",
-            entity="refill_request",
-            detail=channel,
-            conflict=f"prescription {prescription_id} already has a pending refill request",
+        if quantity_requested is not None
+        else None
+    )
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    prescription = get_prescription(store, prescription_id)
+    _require_refillable(prescription, stamp, verb="requested")
+    if prescription["quantity_remaining"] <= 0:
+        raise InvalidStateError(
+            f"prescription {prescription_id} has no authorised quantity"
+            " remaining; a new prescription is needed"
         )
+    if quantity is not None and quantity > prescription["quantity_prescribed"]:
+        raise ValidationError(
+            f"a refill may not exceed the {prescription['quantity_prescribed']}"
+            f" {prescription['unit']} prescribed per fill"
+        )
+    request_id = insert_audited(
+        store,
+        "INSERT INTO refill_requests (prescription_id, requested_by,"
+        " channel, requested_at, quantity_requested, status, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+        (
+            prescription_id,
+            requester,
+            channel,
+            stamp,
+            quantity,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        action="request",
+        entity="refill_request",
+        detail=channel,
+        conflict=f"prescription {prescription_id} already has a pending refill request",
+    )
     return get_refill_request(store, request_id)
 
 

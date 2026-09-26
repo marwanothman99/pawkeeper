@@ -18,7 +18,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -47,6 +47,7 @@ get_maintenance_schedule = result_getter(
 )
 
 
+@mutating
 def create_maintenance_schedule(
     store: Store,
     *,
@@ -58,54 +59,51 @@ def create_maintenance_schedule(
     last_done_on: str | None = None,
     notes: str | None = None,
 ) -> MaintenanceSchedule:
-    with mutation(store, actor) as actor:
-        require_choice(task_type, TASK_TYPES, field="task type")
-        interval = require_bounded_int(
-            interval_days, field="interval days", minimum=1, maximum=3650
+    require_choice(task_type, TASK_TYPES, field="task type")
+    interval = require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    if first_due_on is not None and last_done_on is not None:
+        raise ValidationError(
+            "give a first due date or a last done date, not both;"
+            " with a last done date the next due derives from it"
         )
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        if first_due_on is not None and last_done_on is not None:
-            raise ValidationError(
-                "give a first due date or a last done date, not both;"
-                " with a last done date the next due derives from it"
-            )
-        asset = get_equipment_asset(store, asset_id)
-        require_asset_usable(asset, what="maintenance schedules")
-        acquired = parse_date(asset["acquired_on"], field="acquired on")
-        last_done = None
-        if last_done_on is not None:
-            last_done = require_not_future(
-                parse_date(last_done_on, field="last done on"), field="last done on"
-            )
-            if last_done < acquired:
-                raise ValidationError("last done on must not be before the asset was acquired")
-            first_due = last_done + timedelta(days=interval)
-        elif first_due_on is not None:
-            first_due = parse_date(first_due_on, field="first due on")
-            if first_due < acquired:
-                raise ValidationError("first due on must not be before the asset was acquired")
-        else:
-            first_due = acquired + timedelta(days=interval)
-        schedule_id = insert_created(
-            store,
-            "INSERT INTO maintenance_schedules (asset_id, task_type, interval_days,"
-            " first_due_on, last_done_on, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                asset_id,
-                task_type,
-                interval,
-                first_due.isoformat(),
-                last_done.isoformat() if last_done else None,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="maintenance_schedule",
-            detail=f"{task_type} every {interval} days for asset {asset_id}",
-            conflict=(f"equipment asset {asset_id} already has an active {task_type} schedule"),
+    asset = get_equipment_asset(store, asset_id)
+    require_asset_usable(asset, what="maintenance schedules")
+    acquired = parse_date(asset["acquired_on"], field="acquired on")
+    last_done = None
+    if last_done_on is not None:
+        last_done = require_not_future(
+            parse_date(last_done_on, field="last done on"), field="last done on"
         )
+        if last_done < acquired:
+            raise ValidationError("last done on must not be before the asset was acquired")
+        first_due = last_done + timedelta(days=interval)
+    elif first_due_on is not None:
+        first_due = parse_date(first_due_on, field="first due on")
+        if first_due < acquired:
+            raise ValidationError("first due on must not be before the asset was acquired")
+    else:
+        first_due = acquired + timedelta(days=interval)
+    schedule_id = insert_created(
+        store,
+        "INSERT INTO maintenance_schedules (asset_id, task_type, interval_days,"
+        " first_due_on, last_done_on, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            asset_id,
+            task_type,
+            interval,
+            first_due.isoformat(),
+            last_done.isoformat() if last_done else None,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="maintenance_schedule",
+        detail=f"{task_type} every {interval} days for asset {asset_id}",
+        conflict=(f"equipment asset {asset_id} already has an active {task_type} schedule"),
+    )
     return get_maintenance_schedule(store, schedule_id)
 
 
@@ -136,15 +134,15 @@ def list_maintenance_schedules(
     )
 
 
+@mutating
 def deactivate_maintenance_schedule(
     store: Store, *, actor: str, schedule_id: int
 ) -> MaintenanceSchedule:
-    with mutation(store, actor) as actor:
-        schedule = get_maintenance_schedule(store, schedule_id)
-        if not schedule["active"]:
-            raise InvalidStateError(f"maintenance schedule {schedule_id} is already inactive")
-        store.connection.execute(
-            "UPDATE maintenance_schedules SET active = 0 WHERE id = ?", (schedule_id,)
-        )
-        audit_now(store, actor, "deactivate", "maintenance_schedule", schedule_id, "")
+    schedule = get_maintenance_schedule(store, schedule_id)
+    if not schedule["active"]:
+        raise InvalidStateError(f"maintenance schedule {schedule_id} is already inactive")
+    store.connection.execute(
+        "UPDATE maintenance_schedules SET active = 0 WHERE id = ?", (schedule_id,)
+    )
+    audit_now(store, actor, "deactivate", "maintenance_schedule", schedule_id, "")
     return get_maintenance_schedule(store, schedule_id)

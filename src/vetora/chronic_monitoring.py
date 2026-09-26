@@ -23,7 +23,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -67,6 +67,7 @@ FLARE_SELECT = (
 )
 
 
+@mutating
 def record_reading(
     store: Store,
     *,
@@ -80,41 +81,40 @@ def record_reading(
     source: str = "clinic",
     lab_order_id: int | None = None,
 ) -> MonitoringReading:
-    with mutation(store, actor) as actor:
-        clean_unit = require_metric_unit(metric, unit)
-        value = require_value_milli(metric, value_milli)
-        require_choice(source, READING_SOURCES, field="source")
-        recorder = require_text(recorded_by, field="recorded by", max_length=80)
-        stamp = parse_instant(
-            past_instant_or_now(recorded_at, field="recorded at"), field="recorded at"
-        )
-        if lab_order_id is not None and source != "lab":
-            raise ValidationError("a lab order link needs source 'lab'")
-        condition = require_open_condition(store, condition_id)
-        if stamp.date() < parse_date(condition["diagnosed_on"], field="diagnosed on"):
-            raise ValidationError("recorded at must not be before the diagnosis")
-        if lab_order_id is not None:
-            order = get_lab_order(store, lab_order_id)
-            require_same_animal(order, condition["animal_id"], label="lab order")
-        reading_id = insert_or_conflict(
-            store,
-            "INSERT INTO monitoring_readings (condition_id, metric,"
-            " value_milli, unit, recorded_at, source, recorded_by,"
-            " lab_order_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                condition_id,
-                metric,
-                value,
-                clean_unit,
-                format_instant(stamp),
-                source,
-                recorder,
-                lab_order_id,
-                now_iso(),
-            ),
-            conflict="monitoring reading conflicts with an existing record",
-        )
-        audit_now(store, actor, "record", "monitoring_reading", reading_id, f"{metric} {value}")
+    clean_unit = require_metric_unit(metric, unit)
+    value = require_value_milli(metric, value_milli)
+    require_choice(source, READING_SOURCES, field="source")
+    recorder = require_text(recorded_by, field="recorded by", max_length=80)
+    stamp = parse_instant(
+        past_instant_or_now(recorded_at, field="recorded at"), field="recorded at"
+    )
+    if lab_order_id is not None and source != "lab":
+        raise ValidationError("a lab order link needs source 'lab'")
+    condition = require_open_condition(store, condition_id)
+    if stamp.date() < parse_date(condition["diagnosed_on"], field="diagnosed on"):
+        raise ValidationError("recorded at must not be before the diagnosis")
+    if lab_order_id is not None:
+        order = get_lab_order(store, lab_order_id)
+        require_same_animal(order, condition["animal_id"], label="lab order")
+    reading_id = insert_or_conflict(
+        store,
+        "INSERT INTO monitoring_readings (condition_id, metric,"
+        " value_milli, unit, recorded_at, source, recorded_by,"
+        " lab_order_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            condition_id,
+            metric,
+            value,
+            clean_unit,
+            format_instant(stamp),
+            source,
+            recorder,
+            lab_order_id,
+            now_iso(),
+        ),
+        conflict="monitoring reading conflicts with an existing record",
+    )
+    audit_now(store, actor, "record", "monitoring_reading", reading_id, f"{metric} {value}")
     return fetch_result(
         store,
         READING_SELECT + " WHERE r.id = ?",
@@ -158,6 +158,7 @@ def latest_readings(store: Store, condition_id: int) -> list[MonitoringReading]:
     )
 
 
+@mutating
 def start_flare(
     store: Store,
     *,
@@ -169,47 +170,47 @@ def start_flare(
     recorded_by: str,
     treatment_notes: str | None = None,
 ) -> FlareEpisode:
-    with mutation(store, actor) as actor:
-        require_choice(severity, FLARE_SEVERITIES, field="severity")
-        started = parse_past_date(started_on, field="started on")
-        clean_signs = require_text(signs, field="signs", max_length=1000)
-        recorder = require_text(recorded_by, field="recorded by", max_length=80)
-        clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
-        condition = require_open_condition(store, condition_id)
-        if started < parse_date(condition["diagnosed_on"], field="diagnosed on"):
-            raise ValidationError("flare must not start before the diagnosis")
-        open_flare = store.connection.execute(
-            "SELECT id FROM flare_episodes WHERE condition_id = ?" " AND ended_on IS NULL",
-            (condition_id,),
-        ).fetchone()
-        if open_flare is not None:
-            raise InvalidStateError(
-                f"flare {open_flare[0]} is still open for condition {condition_id};"
-                " end it before starting another"
-            )
-        flare_id = insert_or_conflict(
-            store,
-            "INSERT INTO flare_episodes (condition_id, started_on,"
-            " severity, signs, treatment_notes, recorded_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                condition_id,
-                started.isoformat(),
-                severity,
-                clean_signs,
-                clean_notes,
-                recorder,
-                now_iso(),
-            ),
-            conflict="flare episode conflicts with an existing record",
+    require_choice(severity, FLARE_SEVERITIES, field="severity")
+    started = parse_past_date(started_on, field="started on")
+    clean_signs = require_text(signs, field="signs", max_length=1000)
+    recorder = require_text(recorded_by, field="recorded by", max_length=80)
+    clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
+    condition = require_open_condition(store, condition_id)
+    if started < parse_date(condition["diagnosed_on"], field="diagnosed on"):
+        raise ValidationError("flare must not start before the diagnosis")
+    open_flare = store.connection.execute(
+        "SELECT id FROM flare_episodes WHERE condition_id = ?" " AND ended_on IS NULL",
+        (condition_id,),
+    ).fetchone()
+    if open_flare is not None:
+        raise InvalidStateError(
+            f"flare {open_flare[0]} is still open for condition {condition_id};"
+            " end it before starting another"
         )
-        audit_now(store, actor, "start", "flare_episode", flare_id, severity)
+    flare_id = insert_or_conflict(
+        store,
+        "INSERT INTO flare_episodes (condition_id, started_on,"
+        " severity, signs, treatment_notes, recorded_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            condition_id,
+            started.isoformat(),
+            severity,
+            clean_signs,
+            clean_notes,
+            recorder,
+            now_iso(),
+        ),
+        conflict="flare episode conflicts with an existing record",
+    )
+    audit_now(store, actor, "start", "flare_episode", flare_id, severity)
     return get_flare(store, flare_id)
 
 
 get_flare = result_getter(FLARE_SELECT, "", "flare episode", flare_from_row, id_field="flare id")
 
 
+@mutating
 def end_flare(
     store: Store,
     *,
@@ -218,20 +219,19 @@ def end_flare(
     ended_on: str,
     treatment_notes: str | None = None,
 ) -> FlareEpisode:
-    with mutation(store, actor) as actor:
-        ended = parse_past_date(ended_on, field="ended on")
-        clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
-        flare = get_flare(store, flare_id)
-        if flare["ended_on"] is not None:
-            raise InvalidStateError(f"flare {flare_id} already ended on {flare['ended_on']}")
-        if ended < parse_date(flare["started_on"], field="started on"):
-            raise ValidationError("ended on must not be before the flare started")
-        store.connection.execute(
-            "UPDATE flare_episodes SET ended_on = ?,"
-            " treatment_notes = COALESCE(?, treatment_notes) WHERE id = ?",
-            (ended.isoformat(), clean_notes, flare_id),
-        )
-        audit_now(store, actor, "end", "flare_episode", flare_id, ended.isoformat())
+    ended = parse_past_date(ended_on, field="ended on")
+    clean_notes = optional_text(treatment_notes, field="treatment notes", max_length=2000)
+    flare = get_flare(store, flare_id)
+    if flare["ended_on"] is not None:
+        raise InvalidStateError(f"flare {flare_id} already ended on {flare['ended_on']}")
+    if ended < parse_date(flare["started_on"], field="started on"):
+        raise ValidationError("ended on must not be before the flare started")
+    store.connection.execute(
+        "UPDATE flare_episodes SET ended_on = ?,"
+        " treatment_notes = COALESCE(?, treatment_notes) WHERE id = ?",
+        (ended.isoformat(), clean_notes, flare_id),
+    )
+    audit_now(store, actor, "end", "flare_episode", flare_id, ended.isoformat())
     return get_flare(store, flare_id)
 
 

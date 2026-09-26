@@ -24,7 +24,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -83,6 +83,7 @@ def included_count(plan: HealthPlan, entitlement_type: str) -> int:
     return int(plan[column])  # type: ignore[literal-required]
 
 
+@mutating
 def create_health_plan(
     store: Store,
     *,
@@ -98,56 +99,55 @@ def create_health_plan(
     branch: str | int | None = None,
 ) -> HealthPlan:
     """Put a plan on sale; ``branch=None`` sells it network-wide."""
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="plan code", max_length=64).upper()
-        clean_name = require_text(name, field="plan name", max_length=120)
-        price_cents = require_non_negative(
-            parse_cents(monthly_price, field="monthly price"), field="monthly price"
+    clean_code = require_text(code, field="plan code", max_length=64).upper()
+    clean_name = require_text(name, field="plan name", max_length=120)
+    price_cents = require_non_negative(
+        parse_cents(monthly_price, field="monthly price"), field="monthly price"
+    )
+    if price_cents == 0 or price_cents > MAX_MONTHLY_PRICE_CENTS:
+        raise ValidationError("monthly price must be between 0.01 and 100000.00")
+    require_bounded_int(term_months, field="term months", minimum=1, maximum=MAX_TERM_MONTHS)
+    counts = {
+        "vaccinations included": vaccinations_included,
+        "health checks included": health_checks_included,
+        "parasite treatments included": parasite_treatments_included,
+    }
+    for field, count in counts.items():
+        require_bounded_int(count, field=field, minimum=0, maximum=MAX_INCLUDED)
+    require_bounded_int(
+        dental_discount_percent, field="dental discount percent", minimum=0, maximum=100
+    )
+    if sum(counts.values()) + dental_discount_percent == 0:
+        raise ValidationError(
+            "a health plan must include at least one entitlement or a dental discount"
         )
-        if price_cents == 0 or price_cents > MAX_MONTHLY_PRICE_CENTS:
-            raise ValidationError("monthly price must be between 0.01 and 100000.00")
-        require_bounded_int(term_months, field="term months", minimum=1, maximum=MAX_TERM_MONTHS)
-        counts = {
-            "vaccinations included": vaccinations_included,
-            "health checks included": health_checks_included,
-            "parasite treatments included": parasite_treatments_included,
-        }
-        for field, count in counts.items():
-            require_bounded_int(count, field=field, minimum=0, maximum=MAX_INCLUDED)
-        require_bounded_int(
-            dental_discount_percent, field="dental discount percent", minimum=0, maximum=100
-        )
-        if sum(counts.values()) + dental_discount_percent == 0:
-            raise ValidationError(
-                "a health plan must include at least one entitlement or a dental discount"
-            )
-        branch_id = (
-            resolve_branch(store, branch, require_active=True)["id"] if branch is not None else None
-        )
-        plan_id = insert_created(
-            store,
-            "INSERT INTO health_plans (branch_id, code, name, monthly_price_cents,"
-            " term_months, vaccinations_included, health_checks_included,"
-            " parasite_treatments_included, dental_discount_percent, active,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
-            (
-                branch_id,
-                clean_code,
-                clean_name,
-                price_cents,
-                term_months,
-                vaccinations_included,
-                health_checks_included,
-                parasite_treatments_included,
-                dental_discount_percent,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="health_plan",
-            detail=clean_code,
-            conflict=f"health plan code {clean_code} already exists",
-        )
+    branch_id = (
+        resolve_branch(store, branch, require_active=True)["id"] if branch is not None else None
+    )
+    plan_id = insert_created(
+        store,
+        "INSERT INTO health_plans (branch_id, code, name, monthly_price_cents,"
+        " term_months, vaccinations_included, health_checks_included,"
+        " parasite_treatments_included, dental_discount_percent, active,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)",
+        (
+            branch_id,
+            clean_code,
+            clean_name,
+            price_cents,
+            term_months,
+            vaccinations_included,
+            health_checks_included,
+            parasite_treatments_included,
+            dental_discount_percent,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="health_plan",
+        detail=clean_code,
+        conflict=f"health plan code {clean_code} already exists",
+    )
     return get_health_plan(store, plan_id)
 
 
@@ -182,22 +182,22 @@ def list_health_plans(
     )
 
 
+@mutating
 def set_health_plan_active(store: Store, *, actor: str, plan_id: int, active: bool) -> HealthPlan:
     """Retire or restore a plan; enrolments already sold are untouched."""
-    with mutation(store, actor) as actor:
-        plan = get_health_plan(store, plan_id)
-        if plan["active"] == active:
-            state = "active" if active else "inactive"
-            raise InvalidStateError(f"health plan {plan['code']} is already {state}")
-        store.connection.execute(
-            "UPDATE health_plans SET active = ? WHERE id = ?", (1 if active else 0, plan_id)
-        )
-        audit_now(
-            store,
-            actor,
-            "activate" if active else "deactivate",
-            "health_plan",
-            plan_id,
-            plan["code"],
-        )
+    plan = get_health_plan(store, plan_id)
+    if plan["active"] == active:
+        state = "active" if active else "inactive"
+        raise InvalidStateError(f"health plan {plan['code']} is already {state}")
+    store.connection.execute(
+        "UPDATE health_plans SET active = ? WHERE id = ?", (1 if active else 0, plan_id)
+    )
+    audit_now(
+        store,
+        actor,
+        "activate" if active else "deactivate",
+        "health_plan",
+        plan_id,
+        plan["code"],
+    )
     return get_health_plan(store, plan_id)

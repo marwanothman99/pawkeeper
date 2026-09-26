@@ -18,7 +18,7 @@ from vetora.claims import DOCUMENT_KINDS, claim_detail, get_claim
 from vetora.common import (
     audit_now,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -35,6 +35,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def add_document(
     store: Store,
     *,
@@ -44,21 +45,20 @@ def add_document(
     reference: str,
     received_on: str,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        require_choice(kind, DOCUMENT_KINDS, field="document kind")
-        clean_reference = require_text(reference, field="document reference", max_length=200)
-        received = parse_date(received_on, field="received on")
-        claim = get_claim(store, claim_id)
-        if claim["status"] not in ("draft", "submitted", "under_review"):
-            raise InvalidStateError(f"claim {claim_id} is {claim['status']}; documents are closed")
-        document_id = insert_or_conflict(
-            store,
-            "INSERT INTO claim_documents (claim_id, kind, reference, received_on,"
-            " recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (claim_id, kind, clean_reference, received.isoformat(), actor, now_iso()),
-            conflict=f"claim {claim_id} already has {kind} document {clean_reference}",
-        )
-        audit_now(store, actor, "add_document", "claim", claim_id, f"{kind}: {clean_reference}")
+    require_choice(kind, DOCUMENT_KINDS, field="document kind")
+    clean_reference = require_text(reference, field="document reference", max_length=200)
+    received = parse_date(received_on, field="received on")
+    claim = get_claim(store, claim_id)
+    if claim["status"] not in ("draft", "submitted", "under_review"):
+        raise InvalidStateError(f"claim {claim_id} is {claim['status']}; documents are closed")
+    document_id = insert_or_conflict(
+        store,
+        "INSERT INTO claim_documents (claim_id, kind, reference, received_on,"
+        " recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (claim_id, kind, clean_reference, received.isoformat(), actor, now_iso()),
+        conflict=f"claim {claim_id} already has {kind} document {clean_reference}",
+    )
+    audit_now(store, actor, "add_document", "claim", claim_id, f"{kind}: {clean_reference}")
     return {
         "id": document_id,
         "claim_id": claim_id,
@@ -69,72 +69,70 @@ def add_document(
     }
 
 
+@mutating
 def submit_claim(
     store: Store, *, actor: str, claim_id: int, submitted_at: str | None = None
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        stamp = instant_or_now(submitted_at, field="submitted at")
-        detail = claim_detail(store, claim_id)
-        claim = detail["claim"]
-        if claim["status"] != "draft":
-            raise InvalidStateError(f"claim {claim_id} is {claim['status']}; only drafts submit")
-        if stamp[:10] < str(claim["incident_on"]):
-            raise ValidationError("submitted at must not be before the incident")
-        missing = detail["checklist"]["missing"]
-        if missing:
-            raise InvalidStateError(
-                f"claim {claim_id} cannot submit; missing document(s): {', '.join(missing)}"
-            )
-        policy = get_policy(store, int(claim["policy_id"]))
-        if policy["status"] == "cancelled":
-            raise InvalidStateError(f"policy {policy['id']} is cancelled; claim cannot submit")
-        claimable = int(claim["claimed_cents"]) - int(claim["excluded_cents"])
-        figures = recompute_eligibility(
-            store,
-            policy,
-            claim_id=claim_id,
-            incident_on=str(claim["incident_on"]),
-            claimable_cents=claimable,
+    stamp = instant_or_now(submitted_at, field="submitted at")
+    detail = claim_detail(store, claim_id)
+    claim = detail["claim"]
+    if claim["status"] != "draft":
+        raise InvalidStateError(f"claim {claim_id} is {claim['status']}; only drafts submit")
+    if stamp[:10] < str(claim["incident_on"]):
+        raise ValidationError("submitted at must not be before the incident")
+    missing = detail["checklist"]["missing"]
+    if missing:
+        raise InvalidStateError(
+            f"claim {claim_id} cannot submit; missing document(s): {', '.join(missing)}"
         )
-        store.connection.execute(
-            "UPDATE claims SET status = 'submitted', submitted_by = ?, submitted_at = ?,"
-            " deductible_applied_cents = ?, excess_applied_cents = ?, eligible_cents = ?"
-            " WHERE id = ?",
-            (
-                actor,
-                stamp,
-                figures["deductible_applied_cents"],
-                figures["excess_applied_cents"],
-                figures["eligible_cents"],
-                claim_id,
-            ),
-        )
-        shares = split_cents(
+    policy = get_policy(store, int(claim["policy_id"]))
+    if policy["status"] == "cancelled":
+        raise InvalidStateError(f"policy {policy['id']} is cancelled; claim cannot submit")
+    claimable = int(claim["claimed_cents"]) - int(claim["excluded_cents"])
+    figures = recompute_eligibility(
+        store,
+        policy,
+        claim_id=claim_id,
+        incident_on=str(claim["incident_on"]),
+        claimable_cents=claimable,
+    )
+    store.connection.execute(
+        "UPDATE claims SET status = 'submitted', submitted_by = ?, submitted_at = ?,"
+        " deductible_applied_cents = ?, excess_applied_cents = ?, eligible_cents = ?"
+        " WHERE id = ?",
+        (
+            actor,
+            stamp,
+            figures["deductible_applied_cents"],
+            figures["excess_applied_cents"],
             figures["eligible_cents"],
-            [0 if line["excluded"] else int(line["amount_cents"]) for line in detail["lines"]],
-        )
-        store.connection.executemany(
-            "UPDATE claim_lines SET eligible_cents = ? WHERE id = ?",
-            [(share, line["id"]) for share, line in zip(shares, detail["lines"], strict=True)],
-        )
-        audit_now(
-            store, actor, "submit", "claim", claim_id, format_cents(figures["eligible_cents"])
-        )
+            claim_id,
+        ),
+    )
+    shares = split_cents(
+        figures["eligible_cents"],
+        [0 if line["excluded"] else int(line["amount_cents"]) for line in detail["lines"]],
+    )
+    store.connection.executemany(
+        "UPDATE claim_lines SET eligible_cents = ? WHERE id = ?",
+        [(share, line["id"]) for share, line in zip(shares, detail["lines"], strict=True)],
+    )
+    audit_now(store, actor, "submit", "claim", claim_id, format_cents(figures["eligible_cents"]))
     return get_claim(store, claim_id)
 
 
+@mutating
 def review_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        claim = get_claim(store, claim_id)
-        if claim["status"] != "submitted":
-            raise InvalidStateError(
-                f"claim {claim_id} is {claim['status']}; only submitted claims enter review"
-            )
-        store.connection.execute(
-            "UPDATE claims SET status = 'under_review', reviewed_by = ? WHERE id = ?",
-            (actor, claim_id),
+    claim = get_claim(store, claim_id)
+    if claim["status"] != "submitted":
+        raise InvalidStateError(
+            f"claim {claim_id} is {claim['status']}; only submitted claims enter review"
         )
-        audit_now(store, actor, "review", "claim", claim_id, "")
+    store.connection.execute(
+        "UPDATE claims SET status = 'under_review', reviewed_by = ? WHERE id = ?",
+        (actor, claim_id),
+    )
+    audit_now(store, actor, "review", "claim", claim_id, "")
     return get_claim(store, claim_id)
 
 
@@ -191,16 +189,16 @@ def decide_claim(
     return get_claim(store, claim_id)
 
 
+@mutating
 def close_claim(store: Store, *, actor: str, claim_id: int) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        claim = get_claim(store, claim_id)
-        if claim["status"] not in ("denied", "paid"):
-            raise InvalidStateError(
-                f"claim {claim_id} is {claim['status']}; only denied or paid claims close"
-            )
-        store.connection.execute(
-            "UPDATE claims SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
-            (actor, now_iso(), claim_id),
+    claim = get_claim(store, claim_id)
+    if claim["status"] not in ("denied", "paid"):
+        raise InvalidStateError(
+            f"claim {claim_id} is {claim['status']}; only denied or paid claims close"
         )
-        audit_now(store, actor, "close", "claim", claim_id, "")
+    store.connection.execute(
+        "UPDATE claims SET status = 'closed', closed_by = ?, closed_at = ? WHERE id = ?",
+        (actor, now_iso(), claim_id),
+    )
+    audit_now(store, actor, "close", "claim", claim_id, "")
     return get_claim(store, claim_id)

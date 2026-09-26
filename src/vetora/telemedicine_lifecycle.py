@@ -13,7 +13,7 @@ silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import mutation, now_iso
+from vetora.common import mutating, now_iso
 from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_telemedicine import TeleConsult
@@ -71,6 +71,7 @@ def _check_transition_inputs(
     return clean_outcome, clean_reason, clean_ref
 
 
+@mutating
 def transition_tele_consult(
     store: Store,
     *,
@@ -83,65 +84,64 @@ def transition_tele_consult(
     follow_up_required: bool = False,
     meeting_ref: str | None = None,
 ) -> TeleConsult:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, STATUSES, field="status")
-        clean_outcome, clean_reason, clean_ref = _check_transition_inputs(
+    require_choice(new_status, STATUSES, field="status")
+    clean_outcome, clean_reason, clean_ref = _check_transition_inputs(
+        new_status,
+        outcome=outcome,
+        reason=reason,
+        follow_up_required=follow_up_required,
+        meeting_ref=meeting_ref,
+    )
+    moment = parse_instant(at, field="at") if at is not None else None
+    stamp = format_instant(moment) if moment is not None else now_iso()
+    consult = get_tele_consult(store, consult_id)
+    require_transition(
+        TRANSITIONS, f"tele consult {consult_id}", str(consult["status"]), new_status
+    )
+    if new_status == "in_progress":
+        latest = latest_consent_statuses(store, consult_id)
+        if not consent_gate_satisfied(consult, latest):
+            raise InvalidStateError(
+                f"tele consult {consult_id} has no granted treatment consent"
+                + (" and recording consent" if consult["recording_requested"] else "")
+                + "; it cannot start"
+            )
+        if consult["channel"] != "phone" and not (clean_ref or consult["meeting_ref"]):
+            raise ValidationError(
+                f"a {consult['channel']} tele consult needs a meeting ref to start"
+            )
+    if new_status == "no_show" and stamp < str(consult["starts_at"]):
+        raise InvalidStateError(
+            f"tele consult {consult_id} starts at {consult['starts_at']};"
+            " it cannot be a no-show before then"
+        )
+    if new_status == "cancelled" and stamp >= str(consult["ends_at"]):
+        raise InvalidStateError(
+            f"tele consult {consult_id} ended at {consult['ends_at']};"
+            " mark it no-show or failed instead of cancelling"
+        )
+    store.connection.execute(
+        "UPDATE tele_consults SET status = ?,"
+        " meeting_ref = COALESCE(?, meeting_ref),"
+        " started_at = CASE WHEN ? = 'in_progress' THEN ? ELSE started_at END,"
+        " ended_at = CASE WHEN ? IN ('completed', 'failed') THEN ? ELSE ended_at END,"
+        " outcome = COALESCE(?, outcome),"
+        " follow_up_required = CASE WHEN ? = 'completed' THEN ?"
+        " ELSE follow_up_required END,"
+        " status_reason = COALESCE(?, status_reason) WHERE id = ?",
+        (
             new_status,
-            outcome=outcome,
-            reason=reason,
-            follow_up_required=follow_up_required,
-            meeting_ref=meeting_ref,
-        )
-        moment = parse_instant(at, field="at") if at is not None else None
-        stamp = format_instant(moment) if moment is not None else now_iso()
-        consult = get_tele_consult(store, consult_id)
-        require_transition(
-            TRANSITIONS, f"tele consult {consult_id}", str(consult["status"]), new_status
-        )
-        if new_status == "in_progress":
-            latest = latest_consent_statuses(store, consult_id)
-            if not consent_gate_satisfied(consult, latest):
-                raise InvalidStateError(
-                    f"tele consult {consult_id} has no granted treatment consent"
-                    + (" and recording consent" if consult["recording_requested"] else "")
-                    + "; it cannot start"
-                )
-            if consult["channel"] != "phone" and not (clean_ref or consult["meeting_ref"]):
-                raise ValidationError(
-                    f"a {consult['channel']} tele consult needs a meeting ref to start"
-                )
-        if new_status == "no_show" and stamp < str(consult["starts_at"]):
-            raise InvalidStateError(
-                f"tele consult {consult_id} starts at {consult['starts_at']};"
-                " it cannot be a no-show before then"
-            )
-        if new_status == "cancelled" and stamp >= str(consult["ends_at"]):
-            raise InvalidStateError(
-                f"tele consult {consult_id} ended at {consult['ends_at']};"
-                " mark it no-show or failed instead of cancelling"
-            )
-        store.connection.execute(
-            "UPDATE tele_consults SET status = ?,"
-            " meeting_ref = COALESCE(?, meeting_ref),"
-            " started_at = CASE WHEN ? = 'in_progress' THEN ? ELSE started_at END,"
-            " ended_at = CASE WHEN ? IN ('completed', 'failed') THEN ? ELSE ended_at END,"
-            " outcome = COALESCE(?, outcome),"
-            " follow_up_required = CASE WHEN ? = 'completed' THEN ?"
-            " ELSE follow_up_required END,"
-            " status_reason = COALESCE(?, status_reason) WHERE id = ?",
-            (
-                new_status,
-                clean_ref,
-                new_status,
-                stamp,
-                new_status,
-                stamp,
-                clean_outcome,
-                new_status,
-                1 if follow_up_required else 0,
-                clean_reason,
-                consult_id,
-            ),
-        )
-        audit_status(store, actor, "tele_consult", consult_id, str(consult["status"]), new_status)
+            clean_ref,
+            new_status,
+            stamp,
+            new_status,
+            stamp,
+            clean_outcome,
+            new_status,
+            1 if follow_up_required else 0,
+            clean_reason,
+            consult_id,
+        ),
+    )
+    audit_status(store, actor, "tele_consult", consult_id, str(consult["status"]), new_status)
     return get_tele_consult(store, consult_id)

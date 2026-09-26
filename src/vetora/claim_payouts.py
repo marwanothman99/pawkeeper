@@ -19,7 +19,7 @@ from vetora.claims import claim_detail, get_claim
 from vetora.common import (
     audit_now,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     row_dict,
 )
@@ -34,6 +34,7 @@ from vetora.validation import (
 )
 
 
+@mutating
 def record_payout(
     store: Store,
     *,
@@ -44,63 +45,62 @@ def record_payout(
     reference: str | None = None,
     paid_at: str | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        cents = parse_cents(amount, field="payout amount")
-        if cents <= 0:
-            raise ValidationError("payout amount must be positive")
-        clean_reference = optional_text(reference, field="reference", max_length=120)
-        stamp = instant_or_now(paid_at, field="paid at")
-        claim = get_claim(store, claim_id)
-        if claim["status"] not in ("approved", "partially_approved"):
-            raise InvalidStateError(
-                f"claim {claim_id} is {claim['status']}; payouts need an approved claim"
-            )
-        if actor in (claim["created_by"], claim["decided_by"]):
-            raise InvalidStateError(
-                "segregation of duties: the payout recorder must differ from"
-                " the claim creator and the decision recorder"
-            )
-        if stamp < str(claim["decided_at"]):
-            raise ValidationError("paid at must not be before the insurer decision")
-        on_claim = store.connection.execute(
-            "SELECT COUNT(*) FROM claim_lines WHERE claim_id = ? AND invoice_id = ?",
-            (claim_id, invoice_id),
-        ).fetchone()[0]
-        if not int(on_claim):
-            raise ValidationError(f"invoice {invoice_id} is not part of claim {claim_id}")
-        outstanding = int(claim["outstanding_approved_cents"])
-        if cents > outstanding:
-            raise ValidationError(
-                f"payout {format_cents(cents)} exceeds the approved amount still"
-                f" outstanding {format_cents(outstanding)}"
-            )
-        invoice = record_payment(
-            store,
-            actor=actor,
-            invoice_id=invoice_id,
-            amount=amount,
-            method="insurance",
-            reference=clean_reference,
-            paid_at=stamp,
+    cents = parse_cents(amount, field="payout amount")
+    if cents <= 0:
+        raise ValidationError("payout amount must be positive")
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    stamp = instant_or_now(paid_at, field="paid at")
+    claim = get_claim(store, claim_id)
+    if claim["status"] not in ("approved", "partially_approved"):
+        raise InvalidStateError(
+            f"claim {claim_id} is {claim['status']}; payouts need an approved claim"
         )
-        payout_id = insert_or_conflict(
-            store,
-            "INSERT INTO claim_payouts (claim_id, invoice_id, payment_id,"
-            " amount_cents, recorded_by, paid_at, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (claim_id, invoice_id, invoice["payment_id"], cents, actor, stamp, now_iso()),
-            conflict="that payment is already reconciled to a claim",
+    if actor in (claim["created_by"], claim["decided_by"]):
+        raise InvalidStateError(
+            "segregation of duties: the payout recorder must differ from"
+            " the claim creator and the decision recorder"
         )
-        if cents == outstanding:
-            store.connection.execute("UPDATE claims SET status = 'paid' WHERE id = ?", (claim_id,))
-        audit_now(
-            store,
-            actor,
-            "payout",
-            "claim",
-            claim_id,
-            f"payout {payout_id}: {format_cents(cents)} to invoice {invoice_id}",
+    if stamp < str(claim["decided_at"]):
+        raise ValidationError("paid at must not be before the insurer decision")
+    on_claim = store.connection.execute(
+        "SELECT COUNT(*) FROM claim_lines WHERE claim_id = ? AND invoice_id = ?",
+        (claim_id, invoice_id),
+    ).fetchone()[0]
+    if not int(on_claim):
+        raise ValidationError(f"invoice {invoice_id} is not part of claim {claim_id}")
+    outstanding = int(claim["outstanding_approved_cents"])
+    if cents > outstanding:
+        raise ValidationError(
+            f"payout {format_cents(cents)} exceeds the approved amount still"
+            f" outstanding {format_cents(outstanding)}"
         )
+    invoice = record_payment(
+        store,
+        actor=actor,
+        invoice_id=invoice_id,
+        amount=amount,
+        method="insurance",
+        reference=clean_reference,
+        paid_at=stamp,
+    )
+    payout_id = insert_or_conflict(
+        store,
+        "INSERT INTO claim_payouts (claim_id, invoice_id, payment_id,"
+        " amount_cents, recorded_by, paid_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (claim_id, invoice_id, invoice["payment_id"], cents, actor, stamp, now_iso()),
+        conflict="that payment is already reconciled to a claim",
+    )
+    if cents == outstanding:
+        store.connection.execute("UPDATE claims SET status = 'paid' WHERE id = ?", (claim_id,))
+    audit_now(
+        store,
+        actor,
+        "payout",
+        "claim",
+        claim_id,
+        f"payout {payout_id}: {format_cents(cents)} to invoice {invoice_id}",
+    )
     detail = claim_detail(store, claim_id)
     return {"payout_id": payout_id, "claim": detail["claim"], "invoice": invoice}
 

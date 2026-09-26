@@ -21,7 +21,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -74,6 +74,7 @@ ENROLMENT_SELECT = (
 )
 
 
+@mutating
 def enrol_in_health_plan(
     store: Store,
     *,
@@ -84,66 +85,63 @@ def enrol_in_health_plan(
     branch: str | int | None = None,
     payment_method_note: str | None = None,
 ) -> PlanEnrolment:
-    with mutation(store, actor) as actor:
-        require_positive_id(animal_id, field="animal id")
-        require_positive_id(plan_id, field="plan id")
-        started = parse_past_or_today(started_on, field="started on")
-        note = optional_text(payment_method_note, field="payment method note", max_length=200)
-        animal = get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="health plan")
-        plan = get_health_plan(store, plan_id)
-        if not plan["active"]:
-            raise InvalidStateError(f"health plan {plan['code']} is inactive")
-        if plan["branch_id"] is not None:
-            if branch is not None and resolve_branch(store, branch)["id"] != plan["branch_id"]:
-                raise ValidationError(
-                    f"health plan {plan['code']} is sold at branch" f" {plan['branch_code']} only"
-                )
-            branch_id = int(plan["branch_id"])
-        else:
-            branch_id = resolve_branch(store, branch, require_active=True)["id"]
-        _sweep_completed(store, actor=actor, animal_id=animal_id, started_on=started.isoformat())
-        ends = term_end(started, plan["term_months"])
-        enrolment_id = insert_or_conflict(
-            store,
-            "INSERT INTO plan_enrolments (animal_id, plan_id, branch_id,"
-            " started_on, ends_on, monthly_price_cents, status,"
-            " payment_method_note, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (
-                animal_id,
-                plan_id,
-                branch_id,
-                started.isoformat(),
-                ends.isoformat(),
-                plan["monthly_price_cents"],
-                note,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"animal {animal_id} ({animal['name']}) already has an open"
-            " health plan enrolment",
-        )
-        stamp = now_iso()
-        store.connection.executemany(
-            "INSERT INTO plan_payments (enrolment_id, sequence, due_on,"
-            " amount_cents, created_at) VALUES (?, ?, ?, ?, ?)",
-            [
-                (enrolment_id, sequence, due.isoformat(), plan["monthly_price_cents"], stamp)
-                for sequence, due in enumerate(
-                    payment_due_dates(started, plan["term_months"]), start=1
-                )
-            ],
-        )
-        audit_now(
-            store,
+    require_positive_id(animal_id, field="animal id")
+    require_positive_id(plan_id, field="plan id")
+    started = parse_past_or_today(started_on, field="started on")
+    note = optional_text(payment_method_note, field="payment method note", max_length=200)
+    animal = get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="health plan")
+    plan = get_health_plan(store, plan_id)
+    if not plan["active"]:
+        raise InvalidStateError(f"health plan {plan['code']} is inactive")
+    if plan["branch_id"] is not None:
+        if branch is not None and resolve_branch(store, branch)["id"] != plan["branch_id"]:
+            raise ValidationError(
+                f"health plan {plan['code']} is sold at branch" f" {plan['branch_code']} only"
+            )
+        branch_id = int(plan["branch_id"])
+    else:
+        branch_id = resolve_branch(store, branch, require_active=True)["id"]
+    _sweep_completed(store, actor=actor, animal_id=animal_id, started_on=started.isoformat())
+    ends = term_end(started, plan["term_months"])
+    enrolment_id = insert_or_conflict(
+        store,
+        "INSERT INTO plan_enrolments (animal_id, plan_id, branch_id,"
+        " started_on, ends_on, monthly_price_cents, status,"
+        " payment_method_note, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+        (
+            animal_id,
+            plan_id,
+            branch_id,
+            started.isoformat(),
+            ends.isoformat(),
+            plan["monthly_price_cents"],
+            note,
             actor,
-            "create",
-            "plan_enrolment",
-            enrolment_id,
-            f"{plan['code']} {started.isoformat()}..{ends.isoformat()}"
-            f" {plan['term_months']} payments",
-        )
+            now_iso(),
+        ),
+        conflict=f"animal {animal_id} ({animal['name']}) already has an open"
+        " health plan enrolment",
+    )
+    stamp = now_iso()
+    store.connection.executemany(
+        "INSERT INTO plan_payments (enrolment_id, sequence, due_on,"
+        " amount_cents, created_at) VALUES (?, ?, ?, ?, ?)",
+        [
+            (enrolment_id, sequence, due.isoformat(), plan["monthly_price_cents"], stamp)
+            for sequence, due in enumerate(payment_due_dates(started, plan["term_months"]), start=1)
+        ],
+    )
+    audit_now(
+        store,
+        actor,
+        "create",
+        "plan_enrolment",
+        enrolment_id,
+        f"{plan['code']} {started.isoformat()}..{ends.isoformat()}"
+        f" {plan['term_months']} payments",
+    )
     return get_plan_enrolment(store, enrolment_id)
 
 
@@ -225,30 +223,31 @@ def _require_open(enrolment: PlanEnrolment, verb: str) -> None:
         )
 
 
+@mutating
 def change_plan_enrolment_status(
     store: Store, *, actor: str, enrolment_id: int, new_status: str
 ) -> PlanEnrolment:
     """Pause an active enrolment or resume a paused one."""
-    with mutation(store, actor) as actor:
-        require_choice(new_status, OPEN_STATUSES, field="status")
-        enrolment = get_plan_enrolment(store, enrolment_id)
-        _require_open(enrolment, "paused" if new_status == "paused" else "resumed")
-        if enrolment["stored_status"] == new_status:
-            raise InvalidStateError(f"plan enrolment {enrolment_id} is already {new_status}")
-        store.connection.execute(
-            "UPDATE plan_enrolments SET status = ? WHERE id = ?", (new_status, enrolment_id)
-        )
-        audit_now(
-            store,
-            actor,
-            "pause" if new_status == "paused" else "resume",
-            "plan_enrolment",
-            enrolment_id,
-            enrolment["plan_code"],
-        )
+    require_choice(new_status, OPEN_STATUSES, field="status")
+    enrolment = get_plan_enrolment(store, enrolment_id)
+    _require_open(enrolment, "paused" if new_status == "paused" else "resumed")
+    if enrolment["stored_status"] == new_status:
+        raise InvalidStateError(f"plan enrolment {enrolment_id} is already {new_status}")
+    store.connection.execute(
+        "UPDATE plan_enrolments SET status = ? WHERE id = ?", (new_status, enrolment_id)
+    )
+    audit_now(
+        store,
+        actor,
+        "pause" if new_status == "paused" else "resume",
+        "plan_enrolment",
+        enrolment_id,
+        enrolment["plan_code"],
+    )
     return get_plan_enrolment(store, enrolment_id)
 
 
+@mutating
 def cancel_plan_enrolment(
     store: Store,
     *,
@@ -259,36 +258,35 @@ def cancel_plan_enrolment(
     cancelled_on: str | None = None,
 ) -> PlanEnrolment:
     """Cancel with the agreed settlement recorded beside the variance."""
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="cancel reason", max_length=500)
-        clean_settlement = require_text(settlement_note, field="settlement note", max_length=500)
-        cancelled = parse_past_or_today(cancelled_on, field="cancelled on")
-        enrolment = get_plan_enrolment(store, enrolment_id)
-        if enrolment["stored_status"] not in OPEN_STATUSES:
-            raise InvalidStateError(
-                f"plan enrolment {enrolment_id} is {enrolment['stored_status']}"
-                " and cannot be cancelled"
-            )
-        if cancelled.isoformat() < enrolment["started_on"]:
-            raise ValidationError("cancelled on must not be before the enrolment started")
-        if cancelled.isoformat() > enrolment["ends_on"]:
-            raise InvalidStateError(
-                f"plan enrolment {enrolment_id} completed on {enrolment['ends_on']}"
-                " before the cancellation date"
-            )
-        store.connection.execute(
-            "UPDATE plan_enrolments SET status = 'cancelled', cancel_reason = ?,"
-            " settlement_note = ?, cancelled_on = ? WHERE id = ?",
-            (clean_reason, clean_settlement, cancelled.isoformat(), enrolment_id),
+    clean_reason = require_text(reason, field="cancel reason", max_length=500)
+    clean_settlement = require_text(settlement_note, field="settlement note", max_length=500)
+    cancelled = parse_past_or_today(cancelled_on, field="cancelled on")
+    enrolment = get_plan_enrolment(store, enrolment_id)
+    if enrolment["stored_status"] not in OPEN_STATUSES:
+        raise InvalidStateError(
+            f"plan enrolment {enrolment_id} is {enrolment['stored_status']}"
+            " and cannot be cancelled"
         )
-        audit_now(
-            store,
-            actor,
-            "cancel",
-            "plan_enrolment",
-            enrolment_id,
-            f"{clean_reason}; paid {format_cents(enrolment['paid_to_date_cents'])}"
-            f" value used {format_cents(enrolment['value_used_cents'])}"
-            f" variance {format_cents(enrolment['settlement_variance_cents'])}",
+    if cancelled.isoformat() < enrolment["started_on"]:
+        raise ValidationError("cancelled on must not be before the enrolment started")
+    if cancelled.isoformat() > enrolment["ends_on"]:
+        raise InvalidStateError(
+            f"plan enrolment {enrolment_id} completed on {enrolment['ends_on']}"
+            " before the cancellation date"
         )
+    store.connection.execute(
+        "UPDATE plan_enrolments SET status = 'cancelled', cancel_reason = ?,"
+        " settlement_note = ?, cancelled_on = ? WHERE id = ?",
+        (clean_reason, clean_settlement, cancelled.isoformat(), enrolment_id),
+    )
+    audit_now(
+        store,
+        actor,
+        "cancel",
+        "plan_enrolment",
+        enrolment_id,
+        f"{clean_reason}; paid {format_cents(enrolment['paid_to_date_cents'])}"
+        f" value used {format_cents(enrolment['value_used_cents'])}"
+        f" variance {format_cents(enrolment['settlement_variance_cents'])}",
+    )
     return get_plan_enrolment(store, enrolment_id)

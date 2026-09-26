@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from vetora.common import audit_now, mutation
+from vetora.common import audit_now, mutating
 from vetora.common_guards import require_transition
 from vetora.complaints import MAX_GOODWILL_CENTS, TRANSITIONS, get_complaint
 from vetora.errors import InvalidStateError, ValidationError
@@ -25,17 +25,17 @@ from vetora.store import Store
 from vetora.validation import optional_text, past_instant_or_now, require_text
 
 
+@mutating
 def assign_complaint(store: Store, *, actor: str, complaint_id: int, assigned_to: int) -> Complaint:
     """Hand an open complaint to an active staff member."""
-    with mutation(store, actor) as actor:
-        complaint = get_complaint(store, complaint_id)
-        if complaint["status"] == "closed":
-            raise InvalidStateError(f"complaint {complaint_id} is closed and immutable")
-        member = require_active_staff(store, assigned_to)
-        store.connection.execute(
-            "UPDATE complaints SET assigned_to = ? WHERE id = ?", (assigned_to, complaint_id)
-        )
-        audit_now(store, actor, "assign", "complaint", complaint_id, member["full_name"])
+    complaint = get_complaint(store, complaint_id)
+    if complaint["status"] == "closed":
+        raise InvalidStateError(f"complaint {complaint_id} is closed and immutable")
+    member = require_active_staff(store, assigned_to)
+    store.connection.execute(
+        "UPDATE complaints SET assigned_to = ? WHERE id = ?", (assigned_to, complaint_id)
+    )
+    audit_now(store, actor, "assign", "complaint", complaint_id, member["full_name"])
     return get_complaint(store, complaint_id)
 
 
@@ -46,6 +46,7 @@ def _stamp(at: str | None, complaint: Complaint, *, field: str) -> str:
     return stamp
 
 
+@mutating
 def _move(
     store: Store,
     *,
@@ -62,28 +63,25 @@ def _move(
     complaint as read inside the transaction, so a stamp derived
     from the current row can never be computed from a stale copy.
     """
-    with mutation(store, actor) as actor:
-        complaint = get_complaint(store, complaint_id)
-        require_transition(
-            TRANSITIONS, f"complaint {complaint_id}", complaint["status"], new_status
-        )
-        raw = updates(complaint) if callable(updates) else updates
-        resolved = {
-            column: value(complaint) if callable(value) else value for column, value in raw.items()
-        }
-        columns = ", ".join(f"{column} = ?" for column in resolved)
-        store.connection.execute(
-            f"UPDATE complaints SET status = ?, {columns} WHERE id = ?",  # noqa: S608
-            (new_status, *resolved.values(), complaint_id),
-        )
-        audit_now(
-            store,
-            actor,
-            verb,
-            "complaint",
-            complaint_id,
-            detail(complaint) if callable(detail) else detail,
-        )
+    complaint = get_complaint(store, complaint_id)
+    require_transition(TRANSITIONS, f"complaint {complaint_id}", complaint["status"], new_status)
+    raw = updates(complaint) if callable(updates) else updates
+    resolved = {
+        column: value(complaint) if callable(value) else value for column, value in raw.items()
+    }
+    columns = ", ".join(f"{column} = ?" for column in resolved)
+    store.connection.execute(
+        f"UPDATE complaints SET status = ?, {columns} WHERE id = ?",  # noqa: S608
+        (new_status, *resolved.values(), complaint_id),
+    )
+    audit_now(
+        store,
+        actor,
+        verb,
+        "complaint",
+        complaint_id,
+        detail(complaint) if callable(detail) else detail,
+    )
     return get_complaint(store, complaint_id)
 
 
