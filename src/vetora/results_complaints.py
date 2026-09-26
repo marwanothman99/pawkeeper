@@ -97,7 +97,6 @@ class BranchComplaintSummary(_ComplaintCounts, BranchResult):
 class BranchComplaintSla(TypedDict):
     branch_id: int
     branch_code: str
-    branch_name: str
     complaints: int
     acknowledged: int
     acknowledged_within_sla: int
@@ -118,7 +117,6 @@ class BranchComplaintSla(TypedDict):
 class BranchFeedbackDistribution(TypedDict):
     branch_id: int
     branch_code: str
-    branch_name: str
     surveys: int
     rating_1: int
     rating_2: int
@@ -164,7 +162,6 @@ class IncidentActionOwnerWorkload(TypedDict):
 class BranchIncidentReviewTimeliness(TypedDict):
     branch_id: int
     branch_code: str
-    branch_name: str
     incidents: int
     reviewed: int
     reviewed_within_7d: int
