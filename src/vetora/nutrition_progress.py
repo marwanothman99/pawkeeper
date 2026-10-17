@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutation, now_iso
+from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutating, now_iso
 from vetora.common_guards import audit_status
 from vetora.common_summaries import fetch_overdue
 from vetora.errors import InvalidStateError, ValidationError
@@ -160,6 +160,7 @@ def _get_review(store: Store, review_id: int) -> PlanReview:
     )
 
 
+@mutating
 def review_nutrition_plan(
     store: Store,
     *,
@@ -172,76 +173,75 @@ def review_nutrition_plan(
     next_review_on: str | None = None,
     notes: str | None = None,
 ) -> PlanReviewResult:
-    with mutation(store, actor) as actor:
-        require_choice(decision, REVIEW_DECISIONS, field="decision")
-        reviewed = parse_past_date(reviewed_on, field="reviewed on")
-        next_review = parse_date(next_review_on, field="next review on") if next_review_on else None
-        if next_review is not None and next_review < reviewed:
-            raise ValidationError("next review on must not be before the review")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        if decision == "adjust":
-            if new_daily_kcal is None:
-                raise ValidationError("an adjust review needs a new daily kcal")
-            require_bounded_int(
-                new_daily_kcal, field="new daily kcal", minimum=1, maximum=MAX_DAILY_KCAL
-            )
-        elif new_daily_kcal is not None:
-            raise ValidationError("new daily kcal only applies to an adjust review")
-        plan = get_nutrition_plan(store, plan_id)
-        if plan["status"] != "active":
+    require_choice(decision, REVIEW_DECISIONS, field="decision")
+    reviewed = parse_past_date(reviewed_on, field="reviewed on")
+    next_review = parse_date(next_review_on, field="next review on") if next_review_on else None
+    if next_review is not None and next_review < reviewed:
+        raise ValidationError("next review on must not be before the review")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    if decision == "adjust":
+        if new_daily_kcal is None:
+            raise ValidationError("an adjust review needs a new daily kcal")
+        require_bounded_int(
+            new_daily_kcal, field="new daily kcal", minimum=1, maximum=MAX_DAILY_KCAL
+        )
+    elif new_daily_kcal is not None:
+        raise ValidationError("new daily kcal only applies to an adjust review")
+    plan = get_nutrition_plan(store, plan_id)
+    if plan["status"] != "active":
+        raise InvalidStateError(
+            f"nutrition plan {plan_id} is {plan['status']}; only active plans are reviewed"
+        )
+    require_active_veterinarian(store, reviewer_id)
+    if reviewed < parse_date(plan["starts_on"], field="starts on"):
+        raise ValidationError("reviewed on must not be before the plan starts")
+    previous = store.connection.execute(
+        "SELECT MAX(reviewed_on) FROM plan_reviews WHERE plan_id = ?", (plan_id,)
+    ).fetchone()[0]
+    if previous is not None and reviewed.isoformat() < str(previous):
+        raise ValidationError("reviewed on must not be before the previous review")
+    if decision == "adjust" and new_daily_kcal == plan["daily_kcal"]:
+        raise ValidationError("new daily kcal must differ from the current allowance")
+    if decision == "achieve":
+        entries = plan_entries(store, plan_id)
+        if not entries or not target_reached(plan, entries[-1]["weight_grams"]):
             raise InvalidStateError(
-                f"nutrition plan {plan_id} is {plan['status']}; only active plans are reviewed"
+                "the latest recorded weight has not reached the target;"
+                " the plan cannot be achieved at this review"
             )
-        require_active_veterinarian(store, reviewer_id)
-        if reviewed < parse_date(plan["starts_on"], field="starts on"):
-            raise ValidationError("reviewed on must not be before the plan starts")
-        previous = store.connection.execute(
-            "SELECT MAX(reviewed_on) FROM plan_reviews WHERE plan_id = ?", (plan_id,)
-        ).fetchone()[0]
-        if previous is not None and reviewed.isoformat() < str(previous):
-            raise ValidationError("reviewed on must not be before the previous review")
-        if decision == "adjust" and new_daily_kcal == plan["daily_kcal"]:
-            raise ValidationError("new daily kcal must differ from the current allowance")
-        if decision == "achieve":
-            entries = plan_entries(store, plan_id)
-            if not entries or not target_reached(plan, entries[-1]["weight_grams"]):
-                raise InvalidStateError(
-                    "the latest recorded weight has not reached the target;"
-                    " the plan cannot be achieved at this review"
-                )
-        review_id = insert_row(
-            store,
-            "INSERT INTO plan_reviews (plan_id, reviewed_on, reviewer_id, decision,"
-            " new_daily_kcal, next_review_on, notes, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                plan_id,
-                reviewed.isoformat(),
-                reviewer_id,
-                decision,
-                new_daily_kcal,
-                next_review.isoformat() if next_review else None,
-                clean_notes,
-                now_iso(),
-            ),
-        )
-        new_status = {"pause": "paused", "achieve": "achieved"}.get(decision, "active")
-        closing = new_status == "achieved"
-        store.connection.execute(
-            "UPDATE nutrition_plans SET daily_kcal = COALESCE(?, daily_kcal),"
-            " review_on = COALESCE(?, review_on), status = ?, closed_by = ?,"
-            " closed_at = ?, closed_reason = ? WHERE id = ?",
-            (
-                new_daily_kcal,
-                next_review.isoformat() if next_review else None,
-                new_status,
-                actor if closing else None,
-                now_iso() if closing else None,
-                clean_notes if closing else None,
-                plan_id,
-            ),
-        )
-        audit_now(store, actor, "review", "nutrition_plan", plan_id, decision)
-        if new_status != "active":
-            audit_status(store, actor, "nutrition_plan", plan_id, "active", new_status)
+    review_id = insert_row(
+        store,
+        "INSERT INTO plan_reviews (plan_id, reviewed_on, reviewer_id, decision,"
+        " new_daily_kcal, next_review_on, notes, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            plan_id,
+            reviewed.isoformat(),
+            reviewer_id,
+            decision,
+            new_daily_kcal,
+            next_review.isoformat() if next_review else None,
+            clean_notes,
+            now_iso(),
+        ),
+    )
+    new_status = {"pause": "paused", "achieve": "achieved"}.get(decision, "active")
+    closing = new_status == "achieved"
+    store.connection.execute(
+        "UPDATE nutrition_plans SET daily_kcal = COALESCE(?, daily_kcal),"
+        " review_on = COALESCE(?, review_on), status = ?, closed_by = ?,"
+        " closed_at = ?, closed_reason = ? WHERE id = ?",
+        (
+            new_daily_kcal,
+            next_review.isoformat() if next_review else None,
+            new_status,
+            actor if closing else None,
+            now_iso() if closing else None,
+            clean_notes if closing else None,
+            plan_id,
+        ),
+    )
+    audit_now(store, actor, "review", "nutrition_plan", plan_id, decision)
+    if new_status != "active":
+        audit_status(store, actor, "nutrition_plan", plan_id, "active", new_status)
     return {"plan": get_nutrition_plan(store, plan_id), "review": _get_review(store, review_id)}

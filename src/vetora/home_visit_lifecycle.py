@@ -21,7 +21,7 @@ departure) refuse rather than being silently dropped.
 
 from __future__ import annotations
 
-from vetora.common import insert_row, mutation, now_iso
+from vetora.common import insert_row, mutating, now_iso
 from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.home_visits import STATUSES, get_home_visit, validate_travel
@@ -122,6 +122,7 @@ def _check_timing(visit: HomeVisit, new_status: str, stamp: str) -> None:
         )
 
 
+@mutating
 def transition_home_visit(
     store: Store,
     *,
@@ -135,62 +136,61 @@ def transition_home_visit(
     travel_distance_metres: int | None = None,
     travel_minutes: int | None = None,
 ) -> HomeVisit:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, STATUSES, field="status", include_value=False)
-        clean_reason, clean_findings, follow_up, distance, minutes = _check_inputs(
-            new_status,
-            reason=reason,
-            findings=findings,
-            follow_up_by=follow_up_by,
-            travel_distance_metres=travel_distance_metres,
-            travel_minutes=travel_minutes,
+    require_choice(new_status, STATUSES, field="status", include_value=False)
+    clean_reason, clean_findings, follow_up, distance, minutes = _check_inputs(
+        new_status,
+        reason=reason,
+        findings=findings,
+        follow_up_by=follow_up_by,
+        travel_distance_metres=travel_distance_metres,
+        travel_minutes=travel_minutes,
+    )
+    moment = parse_instant(at, field="at") if at is not None else None
+    stamp = format_instant(moment) if moment is not None else now_iso()
+    if follow_up is not None and follow_up < stamp[:10]:
+        raise ValidationError("follow up by must not be before the completion date")
+    visit = get_home_visit(store, visit_id)
+    require_transition(TRANSITIONS, f"home visit {visit_id}", visit["status"], new_status)
+    _check_timing(visit, new_status, stamp)
+    store.connection.execute(
+        "UPDATE home_visits SET status = :status,"
+        " departed_at = CASE WHEN :status = 'en_route' THEN :stamp"
+        " ELSE departed_at END,"
+        " arrived_at = CASE WHEN :status = 'in_progress' THEN :stamp"
+        " ELSE arrived_at END,"
+        " completed_at = CASE WHEN :status = 'completed' THEN :stamp"
+        " ELSE completed_at END,"
+        " status_reason = COALESCE(:reason, status_reason),"
+        " travel_distance_metres = COALESCE(:distance, travel_distance_metres),"
+        " travel_minutes = COALESCE(:minutes, travel_minutes) WHERE id = :id",
+        {
+            "status": new_status,
+            "stamp": stamp,
+            "reason": clean_reason,
+            "distance": distance,
+            "minutes": minutes,
+            "id": visit_id,
+        },
+    )
+    if new_status == "completed":
+        # The outcome and the completion are one act: a completed
+        # visit without findings, or findings on an open visit,
+        # must never be observable.
+        insert_row(
+            store,
+            "INSERT INTO home_visit_outcomes (home_visit_id, findings,"
+            " follow_up_required, follow_up_by, recorded_by, recorded_at,"
+            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                visit_id,
+                clean_findings,
+                1 if follow_up is not None else 0,
+                follow_up,
+                visit["staff_id"],
+                stamp,
+                actor,
+                now_iso(),
+            ),
         )
-        moment = parse_instant(at, field="at") if at is not None else None
-        stamp = format_instant(moment) if moment is not None else now_iso()
-        if follow_up is not None and follow_up < stamp[:10]:
-            raise ValidationError("follow up by must not be before the completion date")
-        visit = get_home_visit(store, visit_id)
-        require_transition(TRANSITIONS, f"home visit {visit_id}", visit["status"], new_status)
-        _check_timing(visit, new_status, stamp)
-        store.connection.execute(
-            "UPDATE home_visits SET status = :status,"
-            " departed_at = CASE WHEN :status = 'en_route' THEN :stamp"
-            " ELSE departed_at END,"
-            " arrived_at = CASE WHEN :status = 'in_progress' THEN :stamp"
-            " ELSE arrived_at END,"
-            " completed_at = CASE WHEN :status = 'completed' THEN :stamp"
-            " ELSE completed_at END,"
-            " status_reason = COALESCE(:reason, status_reason),"
-            " travel_distance_metres = COALESCE(:distance, travel_distance_metres),"
-            " travel_minutes = COALESCE(:minutes, travel_minutes) WHERE id = :id",
-            {
-                "status": new_status,
-                "stamp": stamp,
-                "reason": clean_reason,
-                "distance": distance,
-                "minutes": minutes,
-                "id": visit_id,
-            },
-        )
-        if new_status == "completed":
-            # The outcome and the completion are one act: a completed
-            # visit without findings, or findings on an open visit,
-            # must never be observable.
-            insert_row(
-                store,
-                "INSERT INTO home_visit_outcomes (home_visit_id, findings,"
-                " follow_up_required, follow_up_by, recorded_by, recorded_at,"
-                " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    visit_id,
-                    clean_findings,
-                    1 if follow_up is not None else 0,
-                    follow_up,
-                    visit["staff_id"],
-                    stamp,
-                    actor,
-                    now_iso(),
-                ),
-            )
-        audit_status(store, actor, "home_visit", visit_id, visit["status"], new_status)
+    audit_status(store, actor, "home_visit", visit_id, visit["status"], new_status)
     return get_home_visit(store, visit_id)

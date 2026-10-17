@@ -11,7 +11,8 @@ import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, TypeVar, cast
+from functools import wraps
+from typing import Any, ParamSpec, TypeVar, cast
 
 from vetora.errors import ConflictError, NotFoundError
 from vetora.store import Store
@@ -38,6 +39,30 @@ def mutation(store: Store, actor: str) -> Iterator[str]:
     cleaned = require_actor(actor)
     with store.transaction():
         yield cleaned
+
+
+_P = ParamSpec("_P")
+_R = TypeVar("_R")
+
+
+def mutating(function: Callable[_P, _R]) -> Callable[_P, _R]:
+    """Run a domain mutation inside :func:`mutation`.
+
+    The decorated function takes ``store`` first and the audited
+    ``actor`` as a keyword; the actor it sees is the cleaned one
+    audit rows record, and the whole body - final read-back
+    included - runs in the one transaction, so a failure anywhere
+    rolls the write back rather than committing half of it.
+    """
+
+    @wraps(function)
+    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R:
+        store = cast(Store, args[0])
+        with mutation(store, cast(str, kwargs["actor"])) as actor:
+            kwargs["actor"] = actor
+            return function(*args, **kwargs)
+
+    return wrapper
 
 
 def now_iso() -> str:

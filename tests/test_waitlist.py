@@ -32,6 +32,16 @@ def entry_for(store: Store, clinic: dict[str, int], **overrides: object) -> dict
     return add_waitlist_entry(store, **merged(values, overrides))  # type: ignore[arg-type]
 
 
+def promote(
+    store: Store,
+    entry: dict[str, object],
+    starts_at: str = "2026-01-05T10:00:00Z",
+    **overrides: object,
+) -> dict[str, object]:
+    values = actor_values(entry_id=int(entry["id"]), starts_at=starts_at)  # type: ignore[arg-type]
+    return promote_waitlist_entry(store, **merged(values, overrides))  # type: ignore[arg-type]
+
+
 def test_reschedule_moves_slot_and_frees_the_old_one(store: Store, clinic: dict[str, int]) -> None:
     appointment = book(store, clinic, "2026-01-05T10:00:00Z")
     moved = reschedule_appointment(
@@ -116,12 +126,7 @@ def test_waitlist_conflict_keeps_entry_waiting(store: Store, clinic: dict[str, i
         room_id=clinic["room_id"],
     )
     with pytest.raises(ConflictError):
-        promote_waitlist_entry(
-            store,
-            actor=ACTOR,
-            entry_id=int(entry["id"]),
-            starts_at="2026-01-05T10:00:00Z",
-        )
+        promote(store, entry)
     assert [row["id"] for row in list_waitlist(store)] == [entry["id"]]
 
 
@@ -159,12 +164,7 @@ def test_waitlist_validation_refuses_bad_preferences(store: Store, clinic: dict[
     entry = entry_for(store, clinic)
     # No preferences on the entry and none from the caller: refuse, never guess.
     with pytest.raises(ValidationError, match="give a veterinarian id"):
-        promote_waitlist_entry(
-            store,
-            actor=ACTOR,
-            entry_id=int(entry["id"]),
-            starts_at="2026-01-05T10:00:00Z",
-        )
+        promote(store, entry)
     with pytest.raises(ValidationError, match="give a room id"):
         promote_waitlist_entry(
             store,

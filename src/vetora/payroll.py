@@ -27,7 +27,7 @@ from vetora.common import (
     fetch_dict,
     fetch_dicts,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
@@ -120,6 +120,7 @@ def list_timesheets(
     )
 
 
+@mutating
 def create_timesheet(
     store: Store,
     *,
@@ -128,40 +129,39 @@ def create_timesheet(
     ends_on: str,
     branch: str | int | None = None,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        start = parse_date(starts_on, field="starts on")
-        end = parse_date(ends_on, field="ends on")
-        if end < start:
-            raise ValidationError("ends on must not be before starts on")
-        if (end - start).days + 1 > MAX_PERIOD_DAYS:
-            raise ValidationError(f"a timesheet period is at most {MAX_PERIOD_DAYS} days")
-        site = resolve_branch(store, branch, require_active=True)
-        clash = store.connection.execute(
-            "SELECT id, starts_on, ends_on FROM timesheet_periods"
-            " WHERE branch_id = ? AND starts_on <= ? AND ends_on >= ?"
-            " ORDER BY starts_on, id LIMIT 1",
-            (site["id"], end.isoformat(), start.isoformat()),
-        ).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"branch {site['code']} already has timesheet period {clash['id']}"
-                f" from {clash['starts_on']} to {clash['ends_on']} overlapping"
-                f" {start.isoformat()} to {end.isoformat()}"
-            )
-        period_id = insert_row(
-            store,
-            "INSERT INTO timesheet_periods (branch_id, starts_on, ends_on, status,"
-            " created_by, created_at) VALUES (?, ?, ?, 'open', ?, ?)",
-            (site["id"], start.isoformat(), end.isoformat(), actor, now_iso()),
+    start = parse_date(starts_on, field="starts on")
+    end = parse_date(ends_on, field="ends on")
+    if end < start:
+        raise ValidationError("ends on must not be before starts on")
+    if (end - start).days + 1 > MAX_PERIOD_DAYS:
+        raise ValidationError(f"a timesheet period is at most {MAX_PERIOD_DAYS} days")
+    site = resolve_branch(store, branch, require_active=True)
+    clash = store.connection.execute(
+        "SELECT id, starts_on, ends_on FROM timesheet_periods"
+        " WHERE branch_id = ? AND starts_on <= ? AND ends_on >= ?"
+        " ORDER BY starts_on, id LIMIT 1",
+        (site["id"], end.isoformat(), start.isoformat()),
+    ).fetchone()
+    if clash is not None:
+        raise ConflictError(
+            f"branch {site['code']} already has timesheet period {clash['id']}"
+            f" from {clash['starts_on']} to {clash['ends_on']} overlapping"
+            f" {start.isoformat()} to {end.isoformat()}"
         )
-        audit_now(
-            store,
-            actor,
-            "create",
-            "timesheet_period",
-            period_id,
-            f"{site['code']} {start.isoformat()}..{end.isoformat()}",
-        )
+    period_id = insert_row(
+        store,
+        "INSERT INTO timesheet_periods (branch_id, starts_on, ends_on, status,"
+        " created_by, created_at) VALUES (?, ?, ?, 'open', ?, ?)",
+        (site["id"], start.isoformat(), end.isoformat(), actor, now_iso()),
+    )
+    audit_now(
+        store,
+        actor,
+        "create",
+        "timesheet_period",
+        period_id,
+        f"{site['code']} {start.isoformat()}..{end.isoformat()}",
+    )
     return fetch_period(store, period_id)
 
 

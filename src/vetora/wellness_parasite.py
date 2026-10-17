@@ -19,7 +19,7 @@ from vetora.common import (
     audit_now,
     fetch_limited,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -57,6 +57,7 @@ TREATMENT_SELECT = (
 )
 
 
+@mutating
 def record_treatment(
     store: Store,
     *,
@@ -69,39 +70,38 @@ def record_treatment(
     interval_days: int | None = None,
     batch: str | None = None,
 ) -> ParasiteTreatment:
-    with mutation(store, actor) as actor:
-        clean_product = require_text(product, field="product", max_length=120)
-        require_choice(kind, PARASITE_KINDS, field="parasite kind")
-        given = parse_past_or_today(administered_on, field="administered on")
-        interval = (
-            require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
-            if interval_days is not None
-            else DEFAULT_INTERVAL_DAYS[kind]
-        )
-        clean_batch = optional_text(batch, field="batch", max_length=64)
-        due = given + timedelta(days=interval)
-        get_animal(store, animal_id)
-        require_active_staff(store, administered_by)
-        treatment_id = insert_or_conflict(
-            store,
-            "INSERT INTO parasite_treatments (animal_id, product, kind,"
-            " administered_on, next_due_on, administered_by, batch,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                clean_product,
-                kind,
-                given.isoformat(),
-                due.isoformat(),
-                administered_by,
-                clean_batch,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"{kind} cover was already recorded for animal {animal_id}"
-            f" on {given.isoformat()}",
-        )
-        audit_now(store, actor, "create", "parasite_treatment", treatment_id, clean_product)
+    clean_product = require_text(product, field="product", max_length=120)
+    require_choice(kind, PARASITE_KINDS, field="parasite kind")
+    given = parse_past_or_today(administered_on, field="administered on")
+    interval = (
+        require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
+        if interval_days is not None
+        else DEFAULT_INTERVAL_DAYS[kind]
+    )
+    clean_batch = optional_text(batch, field="batch", max_length=64)
+    due = given + timedelta(days=interval)
+    get_animal(store, animal_id)
+    require_active_staff(store, administered_by)
+    treatment_id = insert_or_conflict(
+        store,
+        "INSERT INTO parasite_treatments (animal_id, product, kind,"
+        " administered_on, next_due_on, administered_by, batch,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            clean_product,
+            kind,
+            given.isoformat(),
+            due.isoformat(),
+            administered_by,
+            clean_batch,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"{kind} cover was already recorded for animal {animal_id}"
+        f" on {given.isoformat()}",
+    )
+    audit_now(store, actor, "create", "parasite_treatment", treatment_id, clean_product)
     return get_treatment(store, treatment_id)
 
 

@@ -9,7 +9,7 @@ animal deceased since assessment can no longer be dispositioned.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, mutation
+from vetora.common import audit_now, fetch_filtered, mutating
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.registry import get_animal
 from vetora.results_triage import TriageAssessment, assessment_from_row
@@ -61,6 +61,7 @@ def list_assessments(
     )
 
 
+@mutating
 def set_disposition(
     store: Store,
     *,
@@ -70,37 +71,36 @@ def set_disposition(
     disposition_at: str | None = None,
     admission_id: int | None = None,
 ) -> TriageAssessment:
-    with mutation(store, actor) as actor:
-        require_choice(disposition, LATER_DISPOSITIONS, field="disposition")
-        if admission_id is not None and disposition != "admit":
-            raise ValidationError("only an admit disposition links an admission")
-        stamp = past_instant_or_now(disposition_at, field="disposition at")
-        assessment = get_assessment(store, assessment_id)
-        if assessment["disposition"] is not None:
-            raise InvalidStateError(
-                f"triage assessment {assessment_id} already has disposition"
-                f" {assessment['disposition']}; a disposition is final"
-            )
-        if stamp < assessment["assessed_at"]:
-            raise ValidationError("disposition at must not be before the assessment")
-        animal = get_animal(store, assessment["animal_id"])
-        if animal["deceased"]:
-            raise InvalidStateError(
-                f"animal {assessment['animal_id']} is deceased; the pending"
-                " triage assessment can no longer be dispositioned"
-            )
-        if admission_id is not None:
-            check_admission_link(
-                store,
-                admission_id,
-                animal_id=assessment["animal_id"],
-                branch_id=assessment["branch_id"],
-                assessed_at=assessment["assessed_at"],
-            )
-        store.connection.execute(
-            "UPDATE triage_assessments SET disposition = ?, disposition_at = ?,"
-            " admission_id = ? WHERE id = ?",
-            (disposition, stamp, admission_id, assessment_id),
+    require_choice(disposition, LATER_DISPOSITIONS, field="disposition")
+    if admission_id is not None and disposition != "admit":
+        raise ValidationError("only an admit disposition links an admission")
+    stamp = past_instant_or_now(disposition_at, field="disposition at")
+    assessment = get_assessment(store, assessment_id)
+    if assessment["disposition"] is not None:
+        raise InvalidStateError(
+            f"triage assessment {assessment_id} already has disposition"
+            f" {assessment['disposition']}; a disposition is final"
         )
-        audit_now(store, actor, "disposition", "triage_assessment", assessment_id, disposition)
+    if stamp < assessment["assessed_at"]:
+        raise ValidationError("disposition at must not be before the assessment")
+    animal = get_animal(store, assessment["animal_id"])
+    if animal["deceased"]:
+        raise InvalidStateError(
+            f"animal {assessment['animal_id']} is deceased; the pending"
+            " triage assessment can no longer be dispositioned"
+        )
+    if admission_id is not None:
+        check_admission_link(
+            store,
+            admission_id,
+            animal_id=assessment["animal_id"],
+            branch_id=assessment["branch_id"],
+            assessed_at=assessment["assessed_at"],
+        )
+    store.connection.execute(
+        "UPDATE triage_assessments SET disposition = ?, disposition_at = ?,"
+        " admission_id = ? WHERE id = ?",
+        (disposition, stamp, admission_id, assessment_id),
+    )
+    audit_now(store, actor, "disposition", "triage_assessment", assessment_id, disposition)
     return get_assessment(store, assessment_id)

@@ -15,7 +15,7 @@ never block a booking.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import BehaviourIncident, incident_from_row
@@ -46,6 +46,7 @@ INCIDENT_SELECT = (
 )
 
 
+@mutating
 def report_incident(
     store: Store,
     *,
@@ -58,38 +59,37 @@ def report_incident(
     context: str | None = None,
     follow_up_required: bool = False,
 ) -> BehaviourIncident:
-    with mutation(store, actor) as actor:
-        require_choice(kind, INCIDENT_KINDS, field="kind")
-        require_bounded_int(
-            severity, field="severity", minimum=SEVERITY_MINIMUM, maximum=SEVERITY_MAXIMUM
+    require_choice(kind, INCIDENT_KINDS, field="kind")
+    require_bounded_int(
+        severity, field="severity", minimum=SEVERITY_MINIMUM, maximum=SEVERITY_MAXIMUM
+    )
+    occurred = actual_instant(occurred_at, field="occurred at")
+    if severity >= SEVERE_SEVERITY and not follow_up_required:
+        raise ValidationError(
+            f"a severity {severity} incident requires follow-up;"
+            " pass follow_up_required (--follow-up) so the duty is explicit"
         )
-        occurred = actual_instant(occurred_at, field="occurred at")
-        if severity >= SEVERE_SEVERITY and not follow_up_required:
-            raise ValidationError(
-                f"a severity {severity} incident requires follow-up;"
-                " pass follow_up_required (--follow-up) so the duty is explicit"
-            )
-        clean_context = optional_text(context, field="context", max_length=1000)
-        get_animal(store, animal_id)
-        require_active_staff(store, reported_by)
-        incident_id = insert_row(
-            store,
-            "INSERT INTO behaviour_incidents (animal_id, occurred_at, kind,"
-            " severity, context, reported_by, follow_up_required,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                occurred,
-                kind,
-                severity,
-                clean_context,
-                reported_by,
-                1 if follow_up_required else 0,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "report", "behaviour_incident", incident_id, kind)
+    clean_context = optional_text(context, field="context", max_length=1000)
+    get_animal(store, animal_id)
+    require_active_staff(store, reported_by)
+    incident_id = insert_row(
+        store,
+        "INSERT INTO behaviour_incidents (animal_id, occurred_at, kind,"
+        " severity, context, reported_by, follow_up_required,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            occurred,
+            kind,
+            severity,
+            clean_context,
+            reported_by,
+            1 if follow_up_required else 0,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "report", "behaviour_incident", incident_id, kind)
     return get_incident(store, incident_id)
 
 
@@ -121,6 +121,7 @@ def list_incidents(
     )
 
 
+@mutating
 def resolve_incident(
     store: Store,
     *,
@@ -130,29 +131,27 @@ def resolve_incident(
     at: str | None = None,
     resolution: str | None = None,
 ) -> BehaviourIncident:
-    with mutation(store, actor) as actor:
-        resolved_at = past_instant_or_now(at, field="resolution time")
-        clean_resolution = optional_text(resolution, field="resolution", max_length=1000)
-        incident = get_incident(store, incident_id)
-        if not incident["open"]:
-            raise InvalidStateError(
-                f"behaviour incident {incident_id} is already resolved"
-                f" at {incident['resolved_at']}"
-            )
-        require_active_staff(store, resolved_by)
-        if incident["severity"] >= SEVERE_SEVERITY and resolved_by == incident["reported_by"]:
-            raise ValidationError(
-                f"a severity {incident['severity']} incident cannot be resolved"
-                " by its reporter; another staff member must close it"
-            )
-        if resolved_at < incident["occurred_at"]:
-            raise ValidationError("resolution time must not be before the incident")
-        store.connection.execute(
-            "UPDATE behaviour_incidents SET resolved_at = ?, resolved_by = ?,"
-            " resolution = ? WHERE id = ?",
-            (resolved_at, resolved_by, clean_resolution, incident_id),
+    resolved_at = past_instant_or_now(at, field="resolution time")
+    clean_resolution = optional_text(resolution, field="resolution", max_length=1000)
+    incident = get_incident(store, incident_id)
+    if not incident["open"]:
+        raise InvalidStateError(
+            f"behaviour incident {incident_id} is already resolved" f" at {incident['resolved_at']}"
         )
-        audit_now(store, actor, "resolve", "behaviour_incident", incident_id, incident["kind"])
+    require_active_staff(store, resolved_by)
+    if incident["severity"] >= SEVERE_SEVERITY and resolved_by == incident["reported_by"]:
+        raise ValidationError(
+            f"a severity {incident['severity']} incident cannot be resolved"
+            " by its reporter; another staff member must close it"
+        )
+    if resolved_at < incident["occurred_at"]:
+        raise ValidationError("resolution time must not be before the incident")
+    store.connection.execute(
+        "UPDATE behaviour_incidents SET resolved_at = ?, resolved_by = ?,"
+        " resolution = ? WHERE id = ?",
+        (resolved_at, resolved_by, clean_resolution, incident_id),
+    )
+    audit_now(store, actor, "resolve", "behaviour_incident", incident_id, incident["kind"])
     return get_incident(store, incident_id)
 
 

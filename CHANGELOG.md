@@ -5,6 +5,66 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-22
+
+### Added
+
+- Complaints (schema 43): client complaints with optional animal,
+  branch, channel, category, severity and assignee, moving
+  received → acknowledged → investigating → responded → closed,
+  with escalation from any open state. Acknowledgement is due in
+  two days and the substantive response in fourteen; both due
+  instants are stored at intake and judged by calendar date in
+  the overdue lists. Responding requires the resolution text and
+  stamps acknowledgement if it was skipped; closing is
+  manager-only, may record a goodwill gesture in minor units, and
+  closed complaints are immutable. Repeat-complaint clients are
+  flagged at three complaints, and branch, category, severity,
+  SLA-performance and assignee-workload summaries keep zero rows
+  or rank the queues that need a manager's attention.
+- Feedback surveys: rating 1–5 with an optional NPS score, visit
+  reference and source, recorded per client, animal and branch.
+  Branch and source summaries derive NPS in SQL (promoters minus
+  detractors as a percentage of scored surveys, null when none
+  scored) beside rating averages; a distribution report spreads
+  each branch over the five ratings and NPS bands so polarised
+  branches cannot hide behind averages, and the detractors list
+  names unhappy clients to follow up, newest first.
+- Clinical incident reports: branch, reporter, type, harm level
+  from none to death, optional animal, description and
+  contributing factors, moving open → reviewed →
+  actions_complete. Severe harm and deaths cannot be reviewed by
+  their reporter; corrective actions carry an owner and due date,
+  sign-off requires a review and no open actions, and no action
+  can be added after sign-off. Overdue-action and unreviewed
+  ageing lists, harm and type summaries with zero rows, branch
+  summaries, action-owner workload and review-timeliness reports
+  surface stale safety work.
+- Quality checks for complaints unacknowledged or unanswered
+  past their SLA, severe incidents unreviewed for more than
+  seven days, and overdue corrective actions. Strict mode makes
+  complaint respond/close manager-only and incident
+  review/complete manager-or-veterinarian; reporting is open to
+  any registered actor. The four new tables export for the
+  record and count in health.
+
+### Changed
+
+- Domain mutations open through a shared `@mutating` decorator
+  instead of a repeated context-manager block in every mutating
+  function: the actor is validated and cleaned, the body and its
+  read-back run in the one transaction, and any failure rolls
+  the write back.
+- CLI dispatch tables are declared as `spec_table` verb rows
+  with space-separated dests across twenty-seven command
+  modules, replacing repeated `(command, verb)` keys and tuple
+  scaffolding.
+- Shared builders for period-scoped dimension summaries, quality
+  finding SELECT heads, CLI id/owner arguments and optional-id
+  validation delete copied shapes in the new and existing
+  domains; health-plan revenue and critical-care branch
+  summaries run on the shared branch-summary builder.
+
 ## [0.48.0] - 2026-12-22
 
 ### Added

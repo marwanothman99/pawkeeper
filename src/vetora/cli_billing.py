@@ -18,7 +18,9 @@ from vetora.cli_dispatch import (
     Spec,
     add_instant_argument,
     add_limit_argument,
+    add_owner_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.invoice_drafts import invoice_from_boarding, invoice_from_surgery, invoice_from_visit
@@ -43,7 +45,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         dest="action", required=True
     )
     create = invoice.add_parser("create", help="draft an invoice")
-    create.add_argument("--owner-id", type=int)
+    add_owner_argument(create)
     create.add_argument("--visit-id", type=int)
     create.add_argument("--appointment-id", type=int)
     create.add_argument("--discount", default="0")
@@ -59,7 +61,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     line.add_argument("--quantity", type=int, default=1)
     line.add_argument("--unit-price")
     listing = invoice.add_parser("list", help="list invoices with balances")
-    listing.add_argument("--owner-id", type=int)
+    add_owner_argument(listing)
     add_status_argument(listing, INVOICE_STATUSES)
     add_limit_argument(listing, default=100)
     show = invoice.add_parser("show", help="show an invoice with lines and payments")
@@ -104,55 +106,40 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # function, the argparse dests it takes, and whether it is a mutation
 # needing the audited actor. Pay and refund are separate rows even
 # though their arguments match; only the ledger differs.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("price", "add"): (create_price_item, ("code", "name", "unit_price"), True),
-    ("price", "list"): (list_price_items, ("active_only",), False),
-    ("price", "deactivate"): (deactivate_price_item, ("code",), True),
-    ("invoice", "create"): (
-        create_invoice,
-        ("owner_id", "visit_id", "appointment_id", "discount", "tax_rate_bps"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "price",
+    (
+        ("add", create_price_item, "code name unit_price", True),
+        ("list", list_price_items, "active_only", False),
+        ("deactivate", deactivate_price_item, "code", True),
     ),
-    ("invoice", "from-visit"): (
-        invoice_from_visit,
-        ("visit_id", "discount", "tax_rate_bps"),
-        True,
+) | spec_table(
+    "invoice",
+    (
+        ("create", create_invoice, "owner_id visit_id appointment_id discount tax_rate_bps", True),
+        ("from-visit", invoice_from_visit, "visit_id discount tax_rate_bps", True),
+        (
+            "add-line",
+            add_invoice_line,
+            "invoice_id description price_code quantity unit_price",
+            True,
+        ),
+        ("list", list_invoices, "owner_id status limit", False),
+        ("show", invoice_detail, "invoice_id", False),
+        ("issue", issue_invoice, "invoice_id", True),
+        ("void", void_invoice, "invoice_id reason", True),
+        (
+            "from-boarding",
+            invoice_from_boarding,
+            "stay_id price_code unit_price discount tax_rate_bps",
+            True,
+        ),
+        ("from-surgery", invoice_from_surgery, "case_id discount tax_rate_bps", True),
+        ("credit", issue_credit_note, "invoice_id amount reason reference", True),
+        ("pay", record_payment, "invoice_id amount method reference paid_at", True),
+        ("refund", record_refund, "invoice_id amount method reference paid_at", True),
     ),
-    ("invoice", "add-line"): (
-        add_invoice_line,
-        ("invoice_id", "description", "price_code", "quantity", "unit_price"),
-        True,
-    ),
-    ("invoice", "list"): (list_invoices, ("owner_id", "status", "limit"), False),
-    ("invoice", "show"): (invoice_detail, ("invoice_id",), False),
-    ("invoice", "issue"): (issue_invoice, ("invoice_id",), True),
-    ("invoice", "void"): (void_invoice, ("invoice_id", "reason"), True),
-    ("invoice", "from-boarding"): (
-        invoice_from_boarding,
-        ("stay_id", "price_code", "unit_price", "discount", "tax_rate_bps"),
-        True,
-    ),
-    ("invoice", "from-surgery"): (
-        invoice_from_surgery,
-        ("case_id", "discount", "tax_rate_bps"),
-        True,
-    ),
-    ("invoice", "credit"): (
-        issue_credit_note,
-        ("invoice_id", "amount", "reason", "reference"),
-        True,
-    ),
-    ("invoice", "pay"): (
-        record_payment,
-        ("invoice_id", "amount", "method", "reference", "paid_at"),
-        True,
-    ),
-    ("invoice", "refund"): (
-        record_refund,
-        ("invoice_id", "amount", "method", "reference", "paid_at"),
-        True,
-    ),
-}
+)
 
 
 handle = table_handler(_SPECS)

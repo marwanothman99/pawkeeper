@@ -16,7 +16,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -53,6 +53,7 @@ _SELECT = (
 )
 
 
+@mutating
 def add_waitlist_entry(
     store: Store,
     *,
@@ -65,48 +66,45 @@ def add_waitlist_entry(
     veterinarian_id: int | None = None,
     room_id: int | None = None,
 ) -> WaitlistEntry:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        earliest = parse_instant(earliest_at, field="earliest at")
-        latest = parse_instant(latest_at, field="latest at")
-        if latest <= earliest:
-            raise ValidationError("latest at must be after earliest at")
-        require_duration(duration_minutes)
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="waitlist entry")
-        veterinarian = (
-            require_active_veterinarian(store, veterinarian_id)
-            if veterinarian_id is not None
-            else None
-        )
-        room = get_room(store, room_id) if room_id is not None else None
-        # Refuse now rather than at promotion when the entry could
-        # never book. A rota-enforced room branch is the exception:
-        # a published shift there can authorise a visiting vet, and
-        # promotion re-checks cover through the booking rules.
-        if (
-            veterinarian is not None
-            and room is not None
-            and not resolve_branch(store, room["branch_id"])["rota_enforced"]
-        ):
-            require_same_branch(veterinarian, room)
-        entry_id = insert_row(
-            store,
-            "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"
-            " earliest_at, latest_at, duration_minutes, reason, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
-            (
-                animal_id,
-                veterinarian_id,
-                room_id,
-                format_instant(earliest),
-                format_instant(latest),
-                duration_minutes,
-                clean_reason,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "waitlist_add", "waitlist_entry", entry_id, clean_reason)
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    earliest = parse_instant(earliest_at, field="earliest at")
+    latest = parse_instant(latest_at, field="latest at")
+    if latest <= earliest:
+        raise ValidationError("latest at must be after earliest at")
+    require_duration(duration_minutes)
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="waitlist entry")
+    veterinarian = (
+        require_active_veterinarian(store, veterinarian_id) if veterinarian_id is not None else None
+    )
+    room = get_room(store, room_id) if room_id is not None else None
+    # Refuse now rather than at promotion when the entry could
+    # never book. A rota-enforced room branch is the exception:
+    # a published shift there can authorise a visiting vet, and
+    # promotion re-checks cover through the booking rules.
+    if (
+        veterinarian is not None
+        and room is not None
+        and not resolve_branch(store, room["branch_id"])["rota_enforced"]
+    ):
+        require_same_branch(veterinarian, room)
+    entry_id = insert_row(
+        store,
+        "INSERT INTO waitlist_entries (animal_id, veterinarian_id, room_id,"
+        " earliest_at, latest_at, duration_minutes, reason, status, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'waiting', ?)",
+        (
+            animal_id,
+            veterinarian_id,
+            room_id,
+            format_instant(earliest),
+            format_instant(latest),
+            duration_minutes,
+            clean_reason,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "waitlist_add", "waitlist_entry", entry_id, clean_reason)
     return get_waitlist_entry(store, entry_id)
 
 
@@ -128,17 +126,17 @@ def list_waitlist(
     )
 
 
+@mutating
 def cancel_waitlist_entry(store: Store, *, actor: str, entry_id: int) -> WaitlistEntry:
-    with mutation(store, actor) as actor:
-        entry = get_waitlist_entry(store, entry_id)
-        if entry["status"] != "waiting":
-            raise InvalidStateError(
-                f"waitlist entry {entry_id} is {entry['status']} and cannot be cancelled"
-            )
-        store.connection.execute(
-            "UPDATE waitlist_entries SET status = 'cancelled' WHERE id = ?", (entry_id,)
+    entry = get_waitlist_entry(store, entry_id)
+    if entry["status"] != "waiting":
+        raise InvalidStateError(
+            f"waitlist entry {entry_id} is {entry['status']} and cannot be cancelled"
         )
-        audit_now(store, actor, "waitlist_cancel", "waitlist_entry", entry_id, "")
+    store.connection.execute(
+        "UPDATE waitlist_entries SET status = 'cancelled' WHERE id = ?", (entry_id,)
+    )
+    audit_now(store, actor, "waitlist_cancel", "waitlist_entry", entry_id, "")
     return get_waitlist_entry(store, entry_id)
 
 

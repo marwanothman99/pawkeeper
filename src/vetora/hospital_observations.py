@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.common_summaries import metric_trend
 from vetora.errors import ValidationError
 from vetora.hospital import get_admission, require_open_admission
@@ -40,6 +40,7 @@ OBSERVATION_SELECT = (
 )
 
 
+@mutating
 def record_observation(
     store: Store,
     *,
@@ -55,46 +56,45 @@ def record_observation(
     mentation: str | None = None,
     notes: str | None = None,
 ) -> ObservationChart:
-    with mutation(store, actor) as actor:
-        require_choice(appetite, APPETITES, field="appetite", include_value=False)
-        require_choice(mentation, MENTATIONS, field="mentation", include_value=False)
-        require_vitals(
-            heart_rate=heart_rate,
-            respiratory_rate=respiratory_rate,
-            pain_score=pain_score,
-        )
-        tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
-        clinical = (tenths, heart_rate, respiratory_rate, pain_score, appetite, mentation)
-        if all(value is None for value in clinical):
-            raise ValidationError("record at least one observation")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = past_instant_or_now(recorded_at, field="recorded at")
-        admission = require_open_admission(store, admission_id)
-        if stamp < admission["admitted_at"]:
-            raise ValidationError("recorded at must not be before admission")
-        require_active_staff(store, recorded_by)
-        chart_id = insert_row(
-            store,
-            "INSERT INTO observation_charts (admission_id, recorded_at, recorded_by,"
-            " temperature_tenths, heart_rate, respiratory_rate, pain_score,"
-            " appetite, mentation, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                admission_id,
-                stamp,
-                recorded_by,
-                tenths,
-                heart_rate,
-                respiratory_rate,
-                pain_score,
-                appetite,
-                mentation,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "observation", "admission", admission_id, stamp)
+    require_choice(appetite, APPETITES, field="appetite", include_value=False)
+    require_choice(mentation, MENTATIONS, field="mentation", include_value=False)
+    require_vitals(
+        heart_rate=heart_rate,
+        respiratory_rate=respiratory_rate,
+        pain_score=pain_score,
+    )
+    tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
+    clinical = (tenths, heart_rate, respiratory_rate, pain_score, appetite, mentation)
+    if all(value is None for value in clinical):
+        raise ValidationError("record at least one observation")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = past_instant_or_now(recorded_at, field="recorded at")
+    admission = require_open_admission(store, admission_id)
+    if stamp < admission["admitted_at"]:
+        raise ValidationError("recorded at must not be before admission")
+    require_active_staff(store, recorded_by)
+    chart_id = insert_row(
+        store,
+        "INSERT INTO observation_charts (admission_id, recorded_at, recorded_by,"
+        " temperature_tenths, heart_rate, respiratory_rate, pain_score,"
+        " appetite, mentation, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            admission_id,
+            stamp,
+            recorded_by,
+            tenths,
+            heart_rate,
+            respiratory_rate,
+            pain_score,
+            appetite,
+            mentation,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "observation", "admission", admission_id, stamp)
     return get_observation(store, chart_id)
 
 

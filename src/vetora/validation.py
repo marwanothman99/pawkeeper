@@ -106,6 +106,18 @@ def require_positive_id(value: int, *, field: str) -> int:
     return value
 
 
+def require_optional_ids(**ids: int | None) -> None:
+    """Every given optional id filter is positive; ``None`` is unset.
+
+    The list-filter guard domains repeated per id column: the
+    keyword names the column, and its field label is the name
+    with underscores as spaces (``owner_id`` -> "owner id").
+    """
+    for name, value in ids.items():
+        if value is not None:
+            require_positive_id(value, field=name.replace("_", " "))
+
+
 def require_bounded_int(value: int, *, field: str, minimum: int, maximum: int) -> int:
     """An integer inside inclusive bounds; booleans are not integers here."""
     if isinstance(value, bool) or not minimum <= value <= maximum:

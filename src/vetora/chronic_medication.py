@@ -20,7 +20,7 @@ from vetora.common import (
     audit_now,
     fetch_limited,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -91,6 +91,7 @@ def _require_no_overlap(
         )
 
 
+@mutating
 def create_schedule(
     store: Store,
     *,
@@ -104,49 +105,46 @@ def create_schedule(
     ends_on: str | None = None,
     medicine_id: int | None = None,
 ) -> MedicationSchedule:
-    with mutation(store, actor) as actor:
-        drug = require_text(drug_name, field="drug name", max_length=120)
-        dose = require_text(dose_text, field="dose", max_length=120)
-        frequency = require_bounded_int(
-            frequency_per_day, field="frequency per day", minimum=1, maximum=6
-        )
-        starts = parse_date(starts_on, field="starts on")
-        ends = parse_date(ends_on, field="ends on") if ends_on else None
-        if ends is not None and ends < starts:
-            raise ValidationError("ends on must not be before starts on")
-        require_open_condition(store, condition_id)
-        require_active_veterinarian(store, prescribed_by)
-        if medicine_id is not None:
-            require_positive_id(medicine_id, field="medicine id")
-            found = store.connection.execute(
-                "SELECT id FROM medicines WHERE id = ?", (medicine_id,)
-            ).fetchone()
-            if found is None:
-                raise NotFoundError(f"medicine {medicine_id} does not exist")
-        _require_no_overlap(
-            store, condition_id=condition_id, drug_name=drug, starts=starts, ends=ends
-        )
-        schedule_id = insert_or_conflict(
-            store,
-            "INSERT INTO medication_schedules (condition_id, medicine_id,"
-            " drug_name, dose_text, frequency_per_day, starts_on, ends_on,"
-            " status, prescribed_by, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (
-                condition_id,
-                medicine_id,
-                drug,
-                dose,
-                frequency,
-                starts.isoformat(),
-                ends.isoformat() if ends else None,
-                prescribed_by,
-                actor,
-                now_iso(),
-            ),
-            conflict="medication schedule conflicts with an existing record",
-        )
-        audit_now(store, actor, "create", "medication_schedule", schedule_id, drug)
+    drug = require_text(drug_name, field="drug name", max_length=120)
+    dose = require_text(dose_text, field="dose", max_length=120)
+    frequency = require_bounded_int(
+        frequency_per_day, field="frequency per day", minimum=1, maximum=6
+    )
+    starts = parse_date(starts_on, field="starts on")
+    ends = parse_date(ends_on, field="ends on") if ends_on else None
+    if ends is not None and ends < starts:
+        raise ValidationError("ends on must not be before starts on")
+    require_open_condition(store, condition_id)
+    require_active_veterinarian(store, prescribed_by)
+    if medicine_id is not None:
+        require_positive_id(medicine_id, field="medicine id")
+        found = store.connection.execute(
+            "SELECT id FROM medicines WHERE id = ?", (medicine_id,)
+        ).fetchone()
+        if found is None:
+            raise NotFoundError(f"medicine {medicine_id} does not exist")
+    _require_no_overlap(store, condition_id=condition_id, drug_name=drug, starts=starts, ends=ends)
+    schedule_id = insert_or_conflict(
+        store,
+        "INSERT INTO medication_schedules (condition_id, medicine_id,"
+        " drug_name, dose_text, frequency_per_day, starts_on, ends_on,"
+        " status, prescribed_by, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+        (
+            condition_id,
+            medicine_id,
+            drug,
+            dose,
+            frequency,
+            starts.isoformat(),
+            ends.isoformat() if ends else None,
+            prescribed_by,
+            actor,
+            now_iso(),
+        ),
+        conflict="medication schedule conflicts with an existing record",
+    )
+    audit_now(store, actor, "create", "medication_schedule", schedule_id, drug)
     return get_schedule(store, schedule_id)
 
 

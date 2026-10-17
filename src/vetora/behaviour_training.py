@@ -18,7 +18,7 @@ the averages say so with nulls rather than invented zeroes.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.common_guards import PAUSABLE_TRANSITIONS, audit_status, require_transition
 from vetora.common_summaries import fetch_overdue
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
@@ -97,6 +97,7 @@ def _refuse_duplicate_open_goal(
         )
 
 
+@mutating
 def create_training_plan(
     store: Store,
     *,
@@ -108,30 +109,29 @@ def create_training_plan(
     starts_on: str,
     review_on: str,
 ) -> TrainingPlan:
-    with mutation(store, actor) as actor:
-        require_choice(method, TRAINING_METHODS, field="method")
-        clean_goal = require_text(goal, field="goal", max_length=200)
-        starts, review = parse_start_review(starts_on, review_on)
-        get_animal(store, animal_id)
-        require_active_staff(store, trainer_id)
-        _refuse_duplicate_open_goal(store, animal_id=animal_id, goal=clean_goal)
-        plan_id = insert_row(
-            store,
-            "INSERT INTO training_plans (animal_id, trainer_id, goal, method,"
-            " status, starts_on, review_on, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)",
-            (
-                animal_id,
-                trainer_id,
-                clean_goal,
-                method,
-                starts.isoformat(),
-                review.isoformat(),
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "create", "training_plan", plan_id, clean_goal)
+    require_choice(method, TRAINING_METHODS, field="method")
+    clean_goal = require_text(goal, field="goal", max_length=200)
+    starts, review = parse_start_review(starts_on, review_on)
+    get_animal(store, animal_id)
+    require_active_staff(store, trainer_id)
+    _refuse_duplicate_open_goal(store, animal_id=animal_id, goal=clean_goal)
+    plan_id = insert_row(
+        store,
+        "INSERT INTO training_plans (animal_id, trainer_id, goal, method,"
+        " status, starts_on, review_on, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)",
+        (
+            animal_id,
+            trainer_id,
+            clean_goal,
+            method,
+            starts.isoformat(),
+            review.isoformat(),
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "create", "training_plan", plan_id, clean_goal)
     return get_training_plan(store, plan_id)
 
 
@@ -163,21 +163,21 @@ def list_training_plans(
     )
 
 
+@mutating
 def change_training_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str
 ) -> TrainingPlan:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
-        plan = get_training_plan(store, plan_id)
-        require_transition(TRANSITIONS, f"training plan {plan_id}", plan["status"], new_status)
-        if new_status == "active":
-            _refuse_duplicate_open_goal(
-                store, animal_id=plan["animal_id"], goal=plan["goal"], exclude_plan_id=plan_id
-            )
-        store.connection.execute(
-            "UPDATE training_plans SET status = ? WHERE id = ?", (new_status, plan_id)
+    require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
+    plan = get_training_plan(store, plan_id)
+    require_transition(TRANSITIONS, f"training plan {plan_id}", plan["status"], new_status)
+    if new_status == "active":
+        _refuse_duplicate_open_goal(
+            store, animal_id=plan["animal_id"], goal=plan["goal"], exclude_plan_id=plan_id
         )
-        audit_status(store, actor, "training_plan", plan_id, plan["status"], new_status)
+    store.connection.execute(
+        "UPDATE training_plans SET status = ? WHERE id = ?", (new_status, plan_id)
+    )
+    audit_status(store, actor, "training_plan", plan_id, plan["status"], new_status)
     return get_training_plan(store, plan_id)
 
 
@@ -198,6 +198,7 @@ def overdue_training_plans(
     )
 
 
+@mutating
 def log_training_session(
     store: Store,
     *,
@@ -211,48 +212,47 @@ def log_training_session(
     location: str | None = None,
     notes: str | None = None,
 ) -> TrainingSession:
-    with mutation(store, actor) as actor:
-        session_day = parse_past_date(session_on, field="session on")
-        require_bounded_int(
+    session_day = parse_past_date(session_on, field="session on")
+    require_bounded_int(
+        duration_minutes,
+        field="duration minutes",
+        minimum=MIN_SESSION_MINUTES,
+        maximum=MAX_SESSION_MINUTES,
+    )
+    require_bounded_int(
+        score, field="score", minimum=SESSION_SCORE_MINIMUM, maximum=SESSION_SCORE_MAXIMUM
+    )
+    clean_exercises = require_text(exercises, field="exercises", max_length=1000)
+    clean_location = optional_text(location, field="location", max_length=120)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    plan = get_training_plan(store, plan_id)
+    if plan["status"] != "active":
+        raise InvalidStateError(
+            f"training plan {plan_id} is {plan['status']}; sessions log"
+            " only while a plan is active"
+        )
+    if session_day < parse_date(plan["starts_on"], field="starts on"):
+        raise ValidationError("session on must not be before the plan starts")
+    require_active_staff(store, trainer_id)
+    session_id = insert_row(
+        store,
+        "INSERT INTO training_sessions (plan_id, session_on,"
+        " duration_minutes, location, exercises, score, trainer_id,"
+        " notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            plan_id,
+            session_day.isoformat(),
             duration_minutes,
-            field="duration minutes",
-            minimum=MIN_SESSION_MINUTES,
-            maximum=MAX_SESSION_MINUTES,
-        )
-        require_bounded_int(
-            score, field="score", minimum=SESSION_SCORE_MINIMUM, maximum=SESSION_SCORE_MAXIMUM
-        )
-        clean_exercises = require_text(exercises, field="exercises", max_length=1000)
-        clean_location = optional_text(location, field="location", max_length=120)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        plan = get_training_plan(store, plan_id)
-        if plan["status"] != "active":
-            raise InvalidStateError(
-                f"training plan {plan_id} is {plan['status']}; sessions log"
-                " only while a plan is active"
-            )
-        if session_day < parse_date(plan["starts_on"], field="starts on"):
-            raise ValidationError("session on must not be before the plan starts")
-        require_active_staff(store, trainer_id)
-        session_id = insert_row(
-            store,
-            "INSERT INTO training_sessions (plan_id, session_on,"
-            " duration_minutes, location, exercises, score, trainer_id,"
-            " notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                plan_id,
-                session_day.isoformat(),
-                duration_minutes,
-                clean_location,
-                clean_exercises,
-                score,
-                trainer_id,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "log", "training_session", session_id, str(score))
+            clean_location,
+            clean_exercises,
+            score,
+            trainer_id,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "log", "training_session", session_id, str(score))
     return get_training_session(store, session_id)
 
 

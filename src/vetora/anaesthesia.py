@@ -18,7 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from vetora.common import (
     audit_now,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -60,6 +60,7 @@ def calculate_dose_mg(weight_grams: int | None, dose_mg_per_kg: Decimal) -> Deci
 get_drug = result_getter(DRUG_SELECT, "d", "anaesthesia drug", drug_from_row)
 
 
+@mutating
 def plan_drug(
     store: Store,
     *,
@@ -71,47 +72,46 @@ def plan_drug(
     quantity_units: int = 1,
     price_code: str | None = None,
 ) -> AnaesthesiaDrug:
-    with mutation(store, actor) as actor:
-        rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
-        concentration = (
-            parse_decimal(concentration_mg_per_ml, field="concentration mg per ml")
-            if concentration_mg_per_ml
-            else None
+    rate = parse_decimal(dose_mg_per_kg, field="dose mg per kg")
+    concentration = (
+        parse_decimal(concentration_mg_per_ml, field="concentration mg per ml")
+        if concentration_mg_per_ml
+        else None
+    )
+    if quantity_units <= 0:
+        raise ValidationError("quantity units must be positive")
+    case = get_case(store, case_id)
+    if case["status"] not in PLAN_STATUSES:
+        raise InvalidStateError(
+            f"surgery case {case_id} is {case['status']}; drugs cannot be planned now"
         )
-        if quantity_units <= 0:
-            raise ValidationError("quantity units must be positive")
-        case = get_case(store, case_id)
-        if case["status"] not in PLAN_STATUSES:
-            raise InvalidStateError(
-                f"surgery case {case_id} is {case['status']}; drugs cannot be planned now"
-            )
-        medicine = get_medicine(store, sku)
-        dose = calculate_dose_mg(case["effective_weight_grams"], rate)
-        volume = (
-            format_decimal((dose / concentration).quantize(Decimal("0.001"), ROUND_HALF_UP))
-            if concentration is not None
-            else None
-        )
-        clean_price = active_price_code(store, price_code)
-        drug_id = insert_row(
-            store,
-            "INSERT INTO anaesthesia_drugs (case_id, medicine_id, dose_mg_per_kg,"
-            " concentration_mg_per_ml, planned_dose_mg, planned_volume_ml,"
-            " quantity_units, price_code, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                case_id,
-                medicine["id"],
-                format_decimal(rate),
-                format_decimal(concentration) if concentration else None,
-                format_decimal(dose),
-                volume,
-                quantity_units,
-                clean_price,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "plan_drug", "surgery_case", case_id, str(medicine["sku"]))
+    medicine = get_medicine(store, sku)
+    dose = calculate_dose_mg(case["effective_weight_grams"], rate)
+    volume = (
+        format_decimal((dose / concentration).quantize(Decimal("0.001"), ROUND_HALF_UP))
+        if concentration is not None
+        else None
+    )
+    clean_price = active_price_code(store, price_code)
+    drug_id = insert_row(
+        store,
+        "INSERT INTO anaesthesia_drugs (case_id, medicine_id, dose_mg_per_kg,"
+        " concentration_mg_per_ml, planned_dose_mg, planned_volume_ml,"
+        " quantity_units, price_code, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            case_id,
+            medicine["id"],
+            format_decimal(rate),
+            format_decimal(concentration) if concentration else None,
+            format_decimal(dose),
+            volume,
+            quantity_units,
+            clean_price,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "plan_drug", "surgery_case", case_id, str(medicine["sku"]))
     return get_drug(store, drug_id)
 
 
@@ -171,13 +171,13 @@ def administer_drug(
     return get_drug(store, drug_id)
 
 
+@mutating
 def cancel_drug(store: Store, *, actor: str, drug_id: int) -> AnaesthesiaDrug:
-    with mutation(store, actor) as actor:
-        drug = get_drug(store, drug_id)
-        if drug["status"] != "planned":
-            raise InvalidStateError(f"anaesthesia drug {drug_id} is {drug['status']} and is final")
-        store.connection.execute(
-            "UPDATE anaesthesia_drugs SET status = 'cancelled' WHERE id = ?", (drug_id,)
-        )
-        audit_now(store, actor, "cancel_drug", "surgery_case", drug["case_id"], drug["sku"])
+    drug = get_drug(store, drug_id)
+    if drug["status"] != "planned":
+        raise InvalidStateError(f"anaesthesia drug {drug_id} is {drug['status']} and is final")
+    store.connection.execute(
+        "UPDATE anaesthesia_drugs SET status = 'cancelled' WHERE id = ?", (drug_id,)
+    )
+    audit_now(store, actor, "cancel_drug", "surgery_case", drug["case_id"], drug["sku"])
     return get_drug(store, drug_id)

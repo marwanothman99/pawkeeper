@@ -22,7 +22,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from vetora.branches import branch_filter_id, require_same_branch, resolve_branch
-from vetora.common import audit_now, fetch_filtered, insert_row, mutation, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_row, mutating, result_getter
 from vetora.common import now_iso as _now
 from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, ValidationError
@@ -76,6 +76,7 @@ _SELECT = (
 )
 
 
+@mutating
 def book_appointment(
     store: Store,
     *,
@@ -87,50 +88,49 @@ def book_appointment(
     duration_minutes: int,
     reason: str,
 ) -> Appointment:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        start = parse_instant(starts_at, field="starts at")
-        require_duration(duration_minutes)
-        end = start + timedelta(minutes=duration_minutes)
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="appointment")
-        veterinarian = require_active_veterinarian(store, veterinarian_id)
-        room = get_room(store, room_id)
-        resolve_branch(store, room["branch_id"], require_active=True)
-        # A rota-enforced branch books against published shifts, which
-        # is what lets a visiting veterinarian work there; elsewhere
-        # the home-branch rule stands exactly as before.
-        if not require_rota_coverage(
-            store,
-            staff_id=veterinarian_id,
-            branch_id=room["branch_id"],
-            start=start,
-            end=end,
-        ):
-            require_same_branch(veterinarian, room)
-        refuse_resource_conflicts(
-            store,
-            animal_id=animal_id,
-            staff=((veterinarian_id, "veterinarian"),),
-            room_id=room_id,
-            start=start,
-            end=end,
-        )
-        appointment_id = insert_row(
-            store,
-            "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
-            " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
-            (
-                animal_id,
-                veterinarian_id,
-                room_id,
-                format_instant(start),
-                format_instant(end),
-                clean_reason,
-                _now(),
-            ),
-        )
-        audit_now(store, actor, "book", "appointment", appointment_id, clean_reason)
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    start = parse_instant(starts_at, field="starts at")
+    require_duration(duration_minutes)
+    end = start + timedelta(minutes=duration_minutes)
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="appointment")
+    veterinarian = require_active_veterinarian(store, veterinarian_id)
+    room = get_room(store, room_id)
+    resolve_branch(store, room["branch_id"], require_active=True)
+    # A rota-enforced branch books against published shifts, which
+    # is what lets a visiting veterinarian work there; elsewhere
+    # the home-branch rule stands exactly as before.
+    if not require_rota_coverage(
+        store,
+        staff_id=veterinarian_id,
+        branch_id=room["branch_id"],
+        start=start,
+        end=end,
+    ):
+        require_same_branch(veterinarian, room)
+    refuse_resource_conflicts(
+        store,
+        animal_id=animal_id,
+        staff=((veterinarian_id, "veterinarian"),),
+        room_id=room_id,
+        start=start,
+        end=end,
+    )
+    appointment_id = insert_row(
+        store,
+        "INSERT INTO appointments (animal_id, veterinarian_id, room_id, starts_at,"
+        " ends_at, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'booked', ?)",
+        (
+            animal_id,
+            veterinarian_id,
+            room_id,
+            format_instant(start),
+            format_instant(end),
+            clean_reason,
+            _now(),
+        ),
+    )
+    audit_now(store, actor, "book", "appointment", appointment_id, clean_reason)
     return get_appointment(store, appointment_id)
 
 
@@ -169,17 +169,15 @@ def list_appointments(
     )
 
 
+@mutating
 def change_status(store: Store, *, actor: str, appointment_id: int, new_status: str) -> Appointment:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, STATUSES, field="status")
-        current = get_appointment(store, appointment_id)
-        require_transition(
-            TRANSITIONS, f"appointment {appointment_id}", current["status"], new_status
-        )
-        store.connection.execute(
-            "UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id)
-        )
-        audit_status(store, actor, "appointment", appointment_id, current["status"], new_status)
+    require_choice(new_status, STATUSES, field="status")
+    current = get_appointment(store, appointment_id)
+    require_transition(TRANSITIONS, f"appointment {appointment_id}", current["status"], new_status)
+    store.connection.execute(
+        "UPDATE appointments SET status = ? WHERE id = ?", (new_status, appointment_id)
+    )
+    audit_status(store, actor, "appointment", appointment_id, current["status"], new_status)
     return get_appointment(store, appointment_id)
 
 

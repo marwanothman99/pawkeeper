@@ -15,7 +15,7 @@ dimension in SQL, optionally within one context.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.registry import get_animal, require_active_staff
 from vetora.results_behaviour import (
     BehaviourAssessment,
@@ -54,6 +54,7 @@ def require_dimension_score(value: int, *, dimension: str) -> int:
     )
 
 
+@mutating
 def record_assessment(
     store: Store,
     *,
@@ -69,38 +70,37 @@ def record_assessment(
     handling_score: int,
     notes: str | None = None,
 ) -> BehaviourAssessment:
-    with mutation(store, actor) as actor:
-        require_choice(context, ASSESSMENT_CONTEXTS, field="context")
-        assessed = parse_past_date(assessed_on, field="assessed on")
-        scores = {
-            dimension: require_dimension_score(value, dimension=dimension)
-            for dimension, value in zip(
-                DIMENSIONS,
-                (fear_score, aggression_score, anxiety_score, sociability_score, handling_score),
-                strict=True,
-            )
-        }
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        get_animal(store, animal_id)
-        require_active_staff(store, assessed_by)
-        assessment_id = insert_row(
-            store,
-            "INSERT INTO behaviour_assessments (animal_id, assessed_by,"
-            " assessed_on, context, fear_score, aggression_score,"
-            " anxiety_score, sociability_score, handling_score, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                assessed_by,
-                assessed.isoformat(),
-                context,
-                *(scores[dimension] for dimension in DIMENSIONS),
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
+    require_choice(context, ASSESSMENT_CONTEXTS, field="context")
+    assessed = parse_past_date(assessed_on, field="assessed on")
+    scores = {
+        dimension: require_dimension_score(value, dimension=dimension)
+        for dimension, value in zip(
+            DIMENSIONS,
+            (fear_score, aggression_score, anxiety_score, sociability_score, handling_score),
+            strict=True,
         )
-        audit_now(store, actor, "record", "behaviour_assessment", assessment_id, context)
+    }
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    get_animal(store, animal_id)
+    require_active_staff(store, assessed_by)
+    assessment_id = insert_row(
+        store,
+        "INSERT INTO behaviour_assessments (animal_id, assessed_by,"
+        " assessed_on, context, fear_score, aggression_score,"
+        " anxiety_score, sociability_score, handling_score, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            assessed_by,
+            assessed.isoformat(),
+            context,
+            *(scores[dimension] for dimension in DIMENSIONS),
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "behaviour_assessment", assessment_id, context)
     return get_assessment(store, assessment_id)
 
 

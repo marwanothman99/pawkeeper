@@ -28,7 +28,7 @@ from vetora.common import (
     audit_now,
     fetch_dicts,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import ConflictError, NotFoundError, ValidationError
@@ -226,23 +226,23 @@ def add_timesheet_entry(
     return fetch_entry(store, entry_id)
 
 
+@mutating
 def remove_timesheet_entry(
     store: Store, *, actor: str, period_id: int, entry_id: int
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        require_positive_id(entry_id, field="entry id")
-        period = fetch_period(store, period_id)
-        require_open_period(period, "be removed")
-        entry = fetch_entry(store, entry_id)
-        if int(entry["period_id"]) != period_id:
-            raise NotFoundError(f"timesheet period {period_id} has no entry {entry_id}")
-        store.connection.execute("DELETE FROM timesheet_entries WHERE id = ?", (entry_id,))
-        audit_now(
-            store,
-            actor,
-            "remove_entry",
-            "timesheet_period",
-            period_id,
-            f"entry {entry_id} staff {entry['staff_id']} {entry['minutes']}m",
-        )
+    require_positive_id(entry_id, field="entry id")
+    period = fetch_period(store, period_id)
+    require_open_period(period, "be removed")
+    entry = fetch_entry(store, entry_id)
+    if int(entry["period_id"]) != period_id:
+        raise NotFoundError(f"timesheet period {period_id} has no entry {entry_id}")
+    store.connection.execute("DELETE FROM timesheet_entries WHERE id = ?", (entry_id,))
+    audit_now(
+        store,
+        actor,
+        "remove_entry",
+        "timesheet_period",
+        period_id,
+        f"entry {entry_id} staff {entry['staff_id']} {entry['minutes']}m",
+    )
     return {"period_id": period_id, "entry_id": entry_id, "removed": True}

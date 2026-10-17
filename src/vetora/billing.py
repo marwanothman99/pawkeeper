@@ -21,7 +21,7 @@ from vetora.common import (
     fetch_row,
     insert_or_conflict,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -64,6 +64,7 @@ _INVOICE_SELECT = (
 )
 
 
+@mutating
 def create_invoice(
     store: Store,
     *,
@@ -76,63 +77,59 @@ def create_invoice(
     discount: str = "0",
     tax_rate_bps: int = 0,
 ) -> Invoice:
-    with mutation(store, actor) as actor:
-        anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
-        given = [value is not None for value in anchors]
-        if sum(given) != 1:
-            raise ValidationError(
-                "give exactly one of owner id, visit id, appointment id, boarding stay id"
-                " or surgery case id"
-            )
-        discount_cents = require_non_negative(
-            parse_cents(discount, field="discount"), field="discount"
+    anchors = (owner_id, visit_id, appointment_id, boarding_stay_id, surgery_case_id)
+    given = [value is not None for value in anchors]
+    if sum(given) != 1:
+        raise ValidationError(
+            "give exactly one of owner id, visit id, appointment id, boarding stay id"
+            " or surgery case id"
         )
-        if not 0 <= tax_rate_bps <= 10000:
-            raise ValidationError("tax rate must be between 0 and 10000 basis points")
-        if visit_id is not None:
-            resolved_owner = get_visit(store, visit_id)["owner_id"]
-        elif appointment_id is not None:
-            appointment = get_appointment(store, appointment_id)
-            resolved_owner = get_animal(store, appointment["animal_id"])["owner_id"]
-        elif boarding_stay_id is not None:
-            resolved_owner = get_stay(store, boarding_stay_id)["owner_id"]
-        elif surgery_case_id is not None:
-            row = fetch_row(
-                store,
-                "SELECT a.owner_id FROM surgery_cases c"
-                " JOIN animals a ON a.id = c.animal_id WHERE c.id = ?",
-                (surgery_case_id,),
-                missing=f"surgery case {surgery_case_id} does not exist",
-            )
-            resolved_owner = int(row[0])
-        elif owner_id is not None:
-            resolved_owner = owner_id
-        else:  # pragma: no cover - the exactly-one check above refuses this
-            raise ValidationError(
-                "give exactly one of owner id, visit id, appointment id, boarding stay id"
-                " or surgery case id"
-            )
-        get_owner(store, resolved_owner)
-        invoice_id = insert_or_conflict(
+    discount_cents = require_non_negative(parse_cents(discount, field="discount"), field="discount")
+    if not 0 <= tax_rate_bps <= 10000:
+        raise ValidationError("tax rate must be between 0 and 10000 basis points")
+    if visit_id is not None:
+        resolved_owner = get_visit(store, visit_id)["owner_id"]
+    elif appointment_id is not None:
+        appointment = get_appointment(store, appointment_id)
+        resolved_owner = get_animal(store, appointment["animal_id"])["owner_id"]
+    elif boarding_stay_id is not None:
+        resolved_owner = get_stay(store, boarding_stay_id)["owner_id"]
+    elif surgery_case_id is not None:
+        row = fetch_row(
             store,
-            "INSERT INTO invoices (owner_id, visit_id, appointment_id, boarding_stay_id,"
-            " surgery_case_id, discount_cents, tax_rate_bps, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                resolved_owner,
-                visit_id,
-                appointment_id,
-                boarding_stay_id,
-                surgery_case_id,
-                discount_cents,
-                tax_rate_bps,
-                actor,
-                now_iso(),
-            ),
-            conflict="that visit, appointment, boarding stay or surgery case"
-            " already has an invoice",
+            "SELECT a.owner_id FROM surgery_cases c"
+            " JOIN animals a ON a.id = c.animal_id WHERE c.id = ?",
+            (surgery_case_id,),
+            missing=f"surgery case {surgery_case_id} does not exist",
         )
-        audit_now(store, actor, "create", "invoice", invoice_id, "")
+        resolved_owner = int(row[0])
+    elif owner_id is not None:
+        resolved_owner = owner_id
+    else:  # pragma: no cover - the exactly-one check above refuses this
+        raise ValidationError(
+            "give exactly one of owner id, visit id, appointment id, boarding stay id"
+            " or surgery case id"
+        )
+    get_owner(store, resolved_owner)
+    invoice_id = insert_or_conflict(
+        store,
+        "INSERT INTO invoices (owner_id, visit_id, appointment_id, boarding_stay_id,"
+        " surgery_case_id, discount_cents, tax_rate_bps, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            resolved_owner,
+            visit_id,
+            appointment_id,
+            boarding_stay_id,
+            surgery_case_id,
+            discount_cents,
+            tax_rate_bps,
+            actor,
+            now_iso(),
+        ),
+        conflict="that visit, appointment, boarding stay or surgery case" " already has an invoice",
+    )
+    audit_now(store, actor, "create", "invoice", invoice_id, "")
     return get_invoice(store, invoice_id)
 
 
@@ -200,6 +197,7 @@ def _require_draft(store: Store, invoice_id: int) -> Invoice:
     return invoice
 
 
+@mutating
 def add_invoice_line(
     store: Store,
     *,
@@ -210,54 +208,53 @@ def add_invoice_line(
     quantity: int = 1,
     unit_price: str | None = None,
 ) -> InvoiceLine:
-    with mutation(store, actor) as actor:
-        if quantity <= 0:
-            raise ValidationError("quantity must be positive")
-        _require_draft(store, invoice_id)
-        clean_code, clean_description, cents = resolve_charge_line(
-            store, description=description, price_code=price_code, unit_price=unit_price
-        )
-        line_id = insert_row(
-            store,
-            "INSERT INTO invoice_lines (invoice_id, price_code, description, quantity,"
-            " unit_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (invoice_id, clean_code, clean_description, quantity, cents, now_iso()),
-        )
-        audit_now(store, actor, "add_line", "invoice", invoice_id, clean_description)
+    if quantity <= 0:
+        raise ValidationError("quantity must be positive")
+    _require_draft(store, invoice_id)
+    clean_code, clean_description, cents = resolve_charge_line(
+        store, description=description, price_code=price_code, unit_price=unit_price
+    )
+    line_id = insert_row(
+        store,
+        "INSERT INTO invoice_lines (invoice_id, price_code, description, quantity,"
+        " unit_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (invoice_id, clean_code, clean_description, quantity, cents, now_iso()),
+    )
+    audit_now(store, actor, "add_line", "invoice", invoice_id, clean_description)
     detail = invoice_detail(store, invoice_id)
     return next(line for line in detail["lines"] if line["id"] == line_id)
 
 
+@mutating
 def issue_invoice(store: Store, *, actor: str, invoice_id: int) -> Invoice:
-    with mutation(store, actor) as actor:
-        invoice = _require_draft(store, invoice_id)
-        if invoice["created_by"] == actor:
-            raise InvalidStateError("segregation of duties: the invoice creator cannot issue it")
-        if invoice["subtotal_cents"] <= 0:
-            raise InvalidStateError(f"invoice {invoice_id} has no chargeable lines")
-        if invoice["discount_cents"] > invoice["subtotal_cents"]:
-            raise ValidationError("discount must not exceed the subtotal")
-        store.connection.execute(
-            "UPDATE invoices SET status = 'issued', issued_by = ?, issued_at = ? WHERE id = ?",
-            (actor, now_iso(), invoice_id),
-        )
-        audit_now(store, actor, "issue", "invoice", invoice_id, invoice["total"])
+    invoice = _require_draft(store, invoice_id)
+    if invoice["created_by"] == actor:
+        raise InvalidStateError("segregation of duties: the invoice creator cannot issue it")
+    if invoice["subtotal_cents"] <= 0:
+        raise InvalidStateError(f"invoice {invoice_id} has no chargeable lines")
+    if invoice["discount_cents"] > invoice["subtotal_cents"]:
+        raise ValidationError("discount must not exceed the subtotal")
+    store.connection.execute(
+        "UPDATE invoices SET status = 'issued', issued_by = ?, issued_at = ? WHERE id = ?",
+        (actor, now_iso(), invoice_id),
+    )
+    audit_now(store, actor, "issue", "invoice", invoice_id, invoice["total"])
     return get_invoice(store, invoice_id)
 
 
+@mutating
 def void_invoice(store: Store, *, actor: str, invoice_id: int, reason: str) -> Invoice:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="void reason", max_length=500)
-        invoice = get_invoice(store, invoice_id)
-        if invoice["status"] in ("paid", "void"):
-            raise InvalidStateError(f"invoice {invoice_id} is {invoice['status']} and final")
-        if invoice["paid_cents"] > 0:
-            raise InvalidStateError("an invoice with payments cannot be voided")
-        if invoice["credited_cents"] > 0:
-            raise InvalidStateError("an invoice with credit notes cannot be voided")
-        store.connection.execute(
-            "UPDATE invoices SET status = 'void', void_reason = ? WHERE id = ?",
-            (clean_reason, invoice_id),
-        )
-        audit_now(store, actor, "void", "invoice", invoice_id, clean_reason)
+    clean_reason = require_text(reason, field="void reason", max_length=500)
+    invoice = get_invoice(store, invoice_id)
+    if invoice["status"] in ("paid", "void"):
+        raise InvalidStateError(f"invoice {invoice_id} is {invoice['status']} and final")
+    if invoice["paid_cents"] > 0:
+        raise InvalidStateError("an invoice with payments cannot be voided")
+    if invoice["credited_cents"] > 0:
+        raise InvalidStateError("an invoice with credit notes cannot be voided")
+    store.connection.execute(
+        "UPDATE invoices SET status = 'void', void_reason = ? WHERE id = ?",
+        (clean_reason, invoice_id),
+    )
+    audit_now(store, actor, "void", "invoice", invoice_id, clean_reason)
     return get_invoice(store, invoice_id)

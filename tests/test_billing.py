@@ -32,6 +32,16 @@ def open_visit_for(store: Store, clinic: dict[str, int], complaint: str) -> dict
     )
 
 
+def complete_treatment(store: Store, clinic: dict[str, int], treatment_id: int) -> None:
+    set_treatment_status(
+        store,
+        actor=CREATOR,
+        treatment_id=treatment_id,
+        status="done",
+        performed_by=clinic["veterinarian_id"],
+    )
+
+
 def priced_visit(store: Store, clinic: dict[str, int]) -> int:
     create_price_item(store, actor=CREATOR, code="CONSULT", name="Consultation", unit_price="45.00")
     create_price_item(
@@ -47,13 +57,7 @@ def priced_visit(store: Store, clinic: dict[str, int]) -> int:
             description=description,
             price_code=code,
         )
-        set_treatment_status(
-            store,
-            actor=CREATOR,
-            treatment_id=int(treatment["id"]),
-            status="done",
-            performed_by=clinic["veterinarian_id"],
-        )
+        complete_treatment(store, clinic, int(treatment["id"]))
     close_visit(store, actor=CREATOR, visit_id=int(visit["id"]), ended_at="2026-01-05T10:45:00Z")
     return int(visit["id"])
 
@@ -137,13 +141,7 @@ def test_unpriced_treatment_refuses_invoice(store: Store, clinic: dict[str, int]
     treatment = add_treatment(
         store, actor=CREATOR, visit_id=int(visit["id"]), kind="other", description="advice"
     )
-    set_treatment_status(
-        store,
-        actor=CREATOR,
-        treatment_id=int(treatment["id"]),
-        status="done",
-        performed_by=clinic["veterinarian_id"],
-    )
+    complete_treatment(store, clinic, int(treatment["id"]))
     with pytest.raises(InvalidStateError, match="without a price code"):
         invoice_from_visit(store, actor=CREATOR, visit_id=int(visit["id"]))
 

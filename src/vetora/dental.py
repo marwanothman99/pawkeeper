@@ -30,7 +30,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -94,6 +94,7 @@ def require_tooth_code(value: str) -> str:
     return cleaned
 
 
+@mutating
 def create_dental_chart(
     store: Store,
     *,
@@ -105,34 +106,33 @@ def create_dental_chart(
     visit_id: int | None = None,
     notes: str | None = None,
 ) -> DentalChart:
-    with mutation(store, actor) as actor:
-        grade = require_bounded_int(
-            overall_grade, field="overall grade", minimum=0, maximum=MAX_OVERALL_GRADE
-        )
-        examined = parse_past_date(examined_on, field="examined on")
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        get_animal(store, animal_id)
-        require_active_veterinarian(store, examined_by)
-        if visit_id is not None:
-            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
-        chart_id = insert_or_conflict(
-            store,
-            "INSERT INTO dental_charts (animal_id, visit_id, examined_by,"
-            " examined_on, overall_grade, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                visit_id,
-                examined_by,
-                examined.isoformat(),
-                grade,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"dental chart for animal {animal_id} already exists",
-        )
-        audit_now(store, actor, "create", "dental_chart", chart_id, f"grade {grade}")
+    grade = require_bounded_int(
+        overall_grade, field="overall grade", minimum=0, maximum=MAX_OVERALL_GRADE
+    )
+    examined = parse_past_date(examined_on, field="examined on")
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    get_animal(store, animal_id)
+    require_active_veterinarian(store, examined_by)
+    if visit_id is not None:
+        require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
+    chart_id = insert_or_conflict(
+        store,
+        "INSERT INTO dental_charts (animal_id, visit_id, examined_by,"
+        " examined_on, overall_grade, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            visit_id,
+            examined_by,
+            examined.isoformat(),
+            grade,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"dental chart for animal {animal_id} already exists",
+    )
+    audit_now(store, actor, "create", "dental_chart", chart_id, f"grade {grade}")
     return get_dental_chart(store, chart_id)
 
 
@@ -164,6 +164,7 @@ def latest_dental_chart(store: Store, animal_id: int) -> DentalChart | None:
     return charts[0] if charts else None
 
 
+@mutating
 def add_tooth_finding(
     store: Store,
     *,
@@ -174,30 +175,29 @@ def add_tooth_finding(
     severity: int = 0,
     note: str | None = None,
 ) -> ToothFinding:
-    with mutation(store, actor) as actor:
-        code = require_tooth_code(tooth_code)
-        require_choice(finding, FINDINGS, field="finding")
-        level = require_bounded_int(severity, field="severity", minimum=0, maximum=MAX_SEVERITY)
-        if finding in UNSEVERED_FINDINGS and level != 0:
-            raise ValidationError(f"a {finding} tooth carries severity 0, got {level}")
-        if finding not in UNSEVERED_FINDINGS and level == 0:
-            raise ValidationError(f"a {finding} finding needs severity 1-{MAX_SEVERITY}")
-        clean_note = optional_text(note, field="note", max_length=500)
-        chart = get_dental_chart(store, chart_id)
-        if level > chart["overall_grade"]:
-            raise ValidationError(
-                f"severity {level} exceeds chart {chart_id}'s overall grade"
-                f" {chart['overall_grade']}; the grade must cover its findings"
-            )
-        finding_id = insert_or_conflict(
-            store,
-            "INSERT INTO tooth_findings (chart_id, tooth_code, finding,"
-            " severity, note, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (chart_id, code, finding, level, clean_note, actor, now_iso()),
-            conflict=f"tooth {code} already has a finding on chart {chart_id}",
+    code = require_tooth_code(tooth_code)
+    require_choice(finding, FINDINGS, field="finding")
+    level = require_bounded_int(severity, field="severity", minimum=0, maximum=MAX_SEVERITY)
+    if finding in UNSEVERED_FINDINGS and level != 0:
+        raise ValidationError(f"a {finding} tooth carries severity 0, got {level}")
+    if finding not in UNSEVERED_FINDINGS and level == 0:
+        raise ValidationError(f"a {finding} finding needs severity 1-{MAX_SEVERITY}")
+    clean_note = optional_text(note, field="note", max_length=500)
+    chart = get_dental_chart(store, chart_id)
+    if level > chart["overall_grade"]:
+        raise ValidationError(
+            f"severity {level} exceeds chart {chart_id}'s overall grade"
+            f" {chart['overall_grade']}; the grade must cover its findings"
         )
-        audit_now(store, actor, "create", "tooth_finding", finding_id, f"{code} {finding}")
+    finding_id = insert_or_conflict(
+        store,
+        "INSERT INTO tooth_findings (chart_id, tooth_code, finding,"
+        " severity, note, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (chart_id, code, finding, level, clean_note, actor, now_iso()),
+        conflict=f"tooth {code} already has a finding on chart {chart_id}",
+    )
+    audit_now(store, actor, "create", "tooth_finding", finding_id, f"{code} {finding}")
     missing = f"tooth finding {finding_id} does not exist"
     sql = FINDING_SELECT + " WHERE id = ?"
     return fetch_result(store, sql, (finding_id,), missing=missing, convert=tooth_finding_from_row)

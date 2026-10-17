@@ -12,9 +12,11 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.health_plan_enrolments import (
@@ -50,10 +52,6 @@ from vetora.health_plans import (
     list_health_plans,
     set_health_plan_active,
 )
-
-
-def _enrolment_id(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
-    parser.add_argument("--enrolment-id", type=int, required=required)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
@@ -122,7 +120,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     use.add_argument("--linked-record-reference", help="e.g. vaccination:12")
     use.add_argument("--value", default="0", help="list value consumed, e.g. 40.00")
     usage = enrolment.add_parser("usage", help="list entitlement usage, newest first")
-    _enrolment_id(usage)
+    add_id_argument(usage, "--enrolment-id")
     usage.add_argument("--type", dest="entitlement_type", choices=ENTITLEMENT_TYPES)
     add_limit_argument(usage)
     arrears = enrolment.add_parser("arrears", help="unpaid instalments past due")
@@ -142,7 +140,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     payment = add_group(commands, "plan-payment", "health plan instalments")
     payments = payment.add_parser("list", help="list instalments, soonest due first")
-    _enrolment_id(payments)
+    add_id_argument(payments, "--enrolment-id")
     add_status_argument(payments, PAYMENT_STATUSES)
     add_branch_option(payments, only=True)
     add_limit_argument(payments)
@@ -155,95 +153,75 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     pay.add_argument("--reference")
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("health-plan", "add"): (
-        create_health_plan,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "health-plan",
         (
-            "code",
-            "name",
-            "monthly_price",
-            "term_months",
-            "vaccinations",
-            "health_checks",
-            "parasite_treatments",
-            "dental_discount_percent",
-            "branch",
+            (
+                "add",
+                create_health_plan,
+                (
+                    "code name monthly_price term_months vaccinations",
+                    "health_checks parasite_treatments dental_discount_percent",
+                    "branch",
+                ),
+                True,
+            ),
+            ("list", list_health_plans, "branch active_only limit", False),
+            ("show", get_health_plan, "plan_id", False),
+            ("deactivate", set_health_plan_active, "plan_id", True, {"active": False}),
+            ("activate", set_health_plan_active, "plan_id", True, {"active": True}),
+            ("summary", health_plan_summary, "as_of branch", False),
         ),
-        True,
-    ),
-    ("health-plan", "list"): (list_health_plans, ("branch", "active_only", "limit"), False),
-    ("health-plan", "show"): (get_health_plan, ("plan_id",), False),
-    ("health-plan", "deactivate"): (
-        set_health_plan_active,
-        ("plan_id",),
-        True,
-        {"active": False},
-    ),
-    ("health-plan", "activate"): (set_health_plan_active, ("plan_id",), True, {"active": True}),
-    ("health-plan", "summary"): (health_plan_summary, ("as_of", "branch"), False),
-    ("plan-enrolment", "add"): (
-        enrol_in_health_plan,
-        ("animal_id", "plan_id", "started_on", "branch", "payment_method_note"),
-        True,
-    ),
-    ("plan-enrolment", "list"): (
-        list_plan_enrolments,
-        ("animal_id", "plan_id", "status", "branch", "limit"),
-        False,
-    ),
-    ("plan-enrolment", "show"): (get_plan_enrolment, ("enrolment_id",), False),
-    ("plan-enrolment", "pause"): (
-        change_plan_enrolment_status,
-        ("enrolment_id",),
-        True,
-        {"new_status": "paused"},
-    ),
-    ("plan-enrolment", "resume"): (
-        change_plan_enrolment_status,
-        ("enrolment_id",),
-        True,
-        {"new_status": "active"},
-    ),
-    ("plan-enrolment", "cancel"): (
-        cancel_plan_enrolment,
-        ("enrolment_id", "reason", "settlement_note", "cancelled_on"),
-        True,
-    ),
-    ("plan-enrolment", "entitlements"): (
-        entitlement_balance,
-        ("enrolment_id", "as_of"),
-        False,
-    ),
-    ("plan-enrolment", "use"): (
-        record_entitlement_usage,
-        ("enrolment_id", "entitlement_type", "used_on", "linked_record_reference", "value"),
-        True,
-    ),
-    ("plan-enrolment", "usage"): (
-        list_entitlement_usage,
-        ("enrolment_id", "entitlement_type", "limit"),
-        False,
-    ),
-    ("plan-enrolment", "arrears"): (plan_arrears, ("as_of", "branch", "limit"), False),
-    ("plan-enrolment", "renewal-due"): (
-        renewal_due,
-        ("within_days", "as_of", "branch", "limit"),
-        False,
-    ),
-    ("plan-enrolment", "branch-summary"): (branch_plan_summary, ("as_of",), False),
-    ("plan-enrolment", "revenue"): (plan_revenue, ("from_date", "to_date", "branch"), False),
-    ("plan-payment", "list"): (
-        list_plan_payments,
-        ("enrolment_id", "status", "branch", "limit"),
-        False,
-    ),
-    ("plan-payment", "show"): (get_plan_payment, ("payment_id",), False),
-    ("plan-payment", "pay"): (
-        record_plan_payment,
-        ("payment_id", "paid_on", "payment_method", "reference"),
-        True,
-    ),
-}
+    )
+    | spec_table(
+        "plan-enrolment",
+        (
+            (
+                "add",
+                enrol_in_health_plan,
+                "animal_id plan_id started_on branch payment_method_note",
+                True,
+            ),
+            ("list", list_plan_enrolments, "animal_id plan_id status branch limit", False),
+            ("show", get_plan_enrolment, "enrolment_id", False),
+            ("pause", change_plan_enrolment_status, "enrolment_id", True, {"new_status": "paused"}),
+            (
+                "resume",
+                change_plan_enrolment_status,
+                "enrolment_id",
+                True,
+                {"new_status": "active"},
+            ),
+            (
+                "cancel",
+                cancel_plan_enrolment,
+                "enrolment_id reason settlement_note cancelled_on",
+                True,
+            ),
+            ("entitlements", entitlement_balance, "enrolment_id as_of", False),
+            (
+                "use",
+                record_entitlement_usage,
+                "enrolment_id entitlement_type used_on linked_record_reference value",
+                True,
+            ),
+            ("usage", list_entitlement_usage, "enrolment_id entitlement_type limit", False),
+            ("arrears", plan_arrears, "as_of branch limit", False),
+            ("renewal-due", renewal_due, "within_days as_of branch limit", False),
+            ("branch-summary", branch_plan_summary, "as_of", False),
+            ("revenue", plan_revenue, "from_date to_date branch", False),
+        ),
+    )
+    | spec_table(
+        "plan-payment",
+        (
+            ("list", list_plan_payments, "enrolment_id status branch limit", False),
+            ("show", get_plan_payment, "payment_id", False),
+            ("pay", record_plan_payment, "payment_id paid_on payment_method reference", True),
+        ),
+    )
+)
 
 _RENAMES = {
     ("health-plan", "add"): {

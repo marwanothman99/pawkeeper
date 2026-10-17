@@ -21,7 +21,7 @@ from vetora.common import (
     fetch_results,
     insert_or_conflict,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -64,6 +64,7 @@ _VISIT_SELECT = (
 )
 
 
+@mutating
 def open_visit(
     store: Store,
     *,
@@ -76,43 +77,42 @@ def open_visit(
     notes: str | None = None,
     weight_grams: int | None = None,
 ) -> Visit:
-    with mutation(store, actor) as actor:
-        complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        start = parse_instant(started_at, field="started at")
-        require_weight_grams(weight_grams)
-        get_animal(store, animal_id)
-        veterinarian = get_staff(store, veterinarian_id)
-        if veterinarian["role"] != "veterinarian":
-            raise ValidationError(f"staff member {veterinarian_id} is not a veterinarian")
-        if appointment_id is not None:
-            appointment = get_appointment(store, appointment_id)
-            require_same_animal(appointment, animal_id, label="appointment")
-            if appointment["veterinarian_id"] != veterinarian_id:
-                raise ValidationError("appointment is with a different veterinarian")
-            if appointment["status"] not in ("checked_in", "completed"):
-                raise InvalidStateError(
-                    f"appointment {appointment_id} is {appointment['status']};"
-                    " check it in before opening a visit"
-                )
-        visit_id = insert_or_conflict(
-            store,
-            "INSERT INTO visits (animal_id, veterinarian_id, appointment_id, started_at,"
-            " presenting_complaint, notes, weight_grams, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                veterinarian_id,
-                appointment_id,
-                format_instant(start),
-                complaint,
-                clean_notes,
-                weight_grams,
-                now_iso(),
-            ),
-            conflict=f"appointment {appointment_id} already has a visit",
-        )
-        audit_now(store, actor, "open", "visit", visit_id, complaint)
+    complaint = require_text(presenting_complaint, field="presenting complaint", max_length=500)
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    start = parse_instant(started_at, field="started at")
+    require_weight_grams(weight_grams)
+    get_animal(store, animal_id)
+    veterinarian = get_staff(store, veterinarian_id)
+    if veterinarian["role"] != "veterinarian":
+        raise ValidationError(f"staff member {veterinarian_id} is not a veterinarian")
+    if appointment_id is not None:
+        appointment = get_appointment(store, appointment_id)
+        require_same_animal(appointment, animal_id, label="appointment")
+        if appointment["veterinarian_id"] != veterinarian_id:
+            raise ValidationError("appointment is with a different veterinarian")
+        if appointment["status"] not in ("checked_in", "completed"):
+            raise InvalidStateError(
+                f"appointment {appointment_id} is {appointment['status']};"
+                " check it in before opening a visit"
+            )
+    visit_id = insert_or_conflict(
+        store,
+        "INSERT INTO visits (animal_id, veterinarian_id, appointment_id, started_at,"
+        " presenting_complaint, notes, weight_grams, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            veterinarian_id,
+            appointment_id,
+            format_instant(start),
+            complaint,
+            clean_notes,
+            weight_grams,
+            now_iso(),
+        ),
+        conflict=f"appointment {appointment_id} already has a visit",
+    )
+    audit_now(store, actor, "open", "visit", visit_id, complaint)
     return get_visit(store, visit_id)
 
 
@@ -144,33 +144,34 @@ def _require_open_visit(store: Store, visit_id: int) -> Visit:
     return visit
 
 
+@mutating
 def close_visit(
     store: Store, *, actor: str, visit_id: int, ended_at: str, notes: str | None = None
 ) -> Visit:
-    with mutation(store, actor) as actor:
-        end = parse_instant(ended_at, field="ended at")
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        visit = _require_open_visit(store, visit_id)
-        if format_instant(end) < visit["started_at"]:
-            raise ValidationError("ended at must not be before the visit started")
-        planned = store.connection.execute(
-            "SELECT COUNT(*) FROM treatments WHERE visit_id = ? AND status = 'planned'",
-            (visit_id,),
-        ).fetchone()[0]
-        if planned:
-            raise InvalidStateError(
-                f"visit {visit_id} still has {planned} planned treatment(s);"
-                " complete or cancel them before closing"
-            )
-        store.connection.execute(
-            "UPDATE visits SET status = 'closed', ended_at = ?,"
-            " notes = COALESCE(?, notes) WHERE id = ?",
-            (format_instant(end), clean_notes, visit_id),
+    end = parse_instant(ended_at, field="ended at")
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    visit = _require_open_visit(store, visit_id)
+    if format_instant(end) < visit["started_at"]:
+        raise ValidationError("ended at must not be before the visit started")
+    planned = store.connection.execute(
+        "SELECT COUNT(*) FROM treatments WHERE visit_id = ? AND status = 'planned'",
+        (visit_id,),
+    ).fetchone()[0]
+    if planned:
+        raise InvalidStateError(
+            f"visit {visit_id} still has {planned} planned treatment(s);"
+            " complete or cancel them before closing"
         )
-        audit_now(store, actor, "close", "visit", visit_id, "")
+    store.connection.execute(
+        "UPDATE visits SET status = 'closed', ended_at = ?,"
+        " notes = COALESCE(?, notes) WHERE id = ?",
+        (format_instant(end), clean_notes, visit_id),
+    )
+    audit_now(store, actor, "close", "visit", visit_id, "")
     return get_visit(store, visit_id)
 
 
+@mutating
 def add_diagnosis(
     store: Store,
     *,
@@ -180,34 +181,32 @@ def add_diagnosis(
     description: str,
     severity: str = "moderate",
 ) -> Diagnosis:
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
-        clean_description = require_text(description, field="description", max_length=500)
-        require_choice(severity, SEVERITIES, field="severity")
-        _require_open_visit(store, visit_id)
-        diagnosis_id = insert_or_conflict(
-            store,
-            "INSERT INTO diagnoses (visit_id, code, description, severity, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (visit_id, clean_code, clean_description, severity, now_iso()),
-            conflict=f"visit {visit_id} already has diagnosis {clean_code}",
-        )
-        audit_now(store, actor, "diagnose", "visit", visit_id, clean_code)
+    clean_code = require_text(code, field="diagnosis code", max_length=32).upper()
+    clean_description = require_text(description, field="description", max_length=500)
+    require_choice(severity, SEVERITIES, field="severity")
+    _require_open_visit(store, visit_id)
+    diagnosis_id = insert_or_conflict(
+        store,
+        "INSERT INTO diagnoses (visit_id, code, description, severity, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (visit_id, clean_code, clean_description, severity, now_iso()),
+        conflict=f"visit {visit_id} already has diagnosis {clean_code}",
+    )
+    audit_now(store, actor, "diagnose", "visit", visit_id, clean_code)
     return _get_child(store, "diagnoses", diagnosis_id)
 
 
+@mutating
 def set_diagnosis_status(store: Store, *, actor: str, diagnosis_id: int, status: str) -> Diagnosis:
-    with mutation(store, actor) as actor:
-        require_choice(status, DIAGNOSIS_STATUSES, field="status")
-        diagnosis = _get_child(store, "diagnoses", diagnosis_id)
-        _require_open_visit(store, diagnosis["visit_id"])
-        store.connection.execute(
-            "UPDATE diagnoses SET status = ? WHERE id = ?", (status, diagnosis_id)
-        )
-        audit_now(store, actor, "diagnosis_status", "visit", diagnosis["visit_id"], status)
+    require_choice(status, DIAGNOSIS_STATUSES, field="status")
+    diagnosis = _get_child(store, "diagnoses", diagnosis_id)
+    _require_open_visit(store, diagnosis["visit_id"])
+    store.connection.execute("UPDATE diagnoses SET status = ? WHERE id = ?", (status, diagnosis_id))
+    audit_now(store, actor, "diagnosis_status", "visit", diagnosis["visit_id"], status)
     return _get_child(store, "diagnoses", diagnosis_id)
 
 
+@mutating
 def add_treatment(
     store: Store,
     *,
@@ -219,26 +218,26 @@ def add_treatment(
     price_code: str | None = None,
     recorded_at: str | None = None,
 ) -> Treatment:
-    with mutation(store, actor) as actor:
-        require_choice(kind, TREATMENT_KINDS, field="treatment kind")
-        # Bundle import replays the original authoredOn so a re-export is
-        # semantically identical; interactive use stamps now.
-        stamp = instant_or_now(recorded_at, field="recorded at")
-        clean_description = require_text(description, field="description", max_length=500)
-        clean_price_code = optional_text(price_code, field="price code", max_length=64)
-        if quantity <= 0:
-            raise ValidationError("quantity must be positive")
-        _require_open_visit(store, visit_id)
-        treatment_id = insert_row(
-            store,
-            "INSERT INTO treatments (visit_id, kind, description, price_code, quantity,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (visit_id, kind, clean_description, clean_price_code, quantity, stamp),
-        )
-        audit_now(store, actor, "treat", "visit", visit_id, clean_description)
+    require_choice(kind, TREATMENT_KINDS, field="treatment kind")
+    # Bundle import replays the original authoredOn so a re-export is
+    # semantically identical; interactive use stamps now.
+    stamp = instant_or_now(recorded_at, field="recorded at")
+    clean_description = require_text(description, field="description", max_length=500)
+    clean_price_code = optional_text(price_code, field="price code", max_length=64)
+    if quantity <= 0:
+        raise ValidationError("quantity must be positive")
+    _require_open_visit(store, visit_id)
+    treatment_id = insert_row(
+        store,
+        "INSERT INTO treatments (visit_id, kind, description, price_code, quantity,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (visit_id, kind, clean_description, clean_price_code, quantity, stamp),
+    )
+    audit_now(store, actor, "treat", "visit", visit_id, clean_description)
     return _get_child(store, "treatments", treatment_id)
 
 
+@mutating
 def set_treatment_status(
     store: Store,
     *,
@@ -248,29 +247,26 @@ def set_treatment_status(
     performed_by: int | None = None,
     performed_at: str | None = None,
 ) -> Treatment:
-    with mutation(store, actor) as actor:
-        require_choice(status, TREATMENT_STATUSES, field="status")
-        treatment = _get_child(store, "treatments", treatment_id)
-        _require_open_visit(store, treatment["visit_id"])
-        if treatment["status"] != "planned":
-            raise InvalidStateError(
-                f"treatment {treatment_id} is {treatment['status']} and is final"
-            )
-        stamp = None
-        if status == "done":
-            if performed_by is None:
-                raise ValidationError("performed by is required when a treatment is done")
-            get_staff(store, performed_by)
-            stamp = format_instant(
-                parse_instant(performed_at, field="performed at")
-                if performed_at
-                else parse_instant(now_iso(), field="performed at")
-            )
-        store.connection.execute(
-            "UPDATE treatments SET status = ?, performed_by = ?, performed_at = ? WHERE id = ?",
-            (status, performed_by if status == "done" else None, stamp, treatment_id),
+    require_choice(status, TREATMENT_STATUSES, field="status")
+    treatment = _get_child(store, "treatments", treatment_id)
+    _require_open_visit(store, treatment["visit_id"])
+    if treatment["status"] != "planned":
+        raise InvalidStateError(f"treatment {treatment_id} is {treatment['status']} and is final")
+    stamp = None
+    if status == "done":
+        if performed_by is None:
+            raise ValidationError("performed by is required when a treatment is done")
+        get_staff(store, performed_by)
+        stamp = format_instant(
+            parse_instant(performed_at, field="performed at")
+            if performed_at
+            else parse_instant(now_iso(), field="performed at")
         )
-        audit_now(store, actor, "treatment_status", "visit", treatment["visit_id"], status)
+    store.connection.execute(
+        "UPDATE treatments SET status = ?, performed_by = ?, performed_at = ? WHERE id = ?",
+        (status, performed_by if status == "done" else None, stamp, treatment_id),
+    )
+    audit_now(store, actor, "treatment_status", "visit", treatment["visit_id"], status)
     return _get_child(store, "treatments", treatment_id)
 
 

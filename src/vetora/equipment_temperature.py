@@ -16,7 +16,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_results,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -59,6 +59,7 @@ get_temperature_log = result_getter(
 _EXCURSION = "t.temperature_tenths NOT BETWEEN t.storage_min_tenths AND t.storage_max_tenths"
 
 
+@mutating
 def record_temperature(
     store: Store,
     *,
@@ -69,39 +70,38 @@ def record_temperature(
     recorded_at: str | None = None,
     notes: str | None = None,
 ) -> TemperatureLog:
-    with mutation(store, actor) as actor:
-        tenths = parse_signed_tenths(temperature_c, field="temperature c")
-        stamp = past_instant_or_now(recorded_at, field="recorded at")
-        asset = get_equipment_asset(store, asset_id)
-        require_asset_usable(asset, what="temperature logs")
-        if asset["storage_min_tenths"] is None or asset["storage_max_tenths"] is None:
-            raise ValidationError(
-                f"equipment asset {asset_id} has no storage range;"
-                " set one before logging temperatures"
-            )
-        if stamp[:10] < asset["acquired_on"]:
-            raise ValidationError("recorded at must not be before the asset was acquired")
-        require_active_staff(store, recorded_by_staff_id)
-        log_id = insert_created(
-            store,
-            "INSERT INTO temperature_logs (asset_id, recorded_by_staff_id, recorded_at,"
-            " temperature_tenths, storage_min_tenths, storage_max_tenths, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                asset_id,
-                recorded_by_staff_id,
-                stamp,
-                tenths,
-                asset["storage_min_tenths"],
-                asset["storage_max_tenths"],
-                optional_text(notes, field="notes", max_length=500),
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="temperature_log",
-            detail=f"asset {asset_id} at {temperature_c} C",
+    tenths = parse_signed_tenths(temperature_c, field="temperature c")
+    stamp = past_instant_or_now(recorded_at, field="recorded at")
+    asset = get_equipment_asset(store, asset_id)
+    require_asset_usable(asset, what="temperature logs")
+    if asset["storage_min_tenths"] is None or asset["storage_max_tenths"] is None:
+        raise ValidationError(
+            f"equipment asset {asset_id} has no storage range;"
+            " set one before logging temperatures"
         )
+    if stamp[:10] < asset["acquired_on"]:
+        raise ValidationError("recorded at must not be before the asset was acquired")
+    require_active_staff(store, recorded_by_staff_id)
+    log_id = insert_created(
+        store,
+        "INSERT INTO temperature_logs (asset_id, recorded_by_staff_id, recorded_at,"
+        " temperature_tenths, storage_min_tenths, storage_max_tenths, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            asset_id,
+            recorded_by_staff_id,
+            stamp,
+            tenths,
+            asset["storage_min_tenths"],
+            asset["storage_max_tenths"],
+            optional_text(notes, field="notes", max_length=500),
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="temperature_log",
+        detail=f"asset {asset_id} at {temperature_c} C",
+    )
     return get_temperature_log(store, log_id)
 
 

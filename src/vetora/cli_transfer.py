@@ -6,7 +6,7 @@ import argparse
 from typing import Any
 
 from vetora.backup import backup_database
-from vetora.cli_dispatch import Spec, table_handler
+from vetora.cli_dispatch import Spec, spec_table, table_handler
 from vetora.transfer import ENTITY_QUERIES, EXPORT_FORMATS, export_entity, export_snapshot
 from vetora.transfer_import import import_entity
 
@@ -33,12 +33,24 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 # Actionless commands dispatch on (command, "") like every other pair.
 # "restore" is handled in cli.run before the database is opened, so it
 # is deliberately absent and falls through to the exhaustiveness error.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("export", ""): (export_entity, ("entity", "format", "out"), False),
-    ("snapshot", ""): (export_snapshot, ("out",), False),
-    ("import", ""): (import_entity, ("entity", "format", "in_path"), True),
-    ("backup", ""): (backup_database, ("out", "force"), False),
-}
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "export",
+        (("", export_entity, "entity format out", False),),
+    )
+    | spec_table(
+        "snapshot",
+        (("", export_snapshot, "out", False),),
+    )
+    | spec_table(
+        "import",
+        (("", import_entity, "entity format in_path", True),),
+    )
+    | spec_table(
+        "backup",
+        (("", backup_database, "out force", False),),
+    )
+)
 _RENAMES = {
     ("export", ""): {"format": "export_format", "out": "out_path"},
     ("snapshot", ""): {"out": "out_path"},

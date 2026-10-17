@@ -16,8 +16,8 @@ from __future__ import annotations
 from typing import cast
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_limited, fetch_results, now_iso
-from vetora.common_summaries import metric_trend
+from vetora.common import fetch_limited, now_iso
+from vetora.common_summaries import fetch_branch_summary, metric_trend
 from vetora.critical_care import CHART_SELECT, get_chart
 from vetora.critical_care_observations import list_observations
 from vetora.results_triage import (
@@ -120,23 +120,21 @@ def observations_overdue(
 
 def branch_summary(store: Store, *, as_of: str | None = None) -> list[BranchMonitoringSummary]:
     """Charts and observations per branch, zeroes included."""
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        "SELECT b.id AS branch_id, b.code AS branch_code, b.name AS branch_name,"
-        " COUNT(c.id) AS charts,"
+        " br.name AS branch_name, COUNT(c.id) AS charts,"
         " COALESCE(SUM(c.status = 'active'), 0) AS active,"
         " COALESCE(SUM(c.status = 'closed'), 0) AS closed,"
         " (SELECT COUNT(*) FROM monitoring_observations m"
         "  JOIN monitoring_charts mc ON mc.id = m.chart_id"
-        "  WHERE mc.branch_id = b.id) AS observations,"
-        " (SELECT COUNT(*) FROM monitoring_charts oc WHERE oc.branch_id = b.id"
+        "  WHERE mc.branch_id = br.id) AS observations,"
+        " (SELECT COUNT(*) FROM monitoring_charts oc WHERE oc.branch_id = br.id"
         "  AND oc.status = 'active'"
         "  AND strftime('%Y-%m-%dT%H:%M:%SZ',"
         "      COALESCE((SELECT MAX(m.observed_at) FROM monitoring_observations m"
         "                WHERE m.chart_id = oc.id), oc.started_at),"
-        "      '+' || oc.interval_minutes || ' minutes') < :as_of) AS overdue"
-        " FROM branches b LEFT JOIN monitoring_charts c ON c.branch_id = b.id"
-        " GROUP BY b.id ORDER BY b.code, b.id",
+        "      '+' || oc.interval_minutes || ' minutes') < :as_of) AS overdue",
+        " LEFT JOIN monitoring_charts c ON c.branch_id = br.id",
         {"as_of": _as_of_stamp(as_of)},
-        convert=branch_summary_from_row,
+        branch_summary_from_row,
     )

@@ -22,7 +22,7 @@ in ``vetora.pharmacy_refills`` and reporting in
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, mutating, now_iso, result_getter
 from vetora.common_guards import audit_status, require_transition
 from vetora.errors import InvalidStateError, NotFoundError, ValidationError
 from vetora.inventory import get_medicine
@@ -118,6 +118,7 @@ def _require_schedule_link(
         )
 
 
+@mutating
 def create_prescription(
     store: Store,
     *,
@@ -136,64 +137,63 @@ def create_prescription(
     warnings: str | None = None,
     notes: str | None = None,
 ) -> Prescription:
-    with mutation(store, actor) as actor:
-        dose = require_text(dose_instructions, field="dose instructions", max_length=500)
-        quantity = require_bounded_int(
-            quantity_prescribed, field="quantity prescribed", minimum=1, maximum=100000
+    dose = require_text(dose_instructions, field="dose instructions", max_length=500)
+    quantity = require_bounded_int(
+        quantity_prescribed, field="quantity prescribed", minimum=1, maximum=100000
+    )
+    repeats = require_bounded_int(
+        repeats_authorised, field="repeats authorised", minimum=0, maximum=12
+    )
+    per_day = (
+        require_bounded_int(quantity_per_day, field="quantity per day", minimum=1, maximum=1000)
+        if quantity_per_day is not None
+        else None
+    )
+    issued = past_instant_or_now(issued_at, field="issued at")
+    expires = parse_date(expires_on, field="expires on")
+    if expires.isoformat() < issued[:10]:
+        raise ValidationError("expires on must not be before the prescription is issued")
+    clean_warnings = optional_text(warnings, field="warnings", max_length=500)
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="prescription")
+    prescriber = require_active_veterinarian(store, prescriber_id)
+    medicine = get_medicine(store, sku)
+    site = resolve_branch(
+        store, branch if branch is not None else prescriber["branch_id"], require_active=True
+    )
+    if schedule_id is not None:
+        _require_schedule_link(
+            store, schedule_id=schedule_id, animal_id=animal_id, medicine_id=medicine["id"]
         )
-        repeats = require_bounded_int(
-            repeats_authorised, field="repeats authorised", minimum=0, maximum=12
-        )
-        per_day = (
-            require_bounded_int(quantity_per_day, field="quantity per day", minimum=1, maximum=1000)
-            if quantity_per_day is not None
-            else None
-        )
-        issued = past_instant_or_now(issued_at, field="issued at")
-        expires = parse_date(expires_on, field="expires on")
-        if expires.isoformat() < issued[:10]:
-            raise ValidationError("expires on must not be before the prescription is issued")
-        clean_warnings = optional_text(warnings, field="warnings", max_length=500)
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="prescription")
-        prescriber = require_active_veterinarian(store, prescriber_id)
-        medicine = get_medicine(store, sku)
-        site = resolve_branch(
-            store, branch if branch is not None else prescriber["branch_id"], require_active=True
-        )
-        if schedule_id is not None:
-            _require_schedule_link(
-                store, schedule_id=schedule_id, animal_id=animal_id, medicine_id=medicine["id"]
-            )
-        prescription_id = insert_created(
-            store,
-            "INSERT INTO prescriptions (animal_id, branch_id, medicine_id,"
-            " prescriber_id, schedule_id, dose_instructions, quantity_per_day,"
-            " quantity_prescribed, repeats_authorised, issued_at, expires_on,"
-            " status, warnings, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
-            (
-                animal_id,
-                site["id"],
-                medicine["id"],
-                prescriber_id,
-                schedule_id,
-                dose,
-                per_day,
-                quantity,
-                repeats,
-                issued,
-                expires.isoformat(),
-                clean_warnings,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="prescription",
-            detail=f"{site['code']} {medicine['sku']} x{quantity} repeats {repeats}",
-        )
+    prescription_id = insert_created(
+        store,
+        "INSERT INTO prescriptions (animal_id, branch_id, medicine_id,"
+        " prescriber_id, schedule_id, dose_instructions, quantity_per_day,"
+        " quantity_prescribed, repeats_authorised, issued_at, expires_on,"
+        " status, warnings, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)",
+        (
+            animal_id,
+            site["id"],
+            medicine["id"],
+            prescriber_id,
+            schedule_id,
+            dose,
+            per_day,
+            quantity,
+            repeats,
+            issued,
+            expires.isoformat(),
+            clean_warnings,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="prescription",
+        detail=f"{site['code']} {medicine['sku']} x{quantity} repeats {repeats}",
+    )
     return get_prescription(store, prescription_id)
 
 
@@ -233,6 +233,7 @@ def list_prescriptions(
     )
 
 
+@mutating
 def cancel_prescription(
     store: Store,
     *,
@@ -241,22 +242,21 @@ def cancel_prescription(
     reason: str,
     cancelled_at: str | None = None,
 ) -> Prescription:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        stamp = past_instant_or_now(cancelled_at, field="cancelled at")
-        prescription = get_prescription(store, prescription_id)
-        require_transition(
-            TRANSITIONS,
-            f"prescription {prescription_id}",
-            prescription["status"],
-            "cancelled",
-        )
-        if stamp < prescription["issued_at"]:
-            raise ValidationError("cancelled at must not be before the prescription was issued")
-        store.connection.execute(
-            "UPDATE prescriptions SET status = 'cancelled', status_at = ?,"
-            " status_reason = ? WHERE id = ?",
-            (stamp, clean_reason, prescription_id),
-        )
-        audit_status(store, actor, "prescription", prescription_id, "active", "cancelled")
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    stamp = past_instant_or_now(cancelled_at, field="cancelled at")
+    prescription = get_prescription(store, prescription_id)
+    require_transition(
+        TRANSITIONS,
+        f"prescription {prescription_id}",
+        prescription["status"],
+        "cancelled",
+    )
+    if stamp < prescription["issued_at"]:
+        raise ValidationError("cancelled at must not be before the prescription was issued")
+    store.connection.execute(
+        "UPDATE prescriptions SET status = 'cancelled', status_at = ?,"
+        " status_reason = ? WHERE id = ?",
+        (stamp, clean_reason, prescription_id),
+    )
+    audit_status(store, actor, "prescription", prescription_id, "active", "cancelled")
     return get_prescription(store, prescription_id)

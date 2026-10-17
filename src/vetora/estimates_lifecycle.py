@@ -14,7 +14,7 @@ capped at the deposit due the totals view derives.
 
 from __future__ import annotations
 
-from vetora.common import mutation, now_iso
+from vetora.common import mutating, now_iso
 from vetora.common_guards import require_transition
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.estimates import get_estimate, insert_estimate
@@ -60,90 +60,90 @@ def _move(
     )
 
 
+@mutating
 def send_estimate(
     store: Store, *, actor: str, estimate_id: int, sent_at: str | None = None
 ) -> Estimate:
-    with mutation(store, actor) as actor:
-        stamp = past_instant_or_now(sent_at, field="sent at")
-        estimate = get_estimate(store, estimate_id)
-        if stamp[:10] > estimate["valid_until"]:
-            raise ValidationError(
-                f"estimate {estimate_id} was only valid until {estimate['valid_until']};"
-                " extend its validity before sending"
-            )
-        if estimate["line_count"] == 0:
-            raise InvalidStateError(f"estimate {estimate_id} has no lines to send")
-        if estimate["discount_cents"] > estimate["subtotal_cents"]:
-            raise ValidationError("discount must not exceed the subtotal")
-        if estimate["deposit_due_cents"] > estimate["total_cents"]:
-            raise ValidationError("deposit due must not exceed the estimate total")
-        _move(
-            store,
-            actor,
-            estimate,
-            "sent",
-            "UPDATE estimates SET status = 'sent', sent_at = ? WHERE id = ?",
-            (stamp, estimate_id),
-            f"total {estimate['total']} valid until {estimate['valid_until']}",
+    stamp = past_instant_or_now(sent_at, field="sent at")
+    estimate = get_estimate(store, estimate_id)
+    if stamp[:10] > estimate["valid_until"]:
+        raise ValidationError(
+            f"estimate {estimate_id} was only valid until {estimate['valid_until']};"
+            " extend its validity before sending"
         )
+    if estimate["line_count"] == 0:
+        raise InvalidStateError(f"estimate {estimate_id} has no lines to send")
+    if estimate["discount_cents"] > estimate["subtotal_cents"]:
+        raise ValidationError("discount must not exceed the subtotal")
+    if estimate["deposit_due_cents"] > estimate["total_cents"]:
+        raise ValidationError("deposit due must not exceed the estimate total")
+    _move(
+        store,
+        actor,
+        estimate,
+        "sent",
+        "UPDATE estimates SET status = 'sent', sent_at = ? WHERE id = ?",
+        (stamp, estimate_id),
+        f"total {estimate['total']} valid until {estimate['valid_until']}",
+    )
     return get_estimate(store, estimate_id)
 
 
+@mutating
 def accept_estimate(
     store: Store, *, actor: str, estimate_id: int, decided_at: str | None = None
 ) -> Estimate:
-    with mutation(store, actor) as actor:
-        stamp = past_instant_or_now(decided_at, field="decided at")
-        estimate = get_estimate(store, estimate_id)
-        require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "accepted")
-        if stamp[:10] > estimate["valid_until"]:
-            raise InvalidStateError(
-                f"estimate {estimate_id} expired on {estimate['valid_until']};"
-                " it can no longer be accepted - revise it instead"
-            )
-        consent = estimate_consent(store, estimate_id)
-        if consent is None:
-            raise InvalidStateError(
-                f"estimate {estimate_id} has no recorded client consent;"
-                " record consent before accepting"
-            )
-        _move(
-            store,
-            actor,
-            estimate,
-            "accepted",
-            ("UPDATE estimates SET status = 'accepted', decided_at = ? WHERE id = ?"),
-            (stamp, estimate_id),
-            f"consent by {consent['accepted_by']} via {consent['channel']}",
+    stamp = past_instant_or_now(decided_at, field="decided at")
+    estimate = get_estimate(store, estimate_id)
+    require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "accepted")
+    if stamp[:10] > estimate["valid_until"]:
+        raise InvalidStateError(
+            f"estimate {estimate_id} expired on {estimate['valid_until']};"
+            " it can no longer be accepted - revise it instead"
         )
+    consent = estimate_consent(store, estimate_id)
+    if consent is None:
+        raise InvalidStateError(
+            f"estimate {estimate_id} has no recorded client consent;"
+            " record consent before accepting"
+        )
+    _move(
+        store,
+        actor,
+        estimate,
+        "accepted",
+        ("UPDATE estimates SET status = 'accepted', decided_at = ? WHERE id = ?"),
+        (stamp, estimate_id),
+        f"consent by {consent['accepted_by']} via {consent['channel']}",
+    )
     return get_estimate(store, estimate_id)
 
 
+@mutating
 def decline_estimate(
     store: Store, *, actor: str, estimate_id: int, reason: str, decided_at: str | None = None
 ) -> Estimate:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=500)
-        stamp = past_instant_or_now(decided_at, field="decided at")
-        estimate = get_estimate(store, estimate_id)
-        require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "declined")
-        if estimate_consent(store, estimate_id) is not None:
-            raise InvalidStateError(
-                f"estimate {estimate_id} already has a recorded consent;"
-                " accept it or revise it instead of declining"
-            )
-        _move(
-            store,
-            actor,
-            estimate,
-            "declined",
-            (
-                "UPDATE estimates SET status = 'declined', decided_at = ?,"
-                " decline_reason = ? WHERE id = ?"
-            ),
-            (stamp, clean_reason, estimate_id),
-            clean_reason,
+    clean_reason = require_text(reason, field="reason", max_length=500)
+    stamp = past_instant_or_now(decided_at, field="decided at")
+    estimate = get_estimate(store, estimate_id)
+    require_transition(TRANSITIONS, f"estimate {estimate_id}", estimate["status"], "declined")
+    if estimate_consent(store, estimate_id) is not None:
+        raise InvalidStateError(
+            f"estimate {estimate_id} already has a recorded consent;"
+            " accept it or revise it instead of declining"
         )
+    _move(
+        store,
+        actor,
+        estimate,
+        "declined",
+        (
+            "UPDATE estimates SET status = 'declined', decided_at = ?,"
+            " decline_reason = ? WHERE id = ?"
+        ),
+        (stamp, clean_reason, estimate_id),
+        clean_reason,
+    )
     return get_estimate(store, estimate_id)
 
 

@@ -19,7 +19,7 @@ from vetora.boarding import create_kennel
 from vetora.branches import create_branch
 from vetora.common import (
     audit_now,
-    mutation,
+    mutating,
 )
 from vetora.communications import set_owner_preferences
 from vetora.errors import ValidationError, VetoraError
@@ -281,46 +281,46 @@ def _unneutralise(value: Any) -> Any:
     return value
 
 
+@mutating
 def import_entity(
     store: Store, *, actor: str, entity: str, import_format: str, in_path: str
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        spec = _IMPORT_SPECS.get(entity)
-        if spec is None:
-            raise ValidationError(
-                f"entity {entity!r} is not importable; expected one of"
-                f" {', '.join(sorted(_IMPORT_SPECS))}"
-            )
-        rows = _read_rows(Path(in_path), import_format)
-        creator = _creators(store, actor)[entity]
-        imported = 0
-        errors: list[dict[str, Any]] = []
-        for index, raw in enumerate(rows, start=1):
-            store.connection.execute("SAVEPOINT import_row")
-            try:
-                unknown = set(raw) - set(spec) - _IGNORED_FIELDS
-                if unknown:
-                    raise ValidationError(f"unknown field(s): {', '.join(sorted(unknown))}")
-                row = dict(raw)
-                # Price exports carry unit_cents; imports take a decimal
-                # unit_price. Convert so an export round-trips.
-                if entity == "price_items" and "unit_price" not in row and "unit_cents" in row:
-                    cents = _convert(row["unit_cents"], "int", "unit_cents")
-                    row["unit_price"] = f"{cents // 100}.{cents % 100:02d}"
-                converted = {
-                    field: _convert(row.get(field), kind, field)
-                    for field, kind in spec.items()
-                    if field in row or not kind.endswith("?")
-                }
-                creator(converted)
-            except VetoraError as error:
-                store.connection.execute("ROLLBACK TO import_row")
-                errors.append({"row": index, "error": error.code, "message": error.message})
-            else:
-                imported += 1
-            finally:
-                store.connection.execute("RELEASE import_row")
-        audit_now(store, actor, "import", entity, 0, f"{imported} imported, {len(errors)} failed")
+    spec = _IMPORT_SPECS.get(entity)
+    if spec is None:
+        raise ValidationError(
+            f"entity {entity!r} is not importable; expected one of"
+            f" {', '.join(sorted(_IMPORT_SPECS))}"
+        )
+    rows = _read_rows(Path(in_path), import_format)
+    creator = _creators(store, actor)[entity]
+    imported = 0
+    errors: list[dict[str, Any]] = []
+    for index, raw in enumerate(rows, start=1):
+        store.connection.execute("SAVEPOINT import_row")
+        try:
+            unknown = set(raw) - set(spec) - _IGNORED_FIELDS
+            if unknown:
+                raise ValidationError(f"unknown field(s): {', '.join(sorted(unknown))}")
+            row = dict(raw)
+            # Price exports carry unit_cents; imports take a decimal
+            # unit_price. Convert so an export round-trips.
+            if entity == "price_items" and "unit_price" not in row and "unit_cents" in row:
+                cents = _convert(row["unit_cents"], "int", "unit_cents")
+                row["unit_price"] = f"{cents // 100}.{cents % 100:02d}"
+            converted = {
+                field: _convert(row.get(field), kind, field)
+                for field, kind in spec.items()
+                if field in row or not kind.endswith("?")
+            }
+            creator(converted)
+        except VetoraError as error:
+            store.connection.execute("ROLLBACK TO import_row")
+            errors.append({"row": index, "error": error.code, "message": error.message})
+        else:
+            imported += 1
+        finally:
+            store.connection.execute("RELEASE import_row")
+    audit_now(store, actor, "import", entity, 0, f"{imported} imported, {len(errors)} failed")
     return {
         "entity": entity,
         "imported": imported,

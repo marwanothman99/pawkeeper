@@ -23,7 +23,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.errors import ConflictError, ValidationError
 from vetora.registry import get_animal, require_active_staff, require_active_veterinarian
 from vetora.results_breeding import HeatCycle, Mating, heat_cycle_from_row, mating_from_row
@@ -115,6 +115,7 @@ def require_parent_age(animal: dict[str, Any], on: date, *, role: str, maximum: 
         )
 
 
+@mutating
 def record_heat_cycle(
     store: Store,
     *,
@@ -125,46 +126,45 @@ def record_heat_cycle(
     ended_on: str | None = None,
     signs: str | None = None,
 ) -> HeatCycle:
-    with mutation(store, actor) as actor:
-        started = parse_past_date(started_on, field="started on")
-        ended = parse_past_date(ended_on, field="ended on") if ended_on else None
-        if ended is not None and ended < started:
-            raise ValidationError("ended on must not be before started on")
-        if ended is not None and (ended - started).days > MAX_HEAT_DAYS:
-            raise ValidationError(f"a heat cycle lasts at most {MAX_HEAT_DAYS} days")
-        clean_signs = optional_text(signs, field="signs", max_length=500)
-        animal = require_intact_female(store, animal_id, role="animal")
-        require_parent_age(animal, started, role="animal", maximum=MAX_MOTHER_AGE_DAYS)
-        require_active_staff(store, recorded_by)
-        clash = store.connection.execute(
-            "SELECT id, started_on, ended_on FROM heat_cycles"
-            " WHERE animal_id = ? AND started_on <= COALESCE(?, '9999-12-31')"
-            " AND COALESCE(ended_on, '9999-12-31') >= ?"
-            " ORDER BY started_on, id LIMIT 1",
-            (animal_id, ended.isoformat() if ended else None, started.isoformat()),
-        ).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"animal {animal_id} already has heat cycle {clash['id']}"
-                f" from {clash['started_on']} to {clash['ended_on'] or 'open'}"
-                " overlapping this cycle; seasons do not overlap and an"
-                " open cycle must be ended before the next is recorded"
-            )
-        cycle_id = insert_row(
-            store,
-            "INSERT INTO heat_cycles (animal_id, started_on, ended_on, signs,"
-            " recorded_by, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                started.isoformat(),
-                ended.isoformat() if ended else None,
-                clean_signs,
-                recorded_by,
-                actor,
-                now_iso(),
-            ),
+    started = parse_past_date(started_on, field="started on")
+    ended = parse_past_date(ended_on, field="ended on") if ended_on else None
+    if ended is not None and ended < started:
+        raise ValidationError("ended on must not be before started on")
+    if ended is not None and (ended - started).days > MAX_HEAT_DAYS:
+        raise ValidationError(f"a heat cycle lasts at most {MAX_HEAT_DAYS} days")
+    clean_signs = optional_text(signs, field="signs", max_length=500)
+    animal = require_intact_female(store, animal_id, role="animal")
+    require_parent_age(animal, started, role="animal", maximum=MAX_MOTHER_AGE_DAYS)
+    require_active_staff(store, recorded_by)
+    clash = store.connection.execute(
+        "SELECT id, started_on, ended_on FROM heat_cycles"
+        " WHERE animal_id = ? AND started_on <= COALESCE(?, '9999-12-31')"
+        " AND COALESCE(ended_on, '9999-12-31') >= ?"
+        " ORDER BY started_on, id LIMIT 1",
+        (animal_id, ended.isoformat() if ended else None, started.isoformat()),
+    ).fetchone()
+    if clash is not None:
+        raise ConflictError(
+            f"animal {animal_id} already has heat cycle {clash['id']}"
+            f" from {clash['started_on']} to {clash['ended_on'] or 'open'}"
+            " overlapping this cycle; seasons do not overlap and an"
+            " open cycle must be ended before the next is recorded"
         )
-        audit_now(store, actor, "record", "heat_cycle", cycle_id, started.isoformat())
+    cycle_id = insert_row(
+        store,
+        "INSERT INTO heat_cycles (animal_id, started_on, ended_on, signs,"
+        " recorded_by, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            started.isoformat(),
+            ended.isoformat() if ended else None,
+            clean_signs,
+            recorded_by,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "heat_cycle", cycle_id, started.isoformat())
     return get_heat_cycle(store, cycle_id)
 
 
@@ -185,6 +185,7 @@ def list_heat_cycles(
     )
 
 
+@mutating
 def record_mating(
     store: Store,
     *,
@@ -197,62 +198,61 @@ def record_mating(
     external_sire: str | None = None,
     notes: str | None = None,
 ) -> Mating:
-    with mutation(store, actor) as actor:
-        require_choice(method, MATING_METHODS, field="mating method")
-        mated = parse_past_date(mated_on, field="mated on")
-        clean_sire = optional_text(external_sire, field="external sire", max_length=120)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        if (male_id is None) == (clean_sire is None):
-            raise ValidationError(
-                "a mating names exactly one sire: --male-id for a registered"
-                " male or --external-sire for outside semen, never both or neither"
-            )
-        if method == "natural" and male_id is None:
-            raise ValidationError(
-                "natural service needs the registered male present;"
-                " an external sire is recorded with ai, frozen or thawed"
-            )
-        if male_id is not None and male_id == female_id:
-            raise ValidationError("the sire cannot be the female herself")
-        female = require_intact_female(store, female_id, role="female")
-        require_parent_age(female, mated, role="female", maximum=MAX_MOTHER_AGE_DAYS)
-        if male_id is not None:
-            male = get_animal(store, male_id)
-            if male["sex"] != "male":
-                raise ValidationError(
-                    f"sire {male_id} is {male['sex']}, not male; " "only a male can sire a litter"
-                )
-            if male["neutered"]:
-                raise ValidationError(f"sire {male_id} is neutered and cannot sire")
-            if male["species"] != female["species"]:
-                raise ValidationError(
-                    f"sire {male_id} is a {male['species']} but female"
-                    f" {female_id} is a {female['species']}; matings are"
-                    " within one species"
-                )
-            require_parent_age(dict(male), mated, role="sire", maximum=MAX_SIRE_AGE_DAYS)
-        if method == "natural":
-            require_active_staff(store, performed_by)
-        else:
-            require_active_veterinarian(store, performed_by)
-        mating_id = insert_row(
-            store,
-            "INSERT INTO matings (female_id, male_id, external_sire, method,"
-            " mated_on, performed_by, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                female_id,
-                male_id,
-                clean_sire,
-                method,
-                mated.isoformat(),
-                performed_by,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
+    require_choice(method, MATING_METHODS, field="mating method")
+    mated = parse_past_date(mated_on, field="mated on")
+    clean_sire = optional_text(external_sire, field="external sire", max_length=120)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    if (male_id is None) == (clean_sire is None):
+        raise ValidationError(
+            "a mating names exactly one sire: --male-id for a registered"
+            " male or --external-sire for outside semen, never both or neither"
         )
-        audit_now(store, actor, "record", "mating", mating_id, method)
+    if method == "natural" and male_id is None:
+        raise ValidationError(
+            "natural service needs the registered male present;"
+            " an external sire is recorded with ai, frozen or thawed"
+        )
+    if male_id is not None and male_id == female_id:
+        raise ValidationError("the sire cannot be the female herself")
+    female = require_intact_female(store, female_id, role="female")
+    require_parent_age(female, mated, role="female", maximum=MAX_MOTHER_AGE_DAYS)
+    if male_id is not None:
+        male = get_animal(store, male_id)
+        if male["sex"] != "male":
+            raise ValidationError(
+                f"sire {male_id} is {male['sex']}, not male; " "only a male can sire a litter"
+            )
+        if male["neutered"]:
+            raise ValidationError(f"sire {male_id} is neutered and cannot sire")
+        if male["species"] != female["species"]:
+            raise ValidationError(
+                f"sire {male_id} is a {male['species']} but female"
+                f" {female_id} is a {female['species']}; matings are"
+                " within one species"
+            )
+        require_parent_age(dict(male), mated, role="sire", maximum=MAX_SIRE_AGE_DAYS)
+    if method == "natural":
+        require_active_staff(store, performed_by)
+    else:
+        require_active_veterinarian(store, performed_by)
+    mating_id = insert_row(
+        store,
+        "INSERT INTO matings (female_id, male_id, external_sire, method,"
+        " mated_on, performed_by, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            female_id,
+            male_id,
+            clean_sire,
+            method,
+            mated.isoformat(),
+            performed_by,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "mating", mating_id, method)
     return get_mating(store, mating_id)
 
 

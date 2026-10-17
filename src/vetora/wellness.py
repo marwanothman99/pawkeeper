@@ -31,7 +31,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -118,6 +118,7 @@ def require_protocol_match(
         )
 
 
+@mutating
 def create_protocol(
     store: Store,
     *,
@@ -129,43 +130,40 @@ def create_protocol(
     interval_days: int,
     active: bool = True,
 ) -> ScreeningProtocol:
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="protocol code", max_length=32).upper()
-        if not _CODE.match(clean_code):
-            raise ValidationError(
-                "protocol code must be 1-32 letters, digits or hyphens,"
-                " starting with a letter or digit"
-            )
-        clean_name = require_text(name, field="protocol name", max_length=200)
-        clean_species = require_text(species, field="species", max_length=60).lower()
-        require_choice(life_stage, LIFE_STAGES, field="life stage")
-        if life_stage == "puppy" and clean_species != "dog":
-            raise ValidationError("a puppy protocol is for dogs")
-        if life_stage == "kitten" and clean_species != "cat":
-            raise ValidationError("a kitten protocol is for cats")
-        interval = require_bounded_int(
-            interval_days, field="interval days", minimum=1, maximum=3650
+    clean_code = require_text(code, field="protocol code", max_length=32).upper()
+    if not _CODE.match(clean_code):
+        raise ValidationError(
+            "protocol code must be 1-32 letters, digits or hyphens,"
+            " starting with a letter or digit"
         )
-        if not isinstance(active, bool):
-            raise ValidationError("active must be true or false")
-        protocol_id = insert_or_conflict(
-            store,
-            "INSERT INTO screening_protocols (code, name, species, life_stage,"
-            " interval_days, active, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                clean_code,
-                clean_name,
-                clean_species,
-                life_stage,
-                interval,
-                int(active),
-                actor,
-                now_iso(),
-            ),
-            conflict=f"a screening protocol with code {clean_code} already exists",
-        )
-        audit_now(store, actor, "create", "screening_protocol", protocol_id, clean_code)
+    clean_name = require_text(name, field="protocol name", max_length=200)
+    clean_species = require_text(species, field="species", max_length=60).lower()
+    require_choice(life_stage, LIFE_STAGES, field="life stage")
+    if life_stage == "puppy" and clean_species != "dog":
+        raise ValidationError("a puppy protocol is for dogs")
+    if life_stage == "kitten" and clean_species != "cat":
+        raise ValidationError("a kitten protocol is for cats")
+    interval = require_bounded_int(interval_days, field="interval days", minimum=1, maximum=3650)
+    if not isinstance(active, bool):
+        raise ValidationError("active must be true or false")
+    protocol_id = insert_or_conflict(
+        store,
+        "INSERT INTO screening_protocols (code, name, species, life_stage,"
+        " interval_days, active, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            clean_code,
+            clean_name,
+            clean_species,
+            life_stage,
+            interval,
+            int(active),
+            actor,
+            now_iso(),
+        ),
+        conflict=f"a screening protocol with code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "screening_protocol", protocol_id, clean_code)
     return get_protocol(store, protocol_id)
 
 
@@ -223,6 +221,7 @@ def set_protocol_active(
     return get_protocol(store, protocol_id)
 
 
+@mutating
 def add_protocol_item(
     store: Store,
     *,
@@ -232,21 +231,20 @@ def add_protocol_item(
     label: str,
     required: bool = True,
 ) -> ProtocolItem:
-    with mutation(store, actor) as actor:
-        require_choice(kind, ITEM_KINDS, field="item kind")
-        clean_label = require_text(label, field="item label", max_length=200)
-        if not isinstance(required, bool):
-            raise ValidationError("required must be true or false")
-        protocol = get_protocol(store, protocol_id)
-        item_id = insert_or_conflict(
-            store,
-            "INSERT INTO protocol_items (protocol_id, kind, label, required,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (protocol_id, kind, clean_label, int(required), actor, now_iso()),
-            conflict=f"protocol {protocol['code']} already has a {kind} item"
-            f" labelled {clean_label}",
-        )
-        audit_now(store, actor, "create", "protocol_item", item_id, clean_label)
+    require_choice(kind, ITEM_KINDS, field="item kind")
+    clean_label = require_text(label, field="item label", max_length=200)
+    if not isinstance(required, bool):
+        raise ValidationError("required must be true or false")
+    protocol = get_protocol(store, protocol_id)
+    item_id = insert_or_conflict(
+        store,
+        "INSERT INTO protocol_items (protocol_id, kind, label, required,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (protocol_id, kind, clean_label, int(required), actor, now_iso()),
+        conflict=f"protocol {protocol['code']} already has a {kind} item"
+        f" labelled {clean_label}",
+    )
+    audit_now(store, actor, "create", "protocol_item", item_id, clean_label)
     return get_protocol_item(store, item_id)
 
 

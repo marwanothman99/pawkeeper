@@ -21,7 +21,7 @@ only plain notes may be added.
 
 from __future__ import annotations
 
-from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutation, now_iso
+from vetora.common import audit_now, fetch_result, fetch_results, insert_row, mutating, now_iso
 from vetora.common_guards import require_consent_move
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.results_telemedicine import (
@@ -58,6 +58,7 @@ _CONSENT_SELECT = (
 _NOTE_SELECT = "SELECT id, consult_id, author, kind, body, created_at FROM tele_notes"
 
 
+@mutating
 def record_consent(
     store: Store,
     *,
@@ -70,49 +71,48 @@ def record_consent(
     notes: str | None = None,
     at: str | None = None,
 ) -> RecordedTeleConsent:
-    with mutation(store, actor) as actor:
-        require_choice(consent_type, CONSENT_TYPES, field="consent type")
-        require_choice(status, CONSENT_STATUSES, field="consent status")
-        require_choice(method, CONSENT_METHODS, field="consent method")
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        stamp = instant_or_now(at, field="at")
-        consult = get_tele_consult(store, consult_id)
-        if consult["status"] in TERMINAL_STATUSES:
-            raise InvalidStateError(
-                f"tele consult {consult_id} is {consult['status']};"
-                " consent can no longer be recorded"
-            )
-        if owner_id is not None and owner_id != consult["owner_id"]:
-            raise ValidationError(
-                f"owner {owner_id} cannot consent for animal {consult['animal_id']};"
-                f" its owner is {consult['owner_id']}"
-            )
-        current = latest_consent_statuses(store, consult_id).get(consent_type)
-        require_consent_move(f"tele consult {consult_id} {consent_type}", current, status)
-        consent_id = insert_row(
-            store,
-            "INSERT INTO tele_consents (consult_id, owner_id, consent_type, status,"
-            " recorded_by, recorded_at, method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                consult_id,
-                consult["owner_id"],
-                consent_type,
-                status,
-                actor,
-                stamp,
-                method,
-                clean_notes,
-            ),
+    require_choice(consent_type, CONSENT_TYPES, field="consent type")
+    require_choice(status, CONSENT_STATUSES, field="consent status")
+    require_choice(method, CONSENT_METHODS, field="consent method")
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    stamp = instant_or_now(at, field="at")
+    consult = get_tele_consult(store, consult_id)
+    if consult["status"] in TERMINAL_STATUSES:
+        raise InvalidStateError(
+            f"tele consult {consult_id} is {consult['status']};"
+            " consent can no longer be recorded"
         )
-        refresh_consent_state(store, consult)
-        audit_now(
-            store,
-            actor,
-            "consent",
-            "tele_consult",
+    if owner_id is not None and owner_id != consult["owner_id"]:
+        raise ValidationError(
+            f"owner {owner_id} cannot consent for animal {consult['animal_id']};"
+            f" its owner is {consult['owner_id']}"
+        )
+    current = latest_consent_statuses(store, consult_id).get(consent_type)
+    require_consent_move(f"tele consult {consult_id} {consent_type}", current, status)
+    consent_id = insert_row(
+        store,
+        "INSERT INTO tele_consents (consult_id, owner_id, consent_type, status,"
+        " recorded_by, recorded_at, method, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
             consult_id,
-            f"{consent_type} {status} ({method})",
-        )
+            consult["owner_id"],
+            consent_type,
+            status,
+            actor,
+            stamp,
+            method,
+            clean_notes,
+        ),
+    )
+    refresh_consent_state(store, consult)
+    audit_now(
+        store,
+        actor,
+        "consent",
+        "tele_consult",
+        consult_id,
+        f"{consent_type} {status} ({method})",
+    )
     result = fetch_result(
         store,
         _CONSENT_SELECT + " WHERE c.id = ?",
@@ -142,32 +142,32 @@ def list_consents(store: Store, consult_id: int) -> list[TeleConsent]:
     return rows
 
 
+@mutating
 def add_note(store: Store, *, actor: str, consult_id: int, kind: str, body: str) -> TeleNote:
-    with mutation(store, actor) as actor:
-        require_choice(kind, NOTE_KINDS, field="note kind")
-        clean_body = require_text(body, field="body", max_length=2000)
-        consult = get_tele_consult(store, consult_id)
-        if consult["status"] in ("cancelled", "no_show", "failed"):
-            raise InvalidStateError(
-                f"tele consult {consult_id} is {consult['status']};" " its timeline is closed"
-            )
-        if kind != "note" and consult["status"] not in ("in_progress", "completed"):
-            raise InvalidStateError(
-                f"{kind} belongs to a tele consult under way or completed;"
-                f" tele consult {consult_id} is {consult['status']}"
-            )
-        if kind != "note" and consult["consent_revoked"]:
-            raise InvalidStateError(
-                f"consent for tele consult {consult_id} stands withdrawn;"
-                " wrap up with a plain note, then complete or fail it"
-            )
-        note_id = insert_row(
-            store,
-            "INSERT INTO tele_notes (consult_id, author, kind, body, created_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (consult_id, actor, kind, clean_body, now_iso()),
+    require_choice(kind, NOTE_KINDS, field="note kind")
+    clean_body = require_text(body, field="body", max_length=2000)
+    consult = get_tele_consult(store, consult_id)
+    if consult["status"] in ("cancelled", "no_show", "failed"):
+        raise InvalidStateError(
+            f"tele consult {consult_id} is {consult['status']};" " its timeline is closed"
         )
-        audit_now(store, actor, "note", "tele_consult", consult_id, kind)
+    if kind != "note" and consult["status"] not in ("in_progress", "completed"):
+        raise InvalidStateError(
+            f"{kind} belongs to a tele consult under way or completed;"
+            f" tele consult {consult_id} is {consult['status']}"
+        )
+    if kind != "note" and consult["consent_revoked"]:
+        raise InvalidStateError(
+            f"consent for tele consult {consult_id} stands withdrawn;"
+            " wrap up with a plain note, then complete or fail it"
+        )
+    note_id = insert_row(
+        store,
+        "INSERT INTO tele_notes (consult_id, author, kind, body, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (consult_id, actor, kind, clean_body, now_iso()),
+    )
+    audit_now(store, actor, "note", "tele_consult", consult_id, kind)
     return fetch_result(
         store,
         _NOTE_SELECT + " WHERE id = ?",

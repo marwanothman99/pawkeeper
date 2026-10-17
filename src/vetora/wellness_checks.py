@@ -22,7 +22,7 @@ from vetora.common import (
     fetch_limited,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -100,6 +100,7 @@ def _validate_items(
     return cleaned
 
 
+@mutating
 def record_check(
     store: Store,
     *,
@@ -111,54 +112,53 @@ def record_check(
     checked_on: str | None = None,
     notes: str | None = None,
 ) -> WellnessCheckDetail:
-    with mutation(store, actor) as actor:
-        require_choice(overall_status, OVERALL_STATUSES, field="overall status")
-        checked = parse_past_or_today(checked_on, field="checked on")
-        clean_notes = optional_text(notes, field="notes", max_length=2000)
-        enrolment = get_enrolment(store, enrolment_id)
-        if enrolment["status"] != "active":
-            raise InvalidStateError(
-                f"wellness enrolment {enrolment_id} is {enrolment['status']};"
-                " only an active enrolment can be checked"
-            )
-        if checked < parse_date(enrolment["enrolled_on"], field="enrolled on"):
-            raise ValidationError("checked on must not be before the enrolment")
-        require_active_veterinarian(store, checked_by)
-        protocol = get_protocol(store, enrolment["protocol_id"])
-        cleaned = _validate_items(list_protocol_items(store, protocol_id=protocol["id"]), items)
-        if overall_status == "pass" and any(status == "abnormal" for _, status, _ in cleaned):
-            raise ValidationError(
-                "a check with an abnormal item cannot pass overall;" " use follow_up or refer"
-            )
-        next_due = checked + timedelta(days=protocol["interval_days"])
-        check_id = insert_or_conflict(
-            store,
-            "INSERT INTO wellness_checks (enrolment_id, checked_on, checked_by,"
-            " overall_status, notes, next_due_on, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                enrolment_id,
-                checked.isoformat(),
-                checked_by,
-                overall_status,
-                clean_notes,
-                next_due.isoformat(),
-                actor,
-                now_iso(),
-            ),
-            conflict=f"wellness check for enrolment {enrolment_id} already exists",
+    require_choice(overall_status, OVERALL_STATUSES, field="overall status")
+    checked = parse_past_or_today(checked_on, field="checked on")
+    clean_notes = optional_text(notes, field="notes", max_length=2000)
+    enrolment = get_enrolment(store, enrolment_id)
+    if enrolment["status"] != "active":
+        raise InvalidStateError(
+            f"wellness enrolment {enrolment_id} is {enrolment['status']};"
+            " only an active enrolment can be checked"
         )
-        for item_id, status, finding in cleaned:
-            store.connection.execute(
-                "INSERT INTO wellness_check_items (check_id, protocol_item_id,"
-                " status, finding) VALUES (?, ?, ?, ?)",
-                (check_id, item_id, status, finding),
-            )
+    if checked < parse_date(enrolment["enrolled_on"], field="enrolled on"):
+        raise ValidationError("checked on must not be before the enrolment")
+    require_active_veterinarian(store, checked_by)
+    protocol = get_protocol(store, enrolment["protocol_id"])
+    cleaned = _validate_items(list_protocol_items(store, protocol_id=protocol["id"]), items)
+    if overall_status == "pass" and any(status == "abnormal" for _, status, _ in cleaned):
+        raise ValidationError(
+            "a check with an abnormal item cannot pass overall;" " use follow_up or refer"
+        )
+    next_due = checked + timedelta(days=protocol["interval_days"])
+    check_id = insert_or_conflict(
+        store,
+        "INSERT INTO wellness_checks (enrolment_id, checked_on, checked_by,"
+        " overall_status, notes, next_due_on, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            enrolment_id,
+            checked.isoformat(),
+            checked_by,
+            overall_status,
+            clean_notes,
+            next_due.isoformat(),
+            actor,
+            now_iso(),
+        ),
+        conflict=f"wellness check for enrolment {enrolment_id} already exists",
+    )
+    for item_id, status, finding in cleaned:
         store.connection.execute(
-            "UPDATE wellness_enrolments SET next_due_on = ? WHERE id = ?",
-            (next_due.isoformat(), enrolment_id),
+            "INSERT INTO wellness_check_items (check_id, protocol_item_id,"
+            " status, finding) VALUES (?, ?, ?, ?)",
+            (check_id, item_id, status, finding),
         )
-        audit_now(store, actor, "create", "wellness_check", check_id, overall_status)
+    store.connection.execute(
+        "UPDATE wellness_enrolments SET next_due_on = ? WHERE id = ?",
+        (next_due.isoformat(), enrolment_id),
+    )
+    audit_now(store, actor, "create", "wellness_check", check_id, overall_status)
     return check_detail(store, check_id=check_id)
 
 

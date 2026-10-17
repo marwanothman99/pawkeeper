@@ -34,7 +34,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -79,6 +79,7 @@ def _clean_code(code: str) -> str:
     return cleaned
 
 
+@mutating
 def create_branch(
     store: Store,
     *,
@@ -90,33 +91,32 @@ def create_branch(
     status: str = "active",
     rota_enforced: bool = False,
 ) -> Branch:
-    with mutation(store, actor) as actor:
-        clean_code = _clean_code(code)
-        clean_name = require_text(name, field="branch name", max_length=120)
-        clean_address = optional_text(address, field="address", max_length=300)
-        clean_timezone = require_text(timezone, field="timezone", max_length=64)
-        if not _TIMEZONE.match(clean_timezone):
-            raise ValidationError(
-                f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
-            )
-        require_choice(status, BRANCH_STATUSES, field="status")
-        branch_id = insert_or_conflict(
-            store,
-            "INSERT INTO branches (code, name, address, timezone, status, is_main, rota_enforced,"
-            " created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
-            (
-                clean_code,
-                clean_name,
-                clean_address,
-                clean_timezone,
-                status,
-                1 if rota_enforced else 0,
-                now_iso(),
-                now_iso() if status == "inactive" else None,
-            ),
-            conflict=f"a branch with code {clean_code} already exists",
+    clean_code = _clean_code(code)
+    clean_name = require_text(name, field="branch name", max_length=120)
+    clean_address = optional_text(address, field="address", max_length=300)
+    clean_timezone = require_text(timezone, field="timezone", max_length=64)
+    if not _TIMEZONE.match(clean_timezone):
+        raise ValidationError(
+            f"timezone must be an IANA name such as Europe/London or UTC, got {timezone!r}"
         )
-        audit_now(store, actor, "create", "branch", branch_id, clean_code)
+    require_choice(status, BRANCH_STATUSES, field="status")
+    branch_id = insert_or_conflict(
+        store,
+        "INSERT INTO branches (code, name, address, timezone, status, is_main, rota_enforced,"
+        " created_at, deactivated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        (
+            clean_code,
+            clean_name,
+            clean_address,
+            clean_timezone,
+            status,
+            1 if rota_enforced else 0,
+            now_iso(),
+            now_iso() if status == "inactive" else None,
+        ),
+        conflict=f"a branch with code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "branch", branch_id, clean_code)
     return get_branch(store, branch_id)
 
 
@@ -307,32 +307,32 @@ def _set_status(store: Store, actor: str, branch: Branch, *, status: str) -> Non
     audit_now(store, actor, action, "branch", branch["id"], branch["code"])
 
 
+@mutating
 def deactivate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    with mutation(store, actor) as actor:
-        branch = resolve_branch(store, ref)
-        if branch["is_main"]:
-            raise InvalidStateError(
-                "the main branch cannot be deactivated; it is the default"
-                " branch for commands that name none"
-            )
-        if branch["status"] == "inactive":
-            raise InvalidStateError(f"branch {branch['code']} is already inactive")
-        blockers = _blocking_work(store, branch["id"])
-        if blockers:
-            raise InvalidStateError(
-                f"branch {branch['code']} still has {' and '.join(blockers)};"
-                " finish or cancel them before deactivating"
-            )
-        _set_status(store, actor, branch, status="inactive")
+    branch = resolve_branch(store, ref)
+    if branch["is_main"]:
+        raise InvalidStateError(
+            "the main branch cannot be deactivated; it is the default"
+            " branch for commands that name none"
+        )
+    if branch["status"] == "inactive":
+        raise InvalidStateError(f"branch {branch['code']} is already inactive")
+    blockers = _blocking_work(store, branch["id"])
+    if blockers:
+        raise InvalidStateError(
+            f"branch {branch['code']} still has {' and '.join(blockers)};"
+            " finish or cancel them before deactivating"
+        )
+    _set_status(store, actor, branch, status="inactive")
     return get_branch(store, branch["id"])
 
 
+@mutating
 def activate_branch(store: Store, *, actor: str, ref: str | int) -> Branch:
-    with mutation(store, actor) as actor:
-        branch = resolve_branch(store, ref)
-        if branch["status"] == "active":
-            raise InvalidStateError(f"branch {branch['code']} is already active")
-        _set_status(store, actor, branch, status="active")
+    branch = resolve_branch(store, ref)
+    if branch["status"] == "active":
+        raise InvalidStateError(f"branch {branch['code']} is already active")
+    _set_status(store, actor, branch, status="active")
     return get_branch(store, branch["id"])
 
 

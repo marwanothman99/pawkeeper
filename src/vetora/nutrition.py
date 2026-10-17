@@ -26,7 +26,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -115,6 +115,7 @@ def target_reached(plan: NutritionPlan, latest_weight_grams: int) -> bool:
     return _within_tolerance(latest_weight_grams, target)
 
 
+@mutating
 def create_nutrition_plan(
     store: Store,
     *,
@@ -130,42 +131,39 @@ def create_nutrition_plan(
     starts_on: str,
     review_on: str,
 ) -> NutritionPlan:
-    with mutation(store, actor) as actor:
-        require_choice(goal, GOALS, field="goal")
-        start_weight = weight_grams_bounded(start_weight_grams, field="start weight grams")
-        target_weight = weight_grams_bounded(target_weight_grams, field="target weight grams")
-        _check_goal_direction(goal, start_weight, target_weight)
-        require_bounded_int(daily_kcal, field="daily kcal", minimum=1, maximum=MAX_DAILY_KCAL)
-        require_bounded_int(
-            grams_per_day, field="grams per day", minimum=1, maximum=MAX_GRAMS_PER_DAY
-        )
-        clean_food = require_text(food_name, field="food name", max_length=200)
-        starts, review = parse_start_review(starts_on, review_on)
-        get_animal(store, animal_id)
-        require_active_veterinarian(store, veterinarian_id)
-        plan_id = insert_or_conflict(
-            store,
-            "INSERT INTO nutrition_plans (animal_id, veterinarian_id, goal,"
-            " start_weight_grams, target_weight_grams, daily_kcal, food_name,"
-            " grams_per_day, starts_on, review_on, status, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
-            (
-                animal_id,
-                veterinarian_id,
-                goal,
-                start_weight,
-                target_weight,
-                daily_kcal,
-                clean_food,
-                grams_per_day,
-                starts.isoformat(),
-                review.isoformat(),
-                actor,
-                now_iso(),
-            ),
-            conflict=f"animal {animal_id} already has an active nutrition plan",
-        )
-        audit_now(store, actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}")
+    require_choice(goal, GOALS, field="goal")
+    start_weight = weight_grams_bounded(start_weight_grams, field="start weight grams")
+    target_weight = weight_grams_bounded(target_weight_grams, field="target weight grams")
+    _check_goal_direction(goal, start_weight, target_weight)
+    require_bounded_int(daily_kcal, field="daily kcal", minimum=1, maximum=MAX_DAILY_KCAL)
+    require_bounded_int(grams_per_day, field="grams per day", minimum=1, maximum=MAX_GRAMS_PER_DAY)
+    clean_food = require_text(food_name, field="food name", max_length=200)
+    starts, review = parse_start_review(starts_on, review_on)
+    get_animal(store, animal_id)
+    require_active_veterinarian(store, veterinarian_id)
+    plan_id = insert_or_conflict(
+        store,
+        "INSERT INTO nutrition_plans (animal_id, veterinarian_id, goal,"
+        " start_weight_grams, target_weight_grams, daily_kcal, food_name,"
+        " grams_per_day, starts_on, review_on, status, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
+        (
+            animal_id,
+            veterinarian_id,
+            goal,
+            start_weight,
+            target_weight,
+            daily_kcal,
+            clean_food,
+            grams_per_day,
+            starts.isoformat(),
+            review.isoformat(),
+            actor,
+            now_iso(),
+        ),
+        conflict=f"animal {animal_id} already has an active nutrition plan",
+    )
+    audit_now(store, actor, "create", "nutrition_plan", plan_id, f"{goal} {clean_food}")
     return get_nutrition_plan(store, plan_id)
 
 
@@ -229,33 +227,33 @@ def _require_achievable(store: Store, plan: NutritionPlan) -> None:
         )
 
 
+@mutating
 def change_nutrition_plan_status(
     store: Store, *, actor: str, plan_id: int, new_status: str, reason: str | None = None
 ) -> NutritionPlan:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, PLAN_STATUSES, field="status")
-        clean_reason = optional_text(reason, field="reason", max_length=500)
-        plan = get_nutrition_plan(store, plan_id)
-        require_transition(TRANSITIONS, f"nutrition plan {plan_id}", plan["status"], new_status)
-        if new_status == "achieved":
-            _require_achievable(store, plan)
-        closing = new_status in ("achieved", "cancelled")
-        try:
-            store.connection.execute(
-                "UPDATE nutrition_plans SET status = ?, closed_by = ?,"
-                " closed_at = ?, closed_reason = ? WHERE id = ?",
-                (
-                    new_status,
-                    actor if closing else None,
-                    now_iso() if closing else None,
-                    clean_reason if closing else None,
-                    plan_id,
-                ),
-            )
-        except sqlite3.IntegrityError as exc:
-            # Resuming while another plan took the active slot.
-            raise ConflictError(
-                f"animal {plan['animal_id']} already has an active nutrition plan"
-            ) from exc
-        audit_status(store, actor, "nutrition_plan", plan_id, plan["status"], new_status)
+    require_choice(new_status, PLAN_STATUSES, field="status")
+    clean_reason = optional_text(reason, field="reason", max_length=500)
+    plan = get_nutrition_plan(store, plan_id)
+    require_transition(TRANSITIONS, f"nutrition plan {plan_id}", plan["status"], new_status)
+    if new_status == "achieved":
+        _require_achievable(store, plan)
+    closing = new_status in ("achieved", "cancelled")
+    try:
+        store.connection.execute(
+            "UPDATE nutrition_plans SET status = ?, closed_by = ?,"
+            " closed_at = ?, closed_reason = ? WHERE id = ?",
+            (
+                new_status,
+                actor if closing else None,
+                now_iso() if closing else None,
+                clean_reason if closing else None,
+                plan_id,
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        # Resuming while another plan took the active slot.
+        raise ConflictError(
+            f"animal {plan['animal_id']} already has an active nutrition plan"
+        ) from exc
+    audit_status(store, actor, "nutrition_plan", plan_id, plan["status"], new_status)
     return get_nutrition_plan(store, plan_id)

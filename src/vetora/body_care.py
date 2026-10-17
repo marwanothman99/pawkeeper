@@ -22,7 +22,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -102,6 +102,7 @@ BODY_CARE_SELECT = (
 )
 
 
+@mutating
 def arrange_body_care(
     store: Store,
     *,
@@ -116,43 +117,42 @@ def arrange_body_care(
     fee: str | None = None,
     notes: str | None = None,
 ) -> BodyCareArrangement:
-    with mutation(store, actor) as actor:
-        require_choice(arrangement_type, ARRANGEMENT_TYPES, field="arrangement type")
-        clean_provider = optional_text(provider_name, field="provider name", max_length=200)
-        clean_keepsake = optional_text(
-            keepsake_description, field="keepsake description", max_length=300
-        )
-        if clean_keepsake is not None and not keepsake_requested:
-            raise ValidationError("a keepsake description needs a keepsake request")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        fee_cents = parse_optional_fee_cents(fee, field="fee")
-        stamp = past_instant_or_now(arranged_at, field="arranged at")
-        death = get_death_record(store, death_record_id)
-        if stamp < death["died_at"]:
-            raise ValidationError("body care cannot be arranged before the death it follows")
-        arrangement_id = insert_or_conflict(
-            store,
-            "INSERT INTO body_care_arrangements (death_record_id,"
-            " arrangement_type, provider_name, status, arranged_at,"
-            " paw_print_requested, keepsake_requested, keepsake_description,"
-            " fee_cents, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, 'arranged', ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                death_record_id,
-                arrangement_type,
-                clean_provider,
-                stamp,
-                1 if paw_print_requested else 0,
-                1 if keepsake_requested else 0,
-                clean_keepsake,
-                fee_cents,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"death record {death_record_id} already has" " a body care arrangement",
-        )
-        audit_now(store, actor, "arrange", "body_care", arrangement_id, arrangement_type)
+    require_choice(arrangement_type, ARRANGEMENT_TYPES, field="arrangement type")
+    clean_provider = optional_text(provider_name, field="provider name", max_length=200)
+    clean_keepsake = optional_text(
+        keepsake_description, field="keepsake description", max_length=300
+    )
+    if clean_keepsake is not None and not keepsake_requested:
+        raise ValidationError("a keepsake description needs a keepsake request")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    fee_cents = parse_optional_fee_cents(fee, field="fee")
+    stamp = past_instant_or_now(arranged_at, field="arranged at")
+    death = get_death_record(store, death_record_id)
+    if stamp < death["died_at"]:
+        raise ValidationError("body care cannot be arranged before the death it follows")
+    arrangement_id = insert_or_conflict(
+        store,
+        "INSERT INTO body_care_arrangements (death_record_id,"
+        " arrangement_type, provider_name, status, arranged_at,"
+        " paw_print_requested, keepsake_requested, keepsake_description,"
+        " fee_cents, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, 'arranged', ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            death_record_id,
+            arrangement_type,
+            clean_provider,
+            stamp,
+            1 if paw_print_requested else 0,
+            1 if keepsake_requested else 0,
+            clean_keepsake,
+            fee_cents,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"death record {death_record_id} already has" " a body care arrangement",
+    )
+    audit_now(store, actor, "arrange", "body_care", arrangement_id, arrangement_type)
     return get_body_care(store, arrangement_id)
 
 
@@ -193,6 +193,7 @@ def list_body_care(
     )
 
 
+@mutating
 def transition_body_care(
     store: Store,
     *,
@@ -203,47 +204,44 @@ def transition_body_care(
     ashes_return_method: str | None = None,
     ashes_returned_to: str | None = None,
 ) -> BodyCareArrangement:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, STATUSES, field="status")
-        require_choice(ashes_return_method, ASHES_RETURN_METHODS, field="ashes return method")
-        clean_returned_to = optional_text(
-            ashes_returned_to, field="ashes returned to", max_length=200
+    require_choice(new_status, STATUSES, field="status")
+    require_choice(ashes_return_method, ASHES_RETURN_METHODS, field="ashes return method")
+    clean_returned_to = optional_text(ashes_returned_to, field="ashes returned to", max_length=200)
+    if new_status != "ashes_returned" and (
+        ashes_return_method is not None or clean_returned_to is not None
+    ):
+        raise ValidationError("ashes return details belong to returning ashes only")
+    stamp = past_instant_or_now(at, field="at")
+    arrangement = get_body_care(store, arrangement_id)
+    require_transition(
+        TRANSITIONS[arrangement["arrangement_type"]],
+        f"body care arrangement {arrangement_id} ({arrangement['arrangement_type']})",
+        arrangement["status"],
+        new_status,
+    )
+    # No step predates the latest stamp already on the record.
+    previous = max(
+        stamp_value
+        for stamp_value in (
+            arrangement["arranged_at"],
+            arrangement["collected_at"],
+            arrangement["cremated_at"],
         )
-        if new_status != "ashes_returned" and (
-            ashes_return_method is not None or clean_returned_to is not None
-        ):
-            raise ValidationError("ashes return details belong to returning ashes only")
-        stamp = past_instant_or_now(at, field="at")
-        arrangement = get_body_care(store, arrangement_id)
-        require_transition(
-            TRANSITIONS[arrangement["arrangement_type"]],
-            f"body care arrangement {arrangement_id} ({arrangement['arrangement_type']})",
-            arrangement["status"],
-            new_status,
+        if stamp_value is not None
+    )
+    if stamp < previous:
+        raise InvalidStateError(
+            f"body care arrangement {arrangement_id} reached"
+            f" {arrangement['status']} at {previous};"
+            f" {new_status} cannot predate it"
         )
-        # No step predates the latest stamp already on the record.
-        previous = max(
-            stamp_value
-            for stamp_value in (
-                arrangement["arranged_at"],
-                arrangement["collected_at"],
-                arrangement["cremated_at"],
-            )
-            if stamp_value is not None
-        )
-        if stamp < previous:
-            raise InvalidStateError(
-                f"body care arrangement {arrangement_id} reached"
-                f" {arrangement['status']} at {previous};"
-                f" {new_status} cannot predate it"
-            )
-        column = _STAMP_COLUMNS[new_status]
-        # Column names come from the closed map above, never input.
-        store.connection.execute(
-            f"UPDATE body_care_arrangements SET status = ?, {column} = ?,"  # noqa: S608
-            " ashes_return_method = COALESCE(?, ashes_return_method),"
-            " ashes_returned_to = COALESCE(?, ashes_returned_to) WHERE id = ?",
-            (new_status, stamp, ashes_return_method, clean_returned_to, arrangement_id),
-        )
-        audit_status(store, actor, "body_care", arrangement_id, arrangement["status"], new_status)
+    column = _STAMP_COLUMNS[new_status]
+    # Column names come from the closed map above, never input.
+    store.connection.execute(
+        f"UPDATE body_care_arrangements SET status = ?, {column} = ?,"  # noqa: S608
+        " ashes_return_method = COALESCE(?, ashes_return_method),"
+        " ashes_returned_to = COALESCE(?, ashes_returned_to) WHERE id = ?",
+        (new_status, stamp, ashes_return_method, clean_returned_to, arrangement_id),
+    )
+    audit_status(store, actor, "body_care", arrangement_id, arrangement["status"], new_status)
     return get_body_care(store, arrangement_id)

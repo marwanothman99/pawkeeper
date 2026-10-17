@@ -19,7 +19,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -63,6 +63,7 @@ _SELECT = (
 )
 
 
+@mutating
 def create_care_plan(
     store: Store,
     *,
@@ -76,36 +77,35 @@ def create_care_plan(
     price_code: str | None = None,
     notes: str | None = None,
 ) -> CarePlan:
-    with mutation(store, actor) as actor:
-        require_choice(kind, PLAN_KINDS, field="kind")
-        clean_name = require_text(name, field="name", max_length=200)
-        require_interval_days(interval_days)
-        start = parse_date(starts_on, field="starts on")
-        end = parse_date(ends_on, field="ends on") if ends_on else None
-        if end is not None and end < start:
-            raise ValidationError("ends on must not be before starts on")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        get_animal(store, animal_id)
-        clean_code = active_price_code(store, price_code)
-        plan_id = insert_row(
-            store,
-            "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"
-            " next_due_on, ends_on, status, price_code, notes, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (
-                animal_id,
-                kind,
-                clean_name,
-                interval_days,
-                start.isoformat(),
-                start.isoformat(),
-                end.isoformat() if end else None,
-                clean_code,
-                clean_notes,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "create", "care_plan", plan_id, clean_name)
+    require_choice(kind, PLAN_KINDS, field="kind")
+    clean_name = require_text(name, field="name", max_length=200)
+    require_interval_days(interval_days)
+    start = parse_date(starts_on, field="starts on")
+    end = parse_date(ends_on, field="ends on") if ends_on else None
+    if end is not None and end < start:
+        raise ValidationError("ends on must not be before starts on")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    get_animal(store, animal_id)
+    clean_code = active_price_code(store, price_code)
+    plan_id = insert_row(
+        store,
+        "INSERT INTO care_plans (animal_id, kind, name, interval_days, starts_on,"
+        " next_due_on, ends_on, status, price_code, notes, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+        (
+            animal_id,
+            kind,
+            clean_name,
+            interval_days,
+            start.isoformat(),
+            start.isoformat(),
+            end.isoformat() if end else None,
+            clean_code,
+            clean_notes,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "create", "care_plan", plan_id, clean_name)
     return get_care_plan(store, plan_id)
 
 
@@ -233,22 +233,22 @@ def complete_care_plan(
     return {"plan": get_care_plan(store, plan_id), "event": event}
 
 
+@mutating
 def change_care_plan_status(store: Store, *, actor: str, plan_id: int, new_status: str) -> CarePlan:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
-        plan = get_care_plan(store, plan_id)
-        apply_transition(
-            store,
-            actor=actor,
-            entity="care_plan",
-            record_id=plan_id,
-            label=f"care plan {plan_id}",
-            current=plan["status"],
-            transitions=TRANSITIONS,
-            new_status=new_status,
-            update_sql="UPDATE care_plans SET status = ? WHERE id = ?",
-            update_params=(new_status, plan_id),
-        )
+    require_choice(new_status, PLAN_STATUSES, field="status", include_value=False)
+    plan = get_care_plan(store, plan_id)
+    apply_transition(
+        store,
+        actor=actor,
+        entity="care_plan",
+        record_id=plan_id,
+        label=f"care plan {plan_id}",
+        current=plan["status"],
+        transitions=TRANSITIONS,
+        new_status=new_status,
+        update_sql="UPDATE care_plans SET status = ? WHERE id = ?",
+        update_params=(new_status, plan_id),
+    )
     return get_care_plan(store, plan_id)
 
 

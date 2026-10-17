@@ -12,6 +12,7 @@ from vetora.cli_dispatch import (
     add_date_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.inventory import create_medicine, list_medicines
@@ -123,53 +124,32 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     cancel.add_argument("count_id", type=int)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("medicine", "add"): (
-        create_medicine,
-        ("sku", "name", "unit", "controlled", "reorder_level"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "medicine",
+    (
+        ("add", create_medicine, "sku name unit controlled reorder_level", True),
+        ("set-supplier", set_medicine_supplier, "sku supplier clear", True),
+        ("list", list_medicines, "low_stock_only branch", False),
+        ("receive", receive_stock, "sku lot expires_on quantity reason witness branch", True),
+        ("dispense", dispense, "sku quantity animal_id visit_id reason witness branch", True),
+        ("adjust", adjust_stock, "sku lot delta kind reason witness branch", True),
+        ("transfer", transfer_stock, "sku quantity from_branch to_branch reason witness", True),
+        ("batches", list_batches, "sku branch", False),
+        ("expiring", expiring_batches, "within_days branch", False),
+        ("history", movement_history, "sku limit", False),
+        ("register", controlled_register, "sku limit branch", False),
     ),
-    ("medicine", "set-supplier"): (set_medicine_supplier, ("sku", "supplier", "clear"), True),
-    ("medicine", "list"): (list_medicines, ("low_stock_only", "branch"), False),
-    ("medicine", "receive"): (
-        receive_stock,
-        ("sku", "lot", "expires_on", "quantity", "reason", "witness", "branch"),
-        True,
+) | spec_table(
+    "stock-count",
+    (
+        ("start", start_stock_count, "counted_on branch", True),
+        ("list", list_stock_counts, "status limit branch", False),
+        ("lines", stock_count_lines, "count_id", False),
+        ("record", record_counted_quantity, "count_id sku lot quantity", True),
+        ("complete", complete_stock_count, "count_id witness", True),
+        ("cancel", cancel_stock_count, "count_id", True),
     ),
-    ("medicine", "dispense"): (
-        dispense,
-        ("sku", "quantity", "animal_id", "visit_id", "reason", "witness", "branch"),
-        True,
-    ),
-    ("medicine", "adjust"): (
-        adjust_stock,
-        ("sku", "lot", "delta", "kind", "reason", "witness", "branch"),
-        True,
-    ),
-    ("medicine", "transfer"): (
-        transfer_stock,
-        ("sku", "quantity", "from_branch", "to_branch", "reason", "witness"),
-        True,
-    ),
-    ("medicine", "batches"): (list_batches, ("sku", "branch"), False),
-    ("medicine", "expiring"): (expiring_batches, ("within_days", "branch"), False),
-    ("medicine", "history"): (movement_history, ("sku", "limit"), False),
-    ("medicine", "register"): (controlled_register, ("sku", "limit", "branch"), False),
-    ("stock-count", "start"): (start_stock_count, ("counted_on", "branch"), True),
-    ("stock-count", "list"): (
-        list_stock_counts,
-        ("status", "limit", "branch"),
-        False,
-    ),
-    ("stock-count", "lines"): (stock_count_lines, ("count_id",), False),
-    ("stock-count", "record"): (
-        record_counted_quantity,
-        ("count_id", "sku", "lot", "quantity"),
-        True,
-    ),
-    ("stock-count", "complete"): (complete_stock_count, ("count_id", "witness"), True),
-    ("stock-count", "cancel"): (cancel_stock_count, ("count_id",), True),
-}
+)
 
 
 handle = table_handler(_SPECS)

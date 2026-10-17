@@ -1662,6 +1662,70 @@ vetora --db clinic.db plan-enrolment revenue \
 ```
 
 
+
+## Complaints, feedback and incidents
+
+A complaint is logged against a client (and optionally their
+animal) with a channel, category and severity; the practice owes
+an acknowledgement within two days and a substantive response
+within fourteen, both derived from receipt. It moves received ->
+acknowledged -> investigating -> responded -> closed, can be
+escalated from any open state, and is immutable once closed;
+closing may agree a goodwill gesture. Clients at three or more
+complaints are flagged as repeat clients. Feedback surveys carry
+a 1-5 rating and an optional 0-10 NPS score, summarised per
+branch and source with SQL-derived NPS. Clinical incidents are
+graded by harm, reviewed by a second pair of eyes (never the
+reporter, for severe harm or a death), and followed up with
+owned corrective actions that must all complete before sign-off.
+
+```bash
+vetora --db clinic.db --actor reception complaint add \
+  --owner-id 1 --animal-id 1 --category clinical \
+  --description "Waited two hours past the appointment" \
+  --severity high --received-at 2026-06-01T10:00:00Z
+vetora --db clinic.db complaint ack-overdue --as-of 2026-06-04
+vetora --db clinic.db --actor reception complaint assign 1 --staff-id 1
+vetora --db clinic.db --actor reception complaint acknowledge 1 \
+  --at 2026-06-02T09:00:00Z
+vetora --db clinic.db --actor reception complaint investigate 1
+vetora --db clinic.db --actor manager complaint respond 1 \
+  --resolution "Apologised and explained the delay" \
+  --at 2026-06-10T09:00:00Z
+vetora --db clinic.db --actor manager complaint close 1 --goodwill 25.00
+vetora --db clinic.db complaint branch-summary --as-of 2026-06-20
+vetora --db clinic.db complaint repeat-clients
+vetora --db clinic.db --actor reception feedback record \
+  --owner-id 1 --animal-id 1 --rating 5 --nps 10 --source email \
+  --visit-reference visit:1
+vetora --db clinic.db feedback branch-summary
+vetora --db clinic.db feedback source-summary
+vetora --db clinic.db feedback detractors
+vetora --db clinic.db complaint severity-summary
+vetora --db clinic.db complaint sla-summary
+vetora --db clinic.db feedback distribution
+vetora --db clinic.db complaint assignee-workload
+vetora --db clinic.db --actor reception incident report \
+  --reported-by 1 --type medication --harm moderate \
+  --description "Dose given two hours late" --animal-id 1 \
+  --occurred-at 2026-06-01T08:00:00Z
+vetora --db clinic.db --actor reception incident action-add 1 \
+  --action "Double-check look-alike stock" --owner-id 1 \
+  --due-on 2026-06-05
+vetora --db clinic.db incident overdue-actions --as-of 2026-06-10
+vetora --db clinic.db incident unreviewed --as-of 2026-06-10
+vetora --db clinic.db --actor manager incident review 1 \
+  --reviewer-id 1 --at 2026-06-11T09:00:00Z
+vetora --db clinic.db --actor reception incident action-complete 1 \
+  --completed-on 2026-06-12
+vetora --db clinic.db --actor manager incident complete 1
+vetora --db clinic.db incident harm-summary
+vetora --db clinic.db incident type-summary
+vetora --db clinic.db incident action-workload
+vetora --db clinic.db incident review-timeliness
+vetora --db clinic.db incident branch-summary --as-of 2026-06-20
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:

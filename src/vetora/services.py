@@ -17,7 +17,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -52,6 +52,7 @@ _PACKAGE_SELECT = (
 )
 
 
+@mutating
 def create_service_area(
     store: Store,
     *,
@@ -63,27 +64,26 @@ def create_service_area(
     active: bool = True,
     branch: str | int | None = None,
 ) -> ServiceArea:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="service area name", max_length=80)
-        require_choice(kind, SERVICE_KINDS, field="kind")
-        require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAPACITY)
-        site = resolve_branch(store, branch, require_active=True)
-        area_id = insert_or_conflict(
-            store,
-            "INSERT INTO service_areas (branch_id, name, kind, capacity,"
-            " max_weight_grams, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                site["id"],
-                clean_name,
-                kind,
-                capacity,
-                max_weight_grams,
-                1 if active else 0,
-                now_iso(),
-            ),
-            conflict=f"branch {site['code']} already has a service area named {clean_name}",
-        )
-        audit_now(store, actor, "create", "service_area", area_id, f"{kind} {clean_name}")
+    clean_name = require_text(name, field="service area name", max_length=80)
+    require_choice(kind, SERVICE_KINDS, field="kind")
+    require_capacity_weight(capacity, max_weight_grams, maximum=MAX_CAPACITY)
+    site = resolve_branch(store, branch, require_active=True)
+    area_id = insert_or_conflict(
+        store,
+        "INSERT INTO service_areas (branch_id, name, kind, capacity,"
+        " max_weight_grams, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            site["id"],
+            clean_name,
+            kind,
+            capacity,
+            max_weight_grams,
+            1 if active else 0,
+            now_iso(),
+        ),
+        conflict=f"branch {site['code']} already has a service area named {clean_name}",
+    )
+    audit_now(store, actor, "create", "service_area", area_id, f"{kind} {clean_name}")
     return get_service_area(store, area_id)
 
 
@@ -109,6 +109,7 @@ def list_service_areas(
     )
 
 
+@mutating
 def create_service_package(
     store: Store,
     *,
@@ -121,33 +122,30 @@ def create_service_package(
     price_code: str | None = None,
     active: bool = True,
 ) -> ServicePackage:
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="package code", max_length=64).upper()
-        clean_name = require_text(name, field="package name", max_length=200)
-        require_choice(kind, SERVICE_KINDS, field="kind")
-        require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
-        require_bounded_int(
-            validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS
-        )
-        clean_price = active_price_code(store, price_code)
-        package_id = insert_or_conflict(
-            store,
-            "INSERT INTO service_packages (code, name, kind, sessions_total,"
-            " price_code, validity_days, active, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                clean_code,
-                clean_name,
-                kind,
-                sessions_total,
-                clean_price,
-                validity_days,
-                1 if active else 0,
-                now_iso(),
-            ),
-            conflict=f"package code {clean_code} already exists",
-        )
-        audit_now(store, actor, "create", "service_package", package_id, clean_code)
+    clean_code = require_text(code, field="package code", max_length=64).upper()
+    clean_name = require_text(name, field="package name", max_length=200)
+    require_choice(kind, SERVICE_KINDS, field="kind")
+    require_bounded_int(sessions_total, field="sessions total", minimum=1, maximum=MAX_SESSIONS)
+    require_bounded_int(validity_days, field="validity days", minimum=1, maximum=MAX_VALIDITY_DAYS)
+    clean_price = active_price_code(store, price_code)
+    package_id = insert_or_conflict(
+        store,
+        "INSERT INTO service_packages (code, name, kind, sessions_total,"
+        " price_code, validity_days, active, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            clean_code,
+            clean_name,
+            kind,
+            sessions_total,
+            clean_price,
+            validity_days,
+            1 if active else 0,
+            now_iso(),
+        ),
+        conflict=f"package code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "service_package", package_id, clean_code)
     return get_service_package(store, clean_code)
 
 

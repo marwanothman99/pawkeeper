@@ -14,9 +14,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, TypeVar
 
+from vetora.branches import branch_filter_id
 from vetora.common import fetch_limited, fetch_results
 from vetora.store import Store
-from vetora.validation import format_decimal, overdue_days, parse_as_of
+from vetora.validation import (
+    format_decimal,
+    optional_period_bounds,
+    overdue_days,
+    parse_as_of,
+)
 
 _Result = TypeVar("_Result")
 
@@ -27,6 +33,9 @@ def fetch_branch_summary(
     join: str,
     params: dict[str, Any],
     convert: Callable[[sqlite3.Row], _Result],
+    *,
+    prefix: str = "",
+    where: str = "",
 ) -> list[_Result]:
     """A per-branch summary with zeroes included, in one place.
 
@@ -34,15 +43,20 @@ def fetch_branch_summary(
     zero and the grouping/ordering every branch summary repeated;
     ``counts`` and ``join`` are closed literals from the caller,
     with period bounds in the join's ON clause so a branch with no
-    matching rows still reads as zero.
+    matching rows still reads as zero. ``prefix`` carries a CTE
+    pre-aggregation (so a summary joining two child tables cannot
+    multiply its figures) and ``where`` a branch filter, for the
+    summaries that used to hand-roll this head around them.
     """
     return fetch_results(
         store,
-        "SELECT br.id AS branch_id, br.code AS branch_code,"  # noqa: S608
+        prefix  # noqa: S608 - closed literal fragments from the caller
+        + " SELECT br.id AS branch_id, br.code AS branch_code,"
         + counts
         + " FROM branches br"
         + join
-        + " GROUP BY br.id ORDER BY br.code",
+        + where
+        + " GROUP BY br.id ORDER BY br.code, br.id",
         params,
         convert=convert,
     )
@@ -80,6 +94,44 @@ def dimension_rows(values: tuple[str, ...], column: str) -> str:
     """
     return " UNION ALL ".join(
         f"SELECT {index} AS ord, '{value}' AS {column}" for index, value in enumerate(values)
+    )
+
+
+def fetch_period_dimension(
+    store: Store,
+    values: tuple[str, ...],
+    column: str,
+    counts: str,
+    *,
+    table: str,
+    alias: str,
+    time_column: str,
+    convert: Callable[[sqlite3.Row], _Result],
+    branch: str | int | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+) -> list[_Result]:
+    """A zero-row dimension summary scoped by branch and period.
+
+    The shape category, source and harm summaries share: every
+    value in declaration order, counted rows left-joined on the
+    dimension column with the branch and period bounds in the ON
+    clause so quiet values read as zero. Table, alias and column
+    names are closed literals from the caller.
+    """
+    start, end = optional_period_bounds(from_date, to_date)
+    return fetch_dimension_summary(
+        store,
+        f"SELECT d.{column} AS {column},",
+        counts,
+        f" FROM ({dimension_rows(values, column)}) d"
+        f" LEFT JOIN {table} {alias} ON {alias}.{column} = d.{column}"
+        f" AND (:branch_id IS NULL OR {alias}.branch_id = :branch_id)"
+        f" AND (:start IS NULL OR {alias}.{time_column} >= :start)"
+        f" AND (:end IS NULL OR {alias}.{time_column} < :end)",
+        f" GROUP BY d.{column} ORDER BY d.ord",
+        {"branch_id": branch_filter_id(store, branch), "start": start, "end": end},
+        convert,
     )
 
 

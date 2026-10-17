@@ -19,7 +19,7 @@ backwards, so backdating an older act cannot resurrect due work.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import fetch_filtered, insert_created, mutation, now_iso, result_getter
+from vetora.common import fetch_filtered, insert_created, mutating, now_iso, result_getter
 from vetora.equipment import (
     RECORD_RESULTS,
     TASK_TYPES,
@@ -59,6 +59,7 @@ _CERTIFICATE_TASKS = ("calibration", "safety_test")
 _MAX_COST_CENTS = 100_000_000
 
 
+@mutating
 def record_maintenance(
     store: Store,
     *,
@@ -75,101 +76,96 @@ def record_maintenance(
     next_due_override: str | None = None,
     notes: str | None = None,
 ) -> MaintenanceRecord:
-    with mutation(store, actor) as actor:
-        require_choice(result, RECORD_RESULTS, field="result")
-        require_choice(task_type, TASK_TYPES, field="task type", include_value=False)
-        provider = optional_text(external_provider, field="external provider", max_length=160)
-        if (performed_by_staff_id is None) == (provider is None):
+    require_choice(result, RECORD_RESULTS, field="result")
+    require_choice(task_type, TASK_TYPES, field="task type", include_value=False)
+    provider = optional_text(external_provider, field="external provider", max_length=160)
+    if (performed_by_staff_id is None) == (provider is None):
+        raise ValidationError("name exactly one performer: a staff member or an external provider")
+    cost_cents = require_non_negative(parse_cents(cost, field="cost"), field="cost")
+    if cost_cents > _MAX_COST_CENTS:
+        raise ValidationError("cost must be at most 1000000.00")
+    certificate = optional_text(
+        certificate_reference, field="certificate reference", max_length=160
+    )
+    stamp = past_instant_or_now(performed_at, field="performed at")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    override = (
+        parse_date(next_due_override, field="next due override") if next_due_override else None
+    )
+    if override is not None and result == "fail":
+        raise ValidationError("a failed maintenance act carries no next due override")
+    if override is not None and schedule_id is None:
+        raise ValidationError("a next due override needs the schedule it overrides")
+    if override is not None and override.isoformat() < stamp[:10]:
+        raise ValidationError("next due override must not be before the performed date")
+    asset = get_equipment_asset(store, asset_id)
+    require_asset_usable(asset, what="maintenance records")
+    if stamp[:10] < asset["acquired_on"]:
+        raise ValidationError("performed at must not be before the asset was acquired")
+    if performed_by_staff_id is not None:
+        require_active_staff(store, performed_by_staff_id)
+    task = task_type
+    if schedule_id is not None:
+        schedule = get_maintenance_schedule(store, schedule_id)
+        if schedule["asset_id"] != asset_id:
+            raise ValidationError(f"maintenance schedule {schedule_id} is for a different asset")
+        if not schedule["active"]:
+            raise ValidationError(f"maintenance schedule {schedule_id} is inactive")
+        if task is not None and task != schedule["task_type"]:
             raise ValidationError(
-                "name exactly one performer: a staff member or an external provider"
+                f"task type {task} does not match schedule {schedule_id}"
+                f" ({schedule['task_type']})"
             )
-        cost_cents = require_non_negative(parse_cents(cost, field="cost"), field="cost")
-        if cost_cents > _MAX_COST_CENTS:
-            raise ValidationError("cost must be at most 1000000.00")
-        certificate = optional_text(
-            certificate_reference, field="certificate reference", max_length=160
+        task = schedule["task_type"]
+    if task is None:
+        raise ValidationError("name a task type, or the schedule this act answers")
+    if task in _CERTIFICATE_TASKS and result != "fail" and certificate is None:
+        raise ValidationError(f"a {result} {task} must name its certificate reference")
+    record_id = insert_created(
+        store,
+        "INSERT INTO maintenance_records (asset_id, schedule_id, task_type,"
+        " performed_by_staff_id, external_provider, performed_at, result,"
+        " cost_cents, certificate_reference, next_due_override, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            asset_id,
+            schedule_id,
+            task,
+            performed_by_staff_id,
+            provider,
+            stamp,
+            result,
+            cost_cents,
+            certificate,
+            override.isoformat() if override else None,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="maintenance_record",
+        detail=f"{task} {result} for asset {asset_id}",
+    )
+    if schedule_id is not None and result != "fail":
+        store.connection.execute(
+            "UPDATE maintenance_schedules SET last_done_on = ? WHERE id = ?"
+            " AND (last_done_on IS NULL OR last_done_on < ?)",
+            (stamp[:10], schedule_id, stamp[:10]),
         )
-        stamp = past_instant_or_now(performed_at, field="performed at")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        override = (
-            parse_date(next_due_override, field="next due override") if next_due_override else None
-        )
-        if override is not None and result == "fail":
-            raise ValidationError("a failed maintenance act carries no next due override")
-        if override is not None and schedule_id is None:
-            raise ValidationError("a next due override needs the schedule it overrides")
-        if override is not None and override.isoformat() < stamp[:10]:
-            raise ValidationError("next due override must not be before the performed date")
-        asset = get_equipment_asset(store, asset_id)
-        require_asset_usable(asset, what="maintenance records")
-        if stamp[:10] < asset["acquired_on"]:
-            raise ValidationError("performed at must not be before the asset was acquired")
-        if performed_by_staff_id is not None:
-            require_active_staff(store, performed_by_staff_id)
-        task = task_type
-        if schedule_id is not None:
-            schedule = get_maintenance_schedule(store, schedule_id)
-            if schedule["asset_id"] != asset_id:
-                raise ValidationError(
-                    f"maintenance schedule {schedule_id} is for a different asset"
-                )
-            if not schedule["active"]:
-                raise ValidationError(f"maintenance schedule {schedule_id} is inactive")
-            if task is not None and task != schedule["task_type"]:
-                raise ValidationError(
-                    f"task type {task} does not match schedule {schedule_id}"
-                    f" ({schedule['task_type']})"
-                )
-            task = schedule["task_type"]
-        if task is None:
-            raise ValidationError("name a task type, or the schedule this act answers")
-        if task in _CERTIFICATE_TASKS and result != "fail" and certificate is None:
-            raise ValidationError(f"a {result} {task} must name its certificate reference")
-        record_id = insert_created(
+    new_status = None
+    if result == "fail" and asset["status"] == "in_service":
+        new_status = "out_of_service"
+    elif result == "pass" and asset["status"] == "out_of_service":
+        new_status = "in_service"
+    if new_status is not None:
+        set_asset_status(
             store,
-            "INSERT INTO maintenance_records (asset_id, schedule_id, task_type,"
-            " performed_by_staff_id, external_provider, performed_at, result,"
-            " cost_cents, certificate_reference, next_due_override, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                asset_id,
-                schedule_id,
-                task,
-                performed_by_staff_id,
-                provider,
-                stamp,
-                result,
-                cost_cents,
-                certificate,
-                override.isoformat() if override else None,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
             actor=actor,
-            entity="maintenance_record",
-            detail=f"{task} {result} for asset {asset_id}",
+            asset=asset,
+            status=new_status,
+            reason=f"{task} failed on {stamp[:10]}" if result == "fail" else None,
+            detail=f"{task} {result}",
         )
-        if schedule_id is not None and result != "fail":
-            store.connection.execute(
-                "UPDATE maintenance_schedules SET last_done_on = ? WHERE id = ?"
-                " AND (last_done_on IS NULL OR last_done_on < ?)",
-                (stamp[:10], schedule_id, stamp[:10]),
-            )
-        new_status = None
-        if result == "fail" and asset["status"] == "in_service":
-            new_status = "out_of_service"
-        elif result == "pass" and asset["status"] == "out_of_service":
-            new_status = "in_service"
-        if new_status is not None:
-            set_asset_status(
-                store,
-                actor=actor,
-                asset=asset,
-                status=new_status,
-                reason=f"{task} failed on {stamp[:10]}" if result == "fail" else None,
-                detail=f"{task} {result}",
-            )
     return get_maintenance_record(store, record_id)
 
 

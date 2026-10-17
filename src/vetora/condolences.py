@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from vetora.common import audit_now, fetch_filtered, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_filtered, insert_row, mutating, now_iso, result_getter
 from vetora.common_summaries import fetch_overdue
 from vetora.communications import CHANNELS
 from vetora.death import DEATH_SELECT, get_death_record
@@ -48,6 +48,7 @@ CONDOLENCE_SELECT = (
 )
 
 
+@mutating
 def record_condolence(
     store: Store,
     *,
@@ -59,33 +60,32 @@ def record_condolence(
     template_ref: str | None = None,
     notes: str | None = None,
 ) -> Condolence:
-    with mutation(store, actor) as actor:
-        require_choice(channel, CHANNELS, field="channel")
-        clean_template = optional_text(template_ref, field="template ref", max_length=120)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = past_instant_or_now(sent_at, field="sent at")
-        death = get_death_record(store, death_record_id)
-        require_active_staff(store, sent_by)
-        if stamp < death["died_at"]:
-            raise ValidationError("a condolence cannot be sent before the death it marks")
-        condolence_id = insert_row(
-            store,
-            "INSERT INTO condolence_communications (death_record_id,"
-            " owner_id, channel, template_ref, sent_at, sent_by, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                death_record_id,
-                death["owner_id"],
-                channel,
-                clean_template,
-                stamp,
-                sent_by,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "record", "condolence", condolence_id, channel)
+    require_choice(channel, CHANNELS, field="channel")
+    clean_template = optional_text(template_ref, field="template ref", max_length=120)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = past_instant_or_now(sent_at, field="sent at")
+    death = get_death_record(store, death_record_id)
+    require_active_staff(store, sent_by)
+    if stamp < death["died_at"]:
+        raise ValidationError("a condolence cannot be sent before the death it marks")
+    condolence_id = insert_row(
+        store,
+        "INSERT INTO condolence_communications (death_record_id,"
+        " owner_id, channel, template_ref, sent_at, sent_by, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            death_record_id,
+            death["owner_id"],
+            channel,
+            clean_template,
+            stamp,
+            sent_by,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "condolence", condolence_id, channel)
     return get_condolence(store, condolence_id)
 
 

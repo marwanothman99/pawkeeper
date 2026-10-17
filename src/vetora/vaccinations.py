@@ -14,7 +14,7 @@ from vetora.common import (
     audit_now,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -45,6 +45,7 @@ def require_interval_days(interval_days: int) -> int:
     return interval_days
 
 
+@mutating
 def record_vaccination(
     store: Store,
     *,
@@ -57,34 +58,33 @@ def record_vaccination(
     batch: str | None = None,
     visit_id: int | None = None,
 ) -> Vaccination:
-    with mutation(store, actor) as actor:
-        clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
-        given = parse_date(administered_on, field="administered on")
-        require_interval_days(interval_days)
-        clean_batch = optional_text(batch, field="batch", max_length=64)
-        due = given + timedelta(days=interval_days)
-        get_animal(store, animal_id)
-        get_staff(store, administered_by)
-        if visit_id is not None:
-            require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
-        vaccination_id = insert_or_conflict(
-            store,
-            "INSERT INTO vaccinations (animal_id, visit_id, vaccine, batch, administered_on,"
-            " due_on, administered_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                visit_id,
-                clean_vaccine,
-                clean_batch,
-                given.isoformat(),
-                due.isoformat(),
-                administered_by,
-                now_iso(),
-            ),
-            conflict=f"{clean_vaccine} was already recorded for animal {animal_id}"
-            f" on {given.isoformat()}",
-        )
-        audit_now(store, actor, "vaccinate", "animal", animal_id, clean_vaccine)
+    clean_vaccine = require_text(vaccine, field="vaccine", max_length=120)
+    given = parse_date(administered_on, field="administered on")
+    require_interval_days(interval_days)
+    clean_batch = optional_text(batch, field="batch", max_length=64)
+    due = given + timedelta(days=interval_days)
+    get_animal(store, animal_id)
+    get_staff(store, administered_by)
+    if visit_id is not None:
+        require_same_animal(get_visit(store, visit_id), animal_id, label="visit")
+    vaccination_id = insert_or_conflict(
+        store,
+        "INSERT INTO vaccinations (animal_id, visit_id, vaccine, batch, administered_on,"
+        " due_on, administered_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            visit_id,
+            clean_vaccine,
+            clean_batch,
+            given.isoformat(),
+            due.isoformat(),
+            administered_by,
+            now_iso(),
+        ),
+        conflict=f"{clean_vaccine} was already recorded for animal {animal_id}"
+        f" on {given.isoformat()}",
+    )
+    audit_now(store, actor, "vaccinate", "animal", animal_id, clean_vaccine)
     return get_vaccination(store, vaccination_id)
 
 

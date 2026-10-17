@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from vetora.common import fetch_filtered, insert_row, mutation, result_getter
+from vetora.common import fetch_filtered, insert_row, mutating, result_getter
 from vetora.common_guards import audit_status, require_transition
 from vetora.communication_consent import can_contact
 from vetora.communications import CHANNELS, PURPOSES
@@ -193,6 +193,7 @@ def list_communications(
     )
 
 
+@mutating
 def _move(
     store: Store,
     *,
@@ -202,52 +203,47 @@ def _move(
     at: str | None,
     failure_reason: str | None = None,
 ) -> Communication:
-    with mutation(store, actor) as actor:
-        clean_failure = optional_text(failure_reason, field="failure reason", max_length=500)
-        if new_status == "failed" and clean_failure is None:
-            raise ValidationError("marking a communication failed requires a failure reason")
-        if new_status != "failed" and clean_failure is not None:
-            raise ValidationError("a failure reason belongs only to a failed communication")
-        stamp = instant_or_now(at, field="at")
-        message = get_communication(store, communication_id)
-        require_transition(
-            _TRANSITIONS, f"communication {communication_id}", message["status"], new_status
+    clean_failure = optional_text(failure_reason, field="failure reason", max_length=500)
+    if new_status == "failed" and clean_failure is None:
+        raise ValidationError("marking a communication failed requires a failure reason")
+    if new_status != "failed" and clean_failure is not None:
+        raise ValidationError("a failure reason belongs only to a failed communication")
+    stamp = instant_or_now(at, field="at")
+    message = get_communication(store, communication_id)
+    require_transition(
+        _TRANSITIONS, f"communication {communication_id}", message["status"], new_status
+    )
+    if stamp < message["created_at"]:
+        raise ValidationError("status time must not be before the communication was created")
+    if (
+        new_status == "sent"
+        and message["scheduled_after"] is not None
+        and stamp < message["scheduled_after"]
+    ):
+        raise InvalidStateError(
+            f"communication {communication_id} is in quiet hours until"
+            f" {message['scheduled_after']}; it cannot be sent before then"
         )
-        if stamp < message["created_at"]:
-            raise ValidationError("status time must not be before the communication was created")
-        if (
-            new_status == "sent"
-            and message["scheduled_after"] is not None
-            and stamp < message["scheduled_after"]
-        ):
-            raise InvalidStateError(
-                f"communication {communication_id} is in quiet hours until"
-                f" {message['scheduled_after']}; it cannot be sent before then"
-            )
-        if (
-            new_status == "delivered"
-            and message["sent_at"] is not None
-            and stamp < message["sent_at"]
-        ):
-            raise ValidationError("delivered at must not be before the communication was sent")
-        store.connection.execute(
-            "UPDATE communications SET status = ?,"
-            " sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END,"
-            " delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,"
-            " failure_reason = CASE WHEN ? = 'failed' THEN ? ELSE failure_reason END"
-            " WHERE id = ?",
-            (
-                new_status,
-                new_status,
-                stamp,
-                new_status,
-                stamp,
-                new_status,
-                clean_failure,
-                communication_id,
-            ),
-        )
-        audit_status(store, actor, "communication", communication_id, message["status"], new_status)
+    if new_status == "delivered" and message["sent_at"] is not None and stamp < message["sent_at"]:
+        raise ValidationError("delivered at must not be before the communication was sent")
+    store.connection.execute(
+        "UPDATE communications SET status = ?,"
+        " sent_at = CASE WHEN ? = 'sent' THEN ? ELSE sent_at END,"
+        " delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,"
+        " failure_reason = CASE WHEN ? = 'failed' THEN ? ELSE failure_reason END"
+        " WHERE id = ?",
+        (
+            new_status,
+            new_status,
+            stamp,
+            new_status,
+            stamp,
+            new_status,
+            clean_failure,
+            communication_id,
+        ),
+    )
+    audit_status(store, actor, "communication", communication_id, message["status"], new_status)
     return get_communication(store, communication_id)
 
 

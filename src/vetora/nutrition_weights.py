@@ -15,7 +15,7 @@ from vetora.common import (
     fetch_limited,
     fetch_row,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -50,6 +50,7 @@ def _resolve_entry_plan(
     return plan_id
 
 
+@mutating
 def record_weight(
     store: Store,
     *,
@@ -62,58 +63,57 @@ def record_weight(
     plan_id: int | None = None,
     visit_id: int | None = None,
 ) -> WeightEntry:
-    with mutation(store, actor) as actor:
-        require_choice(source, WEIGHT_SOURCES, field="source")
-        weight = weight_grams_bounded(weight_grams, field="weight grams")
-        if body_condition_score is not None:
-            require_bounded_int(
-                body_condition_score, field="body condition score", minimum=1, maximum=9
-            )
-        recorded = parse_past_date(recorded_on, field="recorded on")
-        if visit_id is not None and source != "visit":
-            raise ValidationError("a visit id only applies to visit-sourced weights")
-        if source == "visit" and visit_id is None:
-            raise ValidationError("visit-sourced weights need a visit id")
-        get_animal(store, animal_id)
-        if visit_id is not None:
-            visit = fetch_row(
-                store,
-                "SELECT animal_id FROM visits WHERE id = ?",
-                (visit_id,),
-                missing=f"visit {visit_id} does not exist",
-            )
-            require_same_animal(visit, animal_id, label="visit")
-        attached = _resolve_entry_plan(
-            store, animal_id=animal_id, plan_id=plan_id, recorded_on=recorded.isoformat()
+    require_choice(source, WEIGHT_SOURCES, field="source")
+    weight = weight_grams_bounded(weight_grams, field="weight grams")
+    if body_condition_score is not None:
+        require_bounded_int(
+            body_condition_score, field="body condition score", minimum=1, maximum=9
         )
-        entry_id = insert_row(
+    recorded = parse_past_date(recorded_on, field="recorded on")
+    if visit_id is not None and source != "visit":
+        raise ValidationError("a visit id only applies to visit-sourced weights")
+    if source == "visit" and visit_id is None:
+        raise ValidationError("visit-sourced weights need a visit id")
+    get_animal(store, animal_id)
+    if visit_id is not None:
+        visit = fetch_row(
             store,
-            "INSERT INTO weight_entries (animal_id, plan_id, recorded_on,"
-            " weight_grams, body_condition_score, recorded_by, source, visit_id,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                attached,
-                recorded.isoformat(),
-                weight,
-                body_condition_score,
-                actor,
-                source,
-                visit_id,
-                now_iso(),
-            ),
+            "SELECT animal_id FROM visits WHERE id = ?",
+            (visit_id,),
+            missing=f"visit {visit_id} does not exist",
         )
-        # The animal's headline weight follows its newest entry; a
-        # backdated entry is history and must not overwrite it.
-        newest = store.connection.execute(
-            "SELECT MAX(recorded_on) FROM weight_entries WHERE animal_id = ?",
-            (animal_id,),
-        ).fetchone()[0]
-        if recorded.isoformat() >= str(newest):
-            store.connection.execute(
-                "UPDATE animals SET weight_grams = ? WHERE id = ?", (weight, animal_id)
-            )
-        audit_now(store, actor, "record", "weight_entry", entry_id, f"{weight}g")
+        require_same_animal(visit, animal_id, label="visit")
+    attached = _resolve_entry_plan(
+        store, animal_id=animal_id, plan_id=plan_id, recorded_on=recorded.isoformat()
+    )
+    entry_id = insert_row(
+        store,
+        "INSERT INTO weight_entries (animal_id, plan_id, recorded_on,"
+        " weight_grams, body_condition_score, recorded_by, source, visit_id,"
+        " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            attached,
+            recorded.isoformat(),
+            weight,
+            body_condition_score,
+            actor,
+            source,
+            visit_id,
+            now_iso(),
+        ),
+    )
+    # The animal's headline weight follows its newest entry; a
+    # backdated entry is history and must not overwrite it.
+    newest = store.connection.execute(
+        "SELECT MAX(recorded_on) FROM weight_entries WHERE animal_id = ?",
+        (animal_id,),
+    ).fetchone()[0]
+    if recorded.isoformat() >= str(newest):
+        store.connection.execute(
+            "UPDATE animals SET weight_grams = ? WHERE id = ?", (weight, animal_id)
+        )
+    audit_now(store, actor, "record", "weight_entry", entry_id, f"{weight}g")
     return get_weight_entry(store, entry_id)
 
 

@@ -17,6 +17,7 @@ from typing import Any
 
 from vetora.branches import branch_filter_id
 from vetora.common import fetch_limited, fetch_results
+from vetora.common_summaries import fetch_branch_summary
 from vetora.errors import ValidationError
 from vetora.health_plan_enrolments import ENROLMENT_SELECT
 from vetora.results_health_plans import (
@@ -102,17 +103,14 @@ def health_plan_summary(
 def branch_plan_summary(store: Store, *, as_of: str | None = None) -> list[BranchPlanSummary]:
     """Every branch's health plan enrolments and money, zeroes included."""
     today = parse_as_of(as_of)
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        _ENROLMENT_AGG  # noqa: S608 - closed literal fragments
-        + " SELECT br.id AS branch_id, br.code AS branch_code,"
-        + _COUNTS
-        + " FROM branches br"
+        _COUNTS,
         " LEFT JOIN plan_enrolments e ON e.branch_id = br.id"
-        " LEFT JOIN enrolment_agg agg ON agg.enrolment_id = e.id"
-        " GROUP BY br.id ORDER BY br.code, br.id",
+        " LEFT JOIN enrolment_agg agg ON agg.enrolment_id = e.id",
         {"today": today.isoformat()},
-        convert=branch_plan_summary_from_row,
+        branch_plan_summary_from_row,
+        prefix=_ENROLMENT_AGG,
     )
 
 
@@ -164,42 +162,41 @@ def plan_revenue(
         raise ValidationError("to date must not be before from date")
     if (end - start).days + 1 > 366:
         raise ValidationError("reporting period must be at most 366 days")
-    return fetch_results(
+    return fetch_branch_summary(
         store,
-        "WITH due_agg AS ("
-        " SELECT e.branch_id, COUNT(*) AS payments_due,"
-        " SUM(pay.amount_cents) AS due_cents FROM plan_payments pay"
-        " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
-        " WHERE pay.due_on BETWEEN :from_date AND :to_date"
-        " GROUP BY e.branch_id),"
-        " collected_agg AS ("
-        " SELECT e.branch_id, COUNT(*) AS payments_collected,"
-        " SUM(pay.amount_cents) AS collected_cents FROM plan_payments pay"
-        " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
-        " WHERE pay.paid_on BETWEEN :from_date AND :to_date"
-        " GROUP BY e.branch_id),"
-        " started_agg AS ("
-        " SELECT branch_id, COUNT(*) AS enrolments_started"
-        " FROM plan_enrolments"
-        " WHERE started_on BETWEEN :from_date AND :to_date"
-        " GROUP BY branch_id)"
-        " SELECT br.id AS branch_id, br.code AS branch_code,"
         ' :from_date AS "from", :to_date AS "to",'
         " COALESCE(s.enrolments_started, 0) AS enrolments_started,"
         " COALESCE(d.payments_due, 0) AS payments_due,"
         " COALESCE(d.due_cents, 0) AS due_cents,"
         " COALESCE(c.payments_collected, 0) AS payments_collected,"
-        " COALESCE(c.collected_cents, 0) AS collected_cents"
-        " FROM branches br"
+        " COALESCE(c.collected_cents, 0) AS collected_cents",
         " LEFT JOIN due_agg d ON d.branch_id = br.id"
         " LEFT JOIN collected_agg c ON c.branch_id = br.id"
-        " LEFT JOIN started_agg s ON s.branch_id = br.id"
-        " WHERE (:branch_id IS NULL OR br.id = :branch_id)"
-        " ORDER BY br.code, br.id",
+        " LEFT JOIN started_agg s ON s.branch_id = br.id",
         {
             "from_date": start.isoformat(),
             "to_date": end.isoformat(),
             "branch_id": branch_filter_id(store, branch),
         },
-        convert=plan_revenue_from_row,
+        plan_revenue_from_row,
+        prefix=(
+            "WITH due_agg AS ("
+            " SELECT e.branch_id, COUNT(*) AS payments_due,"
+            " SUM(pay.amount_cents) AS due_cents FROM plan_payments pay"
+            " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
+            " WHERE pay.due_on BETWEEN :from_date AND :to_date"
+            " GROUP BY e.branch_id),"
+            " collected_agg AS ("
+            " SELECT e.branch_id, COUNT(*) AS payments_collected,"
+            " SUM(pay.amount_cents) AS collected_cents FROM plan_payments pay"
+            " JOIN plan_enrolments e ON e.id = pay.enrolment_id"
+            " WHERE pay.paid_on BETWEEN :from_date AND :to_date"
+            " GROUP BY e.branch_id),"
+            " started_agg AS ("
+            " SELECT branch_id, COUNT(*) AS enrolments_started"
+            " FROM plan_enrolments"
+            " WHERE started_on BETWEEN :from_date AND :to_date"
+            " GROUP BY branch_id)"
+        ),
+        where=" WHERE (:branch_id IS NULL OR br.id = :branch_id)",
     )

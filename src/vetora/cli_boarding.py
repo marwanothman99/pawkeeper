@@ -21,6 +21,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_status_argument,
     add_status_verbs,
+    spec_table,
     table_handler,
 )
 from vetora.reporting_daily import occupancy
@@ -69,28 +70,28 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
 # Dispatch table: (command, action) -> domain function, dests, mutation.
 # Stay status verbs carry their target in the parser defaults.
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("kennel", "add"): (
-        create_kennel,
-        ("name", "capacity", "max_weight_grams", "isolation", "branch"),
-        True,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "kennel",
+    (
+        ("add", create_kennel, "name capacity max_weight_grams isolation branch", True),
+        ("list", list_kennels, "branch", False),
+        ("occupancy", occupancy, "date branch", False),
     ),
-    ("kennel", "list"): (list_kennels, ("branch",), False),
-    ("kennel", "occupancy"): (occupancy, ("date", "branch"), False),
-    ("boarding", "reserve"): (
-        reserve_stay,
-        ("animal_id", "kennel_id", "starts_at", "ends_at", "feeding_notes", "medication_notes"),
-        True,
+) | spec_table(
+    "boarding",
+    (
+        (
+            "reserve",
+            reserve_stay,
+            "animal_id kennel_id starts_at ends_at feeding_notes medication_notes",
+            True,
+        ),
+        ("list", list_stays, "kennel_id status date branch limit", False),
+        ("check-in", change_stay_status, "stay_id target_status at", True),
+        ("check-out", change_stay_status, "stay_id target_status at", True),
+        ("cancel", change_stay_status, "stay_id target_status at", True),
     ),
-    ("boarding", "list"): (
-        list_stays,
-        ("kennel_id", "status", "date", "branch", "limit"),
-        False,
-    ),
-    ("boarding", "check-in"): (change_stay_status, ("stay_id", "target_status", "at"), True),
-    ("boarding", "check-out"): (change_stay_status, ("stay_id", "target_status", "at"), True),
-    ("boarding", "cancel"): (change_stay_status, ("stay_id", "target_status", "at"), True),
-}
+)
 _RENAMES = {
     ("kennel", "occupancy"): {"date": "on_date"},
     ("boarding", "list"): {"date": "overlapping_date"},

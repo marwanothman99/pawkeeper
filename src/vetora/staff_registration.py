@@ -22,7 +22,7 @@ from vetora.branches import branch_filter_id
 from vetora.common import (
     fetch_filtered,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -69,6 +69,7 @@ def _clean_reason(status: str, reason: str | None) -> str | None:
     return cleaned
 
 
+@mutating
 def create_registration(
     store: Store,
     *,
@@ -81,59 +82,57 @@ def create_registration(
     status: str = "active",
     status_reason: str | None = None,
 ) -> StaffRegistration:
-    with mutation(store, actor) as actor:
-        require_positive_id(staff_id, field="staff id")
-        clean_body = require_text(body, field="registration body", max_length=80)
-        clean_number = require_text(registration_number, field="registration number", max_length=64)
-        registered = parse_past_date(registered_on, field="registered on")
-        renews = parse_date(renews_on, field="renews on")
-        if renews <= registered:
-            raise ValidationError("renews on must be after registered on")
-        require_choice(status, REGISTRATION_STATUSES, field="status")
-        reason = _clean_reason(status, status_reason)
-        require_active_staff(store, staff_id)
-        clash = store.connection.execute(
-            "SELECT staff_id FROM staff_registrations"
-            " WHERE body = ? AND registration_number = ?",
-            (clean_body, clean_number),
-        ).fetchone()
-        if clash is not None:
-            raise ConflictError(
-                f"registration {clean_number} with {clean_body} already exists"
-                f" for staff member {int(clash[0])}"
-            )
-        if status == "active":
-            active = store.connection.execute(
-                "SELECT id FROM staff_registrations"
-                " WHERE staff_id = ? AND body = ? AND status = 'active'",
-                (staff_id, clean_body),
-            ).fetchone()
-            if active is not None:
-                raise ConflictError(
-                    f"staff member {staff_id} already has an active registration"
-                    f" with {clean_body} (registration {int(active[0])})"
-                )
-        registration_id = insert_created(
-            store,
-            "INSERT INTO staff_registrations (staff_id, body, registration_number,"
-            " registered_on, renews_on, status, status_reason, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                staff_id,
-                clean_body,
-                clean_number,
-                registered.isoformat(),
-                renews.isoformat(),
-                status,
-                reason,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="staff_registration",
-            detail=f"{clean_body} {clean_number}",
-            conflict=f"registration {clean_number} with {clean_body} already exists",
+    require_positive_id(staff_id, field="staff id")
+    clean_body = require_text(body, field="registration body", max_length=80)
+    clean_number = require_text(registration_number, field="registration number", max_length=64)
+    registered = parse_past_date(registered_on, field="registered on")
+    renews = parse_date(renews_on, field="renews on")
+    if renews <= registered:
+        raise ValidationError("renews on must be after registered on")
+    require_choice(status, REGISTRATION_STATUSES, field="status")
+    reason = _clean_reason(status, status_reason)
+    require_active_staff(store, staff_id)
+    clash = store.connection.execute(
+        "SELECT staff_id FROM staff_registrations" " WHERE body = ? AND registration_number = ?",
+        (clean_body, clean_number),
+    ).fetchone()
+    if clash is not None:
+        raise ConflictError(
+            f"registration {clean_number} with {clean_body} already exists"
+            f" for staff member {int(clash[0])}"
         )
+    if status == "active":
+        active = store.connection.execute(
+            "SELECT id FROM staff_registrations"
+            " WHERE staff_id = ? AND body = ? AND status = 'active'",
+            (staff_id, clean_body),
+        ).fetchone()
+        if active is not None:
+            raise ConflictError(
+                f"staff member {staff_id} already has an active registration"
+                f" with {clean_body} (registration {int(active[0])})"
+            )
+    registration_id = insert_created(
+        store,
+        "INSERT INTO staff_registrations (staff_id, body, registration_number,"
+        " registered_on, renews_on, status, status_reason, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            staff_id,
+            clean_body,
+            clean_number,
+            registered.isoformat(),
+            renews.isoformat(),
+            status,
+            reason,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="staff_registration",
+        detail=f"{clean_body} {clean_number}",
+        conflict=f"registration {clean_number} with {clean_body} already exists",
+    )
     return get_registration(store, registration_id)
 
 
@@ -174,6 +173,7 @@ def list_registrations(
     )
 
 
+@mutating
 def change_registration_status(
     store: Store,
     *,
@@ -182,51 +182,46 @@ def change_registration_status(
     new_status: str,
     status_reason: str | None = None,
 ) -> StaffRegistration:
-    with mutation(store, actor) as actor:
-        require_choice(new_status, REGISTRATION_STATUSES, field="status")
-        reason = _clean_reason(new_status, status_reason)
-        current = get_registration(store, registration_id)
-        apply_transition(
-            store,
-            actor=actor,
-            entity="staff_registration",
-            record_id=registration_id,
-            label=f"registration {registration_id}",
-            current=current["status"],
-            transitions=REGISTRATION_TRANSITIONS,
-            new_status=new_status,
-            update_sql=(
-                "UPDATE staff_registrations SET status = ?, status_reason = ? WHERE id = ?"
-            ),
-            update_params=(new_status, reason, registration_id),
-        )
+    require_choice(new_status, REGISTRATION_STATUSES, field="status")
+    reason = _clean_reason(new_status, status_reason)
+    current = get_registration(store, registration_id)
+    apply_transition(
+        store,
+        actor=actor,
+        entity="staff_registration",
+        record_id=registration_id,
+        label=f"registration {registration_id}",
+        current=current["status"],
+        transitions=REGISTRATION_TRANSITIONS,
+        new_status=new_status,
+        update_sql=("UPDATE staff_registrations SET status = ?, status_reason = ? WHERE id = ?"),
+        update_params=(new_status, reason, registration_id),
+    )
     return get_registration(store, registration_id)
 
 
+@mutating
 def renew_registration(
     store: Store, *, actor: str, registration_id: int, renews_on: str
 ) -> StaffRegistration:
     """Extend standing to a new renewal date; reactivates if lapsed."""
-    with mutation(store, actor) as actor:
-        renews = parse_date(renews_on, field="renews on")
-        current = get_registration(store, registration_id)
-        if current["status"] == "suspended":
-            raise InvalidStateError(
-                f"registration {registration_id} is suspended and cannot be renewed;"
-                " record the body's reinstatement as a status change first"
-            )
-        if renews.isoformat() <= current["renews_on"]:
-            raise ValidationError(
-                f"new renews on must be after the current renewal date {current['renews_on']}"
-            )
-        if renews <= utc_today():
-            raise ValidationError("new renews on must be in the future")
-        store.connection.execute(
-            "UPDATE staff_registrations SET renews_on = ?, status = 'active',"
-            " status_reason = NULL WHERE id = ?",
-            (renews.isoformat(), registration_id),
+    renews = parse_date(renews_on, field="renews on")
+    current = get_registration(store, registration_id)
+    if current["status"] == "suspended":
+        raise InvalidStateError(
+            f"registration {registration_id} is suspended and cannot be renewed;"
+            " record the body's reinstatement as a status change first"
         )
-        audit_status(
-            store, actor, "staff_registration", registration_id, current["status"], "active"
+    if renews.isoformat() <= current["renews_on"]:
+        raise ValidationError(
+            f"new renews on must be after the current renewal date {current['renews_on']}"
         )
+    if renews <= utc_today():
+        raise ValidationError("new renews on must be in the future")
+    store.connection.execute(
+        "UPDATE staff_registrations SET renews_on = ?, status = 'active',"
+        " status_reason = NULL WHERE id = ?",
+        (renews.isoformat(), registration_id),
+    )
+    audit_status(store, actor, "staff_registration", registration_id, current["status"], "active")
     return get_registration(store, registration_id)

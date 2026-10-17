@@ -22,7 +22,7 @@ from vetora.common import (
     fetch_dicts,
     fetch_row,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     row_dict,
 )
@@ -204,6 +204,7 @@ def list_investigations(
     )
 
 
+@mutating
 def _transition(
     store: Store,
     *,
@@ -215,17 +216,16 @@ def _transition(
     note: str | None,
     audit_action: str,
 ) -> dict[str, Any]:
-    with mutation(store, actor) as actor:
-        case = get_investigation(store, investigation_id)
-        if case["status"] not in allowed:
-            raise InvalidStateError(
-                f"investigation {investigation_id} is {case['status']};"
-                f" this step needs {' or '.join(allowed)}"
-            )
-        store.connection.execute(update_sql, (*params, now_iso(), investigation_id))
-        if note is not None:
-            add_note_row(store, investigation_id, actor, note)
-        _audit_case(store, actor, audit_action, investigation_id, str(case["sku"]))
+    case = get_investigation(store, investigation_id)
+    if case["status"] not in allowed:
+        raise InvalidStateError(
+            f"investigation {investigation_id} is {case['status']};"
+            f" this step needs {' or '.join(allowed)}"
+        )
+    store.connection.execute(update_sql, (*params, now_iso(), investigation_id))
+    if note is not None:
+        add_note_row(store, investigation_id, actor, note)
+    _audit_case(store, actor, audit_action, investigation_id, str(case["sku"]))
     return get_investigation(store, investigation_id)
 
 

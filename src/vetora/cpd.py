@@ -19,7 +19,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_results,
     insert_created,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -78,6 +78,7 @@ def _clean_year(year: int | None) -> int:
     return require_bounded_int(cleaned, field="year", minimum=2000, maximum=2100)
 
 
+@mutating
 def record_cpd(
     store: Store,
     *,
@@ -90,35 +91,34 @@ def record_cpd(
     category: str,
     evidence_reference: str | None = None,
 ) -> CpdRecord:
-    with mutation(store, actor) as actor:
-        require_positive_id(staff_id, field="staff id")
-        clean_title = require_text(title, field="activity title", max_length=200)
-        clean_provider = require_text(provider, field="provider", max_length=120)
-        completed = parse_past_date(completed_on, field="completed on")
-        tenths = parse_hours_tenths(hours, field="hours", maximum_tenths=MAX_ACTIVITY_HOURS_TENTHS)
-        require_choice(category, CPD_CATEGORIES, field="category")
-        evidence = optional_text(evidence_reference, field="evidence reference", max_length=200)
-        require_active_staff(store, staff_id)
-        record_id = insert_created(
-            store,
-            "INSERT INTO cpd_records (staff_id, title, provider, completed_on,"
-            " hours_tenths, category, evidence_reference, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                staff_id,
-                clean_title,
-                clean_provider,
-                completed.isoformat(),
-                tenths,
-                category,
-                evidence,
-                actor,
-                now_iso(),
-            ),
-            actor=actor,
-            entity="cpd_record",
-            detail=f"{category} {tenths} tenths",
-        )
+    require_positive_id(staff_id, field="staff id")
+    clean_title = require_text(title, field="activity title", max_length=200)
+    clean_provider = require_text(provider, field="provider", max_length=120)
+    completed = parse_past_date(completed_on, field="completed on")
+    tenths = parse_hours_tenths(hours, field="hours", maximum_tenths=MAX_ACTIVITY_HOURS_TENTHS)
+    require_choice(category, CPD_CATEGORIES, field="category")
+    evidence = optional_text(evidence_reference, field="evidence reference", max_length=200)
+    require_active_staff(store, staff_id)
+    record_id = insert_created(
+        store,
+        "INSERT INTO cpd_records (staff_id, title, provider, completed_on,"
+        " hours_tenths, category, evidence_reference, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            staff_id,
+            clean_title,
+            clean_provider,
+            completed.isoformat(),
+            tenths,
+            category,
+            evidence,
+            actor,
+            now_iso(),
+        ),
+        actor=actor,
+        entity="cpd_record",
+        detail=f"{category} {tenths} tenths",
+    )
     return get_cpd_record(store, record_id)
 
 
@@ -155,46 +155,46 @@ def list_cpd_records(
     )
 
 
+@mutating
 def set_cpd_requirement(
     store: Store, *, actor: str, role: str, year: int, target_hours: str
 ) -> CpdRequirement:
     """State or correct the target for one role and year, audited."""
-    with mutation(store, actor) as actor:
-        require_choice(role, STAFF_ROLES, field="role")
-        clean_year = _clean_year(year)
-        tenths = parse_hours_tenths(
-            target_hours, field="target hours", maximum_tenths=MAX_TARGET_HOURS_TENTHS
+    require_choice(role, STAFF_ROLES, field="role")
+    clean_year = _clean_year(year)
+    tenths = parse_hours_tenths(
+        target_hours, field="target hours", maximum_tenths=MAX_TARGET_HOURS_TENTHS
+    )
+    existing = store.connection.execute(
+        "SELECT id FROM cpd_requirements WHERE role = ? AND year = ?",
+        (role, clean_year),
+    ).fetchone()
+    stamp = now_iso()
+    if existing is None:
+        cursor = store.connection.execute(
+            "INSERT INTO cpd_requirements (role, year, target_hours_tenths,"
+            " created_by, created_at, updated_by, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (role, clean_year, tenths, actor, stamp, actor, stamp),
         )
-        existing = store.connection.execute(
-            "SELECT id FROM cpd_requirements WHERE role = ? AND year = ?",
-            (role, clean_year),
-        ).fetchone()
-        stamp = now_iso()
-        if existing is None:
-            cursor = store.connection.execute(
-                "INSERT INTO cpd_requirements (role, year, target_hours_tenths,"
-                " created_by, created_at, updated_by, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (role, clean_year, tenths, actor, stamp, actor, stamp),
-            )
-            requirement_id = int(cursor.lastrowid or 0)
-            action = "create"
-        else:
-            requirement_id = int(existing[0])
-            store.connection.execute(
-                "UPDATE cpd_requirements SET target_hours_tenths = ?,"
-                " updated_by = ?, updated_at = ? WHERE id = ?",
-                (tenths, actor, stamp, requirement_id),
-            )
-            action = "update"
-        audit_now(
-            store,
-            actor,
-            action,
-            "cpd_requirement",
-            requirement_id,
-            f"{role} {clean_year} {tenths} tenths",
+        requirement_id = int(cursor.lastrowid or 0)
+        action = "create"
+    else:
+        requirement_id = int(existing[0])
+        store.connection.execute(
+            "UPDATE cpd_requirements SET target_hours_tenths = ?,"
+            " updated_by = ?, updated_at = ? WHERE id = ?",
+            (tenths, actor, stamp, requirement_id),
         )
+        action = "update"
+    audit_now(
+        store,
+        actor,
+        action,
+        "cpd_requirement",
+        requirement_id,
+        f"{role} {clean_year} {tenths} tenths",
+    )
     return get_cpd_requirement(store, requirement_id)
 
 

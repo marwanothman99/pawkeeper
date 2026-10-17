@@ -11,8 +11,10 @@ from vetora.cli_dispatch import (
     add_as_of_argument,
     add_date_argument,
     add_group,
+    add_id_argument,
     add_limit_argument,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.cpd import (
@@ -42,10 +44,6 @@ from vetora.staff_registration_reporting import (
 )
 
 
-def _staff_id(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
-    parser.add_argument("--staff-id", type=int, required=required)
-
-
 def _year(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
     parser.add_argument("--year", type=int, required=required, help="calendar year")
 
@@ -53,7 +51,7 @@ def _year(parser: argparse.ArgumentParser, *, required: bool = False) -> None:
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     registration = add_group(commands, "registration", "staff professional registration")
     add = registration.add_parser("add", help="record a registration with a professional body")
-    _staff_id(add, required=True)
+    add_id_argument(add, "--staff-id", required=True)
     add.add_argument("--body", required=True, help="professional body, e.g. a veterinary council")
     add.add_argument("--number", dest="registration_number", required=True)
     add_date_argument(add, "--registered-on", required=True)
@@ -61,7 +59,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_status_argument(add, REGISTRATION_STATUSES, default="active")
     add.add_argument("--status-reason")
     listing = registration.add_parser("list", help="list registrations, soonest renewal first")
-    _staff_id(listing)
+    add_id_argument(listing, "--staff-id")
     add_status_argument(listing, REGISTRATION_STATUSES)
     listing.add_argument("--body")
     add_branch_option(listing, only=True)
@@ -89,7 +87,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
 
     cpd = add_group(commands, "cpd", "continuing professional development")
     record = cpd.add_parser("record", help="record a completed CPD activity")
-    _staff_id(record, required=True)
+    add_id_argument(record, "--staff-id", required=True)
     record.add_argument("--title", required=True)
     record.add_argument("--provider", required=True)
     add_date_argument(record, "--completed-on", required=True)
@@ -97,7 +95,7 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     record.add_argument("--category", choices=CPD_CATEGORIES, required=True)
     record.add_argument("--evidence-reference")
     records = cpd.add_parser("list", help="list CPD records, newest first")
-    _staff_id(records)
+    add_id_argument(records, "--staff-id")
     records.add_argument("--category", choices=CPD_CATEGORIES)
     _year(records)
     add_branch_option(records, only=True)
@@ -122,64 +120,41 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         add_branch_option(report, only=True)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("registration", "add"): (
-        create_registration,
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "registration",
+    (
         (
-            "staff_id",
-            "body",
-            "registration_number",
-            "registered_on",
-            "renews_on",
-            "status",
-            "status_reason",
+            "add",
+            create_registration,
+            "staff_id body registration_number registered_on renews_on status status_reason",
+            True,
         ),
-        True,
+        ("list", list_registrations, "staff_id status body branch limit", False),
+        ("show", get_registration, "registration_id", False),
+        ("status", change_registration_status, "registration_id new_status status_reason", True),
+        ("renew", renew_registration, "registration_id renews_on", True),
+        ("overdue", registration_renewal_overdue, "as_of branch limit", False),
+        ("expiring", registration_expiring, "within_days as_of branch limit", False),
+        ("branch-summary", registration_branch_summary, "as_of", False),
     ),
-    ("registration", "list"): (
-        list_registrations,
-        ("staff_id", "status", "body", "branch", "limit"),
-        False,
-    ),
-    ("registration", "show"): (get_registration, ("registration_id",), False),
-    ("registration", "status"): (
-        change_registration_status,
-        ("registration_id", "new_status", "status_reason"),
-        True,
-    ),
-    ("registration", "renew"): (renew_registration, ("registration_id", "renews_on"), True),
-    ("registration", "overdue"): (
-        registration_renewal_overdue,
-        ("as_of", "branch", "limit"),
-        False,
-    ),
-    ("registration", "expiring"): (
-        registration_expiring,
-        ("within_days", "as_of", "branch", "limit"),
-        False,
-    ),
-    ("registration", "branch-summary"): (registration_branch_summary, ("as_of",), False),
-    ("cpd", "record"): (
-        record_cpd,
+) | spec_table(
+    "cpd",
+    (
         (
-            "staff_id",
-            "title",
-            "provider",
-            "completed_on",
-            "hours",
-            "category",
-            "evidence_reference",
+            "record",
+            record_cpd,
+            "staff_id title provider completed_on hours category evidence_reference",
+            True,
         ),
-        True,
+        ("list", list_cpd_records, "staff_id category year branch limit", False),
+        ("show", get_cpd_record, "record_id", False),
+        ("requirement-set", set_cpd_requirement, "role year target_hours", True),
+        ("requirement-list", list_cpd_requirements, "year role limit", False),
+        ("summary", cpd_summary, "year branch", False),
+        ("shortfall", cpd_shortfall, "year branch", False),
+        ("category-summary", cpd_category_summary, "year branch", False),
     ),
-    ("cpd", "list"): (list_cpd_records, ("staff_id", "category", "year", "branch", "limit"), False),
-    ("cpd", "show"): (get_cpd_record, ("record_id",), False),
-    ("cpd", "requirement-set"): (set_cpd_requirement, ("role", "year", "target_hours"), True),
-    ("cpd", "requirement-list"): (list_cpd_requirements, ("year", "role", "limit"), False),
-    ("cpd", "summary"): (cpd_summary, ("year", "branch"), False),
-    ("cpd", "shortfall"): (cpd_shortfall, ("year", "branch"), False),
-    ("cpd", "category-summary"): (cpd_category_summary, ("year", "branch"), False),
-}
+)
 
 
 handle = table_handler(_SPECS)

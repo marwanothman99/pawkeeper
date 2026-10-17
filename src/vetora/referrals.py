@@ -23,7 +23,7 @@ from vetora.common import (
     fetch_filtered,
     fetch_results,
     insert_row,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -86,6 +86,7 @@ _SELECT = (
 )
 
 
+@mutating
 def create_referral(
     store: Store,
     *,
@@ -102,48 +103,47 @@ def create_referral(
     receiving_vet_id: int | None = None,
     expires_on: str | None = None,
 ) -> Referral:
-    with mutation(store, actor) as actor:
-        require_choice(urgency, URGENCIES, field="urgency")
-        clean_specialty = require_text(specialty, field="specialty", max_length=120)
-        clean_reason = require_text(reason, field="reason", max_length=500)
-        summary = require_text(clinical_summary, field="clinical summary", max_length=4000)
-        external = optional_text(external_specialist, field="external specialist", max_length=200)
-        if (to_branch is None) == (external is None):
-            raise ValidationError("name exactly one destination: branch or external specialist")
-        if external is not None and receiving_vet_id is not None:
-            raise ValidationError("an external referral names no receiving veterinarian")
-        expiry = _expiry_date(urgency, expires_on)
-        get_animal(store, animal_id)
-        referring = require_active_veterinarian(store, referring_vet_id)
-        origin = _origin_branch(store, referring, from_branch)
-        destination_id = _destination_branch(store, origin, to_branch)
-        _check_receiving_vet(store, receiving_vet_id, destination_id)
-        stamp = now_iso()
-        referral_id = insert_row(
-            store,
-            "INSERT INTO referrals (animal_id, from_branch_id, to_branch_id,"
-            " external_specialist, referring_vet_id, receiving_vet_id, specialty,"
-            " urgency, reason, clinical_summary, status, created_by, created_at,"
-            " updated_at, expires_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
-            " 'draft', ?, ?, ?, ?)",
-            (
-                animal_id,
-                origin["id"],
-                destination_id,
-                external,
-                referring_vet_id,
-                receiving_vet_id,
-                clean_specialty,
-                urgency,
-                clean_reason,
-                summary,
-                actor,
-                stamp,
-                stamp,
-                expiry,
-            ),
-        )
-        store.audit(actor, "create", "referral", referral_id, clean_specialty, stamp)
+    require_choice(urgency, URGENCIES, field="urgency")
+    clean_specialty = require_text(specialty, field="specialty", max_length=120)
+    clean_reason = require_text(reason, field="reason", max_length=500)
+    summary = require_text(clinical_summary, field="clinical summary", max_length=4000)
+    external = optional_text(external_specialist, field="external specialist", max_length=200)
+    if (to_branch is None) == (external is None):
+        raise ValidationError("name exactly one destination: branch or external specialist")
+    if external is not None and receiving_vet_id is not None:
+        raise ValidationError("an external referral names no receiving veterinarian")
+    expiry = _expiry_date(urgency, expires_on)
+    get_animal(store, animal_id)
+    referring = require_active_veterinarian(store, referring_vet_id)
+    origin = _origin_branch(store, referring, from_branch)
+    destination_id = _destination_branch(store, origin, to_branch)
+    _check_receiving_vet(store, receiving_vet_id, destination_id)
+    stamp = now_iso()
+    referral_id = insert_row(
+        store,
+        "INSERT INTO referrals (animal_id, from_branch_id, to_branch_id,"
+        " external_specialist, referring_vet_id, receiving_vet_id, specialty,"
+        " urgency, reason, clinical_summary, status, created_by, created_at,"
+        " updated_at, expires_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+        " 'draft', ?, ?, ?, ?)",
+        (
+            animal_id,
+            origin["id"],
+            destination_id,
+            external,
+            referring_vet_id,
+            receiving_vet_id,
+            clean_specialty,
+            urgency,
+            clean_reason,
+            summary,
+            actor,
+            stamp,
+            stamp,
+            expiry,
+        ),
+    )
+    store.audit(actor, "create", "referral", referral_id, clean_specialty, stamp)
     return get_referral(store, referral_id)
 
 

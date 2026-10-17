@@ -17,7 +17,7 @@ not chased as arrears.
 from __future__ import annotations
 
 from vetora.branches import branch_filter_id
-from vetora.common import audit_now, fetch_filtered, mutation, result_getter
+from vetora.common import audit_now, fetch_filtered, mutating, result_getter
 from vetora.common_summaries import fetch_overdue
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.money import format_cents
@@ -98,6 +98,7 @@ def list_plan_payments(
     )
 
 
+@mutating
 def record_plan_payment(
     store: Store,
     *,
@@ -108,34 +109,33 @@ def record_plan_payment(
     reference: str | None = None,
 ) -> PlanPayment:
     """Settle one instalment in full, audited with its amount."""
-    with mutation(store, actor) as actor:
-        paid = parse_past_or_today(paid_on, field="paid on")
-        method = require_text(payment_method, field="payment method", max_length=60)
-        clean_reference = optional_text(reference, field="reference", max_length=120)
-        payment = get_plan_payment(store, payment_id)
-        if payment["paid_on"] is not None:
-            raise InvalidStateError(
-                f"plan payment {payment_id} was already paid on {payment['paid_on']}"
-            )
-        started_on = store.connection.execute(
-            "SELECT started_on FROM plan_enrolments WHERE id = ?", (payment["enrolment_id"],)
-        ).fetchone()[0]
-        if paid.isoformat() < str(started_on):
-            raise ValidationError("paid on must not be before the enrolment started")
-        store.connection.execute(
-            "UPDATE plan_payments SET paid_on = ?, payment_method = ?,"
-            " reference = ?, recorded_by = ? WHERE id = ?",
-            (paid.isoformat(), method, clean_reference, actor, payment_id),
+    paid = parse_past_or_today(paid_on, field="paid on")
+    method = require_text(payment_method, field="payment method", max_length=60)
+    clean_reference = optional_text(reference, field="reference", max_length=120)
+    payment = get_plan_payment(store, payment_id)
+    if payment["paid_on"] is not None:
+        raise InvalidStateError(
+            f"plan payment {payment_id} was already paid on {payment['paid_on']}"
         )
-        audit_now(
-            store,
-            actor,
-            "pay",
-            "plan_payment",
-            payment_id,
-            f"{payment['plan_code']} #{payment['sequence']}"
-            f" {format_cents(payment['amount_cents'])} {method}",
-        )
+    started_on = store.connection.execute(
+        "SELECT started_on FROM plan_enrolments WHERE id = ?", (payment["enrolment_id"],)
+    ).fetchone()[0]
+    if paid.isoformat() < str(started_on):
+        raise ValidationError("paid on must not be before the enrolment started")
+    store.connection.execute(
+        "UPDATE plan_payments SET paid_on = ?, payment_method = ?,"
+        " reference = ?, recorded_by = ? WHERE id = ?",
+        (paid.isoformat(), method, clean_reference, actor, payment_id),
+    )
+    audit_now(
+        store,
+        actor,
+        "pay",
+        "plan_payment",
+        payment_id,
+        f"{payment['plan_code']} #{payment['sequence']}"
+        f" {format_cents(payment['amount_cents'])} {method}",
+    )
     return get_plan_payment(store, payment_id)
 
 

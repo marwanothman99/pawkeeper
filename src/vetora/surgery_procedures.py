@@ -12,7 +12,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
 )
 from vetora.errors import InvalidStateError, ValidationError
@@ -28,6 +28,7 @@ _PROCEDURE_SELECT = (
 )
 
 
+@mutating
 def create_procedure(
     store: Store,
     *,
@@ -38,29 +39,28 @@ def create_procedure(
     price_code: str | None = None,
     active: bool | None = None,
 ) -> SurgeryProcedure:
-    with mutation(store, actor) as actor:
-        clean_code = require_text(code, field="procedure code", max_length=64).upper()
-        clean_name = require_text(name, field="procedure name", max_length=200)
-        if not MIN_MINUTES <= typical_duration_minutes <= MAX_MINUTES:
-            raise ValidationError(
-                f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
-            )
-        clean_price = active_price_code(store, price_code)
-        procedure_id = insert_or_conflict(
-            store,
-            "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"
-            " price_code, active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                clean_code,
-                clean_name,
-                typical_duration_minutes,
-                clean_price,
-                0 if active is False else 1,
-                now_iso(),
-            ),
-            conflict=f"procedure code {clean_code} already exists",
+    clean_code = require_text(code, field="procedure code", max_length=64).upper()
+    clean_name = require_text(name, field="procedure name", max_length=200)
+    if not MIN_MINUTES <= typical_duration_minutes <= MAX_MINUTES:
+        raise ValidationError(
+            f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
         )
-        audit_now(store, actor, "create", "surgery_procedure", procedure_id, clean_code)
+    clean_price = active_price_code(store, price_code)
+    procedure_id = insert_or_conflict(
+        store,
+        "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"
+        " price_code, active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            clean_code,
+            clean_name,
+            typical_duration_minutes,
+            clean_price,
+            0 if active is False else 1,
+            now_iso(),
+        ),
+        conflict=f"procedure code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "surgery_procedure", procedure_id, clean_code)
     return get_procedure(store, clean_code)
 
 
@@ -84,13 +84,13 @@ def list_procedures(store: Store, *, active_only: bool = False) -> list[SurgeryP
     )
 
 
+@mutating
 def deactivate_procedure(store: Store, *, actor: str, code: str) -> SurgeryProcedure:
-    with mutation(store, actor) as actor:
-        procedure = get_procedure(store, code)
-        if not procedure["active"]:
-            raise InvalidStateError(f"procedure {procedure['code']} is already inactive")
-        store.connection.execute(
-            "UPDATE surgery_procedures SET active = 0 WHERE id = ?", (procedure["id"],)
-        )
-        audit_now(store, actor, "deactivate", "surgery_procedure", procedure["id"], code)
+    procedure = get_procedure(store, code)
+    if not procedure["active"]:
+        raise InvalidStateError(f"procedure {procedure['code']} is already inactive")
+    store.connection.execute(
+        "UPDATE surgery_procedures SET active = 0 WHERE id = ?", (procedure["id"],)
+    )
+    audit_now(store, actor, "deactivate", "surgery_procedure", procedure["id"], code)
     return get_procedure(store, code)

@@ -14,7 +14,13 @@ from vetora.branches import (
     get_branch_by_code,
     list_branches,
 )
-from vetora.cli_dispatch import Spec, add_period_arguments, add_status_argument, table_handler
+from vetora.cli_dispatch import (
+    Spec,
+    add_period_arguments,
+    add_status_argument,
+    spec_table,
+    table_handler,
+)
 
 
 def add_branch_option(parser: argparse.ArgumentParser, *, only: bool = False) -> None:
@@ -47,14 +53,17 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         step.add_argument("code", help="branch code, e.g. NORTH")
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("branch", "add"): (create_branch, ("code", "name", "address", "timezone"), True),
-    ("branch", "summary"): (branch_summary, ("from_date", "to_date"), False),
-    ("branch", "list"): (list_branches, ("status",), False),
-    ("branch", "show"): (get_branch_by_code, ("code",), False),
-    ("branch", "deactivate"): (deactivate_branch, ("code",), True),
-    ("branch", "activate"): (activate_branch, ("code",), True),
-}
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "branch",
+    (
+        ("add", create_branch, "code name address timezone", True),
+        ("summary", branch_summary, "from_date to_date", False),
+        ("list", list_branches, "status", False),
+        ("show", get_branch_by_code, "code", False),
+        ("deactivate", deactivate_branch, "code", True),
+        ("activate", activate_branch, "code", True),
+    ),
+)
 _RENAMES = {
     ("branch", "deactivate"): {"code": "ref"},
     ("branch", "activate"): {"code": "ref"},

@@ -51,6 +51,15 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("health-plan", "activate"): ("manager",),
     ("plan-enrolment", "cancel"): ("manager",),
     ("plan-payment", "pay"): ("cashier", "manager"),
+    # The substantive complaint response and closing (with any
+    # goodwill) are manager acts; logging, acknowledging and
+    # investigating are front-desk work. Incident review and the
+    # actions sign-off need a manager or the treating veterinarian;
+    # reporting an incident is open to everyone, by design.
+    ("complaint", "respond"): ("manager",),
+    ("complaint", "close"): ("manager",),
+    ("incident", "review"): ("manager", "veterinarian"),
+    ("incident", "complete"): ("manager", "veterinarian"),
     ("room", "add"): ("manager",),
     ("service-area", "add"): ("manager",),
     ("package", "add"): ("manager",),
@@ -269,6 +278,9 @@ ANY_ACTOR = pairs(
         "claim": ("create", "document", "submit"),
         "cpd": ("record",),
         "plan-enrolment": ("add", "pause", "resume", "use"),
+        "complaint": ("add", "assign", "acknowledge", "investigate", "escalate"),
+        "feedback": ("record",),
+        "incident": ("report", "action-add", "action-complete"),
         "surgery": (
             "schedule",
             "checklist",

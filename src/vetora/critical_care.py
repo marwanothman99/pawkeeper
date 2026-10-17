@@ -23,7 +23,7 @@ from vetora.common import (
     audit_now,
     fetch_filtered,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     result_getter,
 )
@@ -67,6 +67,7 @@ CHART_SELECT = (
 )
 
 
+@mutating
 def start_chart(
     store: Store,
     *,
@@ -79,62 +80,60 @@ def start_chart(
     started_at: str | None = None,
     notes: str | None = None,
 ) -> MonitoringChart:
-    with mutation(store, actor) as actor:
-        require_bounded_int(
+    require_bounded_int(
+        interval_minutes,
+        field="interval minutes",
+        minimum=MIN_INTERVAL_MINUTES,
+        maximum=MAX_INTERVAL_MINUTES,
+    )
+    if animal_id is None and admission_id is None:
+        raise ValidationError("a monitoring chart needs an animal or an admission")
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = past_instant_or_now(started_at, field="started at")
+    starter = require_active_staff(store, started_by)
+    admission = admission_ward_row(store, admission_id) if admission_id is not None else None
+    if admission is not None:
+        if admission["status"] not in ("admitted", "stable", "critical"):
+            raise InvalidStateError(
+                f"admission {admission_id} is {admission['status']} and" " no longer in the ward"
+            )
+        if stamp < str(admission["admitted_at"]):
+            raise ValidationError("started at must not be before admission")
+        if animal_id is not None and animal_id != int(str(admission["animal_id"])):
+            raise ValidationError(f"admission {admission_id} is for a different animal")
+        animal_id = int(str(admission["animal_id"]))
+        default_branch: str | int = int(str(admission["branch_id"]))
+    else:
+        default_branch = starter["branch_id"]
+    # An animal or an admission was required above, and an
+    # admission supplies its animal, so this is always set.
+    resolved_animal_id = cast(int, animal_id)
+    get_animal(store, resolved_animal_id)
+    require_living_animal(store, resolved_animal_id, what="monitoring chart")
+    site = resolve_branch(
+        store, branch if branch is not None else default_branch, require_active=True
+    )
+    if admission is not None and site["id"] != int(str(admission["branch_id"])):
+        raise ValidationError(f"admission {admission_id} is at a different branch")
+    chart_id = insert_or_conflict(
+        store,
+        "INSERT INTO monitoring_charts (animal_id, branch_id, admission_id,"
+        " started_by, started_at, interval_minutes, status, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
+        (
+            resolved_animal_id,
+            site["id"],
+            admission_id,
+            started_by,
+            stamp,
             interval_minutes,
-            field="interval minutes",
-            minimum=MIN_INTERVAL_MINUTES,
-            maximum=MAX_INTERVAL_MINUTES,
-        )
-        if animal_id is None and admission_id is None:
-            raise ValidationError("a monitoring chart needs an animal or an admission")
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        stamp = past_instant_or_now(started_at, field="started at")
-        starter = require_active_staff(store, started_by)
-        admission = admission_ward_row(store, admission_id) if admission_id is not None else None
-        if admission is not None:
-            if admission["status"] not in ("admitted", "stable", "critical"):
-                raise InvalidStateError(
-                    f"admission {admission_id} is {admission['status']} and"
-                    " no longer in the ward"
-                )
-            if stamp < str(admission["admitted_at"]):
-                raise ValidationError("started at must not be before admission")
-            if animal_id is not None and animal_id != int(str(admission["animal_id"])):
-                raise ValidationError(f"admission {admission_id} is for a different animal")
-            animal_id = int(str(admission["animal_id"]))
-            default_branch: str | int = int(str(admission["branch_id"]))
-        else:
-            default_branch = starter["branch_id"]
-        # An animal or an admission was required above, and an
-        # admission supplies its animal, so this is always set.
-        resolved_animal_id = cast(int, animal_id)
-        get_animal(store, resolved_animal_id)
-        require_living_animal(store, resolved_animal_id, what="monitoring chart")
-        site = resolve_branch(
-            store, branch if branch is not None else default_branch, require_active=True
-        )
-        if admission is not None and site["id"] != int(str(admission["branch_id"])):
-            raise ValidationError(f"admission {admission_id} is at a different branch")
-        chart_id = insert_or_conflict(
-            store,
-            "INSERT INTO monitoring_charts (animal_id, branch_id, admission_id,"
-            " started_by, started_at, interval_minutes, status, notes,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (
-                resolved_animal_id,
-                site["id"],
-                admission_id,
-                started_by,
-                stamp,
-                interval_minutes,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-            conflict=f"admission {admission_id} already has an active monitoring chart",
-        )
-        audit_now(store, actor, "start", "monitoring_chart", chart_id, f"every {interval_minutes}m")
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+        conflict=f"admission {admission_id} already has an active monitoring chart",
+    )
+    audit_now(store, actor, "start", "monitoring_chart", chart_id, f"every {interval_minutes}m")
     return get_chart(store, chart_id)
 
 
@@ -173,6 +172,7 @@ def list_charts(
     )
 
 
+@mutating
 def close_chart(
     store: Store,
     *,
@@ -182,19 +182,18 @@ def close_chart(
     reason: str,
     closed_at: str | None = None,
 ) -> MonitoringChart:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="close reason", max_length=500)
-        stamp = past_instant_or_now(closed_at, field="closed at")
-        chart = get_chart(store, chart_id)
-        if chart["status"] != "active":
-            raise InvalidStateError(f"monitoring chart {chart_id} is already closed")
-        if stamp < chart["started_at"]:
-            raise ValidationError("closed at must not be before the chart started")
-        require_active_staff(store, closed_by)
-        store.connection.execute(
-            "UPDATE monitoring_charts SET status = 'closed', closed_by = ?,"
-            " closed_at = ?, close_reason = ? WHERE id = ?",
-            (closed_by, stamp, clean_reason, chart_id),
-        )
-        audit_now(store, actor, "close", "monitoring_chart", chart_id, clean_reason)
+    clean_reason = require_text(reason, field="close reason", max_length=500)
+    stamp = past_instant_or_now(closed_at, field="closed at")
+    chart = get_chart(store, chart_id)
+    if chart["status"] != "active":
+        raise InvalidStateError(f"monitoring chart {chart_id} is already closed")
+    if stamp < chart["started_at"]:
+        raise ValidationError("closed at must not be before the chart started")
+    require_active_staff(store, closed_by)
+    store.connection.execute(
+        "UPDATE monitoring_charts SET status = 'closed', closed_by = ?,"
+        " closed_at = ?, close_reason = ? WHERE id = ?",
+        (closed_by, stamp, clean_reason, chart_id),
+    )
+    audit_now(store, actor, "close", "monitoring_chart", chart_id, clean_reason)
     return get_chart(store, chart_id)

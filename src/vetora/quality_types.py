@@ -151,6 +151,39 @@ def branch_check(
     )
 
 
+def branch_finding(
+    code: str,
+    severity: str,
+    entity: str,
+    description: str,
+    *,
+    entity_id: str,
+    detail: str,
+    source: str,
+    where: str,
+    branch_column: str,
+    order: str,
+) -> CheckSpec:
+    """One branch-scoped finding check from its varying parts.
+
+    Every such check selects ``entity_id, detail, branch_id``;
+    the head and aliases live here, and each check supplies only
+    its id expression, detail expression, FROM/JOIN source and
+    WHERE conditions - all closed literals, values bound.
+    """
+    return branch_check(
+        code,
+        severity,
+        entity,
+        description,
+        # Closed literal fragments from the check declarations.
+        f"SELECT {entity_id} AS entity_id, {detail} AS detail,"  # noqa: S608
+        f" {branch_column} AS branch_id FROM {source} WHERE {where}",
+        branch_column=branch_column,
+        order=order,
+    )
+
+
 def unscoped_check(
     code: str,
     severity: str,

@@ -19,7 +19,7 @@ from vetora.common import (
     fetch_result,
     fetch_results,
     insert_or_conflict,
-    mutation,
+    mutating,
     now_iso,
     row_converter,
 )
@@ -56,6 +56,7 @@ def classified_commands() -> frozenset[tuple[str, str]]:
     return READS | ANY_ACTOR | frozenset(RESTRICTED)
 
 
+@mutating
 def create_actor(
     store: Store,
     *,
@@ -64,19 +65,17 @@ def create_actor(
     role: str,
     staff_id: int | None = None,
 ) -> Actor:
-    with mutation(store, actor) as actor:
-        clean_name = require_text(name, field="actor name", max_length=80)
-        require_choice(role, ACTOR_ROLES, field="role")
-        if staff_id is not None:
-            get_staff(store, staff_id)
-        actor_id = insert_or_conflict(
-            store,
-            "INSERT INTO actors (name, role, staff_id, active, created_at)"
-            " VALUES (?, ?, ?, 1, ?)",
-            (clean_name, role, staff_id, now_iso()),
-            conflict=f"actor {clean_name} already exists",
-        )
-        audit_now(store, actor, "create", "actor", actor_id, role)
+    clean_name = require_text(name, field="actor name", max_length=80)
+    require_choice(role, ACTOR_ROLES, field="role")
+    if staff_id is not None:
+        get_staff(store, staff_id)
+    actor_id = insert_or_conflict(
+        store,
+        "INSERT INTO actors (name, role, staff_id, active, created_at)" " VALUES (?, ?, ?, 1, ?)",
+        (clean_name, role, staff_id, now_iso()),
+        conflict=f"actor {clean_name} already exists",
+    )
+    audit_now(store, actor, "create", "actor", actor_id, role)
     return get_actor(store, clean_name)
 
 
@@ -95,21 +94,21 @@ def list_actors(store: Store) -> list[Actor]:
     return fetch_results(store, _ACTOR_SELECT + " ORDER BY name", (), convert=_actor_from_row)
 
 
+@mutating
 def deactivate_actor(store: Store, *, actor: str, name: str) -> Actor:
-    with mutation(store, actor) as actor:
-        registered = get_actor(store, name)
-        if not registered["active"]:
-            raise InvalidStateError(f"actor {name} is already inactive")
-        if registered["role"] == "admin" and strict_actor_enabled(store):
-            admins = store.connection.execute(
-                "SELECT COUNT(*) FROM actors WHERE role = 'admin' AND active = 1"
-            ).fetchone()[0]
-            if int(admins) <= 1:
-                raise InvalidStateError(
-                    "cannot deactivate the last active admin while strict mode is on"
-                )
-        store.connection.execute("UPDATE actors SET active = 0 WHERE id = ?", (registered["id"],))
-        audit_now(store, actor, "deactivate", "actor", registered["id"], "")
+    registered = get_actor(store, name)
+    if not registered["active"]:
+        raise InvalidStateError(f"actor {name} is already inactive")
+    if registered["role"] == "admin" and strict_actor_enabled(store):
+        admins = store.connection.execute(
+            "SELECT COUNT(*) FROM actors WHERE role = 'admin' AND active = 1"
+        ).fetchone()[0]
+        if int(admins) <= 1:
+            raise InvalidStateError(
+                "cannot deactivate the last active admin while strict mode is on"
+            )
+    store.connection.execute("UPDATE actors SET active = 0 WHERE id = ?", (registered["id"],))
+    audit_now(store, actor, "deactivate", "actor", registered["id"], "")
     return get_actor(store, name)
 
 
@@ -120,22 +119,20 @@ def strict_actor_enabled(store: Store) -> bool:
     return row is not None and str(row[0]) == "on"
 
 
+@mutating
 def set_strict_actor(store: Store, *, actor: str, enabled: bool) -> StrictActorSetting:
-    with mutation(store, actor) as actor:
-        if enabled:
-            admins = store.connection.execute(
-                "SELECT COUNT(*) FROM actors WHERE role = 'admin' AND active = 1"
-            ).fetchone()[0]
-            if int(admins) == 0:
-                raise InvalidStateError(
-                    "register an active admin actor before enabling strict mode"
-                )
-        store.connection.execute(
-            "INSERT INTO clinic_settings (key, value) VALUES (?, ?)"
-            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (STRICT_KEY, "on" if enabled else "off"),
-        )
-        audit_now(store, actor, "strict_actor", "clinic_settings", 0, "on" if enabled else "off")
+    if enabled:
+        admins = store.connection.execute(
+            "SELECT COUNT(*) FROM actors WHERE role = 'admin' AND active = 1"
+        ).fetchone()[0]
+        if int(admins) == 0:
+            raise InvalidStateError("register an active admin actor before enabling strict mode")
+    store.connection.execute(
+        "INSERT INTO clinic_settings (key, value) VALUES (?, ?)"
+        " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (STRICT_KEY, "on" if enabled else "off"),
+    )
+    audit_now(store, actor, "strict_actor", "clinic_settings", 0, "on" if enabled else "off")
     return {"strict_actor": enabled}
 
 

@@ -25,7 +25,7 @@ from datetime import timedelta
 from typing import cast
 
 from vetora.branches import branch_filter_id, resolve_branch
-from vetora.common import audit_now, fetch_limited, insert_row, mutation, now_iso, result_getter
+from vetora.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
 from vetora.common_summaries import fetch_overdue
 from vetora.errors import ValidationError
 from vetora.money import parse_optional_fee_cents
@@ -97,6 +97,7 @@ def validate_travel(
     )
 
 
+@mutating
 def schedule_home_visit(
     store: Store,
     *,
@@ -115,77 +116,76 @@ def schedule_home_visit(
     visit_fee: str | None = None,
     notes: str | None = None,
 ) -> HomeVisit:
-    with mutation(store, actor) as actor:
-        clean_reason = require_text(reason, field="reason", max_length=300)
-        clean_address = optional_text(visit_address, field="visit address", max_length=500)
-        clean_address_notes = optional_text(address_notes, field="address notes", max_length=500)
-        clean_notes = optional_text(notes, field="notes", max_length=1000)
-        distance, minutes = validate_travel(travel_distance_metres, travel_minutes)
-        fee_cents = parse_optional_fee_cents(visit_fee, field="visit fee")
-        start = parse_instant(scheduled_start, field="scheduled start")
-        end = parse_instant(scheduled_end, field="scheduled end")
-        if end <= start:
-            raise ValidationError("scheduled end must be after scheduled start")
-        window_minutes = (end - start).total_seconds() / 60
-        if not MIN_WINDOW_MINUTES <= window_minutes <= MAX_WINDOW_MINUTES:
-            raise ValidationError(
-                f"scheduled window must be between {MIN_WINDOW_MINUTES} minutes and 12 hours"
-            )
-        animal = get_animal(store, animal_id)
-        require_living_animal(store, animal_id, what="home visit")
-        if owner_id is not None and owner_id != animal["owner_id"]:
-            raise ValidationError(
-                f"owner {owner_id} is not the owner of animal {animal_id};"
-                " a home visit goes to the animal's own household"
-            )
-        owner = get_owner(store, animal["owner_id"])
-        address = clean_address or optional_text(
-            owner["address"], field="visit address", max_length=500
+    clean_reason = require_text(reason, field="reason", max_length=300)
+    clean_address = optional_text(visit_address, field="visit address", max_length=500)
+    clean_address_notes = optional_text(address_notes, field="address notes", max_length=500)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    distance, minutes = validate_travel(travel_distance_metres, travel_minutes)
+    fee_cents = parse_optional_fee_cents(visit_fee, field="visit fee")
+    start = parse_instant(scheduled_start, field="scheduled start")
+    end = parse_instant(scheduled_end, field="scheduled end")
+    if end <= start:
+        raise ValidationError("scheduled end must be after scheduled start")
+    window_minutes = (end - start).total_seconds() / 60
+    if not MIN_WINDOW_MINUTES <= window_minutes <= MAX_WINDOW_MINUTES:
+        raise ValidationError(
+            f"scheduled window must be between {MIN_WINDOW_MINUTES} minutes and 12 hours"
         )
-        if address is None:
-            raise ValidationError(
-                f"visit address is required: owner {owner['id']} has no address on file"
-            )
-        member = require_active_staff(store, staff_id)
-        site = resolve_branch(
-            store, branch if branch is not None else member["branch_id"], require_active=True
+    animal = get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="home visit")
+    if owner_id is not None and owner_id != animal["owner_id"]:
+        raise ValidationError(
+            f"owner {owner_id} is not the owner of animal {animal_id};"
+            " a home visit goes to the animal's own household"
         )
-        # No room is occupied; -1 can never match a real room id, so
-        # only the staff and animal arms of the check can fire.
-        refuse_resource_conflicts(
-            store,
-            animal_id=animal_id,
-            room_id=-1,
-            staff=((staff_id, "staff member"),),
-            start=start,
-            end=end,
+    owner = get_owner(store, animal["owner_id"])
+    address = clean_address or optional_text(
+        owner["address"], field="visit address", max_length=500
+    )
+    if address is None:
+        raise ValidationError(
+            f"visit address is required: owner {owner['id']} has no address on file"
         )
-        visit_id = insert_row(
-            store,
-            "INSERT INTO home_visits (animal_id, owner_id, branch_id, staff_id,"
-            " reason, visit_address, address_notes, scheduled_start,"
-            " scheduled_end, status, travel_distance_metres, travel_minutes,"
-            " visit_fee_cents, notes, created_by, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?, ?)",
-            (
-                animal_id,
-                animal["owner_id"],
-                site["id"],
-                staff_id,
-                clean_reason,
-                address,
-                clean_address_notes,
-                format_instant(start),
-                format_instant(end),
-                distance,
-                minutes,
-                fee_cents,
-                clean_notes,
-                actor,
-                now_iso(),
-            ),
-        )
-        audit_now(store, actor, "schedule", "home_visit", visit_id, clean_reason)
+    member = require_active_staff(store, staff_id)
+    site = resolve_branch(
+        store, branch if branch is not None else member["branch_id"], require_active=True
+    )
+    # No room is occupied; -1 can never match a real room id, so
+    # only the staff and animal arms of the check can fire.
+    refuse_resource_conflicts(
+        store,
+        animal_id=animal_id,
+        room_id=-1,
+        staff=((staff_id, "staff member"),),
+        start=start,
+        end=end,
+    )
+    visit_id = insert_row(
+        store,
+        "INSERT INTO home_visits (animal_id, owner_id, branch_id, staff_id,"
+        " reason, visit_address, address_notes, scheduled_start,"
+        " scheduled_end, status, travel_distance_metres, travel_minutes,"
+        " visit_fee_cents, notes, created_by, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?, ?)",
+        (
+            animal_id,
+            animal["owner_id"],
+            site["id"],
+            staff_id,
+            clean_reason,
+            address,
+            clean_address_notes,
+            format_instant(start),
+            format_instant(end),
+            distance,
+            minutes,
+            fee_cents,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "schedule", "home_visit", visit_id, clean_reason)
     return get_home_visit(store, visit_id)
 
 

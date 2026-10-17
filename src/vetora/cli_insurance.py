@@ -15,6 +15,7 @@ from vetora.cli_dispatch import (
     add_limit_argument,
     add_period_arguments,
     add_status_argument,
+    spec_table,
     table_handler,
 )
 from vetora.store import Store
@@ -134,106 +135,81 @@ def _create_claim(store: Store, **kwargs: Any) -> Any:
     return claims.create_claim(store, **kwargs)
 
 
-_SPECS: dict[tuple[str, str], Spec] = {
-    ("insurer", "add"): (insurance.create_insurer, ("name", "email", "phone"), True),
-    ("insurer", "list"): (insurance.list_insurers, ("include_inactive",), False),
-    ("insurer", "show"): (insurance.get_insurer, ("insurer_id",), False),
-    ("insurer", "deactivate"): (insurance.deactivate_insurer, ("insurer_id",), True),
-    ("policy", "add"): (
-        _create_policy,
+_SPECS: dict[tuple[str, str], Spec] = (
+    spec_table(
+        "insurer",
         (
-            "insurer_id",
-            "animal_id",
-            "policy_number",
-            "coverage_percent",
-            "annual_limit",
-            "deductible",
-            "excess",
-            "copay_percent",
-            "starts_on",
-            "ends_on",
-            "exclusion_code",
-            "exclusion_text",
+            ("add", insurance.create_insurer, "name email phone", True),
+            ("list", insurance.list_insurers, "include_inactive", False),
+            ("show", insurance.get_insurer, "insurer_id", False),
+            ("deactivate", insurance.deactivate_insurer, "insurer_id", True),
         ),
-        True,
-    ),
-    ("policy", "list"): (
-        insurance.list_policies,
-        ("animal_id", "insurer_id", "status", "limit"),
-        False,
-    ),
-    ("policy", "show"): (insurance.policy_detail, ("policy_id",), False),
-    ("policy", "exclusion-add"): (
-        insurance.add_exclusion,
-        ("policy_id", "kind", "pattern"),
-        True,
-    ),
-    ("policy", "lapse"): (
-        insurance.set_policy_status,
-        ("policy_id", "reason"),
-        True,
-        {"status": "lapsed"},
-    ),
-    ("policy", "cancel"): (
-        insurance.set_policy_status,
-        ("policy_id", "reason"),
-        True,
-        {"status": "cancelled"},
-    ),
-    ("policy", "activate"): (
-        insurance.set_policy_status,
-        ("policy_id", "reason"),
-        True,
-        {"status": "active"},
-    ),
-    ("claim", "create"): (
-        _create_claim,
+    )
+    | spec_table(
+        "policy",
         (
-            "policy_id",
-            "invoice_id",
-            "incident_on",
-            "description",
-            "visit_id",
-            "diagnosis_code",
-            "requires_lab",
+            (
+                "add",
+                _create_policy,
+                (
+                    "insurer_id animal_id policy_number coverage_percent",
+                    "annual_limit deductible excess copay_percent starts_on",
+                    "ends_on exclusion_code exclusion_text",
+                ),
+                True,
+            ),
+            ("list", insurance.list_policies, "animal_id insurer_id status limit", False),
+            ("show", insurance.policy_detail, "policy_id", False),
+            ("exclusion-add", insurance.add_exclusion, "policy_id kind pattern", True),
+            ("lapse", insurance.set_policy_status, "policy_id reason", True, {"status": "lapsed"}),
+            (
+                "cancel",
+                insurance.set_policy_status,
+                "policy_id reason",
+                True,
+                {"status": "cancelled"},
+            ),
+            (
+                "activate",
+                insurance.set_policy_status,
+                "policy_id reason",
+                True,
+                {"status": "active"},
+            ),
         ),
-        True,
-    ),
-    ("claim", "list"): (
-        claims.list_claims,
-        ("policy_id", "insurer_id", "status", "limit"),
-        False,
-    ),
-    ("claim", "show"): (claims.claim_detail, ("claim_id",), False),
-    ("claim", "document"): (
-        claim_lifecycle.add_document,
-        ("claim_id", "kind", "reference", "received_on"),
-        True,
-    ),
-    ("claim", "submit"): (
-        claim_lifecycle.submit_claim,
-        ("claim_id", "submitted_at"),
-        True,
-    ),
-    ("claim", "review"): (claim_lifecycle.review_claim, ("claim_id",), True),
-    ("claim", "decide"): (
-        claim_lifecycle.decide_claim,
-        ("claim_id", "approved", "denial_reason", "decided_at"),
-        True,
-    ),
-    ("claim", "payout"): (
-        claim_payouts.record_payout,
-        ("claim_id", "invoice_id", "amount", "reference", "paid_at"),
-        True,
-    ),
-    ("claim", "close"): (claim_lifecycle.close_claim, ("claim_id",), True),
-    ("claim", "ageing"): (claim_payouts.claim_ageing, ("on_date",), False),
-    ("claim", "insurer-summary"): (
-        claim_payouts.insurer_summary,
-        ("from_date", "to_date"),
-        False,
-    ),
-}
+    )
+    | spec_table(
+        "claim",
+        (
+            (
+                "create",
+                _create_claim,
+                "policy_id invoice_id incident_on description visit_id diagnosis_code requires_lab",
+                True,
+            ),
+            ("list", claims.list_claims, "policy_id insurer_id status limit", False),
+            ("show", claims.claim_detail, "claim_id", False),
+            ("document", claim_lifecycle.add_document, "claim_id kind reference received_on", True),
+            ("submit", claim_lifecycle.submit_claim, "claim_id submitted_at", True),
+            ("review", claim_lifecycle.review_claim, "claim_id", True),
+            (
+                "decide",
+                claim_lifecycle.decide_claim,
+                "claim_id approved denial_reason decided_at",
+                True,
+            ),
+            (
+                "payout",
+                claim_payouts.record_payout,
+                "claim_id invoice_id amount reference paid_at",
+                True,
+            ),
+            ("close", claim_lifecycle.close_claim, "claim_id", True),
+            ("ageing", claim_payouts.claim_ageing, "on_date", False),
+            ("insurer-summary", claim_payouts.insurer_summary, "from_date to_date", False),
+        ),
+    )
+)
 
 
 handle = table_handler(_SPECS)

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from vetora.common import fetch_results, insert_row, mutation
+from vetora.common import fetch_results, insert_row, mutating
 from vetora.common_guards import require_consent_move
 from vetora.communications import (
     PREFERRED_CHANNELS,
@@ -69,6 +69,7 @@ def latest_consent_status(store: Store, owner_id: int, purpose: str) -> str | No
     return None if row is None else str(row[0])
 
 
+@mutating
 def record_communication_consent(
     store: Store,
     *,
@@ -80,24 +81,21 @@ def record_communication_consent(
     notes: str | None = None,
     at: str | None = None,
 ) -> CommunicationConsent:
-    with mutation(store, actor) as actor:
-        require_choice(purpose, PURPOSES, field="purpose")
-        require_choice(status, CONSENT_STATUSES, field="consent status")
-        require_choice(method, CONSENT_METHODS, field="consent method")
-        clean_notes = optional_text(notes, field="notes", max_length=500)
-        stamp = instant_or_now(at, field="at")
-        get_owner(store, owner_id)
-        current = latest_consent_status(store, owner_id, purpose)
-        require_consent_move(f"owner {owner_id} {purpose}", current, status)
-        consent_id = insert_row(
-            store,
-            "INSERT INTO communication_consents (owner_id, purpose, status, method,"
-            " recorded_by, recorded_at, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (owner_id, purpose, status, method, actor, stamp, clean_notes),
-        )
-        store.audit(
-            actor, "consent", "communication_consent", consent_id, f"{purpose}:{status}", stamp
-        )
+    require_choice(purpose, PURPOSES, field="purpose")
+    require_choice(status, CONSENT_STATUSES, field="consent status")
+    require_choice(method, CONSENT_METHODS, field="consent method")
+    clean_notes = optional_text(notes, field="notes", max_length=500)
+    stamp = instant_or_now(at, field="at")
+    get_owner(store, owner_id)
+    current = latest_consent_status(store, owner_id, purpose)
+    require_consent_move(f"owner {owner_id} {purpose}", current, status)
+    consent_id = insert_row(
+        store,
+        "INSERT INTO communication_consents (owner_id, purpose, status, method,"
+        " recorded_by, recorded_at, notes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (owner_id, purpose, status, method, actor, stamp, clean_notes),
+    )
+    store.audit(actor, "consent", "communication_consent", consent_id, f"{purpose}:{status}", stamp)
     return list_communication_consents(store, owner_id, purpose=purpose)[-1]
 
 
