@@ -56,6 +56,7 @@ from vetora import (
     cli_surgery,
     cli_telemedicine,
     cli_transfer,
+    cli_travel,
     cli_triage,
     cli_wellness,
 )
@@ -127,6 +128,7 @@ _HANDLER_MODULES = {
     cli_health_plans: ("health-plan", "plan-enrolment", "plan-payment"),
     cli_complaints: ("complaint", "feedback"),
     cli_incidents: ("incident",),
+    cli_travel: ("travel-rule", "travel-certificate"),
     cli_surgery: ("procedure", "surgery"),
     cli_interop: ("bundle", "hl7"),
 }
@@ -285,6 +287,14 @@ def main(argv: list[str] | None = None) -> int:
     ):
         # Error-severity findings are a negative answer; warnings and
         # info alone still answer successfully (documented contract).
+        exit_status = 1
+    if (
+        args.command == "travel-certificate"
+        and args.action == "readiness"
+        and isinstance(payload, dict)
+        and not payload.get("ready", True)
+    ):
+        # Unmet destination requirements are a negative answer.
         exit_status = 1
     if isinstance(payload, dict) and int(payload.get("failed", 0) or 0) > 0:
         # A partial import is a negative/partial answer, never success.

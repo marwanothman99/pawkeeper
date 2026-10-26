@@ -59,6 +59,15 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("complaint", "respond"): ("manager",),
     ("complaint", "close"): ("manager",),
     ("incident", "review"): ("manager", "veterinarian"),
+    # Destination rules are manager-maintained reference data;
+    # issuing a travel certificate and its clinical examination
+    # are the veterinarian's acts, tapeworm treatment clinical
+    # staff work, and cancelling needs a manager or veterinarian.
+    ("travel-rule", "set"): ("manager",),
+    ("travel-certificate", "issue"): ("veterinarian",),
+    ("travel-certificate", "record-exam"): ("veterinarian",),
+    ("travel-certificate", "record-tapeworm"): ("veterinarian", "nurse"),
+    ("travel-certificate", "cancel"): ("manager", "veterinarian"),
     ("incident", "complete"): ("manager", "veterinarian"),
     ("room", "add"): ("manager",),
     ("service-area", "add"): ("manager",),
@@ -281,6 +290,7 @@ ANY_ACTOR = pairs(
         "complaint": ("add", "assign", "acknowledge", "investigate", "escalate"),
         "feedback": ("record",),
         "incident": ("report", "action-add", "action-complete"),
+        "travel-certificate": ("add", "update", "use"),
         "surgery": (
             "schedule",
             "checklist",

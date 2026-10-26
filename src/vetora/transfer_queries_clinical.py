@@ -279,6 +279,17 @@ CLINICAL_ENTITY_QUERIES: dict[str, str] = {
     "incident_actions": "SELECT id, incident_id, action, owner_staff_id,"
     " due_on, completed_on, created_by, created_at"
     " FROM incident_actions ORDER BY id",
+    "certificate_requirements": "SELECT id, country, rabies_required,"
+    " rabies_min_days, tapeworm_required, tapeworm_window_hours,"
+    " exam_window_hours, notes, created_by, created_at, updated_by,"
+    " updated_at FROM certificate_requirements ORDER BY id",
+    "travel_certificates": "SELECT id, animal_id, owner_id, branch_id,"
+    " destination_country, travel_on, status, certificate_number,"
+    " microchip_number, rabies_vaccination_id, rabies_administered_on,"
+    " rabies_due_on, clinical_exam_at, clinical_exam_by,"
+    " tapeworm_treated_at, tapeworm_treated_by, issuing_vet_id,"
+    " issued_at, used_at, cancelled_at, cancel_reason, notes,"
+    " created_by, created_at FROM travel_certificates ORDER BY id",
     "audit_log": "SELECT id, actor, action, entity, entity_id, detail, created_at"
     " FROM audit_log ORDER BY id",
 }
