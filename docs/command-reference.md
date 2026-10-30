@@ -2163,6 +2163,92 @@ must never wait for permission - and the lists are reads.
 Incidents and actions export for the record only.
 
 
+## travel-rule
+
+```text
+vetora travel-rule set --country COUNTRY [--rabies|--no-rabies]
+                       [--rabies-min-days N]
+                       [--tapeworm|--no-tapeworm]
+                       [--tapeworm-window-hours N]
+                       [--exam-window-hours N] [--notes TEXT]
+vetora travel-rule list
+vetora travel-rule show --country COUNTRY
+```
+
+One destination country's entry requirements, recorded by the
+operator and never seeded, because entry rules change and are
+the practice's to keep current. `set` states the whole rule
+(defaults: rabies required with a 21-day wait after the dose, no
+tapeworm treatment, a 240-hour clinical-examination window) and
+replaces any rule already recorded for the country; the country
+is stored upper-case. The tapeworm window (1-720 hours) is
+required exactly when tapeworm treatment is, and the rabies wait
+(0-365 days) must be 0 when rabies is not required. In strict
+mode `set` needs a manager (or admin); `list` and `show` are
+reads. Rules export for the record only.
+
+## travel-certificate
+
+```text
+vetora travel-certificate add --animal-id ID --destination COUNTRY
+                              --travel-on YYYY-MM-DD
+                              [--vaccination-id ID] [--notes TEXT]
+                              [--branch CODE]
+vetora travel-certificate list [--animal-id ID] [--owner-id ID]
+                               [--status draft|issued|used|cancelled|expired]
+                               [--destination COUNTRY] [--branch CODE]
+                               [--limit N]
+vetora travel-certificate show ID
+vetora travel-certificate update ID [--destination COUNTRY]
+                                    [--travel-on YYYY-MM-DD]
+                                    [--vaccination-id ID] [--notes TEXT]
+vetora travel-certificate record-exam ID --veterinarian-id ID [--at ISO-8601]
+vetora travel-certificate record-tapeworm ID --staff-id ID [--at ISO-8601]
+vetora travel-certificate readiness ID [--as-of YYYY-MM-DD]
+vetora travel-certificate issue ID --veterinarian-id ID
+                                   --certificate-number TEXT [--at ISO-8601]
+vetora travel-certificate use ID [--at ISO-8601]
+vetora travel-certificate cancel ID --reason TEXT [--at ISO-8601]
+vetora travel-certificate expiring [--as-of YYYY-MM-DD] [--within-days N]
+                                   [--branch CODE] [--limit N]
+vetora travel-certificate branch-summary [--as-of YYYY-MM-DD]
+vetora travel-certificate destination-summary [--as-of YYYY-MM-DD]
+                                              [--branch CODE]
+```
+
+A certificate is one living animal's journey to one destination.
+The client is derived from the animal, the microchip number is
+snapshotted from the animal record, and the rabies dose relied
+on is `--vaccination-id` (this animal's rabies vaccination) or
+the latest rabies dose administered on or before the travel
+date, its dates snapshotted beside it. A draft gathers its
+clinical-examination stamp (a veterinarian) and tapeworm stamp;
+re-stamping corrects a draft, and `update` revises destination,
+travel date or notes while re-snapshotting chip and rabies dose
+from the record. `readiness` judges the draft against the
+destination rule and names every unmet requirement - no rule, a
+deceased animal, a missing or mismatched microchip, rabies cover
+absent, inside the destination's wait or expired by travel, an
+examination or tapeworm treatment outside its window (measured
+back from the start of the travel day, UTC), or a travel date
+already past - exiting 1 while any is unmet. `issue` re-runs
+readiness at the issue date and refuses with the unmet codes;
+the certificate number is unique. An issued certificate is
+immutable: `use` marks it used for the journey (not after the
+travel date) and `cancel` cancels a draft or issued certificate
+with the reason kept. Expiry is derived, never stored: an issued
+certificate past its travel date reads as `expired` in
+`effective_status` and the `--status expired` filter.
+`expiring` lists issued certificates travelling within
+`--within-days` (default 30) of `--as-of`; summaries keep zero
+rows per branch and per destination (every country with a rule
+or a certificate), with expired and upcoming counts judged at
+`--as-of`. In strict mode `issue` and `record-exam` need a
+veterinarian, `record-tapeworm` a veterinarian or nurse,
+`cancel` a manager or veterinarian (or admin for each); adding,
+updating and using are open to any registered actor, and the
+reports are reads. Certificates export for the record only.
+
 ## supplier
 
 ```text

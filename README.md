@@ -1726,6 +1726,47 @@ vetora --db clinic.db incident review-timeliness
 vetora --db clinic.db incident branch-summary --as-of 2026-06-20
 ```
 
+## Travel health certificates
+
+Destination entry rules are recorded by the practice, never
+seeded: whether rabies cover is required and the wait after the
+dose, whether a tapeworm treatment must fall inside a window of
+hours before travel, and how many hours before travel the
+clinical examination may be. A certificate starts as a draft for
+one living animal - client derived, microchip and the rabies
+dose relied on snapshotted from the record - gathers its
+examination and tapeworm stamps, and `readiness` names every
+unmet requirement (exit 1 while any is unmet). Issuing re-checks
+readiness and is the veterinarian's act under a unique
+certificate number; an issued certificate is immutable, is used
+for the journey or cancelled with a reason, and reads as
+`expired` once its travel date passes unused.
+
+```bash
+vetora --db clinic.db --actor reception animal add \
+  --owner-id 1 --name Pepper --species dog --microchip 981020031234567
+vetora --db clinic.db --actor reception vaccination record \
+  --animal-id 6 --vaccine rabies --administered-on 2026-06-01 \
+  --interval-days 365 --administered-by 1
+vetora --db clinic.db --actor manager travel-rule set \
+  --country GB --tapeworm --tapeworm-window-hours 120
+vetora --db clinic.db --actor reception travel-certificate add \
+  --animal-id 6 --destination GB --travel-on 2026-07-01
+vetora --db clinic.db --actor reception travel-certificate record-exam 1 \
+  --veterinarian-id 1 --at 2026-06-29T09:00:00Z
+vetora --db clinic.db --actor reception travel-certificate record-tapeworm 1 \
+  --staff-id 1 --at 2026-06-29T10:00:00Z
+vetora --db clinic.db travel-certificate readiness 1 --as-of 2026-06-29
+vetora --db clinic.db --actor grace travel-certificate issue 1 \
+  --veterinarian-id 1 --certificate-number GB-2026-001 \
+  --at 2026-06-29T11:00:00Z
+vetora --db clinic.db travel-certificate expiring --as-of 2026-06-29
+vetora --db clinic.db travel-certificate branch-summary --as-of 2026-06-29
+vetora --db clinic.db travel-certificate destination-summary --as-of 2026-06-29
+vetora --db clinic.db --actor reception travel-certificate use 1 \
+  --at 2026-07-01T08:00:00Z
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:
