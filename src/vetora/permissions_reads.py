@@ -53,8 +53,10 @@ READS = pairs(
             "show",
             "readiness",
             "expiring",
+            "drafts-soon",
             "branch-summary",
             "destination-summary",
+            "vet-summary",
         ),
         "feedback": (
             "list",

@@ -38,7 +38,9 @@ from vetora.travel_lifecycle import (
 from vetora.travel_reporting import (
     branch_travel_summary,
     destination_travel_summary,
+    drafts_travelling_soon,
     expiring_certificates,
+    vet_travel_summary,
 )
 from vetora.travel_rules import get_travel_rule, list_travel_rules, set_travel_rule
 
@@ -86,31 +88,31 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     add_date_argument(update, "--travel-on")
     update.add_argument("--vaccination-id", type=int)
     update.add_argument("--notes")
-    exam = certificate.add_parser("record-exam", help="stamp the clinical examination")
-    add_id_argument(exam, "certificate_id")
-    exam.add_argument("--veterinarian-id", type=int, required=True)
-    add_instant_argument(exam, "--at")
-    tapeworm = certificate.add_parser("record-tapeworm", help="stamp tapeworm treatment")
-    add_id_argument(tapeworm, "certificate_id")
-    tapeworm.add_argument("--staff-id", type=int, required=True)
-    add_instant_argument(tapeworm, "--at")
-    issue = certificate.add_parser("issue", help="issue a ready draft (veterinarian)")
-    add_id_argument(issue, "certificate_id")
-    issue.add_argument("--veterinarian-id", type=int, required=True)
-    issue.add_argument("--certificate-number", required=True)
-    add_instant_argument(issue, "--at")
-    use = certificate.add_parser("use", help="mark an issued certificate used")
-    add_id_argument(use, "certificate_id")
-    add_instant_argument(use, "--at")
-    cancel = certificate.add_parser("cancel", help="cancel a draft or issued certificate")
-    add_id_argument(cancel, "certificate_id")
-    cancel.add_argument("--reason", required=True)
-    add_instant_argument(cancel, "--at")
-    expiring = certificate.add_parser("expiring", help="issued certificates travelling soon")
-    add_as_of_argument(expiring)
-    expiring.add_argument("--within-days", type=int, default=30)
-    add_branch_option(expiring, only=True)
-    add_limit_argument(expiring)
+    # Lifecycle verbs share the id and --at stamp; each names its
+    # own extra argument (the examiner, treater, number or reason).
+    for verb, help_text, extra in (
+        ("record-exam", "stamp the clinical examination", "--veterinarian-id"),
+        ("record-tapeworm", "stamp tapeworm treatment", "--staff-id"),
+        ("issue", "issue a ready draft (veterinarian)", "--veterinarian-id"),
+        ("use", "mark an issued certificate used", None),
+        ("cancel", "cancel a draft or issued certificate", "--reason"),
+    ):
+        step = certificate.add_parser(verb, help=help_text)
+        add_id_argument(step, "certificate_id")
+        if extra is not None:
+            step.add_argument(extra, type=int if extra.endswith("-id") else str, required=True)
+        if verb == "issue":
+            step.add_argument("--certificate-number", required=True)
+        add_instant_argument(step, "--at")
+    for verb, help_text, default_days in (
+        ("expiring", "issued certificates travelling soon", 30),
+        ("drafts-soon", "draft certificates travelling soon, still unissued", 7),
+    ):
+        validity = certificate.add_parser(verb, help=help_text)
+        add_as_of_argument(validity)
+        validity.add_argument("--within-days", type=int, default=default_days)
+        add_branch_option(validity, only=True)
+        add_limit_argument(validity)
     branch_summary = certificate.add_parser(
         "branch-summary", help="certificates per branch, zeroes included"
     )
@@ -120,6 +122,10 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     )
     add_as_of_argument(destination_summary)
     add_branch_option(destination_summary, only=True)
+    vet_summary = certificate.add_parser(
+        "vet-summary", help="certificates issued per veterinarian, zeroes included"
+    )
+    add_as_of_argument(vet_summary)
 
 
 _SPECS: dict[tuple[str, str], Spec] = spec_table(
@@ -171,8 +177,10 @@ _SPECS: dict[tuple[str, str], Spec] = spec_table(
         ("use", use_certificate, "certificate_id at", True),
         ("cancel", cancel_certificate, "certificate_id reason at", True),
         ("expiring", expiring_certificates, "as_of within_days branch limit", False),
+        ("drafts-soon", drafts_travelling_soon, "as_of within_days branch limit", False),
         ("branch-summary", branch_travel_summary, "as_of", False),
         ("destination-summary", destination_travel_summary, "as_of branch", False),
+        ("vet-summary", vet_travel_summary, "as_of", False),
     ),
 )
 

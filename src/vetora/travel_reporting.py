@@ -22,9 +22,11 @@ from vetora.results_travel import (
     BranchTravelSummary,
     DestinationTravelSummary,
     TravelCertificate,
+    VetTravelSummary,
     branch_summary_from_row,
     destination_summary_from_row,
     travel_certificate_from_row,
+    vet_summary_from_row,
 )
 from vetora.store import Store
 from vetora.travel import CERTIFICATE_SELECT
@@ -45,6 +47,35 @@ _COUNTS = (
 )
 
 
+def _travelling_within(
+    store: Store,
+    *,
+    status: str,
+    as_of: str | None,
+    within_days: int,
+    branch: str | int | None,
+    limit: int,
+) -> list[TravelCertificate]:
+    """Certificates of one status travelling inside the chosen window."""
+    require_bounded_int(within_days, field="within days", minimum=0, maximum=366)
+    judged = parse_as_of(as_of, limit=limit)
+    return fetch_limited(
+        store,
+        CERTIFICATE_SELECT + " WHERE c.status = :status AND c.travel_on >= :as_of"
+        " AND c.travel_on <= :until"
+        " AND (:branch_id IS NULL OR c.branch_id = :branch_id)"
+        " ORDER BY c.travel_on, c.id",
+        {
+            "status": status,
+            "as_of": judged.isoformat(),
+            "until": (judged + timedelta(days=within_days)).isoformat(),
+            "branch_id": branch_filter_id(store, branch),
+        },
+        travel_certificate_from_row,
+        limit,
+    )
+
+
 def expiring_certificates(
     store: Store,
     *,
@@ -54,21 +85,38 @@ def expiring_certificates(
     limit: int = 200,
 ) -> list[TravelCertificate]:
     """Issued certificates travelling within the next chosen days."""
-    require_bounded_int(within_days, field="within days", minimum=0, maximum=366)
-    judged = parse_as_of(as_of, limit=limit)
-    return fetch_limited(
+    return _travelling_within(
         store,
-        CERTIFICATE_SELECT + " WHERE c.status = 'issued' AND c.travel_on >= :as_of"
-        " AND c.travel_on <= :until"
-        " AND (:branch_id IS NULL OR c.branch_id = :branch_id)"
-        " ORDER BY c.travel_on, c.id",
-        {
-            "as_of": judged.isoformat(),
-            "until": (judged + timedelta(days=within_days)).isoformat(),
-            "branch_id": branch_filter_id(store, branch),
-        },
-        travel_certificate_from_row,
-        limit,
+        status="issued",
+        as_of=as_of,
+        within_days=within_days,
+        branch=branch,
+        limit=limit,
+    )
+
+
+def drafts_travelling_soon(
+    store: Store,
+    *,
+    branch: str | int | None = None,
+    as_of: str | None = None,
+    within_days: int = 7,
+    limit: int = 200,
+) -> list[TravelCertificate]:
+    """Drafts travelling soon, while their stamps can still land.
+
+    The worklist behind the quality warning of the same shape:
+    a draft inside the window needs its examination, tapeworm
+    treatment and issuing veterinarian arranged now, not at the
+    ferry terminal.
+    """
+    return _travelling_within(
+        store,
+        status="draft",
+        as_of=as_of,
+        within_days=within_days,
+        branch=branch,
+        limit=limit,
     )
 
 
@@ -104,4 +152,25 @@ def destination_travel_summary(
         " GROUP BY d.country ORDER BY d.country",
         {"as_of": judged.isoformat(), "branch_id": branch_filter_id(store, branch)},
         convert=destination_summary_from_row,
+    )
+
+
+def vet_travel_summary(store: Store, *, as_of: str | None = None) -> list[VetTravelSummary]:
+    """Issued-certificate counts per veterinarian, zeroes included.
+
+    Drafts belong to no issuer yet, so a veterinarian's row counts
+    only certificates they issued - used, cancelled after issue,
+    expired unused and still upcoming, judged at the as-of date.
+    """
+    judged = parse_as_of(as_of)
+    return fetch_results(
+        store,
+        "SELECT s.id AS staff_id, s.full_name AS staff_name,"  # noqa: S608 - closed literals
+        + _COUNTS
+        + " FROM staff s"
+        " LEFT JOIN travel_certificates c ON c.issuing_vet_id = s.id"
+        " WHERE s.role = 'veterinarian'"
+        " GROUP BY s.id ORDER BY s.full_name, s.id",
+        {"as_of": judged.isoformat()},
+        convert=vet_summary_from_row,
     )

@@ -1761,8 +1761,10 @@ vetora --db clinic.db --actor grace travel-certificate issue 1 \
   --veterinarian-id 1 --certificate-number GB-2026-001 \
   --at 2026-06-29T11:00:00Z
 vetora --db clinic.db travel-certificate expiring --as-of 2026-06-29
+vetora --db clinic.db travel-certificate drafts-soon --as-of 2026-06-29
 vetora --db clinic.db travel-certificate branch-summary --as-of 2026-06-29
 vetora --db clinic.db travel-certificate destination-summary --as-of 2026-06-29
+vetora --db clinic.db travel-certificate vet-summary --as-of 2026-06-29
 vetora --db clinic.db --actor reception travel-certificate use 1 \
   --at 2026-07-01T08:00:00Z
 ```

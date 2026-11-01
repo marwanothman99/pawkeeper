@@ -9,38 +9,47 @@ warning too, while there is still time to gather the stamps.
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec, branch_finding
+from vetora.quality_types import CheckSpec, check_table
 
-_SOURCE = "travel_certificates c JOIN animals a ON a.id = c.animal_id"
 _DETAIL = (
     "a.name || ' travel certificate to ' || c.destination_country"
     " || ' for travel on ' || c.travel_on"
 )
+_SOURCE = "FROM travel_certificates c JOIN animals a ON a.id = c.animal_id WHERE "
 
-CHECKS: tuple[CheckSpec, ...] = (
-    branch_finding(
-        "travel_certificate_expired_unused",
-        "warning",
-        "travel_certificate",
-        "Issued travel certificates past their travel date, unused",
-        entity_id="c.id",
-        detail=_DETAIL + " || ' expired unused'",
-        source=_SOURCE,
-        where="c.status = 'issued' AND c.travel_on < :today",
-        branch_column="c.branch_id",
-        order="c.id",
-    ),
-    branch_finding(
-        "travel_certificate_draft_unissued_soon",
-        "warning",
-        "travel_certificate",
-        "Draft travel certificates travelling within seven days, unissued",
-        entity_id="c.id",
-        detail=_DETAIL + " || ' is still a draft'",
-        source=_SOURCE,
-        where="c.status = 'draft' AND c.travel_on >= :today"
-        " AND c.travel_on <= date(:today, '+7 days')",
-        branch_column="c.branch_id",
-        order="c.id",
-    ),
+
+def _finding(suffix: str, where: str) -> str:
+    return (
+        f"SELECT c.id AS entity_id, {_DETAIL} || '{suffix}' AS detail,"
+        f" c.branch_id AS branch_id {_SOURCE}{where}"
+    )
+
+
+CHECKS: tuple[CheckSpec, ...] = check_table(
+    (
+        (
+            "travel_certificate_expired_unused",
+            "warning",
+            "travel_certificate",
+            "Issued travel certificates past their travel date, unused",
+            _finding(" expired unused", "c.status = 'issued' AND c.travel_on < :today"),
+            "c.branch_id",
+            "c.id",
+            False,
+        ),
+        (
+            "travel_certificate_draft_unissued_soon",
+            "warning",
+            "travel_certificate",
+            "Draft travel certificates travelling within seven days, unissued",
+            _finding(
+                " is still a draft",
+                "c.status = 'draft' AND c.travel_on >= :today"
+                " AND c.travel_on <= date(:today, '+7 days')",
+            ),
+            "c.branch_id",
+            "c.id",
+            False,
+        ),
+    )
 )

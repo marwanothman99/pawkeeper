@@ -88,10 +88,8 @@ TRAVEL_MIGRATIONS: tuple[tuple[int, str], ...] = (
             notes TEXT,
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL,
-            CHECK ((rabies_vaccination_id IS NULL)
-                   = (rabies_administered_on IS NULL)),
-            CHECK ((rabies_vaccination_id IS NULL)
-                   = (rabies_due_on IS NULL)),
+            CHECK ((rabies_vaccination_id IS NULL) = (rabies_administered_on IS NULL)),
+            CHECK ((rabies_vaccination_id IS NULL) = (rabies_due_on IS NULL)),
             CHECK (rabies_due_on IS NULL
                    OR rabies_due_on > rabies_administered_on),
             CHECK ((clinical_exam_at IS NULL)

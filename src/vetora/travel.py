@@ -111,6 +111,19 @@ def _rabies_snapshot(
     return int(row[0]), str(row[1]), str(row[2])
 
 
+def _draft_snapshot(
+    store: Store,
+    animal_id: int,
+    microchip: str | None,
+    country: str,
+    travel: str,
+    vaccination_id: int | None,
+) -> tuple[str, str, str | None, int | None, str | None, str | None]:
+    """Destination, travel date and the chip/rabies snapshots, as stored."""
+    dose_id, given_on, due_on = _rabies_snapshot(store, animal_id, travel, vaccination_id)
+    return country, travel, microchip, dose_id, given_on, due_on
+
+
 @mutating
 def create_certificate(
     store: Store,
@@ -130,7 +143,9 @@ def create_certificate(
     country = clean_country(destination_country)
     travel = parse_date(travel_on, field="travel on").isoformat()
     site = resolve_branch(store, branch, require_active=True)
-    dose_id, given_on, due_on = _rabies_snapshot(store, animal_id, travel, vaccination_id)
+    snapshot = _draft_snapshot(
+        store, animal_id, animal["microchip"], country, travel, vaccination_id
+    )
     certificate_id = insert_created(
         store,
         "INSERT INTO travel_certificates (animal_id, owner_id, branch_id,"
@@ -142,12 +157,7 @@ def create_certificate(
             animal_id,
             animal["owner_id"],
             site["id"],
-            country,
-            travel,
-            animal["microchip"],
-            dose_id,
-            given_on,
-            due_on,
+            *snapshot,
             optional_text(notes, field="notes"),
             actor,
             now_iso(),
@@ -199,20 +209,15 @@ def update_certificate(
         if travel_on is not None
         else certificate["travel_on"]
     )
-    dose_id, given_on, due_on = _rabies_snapshot(
-        store, certificate["animal_id"], travel, vaccination_id
+    snapshot = _draft_snapshot(
+        store, certificate["animal_id"], animal["microchip"], country, travel, vaccination_id
     )
     store.connection.execute(
         "UPDATE travel_certificates SET destination_country = ?, travel_on = ?,"
         " microchip_number = ?, rabies_vaccination_id = ?,"
         " rabies_administered_on = ?, rabies_due_on = ?, notes = ? WHERE id = ?",
         (
-            country,
-            travel,
-            animal["microchip"],
-            dose_id,
-            given_on,
-            due_on,
+            *snapshot,
             optional_text(notes, field="notes") if notes is not None else certificate["notes"],
             certificate_id,
         ),
@@ -269,11 +274,11 @@ def record_tapeworm_treatment(
 def list_certificates(
     store: Store,
     *,
+    destination_country: str | None = None,
+    status: str | None = None,
     animal_id: int | None = None,
     owner_id: int | None = None,
     branch: str | int | None = None,
-    status: str | None = None,
-    destination_country: str | None = None,
     limit: int = 200,
 ) -> list[TravelCertificate]:
     """Certificates by travel date; ``expired`` is the derived status."""

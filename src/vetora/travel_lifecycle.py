@@ -179,6 +179,14 @@ def _rule_checks(certificate: TravelCertificate, rule: TravelRule) -> list[Readi
     return checks
 
 
+def _stamp_after_issue(certificate: TravelCertificate, at: str | None, *, label: str) -> str:
+    """A use/cancel stamp that cannot predate the issuing act."""
+    stamp = past_instant_or_now(at, field=label)
+    if certificate["issued_at"] is not None and stamp < certificate["issued_at"]:
+        raise ValidationError(f"{label} must not be before the certificate was issued")
+    return stamp
+
+
 @mutating
 def issue_certificate(
     store: Store,
@@ -230,9 +238,7 @@ def use_certificate(
     require_transition(
         TRANSITIONS, f"travel certificate {certificate_id}", certificate["status"], "used"
     )
-    used = past_instant_or_now(at, field="used at")
-    if certificate["issued_at"] is not None and used < certificate["issued_at"]:
-        raise ValidationError("used at must not be before the certificate was issued")
+    used = _stamp_after_issue(certificate, at, label="used at")
     if parse_instant(used, field="used at").date() > parse_date(
         certificate["travel_on"], field="travel on"
     ):
@@ -263,9 +269,7 @@ def cancel_certificate(
         TRANSITIONS, f"travel certificate {certificate_id}", certificate["status"], "cancelled"
     )
     clean_reason = require_text(reason, field="cancel reason", max_length=500)
-    cancelled = past_instant_or_now(at, field="cancelled at")
-    if certificate["issued_at"] is not None and cancelled < certificate["issued_at"]:
-        raise ValidationError("cancelled at must not be before the certificate was issued")
+    cancelled = _stamp_after_issue(certificate, at, label="cancelled at")
     store.connection.execute(
         "UPDATE travel_certificates SET status = 'cancelled', cancelled_at = ?,"
         " cancel_reason = ? WHERE id = ?",

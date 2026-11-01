@@ -41,13 +41,18 @@ travel_rule_from_row: Callable[[sqlite3.Row], TravelRule] = row_converter(
 )
 
 
-class TravelCertificate(AuditedResult, BranchResult):
+class _DestinationResult(TypedDict):
+    """The destination country a certificate or summary names."""
+
+    destination_country: str
+
+
+class TravelCertificate(AuditedResult, BranchResult, _DestinationResult):
     id: int
     animal_id: int
     animal_name: str
     owner_id: int
     owner_name: str
-    destination_country: str
     travel_on: str
     status: str
     effective_status: str
@@ -88,9 +93,8 @@ class ReadinessCheck(TypedDict):
     detail: str
 
 
-class CertificateReadiness(TypedDict):
+class CertificateReadiness(_DestinationResult):
     certificate_id: int
-    destination_country: str
     travel_on: str
     as_of: str
     ready: bool
@@ -113,8 +117,7 @@ class BranchTravelSummary(_CertificateCounts, BranchResult):
     """Certificate counts per branch, quiet branches at zero."""
 
 
-class DestinationTravelSummary(_CertificateCounts):
-    destination_country: str
+class DestinationTravelSummary(_CertificateCounts, _DestinationResult):
     has_rule: bool
 
 
@@ -124,3 +127,13 @@ destination_summary_from_row: Callable[[sqlite3.Row], DestinationTravelSummary] 
 branch_summary_from_row: Callable[[sqlite3.Row], BranchTravelSummary] = row_converter(
     BranchTravelSummary
 )
+
+
+class VetTravelSummary(_CertificateCounts):
+    """Certificates one veterinarian has issued, quiet vets at zero."""
+
+    staff_id: int
+    staff_name: str
+
+
+vet_summary_from_row: Callable[[sqlite3.Row], VetTravelSummary] = row_converter(VetTravelSummary)

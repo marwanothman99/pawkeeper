@@ -2211,9 +2211,12 @@ vetora travel-certificate use ID [--at ISO-8601]
 vetora travel-certificate cancel ID --reason TEXT [--at ISO-8601]
 vetora travel-certificate expiring [--as-of YYYY-MM-DD] [--within-days N]
                                    [--branch CODE] [--limit N]
+vetora travel-certificate drafts-soon [--as-of YYYY-MM-DD] [--within-days N]
+                                   [--branch CODE] [--limit N]
 vetora travel-certificate branch-summary [--as-of YYYY-MM-DD]
 vetora travel-certificate destination-summary [--as-of YYYY-MM-DD]
                                               [--branch CODE]
+vetora travel-certificate vet-summary [--as-of YYYY-MM-DD]
 ```
 
 A certificate is one living animal's journey to one destination.
@@ -2240,9 +2243,11 @@ with the reason kept. Expiry is derived, never stored: an issued
 certificate past its travel date reads as `expired` in
 `effective_status` and the `--status expired` filter.
 `expiring` lists issued certificates travelling within
-`--within-days` (default 30) of `--as-of`; summaries keep zero
-rows per branch and per destination (every country with a rule
-or a certificate), with expired and upcoming counts judged at
+`--within-days` (default 30) of `--as-of`, and `drafts-soon`
+the still-unissued drafts travelling within 7 days by default; summaries keep zero
+rows per branch, per destination (every country with a rule
+or a certificate) and per issuing veterinarian, with expired
+and upcoming counts judged at
 `--as-of`. In strict mode `issue` and `record-exam` need a
 veterinarian, `record-tapeworm` a veterinarian or nurse,
 `cancel` a manager or veterinarian (or admin for each); adding,
