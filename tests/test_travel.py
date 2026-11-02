@@ -215,6 +215,12 @@ def test_draft_without_chip_or_rabies_names_both(store: Store, clinic: dict[str,
     details = {check["code"]: check["detail"] for check in chip_gaps["checks"]}
     assert "no microchip" in details["microchip"]
     assert "no rabies" in details["rabies"]
+    # A chip recorded after the draft opened leaves the snapshot
+    # empty until the draft is updated to take one.
+    raw_sql(store, "UPDATE animals SET microchip = '555' WHERE id = ?", (clinic["animal_id"],))
+    snapshot_gaps = certificate_readiness(store, certificate_id=certificate["id"])
+    snapshot_detail = {c["code"]: c["detail"] for c in snapshot_gaps["checks"]}["microchip"]
+    assert "no microchip snapshot" in snapshot_detail
 
 
 def test_named_rabies_dose_must_be_this_animals_rabies(
@@ -310,6 +316,12 @@ def test_stamp_windows_are_measured_back_from_travel(store: Store, clinic: dict[
     tapeworm(store, clinic, certificate["id"], at=instant(-1))
     tapeworm_gaps = certificate_readiness(store, certificate_id=certificate["id"])
     assert tapeworm_gaps["unmet"] == ["tapeworm"]
+    # A stamp after the travel date is outside its window too.
+    late = draft(store, clinic["animal_id"], travel_on=day(-1))
+    exam(store, clinic, late["id"])
+    late_gaps = certificate_readiness(store, certificate_id=late["id"], as_of=day(-2))
+    exam_detail = {c["code"]: c["detail"] for c in late_gaps["checks"]}["clinical_exam"]
+    assert "after the travel date" in exam_detail
 
 
 def test_issue_use_and_immutability(store: Store, clinic: dict[str, int]) -> None:
