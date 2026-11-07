@@ -5,6 +5,32 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-22
+
+### Added
+
+- Travel and export health certification (schema 44):
+  destination entry rules recorded by the operator, never
+  seeded — whether rabies cover is required and the wait after
+  the dose, whether a tapeworm treatment must fall inside a
+  window of hours before travel, and how many hours before
+  travel the clinical examination may be. A certificate starts
+  as a draft for one living animal with the client derived and
+  the microchip and rabies dose relied on snapshotted from the
+  record, gathers its examination (veterinarian) and tapeworm
+  stamps, and `readiness` names every unmet destination
+  requirement, exiting 1 while any is unmet. Issuing re-checks
+  readiness at the issue date, is the veterinarian's act in
+  strict mode, and carries a unique certificate number; an
+  issued certificate is immutable, is used for the journey or
+  cancelled with the reason kept, and reads as expired once its
+  travel date passes unused. Expiring and drafts-soon validity
+  lists plus branch, destination and issuing-veterinarian
+  summaries keep zero rows, quality checks flag issued
+  certificates expired unused and drafts travelling within
+  seven days unissued, and rules and certificates export for
+  the record only.
+
 ## [0.49.0] - 2026-12-22
 
 ### Added
