@@ -72,7 +72,10 @@ would forge a professional credential and the learning history
 behind a compliance figure. Health plans, enrolments, payments
 and entitlement usage likewise export for the record only;
 recreating them would forge a subscription, its payment history
-and the settlement behind a cancellation. Import lives in
+and the settlement behind a cancellation. Destination rules
+and travel certificates likewise export for the record only;
+recreating them would forge the issuing veterinarian's
+certification. Import lives in
 ``vetora.transfer_import``; the entity allowlist lives in
 ``vetora.transfer_queries`` / ``vetora.transfer_queries_clinical``
 and the shared file helpers in ``vetora.transfer_files``.

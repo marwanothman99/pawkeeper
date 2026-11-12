@@ -95,7 +95,7 @@ standard library.
    `quality_checks_finance.py` / `quality_checks_stock.py` /
    `quality_checks_operations.py` / `quality_checks_equipment.py` /
    `quality_checks_workforce.py` / `quality_checks_health_plans.py` /
-   `quality_checks_complaints.py`
+   `quality_checks_complaints.py` / `quality_checks_travel.py`
    (the declarative data-quality
    registry: one set-based SQL check per spec, probes only where a
    proof already exists elsewhere), `quality.py` (the runner:
@@ -115,6 +115,12 @@ standard library.
    SQL-derived rating averages and NPS, and clinical incidents
    graded by harm with independent review for severe harm and
    owned corrective actions),
+   `travel_rules.py` / `travel.py` / `travel_lifecycle.py` /
+   `travel_reporting.py` (operator-recorded destination entry
+   rules, certificate drafts snapshotting microchip and rabies
+   dose, readiness naming every unmet requirement, veterinarian
+   issue under a unique number, derived expiry and zero-row
+   branch/destination summaries),
    `health_plans.py` / `health_plan_enrolments.py` /
    `health_plan_payments.py` / `health_plan_entitlements.py` /
    `health_plan_reporting.py` (subscription wellness plans:
@@ -138,7 +144,8 @@ standard library.
    inventory/stock, laboratory, diagnostic-imaging,
    emergency-triage/critical-care, pharmacy-dispensing and
    treatment-estimate/client-consent, equipment-maintenance, staff-registration/CPD, pet-health-plan,
-   complaint/feedback/incident and reminder/audit domains
+   complaint/feedback/incident, travel-certification and
+   reminder/audit domains
    (see Typing below). Schema
    lives in `migrations.py`, assembled from era modules
    (`migrations_early.py` 1-6, `migrations_late.py` 7-14,
@@ -153,7 +160,7 @@ standard library.
    `migrations_pharmacy.py` 38, `migrations_estimates.py` 39,
    `migrations_equipment.py` 40,
    `migrations_cpd.py` 41, `migrations_health_plans.py` 42,
-   `migrations_complaints.py` 43);
+   `migrations_complaints.py` 43, `migrations_travel.py` 44);
    shared
    helpers live in
    `common.py` (the `mutation` context manager every write opens
@@ -234,6 +241,8 @@ summaries), `results_complaints.py` the complaint, feedback and
 incident shapes (`Complaint` with its repeat-client flag,
 `FeedbackSurvey`, `IncidentReport`, `IncidentAction`, the SLA
 ageing lists and the branch/category/source/harm summaries),
+`results_travel.py` the destination-rule, certificate, readiness
+and summary shapes (expiry derived in the converter),
 `results_equipment.py` the equipment shapes
 (`EquipmentAsset`, `MaintenanceSchedule`, `MaintenanceRecord`,
 `FaultReport`, `TemperatureLog`, the due/warranty lists and the

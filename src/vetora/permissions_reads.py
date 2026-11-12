@@ -47,6 +47,17 @@ READS = pairs(
             "sla-summary",
             "assignee-workload",
         ),
+        "travel-rule": ("list", "show"),
+        "travel-certificate": (
+            "list",
+            "show",
+            "readiness",
+            "expiring",
+            "drafts-soon",
+            "branch-summary",
+            "destination-summary",
+            "vet-summary",
+        ),
         "feedback": (
             "list",
             "show",

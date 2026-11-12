@@ -111,6 +111,8 @@ _COUNT_TABLES = (
     "feedback_surveys",
     "incident_reports",
     "incident_actions",
+    "certificate_requirements",
+    "travel_certificates",
     "tele_consults",
     "tele_consents",
     "tele_notes",

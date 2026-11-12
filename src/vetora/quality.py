@@ -27,6 +27,7 @@ from vetora.quality_checks_health_plans import CHECKS as _HEALTH_PLANS
 from vetora.quality_checks_operations import CHECKS as _OPERATIONS
 from vetora.quality_checks_registry import CHECKS as _REGISTRY
 from vetora.quality_checks_stock import CHECKS as _STOCK
+from vetora.quality_checks_travel import CHECKS as _TRAVEL
 from vetora.quality_checks_workforce import CHECKS as _WORKFORCE
 from vetora.quality_types import (
     DEFAULT_CLAIM_AGEING_DAYS,
@@ -49,6 +50,7 @@ ALL_CHECKS: tuple[CheckSpec, ...] = (
     + _WORKFORCE
     + _HEALTH_PLANS
     + _COMPLAINTS
+    + _TRAVEL
 )
 _BY_CODE = {spec.code: spec for spec in ALL_CHECKS}
 

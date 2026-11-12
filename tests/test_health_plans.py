@@ -637,7 +637,7 @@ def test_export_health_and_migration_42(
 ) -> None:
     enrolled(store, clinic)
     use(store, value="40.00")
-    assert store.schema_version == 43
+    assert store.schema_version == 44
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["health_plans"] == 1
@@ -663,7 +663,7 @@ def test_export_health_and_migration_42(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 41))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 43
+        assert upgraded.schema_version == 44
         assert {
             "health_plans",
             "plan_enrolments",
