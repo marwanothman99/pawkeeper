@@ -115,13 +115,16 @@ def discharge_admission(
         raise ValidationError("follow up on must not be before discharge")
     require_active_veterinarian(store, discharged_by)
     active_fluids = store.connection.execute(
-        "SELECT COUNT(*) FROM fluid_orders WHERE admission_id = ? AND status = 'active'",
-        (admission_id,),
+        "SELECT (SELECT COUNT(*) FROM fluid_orders"
+        " WHERE admission_id = ? AND status = 'active')"
+        " + (SELECT COUNT(*) FROM fluid_plans"
+        " WHERE admission_id = ? AND status = 'active')",
+        (admission_id, admission_id),
     ).fetchone()[0]
     if int(active_fluids):
         raise InvalidStateError(
             f"admission {admission_id} has {active_fluids} active fluid"
-            " order(s); stop or complete them before discharge"
+            " order(s) or plan(s); stop or complete them before discharge"
         )
     summary_id = insert_or_conflict(
         store,
