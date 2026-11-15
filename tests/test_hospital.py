@@ -645,7 +645,7 @@ def test_migration_30_upgrades_a_schema_29_database(tmp_path: Path) -> None:
     connection = database_at_schema(path, 29)
     seed_legacy_owner(connection)
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 44
+        assert upgraded.schema_version == 45
         hospital_tables = set(
             "ward_cages admissions observation_charts fluid_orders discharge_summaries".split()
         )

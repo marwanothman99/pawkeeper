@@ -604,7 +604,7 @@ def test_export_health_and_migration_38(
     row = prescribed(store, clinic)
     dispense(store, clinic, row["id"], quantity=10)
     request(store, row["id"])
-    assert store.schema_version == 44
+    assert store.schema_version == 45
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["prescriptions"] == 1
@@ -619,7 +619,7 @@ def test_export_health_and_migration_38(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 37))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 44
+        assert upgraded.schema_version == 45
         assert {
             "prescriptions",
             "dispensing_events",

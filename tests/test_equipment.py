@@ -713,7 +713,7 @@ def test_export_health_and_migration_40(
         temperature_c="4.0",
         recorded_at="2026-01-03T08:00:00Z",
     )
-    assert store.schema_version == 44
+    assert store.schema_version == 45
     health = health_report(store)
     assert health["status"] == "ok"
     for table in (
@@ -738,7 +738,7 @@ def test_export_health_and_migration_40(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 39))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 44
+        assert upgraded.schema_version == 45
         assert {
             "equipment_assets",
             "maintenance_schedules",
