@@ -382,7 +382,8 @@ animal in one cage under an attending veterinarian based at the
 ward's branch; concurrent admissions are judged half-open by
 discharge, and an animal has at most one open admission. Inpatients
 move `admitted -> stable <-> critical`; discharge is the planned
-exit and requires the written summary plus no active fluid orders,
+exit and requires the written summary plus no active fluid orders
+or fluid plans,
 while transfer and death require their reason and are final.
 Observation charts record the ward round - temperature (exact
 tenths), heart and respiratory rate, pain score 0-10, appetite and
@@ -1767,6 +1768,54 @@ vetora --db clinic.db travel-certificate destination-summary --as-of 2026-06-29
 vetora --db clinic.db travel-certificate vet-summary --as-of 2026-06-29
 vetora --db clinic.db --actor reception travel-certificate use 1 \
   --at 2026-07-01T08:00:00Z
+```
+
+## Fluid therapy plans and treatment sheets
+
+A fluid plan is the weight-based prescription behind the chart:
+prescribed by a veterinarian for an animal in the ward (the animal
+derived from the admission), at a rate in tenths of a ml/kg/hr
+against the weight snapshot in tenths of a kg, with the
+dehydration percentage the deficit derives from and the
+maintenance and ongoing-losses allowances per day. Charted
+administrations record the volume actually given and the losses
+seen at the same check, so expected volume, variance and the
+per-admission fluid balance all derive from recorded rows.
+Stopping a plan requires the reason; completing it is the planned
+end, and discharge waits for active plans as it does for orders.
+The treatment sheet schedules medication, feeding, walks, wound
+care and physio by role - a recurring series generated in one
+transaction, each occurrence then done (never before it is due,
+late flagged), missed or skipped with a reason - with the overdue
+list and per-role ward workload beside it.
+
+```bash
+vetora --db clinic.db --actor grace fluid-plan prescribe \
+  --admission-id 2 --prescribed-by 1 --fluid-type lactated_ringers \
+  --rate-ml-per-kg-hr-tenths 50 --weight-kg-tenths 82 \
+  --dehydration-percent 5 --maintenance-ml-per-day 410 \
+  --ongoing-losses-ml-per-day 100 --started-at 2026-07-02T09:00:00Z
+vetora --db clinic.db --actor reception fluid-plan administer 1 \
+  --recorded-by 2 --volume-ml 160 --losses-ml 30 --route iv \
+  --recorded-at 2026-07-02T13:00:00Z
+vetora --db clinic.db fluid-plan show 1
+vetora --db clinic.db fluid-plan administrations 1
+vetora --db clinic.db fluid-plan balance --admission-id 2
+vetora --db clinic.db --actor reception treatment-task schedule \
+  --admission-id 2 --task-type medication \
+  --description "maropitant 8 mg IV" \
+  --scheduled-at 2026-07-02T10:00:00Z --assigned-role nurse \
+  --interval-hours 8 --occurrences 3
+vetora --db clinic.db --actor reception treatment-task done 1 \
+  --done-by 2 --at 2026-07-02T10:20:00Z
+vetora --db clinic.db treatment-task list --admission-id 2
+vetora --db clinic.db treatment-task overdue \
+  --as-of 2026-07-03T09:00:00Z
+vetora --db clinic.db treatment-task workload \
+  --as-of 2026-07-03T09:00:00Z
+vetora --db clinic.db --actor reception fluid-plan stop 1 \
+  --stopped-by 1 --reason "eating and drinking" \
+  --at 2026-07-03T09:00:00Z
 ```
 
 ## Money

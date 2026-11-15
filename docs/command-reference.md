@@ -929,7 +929,8 @@ limit, a second open or overlapping admission for the animal, and a
 cage already at capacity - concurrency judged half-open by
 discharge, so admission at another's discharge instant fits.
 Statuses move `admitted -> stable <-> critical`; discharge requires
-the summary, an active veterinarian, and no active fluid orders;
+the summary, an active veterinarian, and no active fluid orders
+or fluid plans;
 transfer and death require a reason; all three exits are final and
 stamp the end of the stay, whose whole-hour length every admission
 reports. Observations record only while open, inside the stay and
@@ -948,7 +949,71 @@ observation and fluid mutations are open to any registered actor,
 with the named veterinarian or staff member carrying the clinical
 decision. Ward cages import as reference data; admissions,
 observation charts, fluid orders and discharge summaries export for
-the record only.
+the record only (fluid plans, administrations and treatment tasks
+likewise, below).
+
+## fluid-plan / treatment-task
+
+```text
+vetora fluid-plan prescribe --admission-id ID --prescribed-by ID
+                            --fluid-type TYPE
+                            --rate-ml-per-kg-hr-tenths N
+                            --weight-kg-tenths N
+                            [--dehydration-percent 0-15]
+                            [--maintenance-ml-per-day N]
+                            [--ongoing-losses-ml-per-day N]
+                            [--started-at ISO8601]
+vetora fluid-plan list --admission-id ID [--status STATUS] [--limit N]
+vetora fluid-plan show ID
+vetora fluid-plan administer ID --recorded-by ID --volume-ml N
+                            [--losses-ml N] [--route iv|sc|io]
+                            [--recorded-at ISO8601] [--notes TEXT]
+vetora fluid-plan administrations ID [--limit N]
+vetora fluid-plan stop ID --stopped-by ID --reason TEXT [--at ISO8601]
+vetora fluid-plan complete ID --stopped-by ID [--at ISO8601]
+vetora fluid-plan balance --admission-id ID
+vetora treatment-task schedule --admission-id ID --task-type TYPE
+                            --description TEXT --scheduled-at ISO8601
+                            [--assigned-role ROLE]
+                            [--interval-hours 1-168] [--occurrences N]
+vetora treatment-task list --admission-id ID [--status STATUS]
+                            [--assigned-role ROLE] [--limit N]
+vetora treatment-task show ID
+vetora treatment-task done ID --done-by ID [--at ISO8601]
+vetora treatment-task miss ID [--at ISO8601]
+vetora treatment-task skip ID --reason TEXT [--at ISO8601]
+vetora treatment-task overdue [--as-of ISO8601] [--assigned-role ROLE]
+                            [--branch CODE|ID] [--limit N]
+vetora treatment-task workload [--as-of ISO8601] [--branch CODE|ID]
+```
+
+A plan is prescribed by an active veterinarian only for an open
+admission of a living animal, the animal derived from the
+admission; the rate is 0.1-100.0 ml/kg/hr in tenths, the weight
+snapshot 0.1-2000.0 kg in tenths, and the implied hourly volume
+keeps the fluid-order 2000 ml ceiling. `deficit_ml` derives as
+weight x dehydration percent x 10; `expected_ml` is the rate over
+the elapsed time to the stop or now, beside `administered_ml`,
+`variance_ml` and `variance_percent`. Administrations chart
+1-10000 ml (losses likewise) by a veterinarian or nurse while the
+plan is active and the admission open, never before the plan
+starts. Stopping requires the reason, completing takes none, and
+discharge refuses while a plan is active. `balance` aggregates
+plans, administrations, administered and recorded losses, net,
+deficit and the active allowances, zeroes included. Task types
+are `medication`, `feeding`, `walk`, `wound_care`, `physio` and
+`other`; a series is capped at 100 occurrences at a 1-168 hour
+interval, generated in one transaction. Completion is by
+veterinarian or nurse, never before the scheduled instant, with
+`late` and `minutes_overdue` derived; skipping requires the
+reason. Overdue lists pending tasks before the judged instant,
+oldest first; workload counts pending, overdue, done, missed and
+skipped per role with zero rows. In strict mode prescribing is
+veterinarian-only and administering, closing plans and working
+the sheet are veterinarian or nurse acts. Plans, administrations
+and tasks export for the record only. Quality checks flag an
+active plan on a closed admission, tasks over two hours overdue,
+and active plans over 25% from expected volume once 50 ml was due.
 
 ## heat-cycle / mating / pregnancy-check / litter / neonate / breeding
 
