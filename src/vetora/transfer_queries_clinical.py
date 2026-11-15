@@ -115,6 +115,19 @@ CLINICAL_ENTITY_QUERIES: dict[str, str] = {
     "fluid_orders": "SELECT id, admission_id, fluid_type, rate_ml_per_hour,"
     " starts_at, ends_at, status, ordered_by, stopped_by, stopped_at,"
     " created_by, created_at FROM fluid_orders ORDER BY id",
+    "fluid_plans": "SELECT id, admission_id, animal_id, prescribed_by,"
+    " fluid_type, rate_ml_per_kg_hr_tenths, weight_kg_tenths,"
+    " dehydration_percent, maintenance_ml_per_day,"
+    " ongoing_losses_ml_per_day, started_at, status, stopped_by,"
+    " stopped_at, stop_reason, created_by, created_at"
+    " FROM fluid_plans ORDER BY id",
+    "fluid_administrations": "SELECT id, plan_id, recorded_by,"
+    " recorded_at, volume_ml, losses_ml, route, notes, created_by,"
+    " created_at FROM fluid_administrations ORDER BY id",
+    "treatment_tasks": "SELECT id, admission_id, animal_id, task_type,"
+    " description, scheduled_at, interval_hours, assigned_role, status,"
+    " done_by, done_at, skip_reason, created_by, created_at"
+    " FROM treatment_tasks ORDER BY id",
     "discharge_summaries": "SELECT id, admission_id, summary, medications,"
     " follow_up_on, discharged_by, created_by, created_at"
     " FROM discharge_summaries ORDER BY id",

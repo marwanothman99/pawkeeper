@@ -103,6 +103,8 @@ READS = pairs(
         "admission": ("list", "show", "overdue"),
         "observation": ("list", "trend"),
         "fluid-order": ("list",),
+        "fluid-plan": ("list", "show", "administrations", "balance"),
+        "treatment-task": ("list", "show", "overdue", "workload"),
         "discharge-summary": ("show",),
         "heat-cycle": ("list",),
         "mating": ("list",),

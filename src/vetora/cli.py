@@ -33,6 +33,7 @@ from vetora import (
     cli_end_of_life,
     cli_equipment,
     cli_estimates,
+    cli_fluid,
     cli_health_plans,
     cli_home_visits,
     cli_hospital,
@@ -98,6 +99,7 @@ _HANDLER_MODULES = {
         "parasite-treatment",
     ),
     cli_hospital: ("ward-cage", "admission", "observation", "fluid-order", "discharge-summary"),
+    cli_fluid: ("fluid-plan", "treatment-task"),
     cli_breeding: ("heat-cycle", "mating", "pregnancy-check", "litter", "neonate", "breeding"),
     cli_behaviour: (
         "behaviour-assessment",
