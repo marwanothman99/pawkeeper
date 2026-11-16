@@ -85,6 +85,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
     from vetora.migrations_end_of_life import END_OF_LIFE_MIGRATIONS
     from vetora.migrations_equipment import EQUIPMENT_MIGRATIONS
     from vetora.migrations_estimates import ESTIMATES_MIGRATIONS
+    from vetora.migrations_fluid_therapy import FLUID_THERAPY_MIGRATIONS
     from vetora.migrations_health_plans import HEALTH_PLAN_MIGRATIONS
     from vetora.migrations_home_visits import HOME_VISITS_MIGRATIONS
     from vetora.migrations_hospital import HOSPITAL_MIGRATIONS
@@ -131,6 +132,7 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
         HEALTH_PLAN_MIGRATIONS,
         COMPLAINT_MIGRATIONS,
         TRAVEL_MIGRATIONS,
+        FLUID_THERAPY_MIGRATIONS,
     )
     expected = 1
     for era in eras:
