@@ -12,12 +12,7 @@ from vetora.branches import branch_filter_id
 from vetora.common import fetch_results
 from vetora.common_summaries import fetch_overdue
 from vetora.hospital import ADMISSION_SELECT
-from vetora.results_hospital import (
-    CensusRow,
-    OverdueAdmission,
-    admission_from_row,
-    census_from_row,
-)
+from vetora.results_hospital import CensusRow, OverdueAdmission, admission_from_row, census_from_row
 from vetora.store import Store
 
 

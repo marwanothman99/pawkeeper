@@ -20,11 +20,25 @@ from vetora.results import AnimalRefResult, AuditedResult, NotesResult
 from vetora.validation import parse_instant
 
 
-class FluidPlan(AuditedResult, AnimalRefResult):
+class WardRefResult(AuditedResult, AnimalRefResult):
+    """The admission, animal and branch every ward record names."""
+
     id: int
     admission_id: int
     branch_id: int
     branch_code: str
+    status: str
+
+
+class AllowanceResult(TypedDict):
+    """Deficit and daily allowances a plan and its balance share."""
+
+    deficit_ml: int
+    maintenance_ml_per_day: int
+    ongoing_losses_ml_per_day: int
+
+
+class FluidPlan(WardRefResult, AllowanceResult):
     prescribed_by: int
     prescribed_by_name: str
     fluid_type: str
@@ -33,11 +47,7 @@ class FluidPlan(AuditedResult, AnimalRefResult):
     weight_kg_tenths: int
     weight_kg: float
     dehydration_percent: int
-    deficit_ml: int
-    maintenance_ml_per_day: int
-    ongoing_losses_ml_per_day: int
     started_at: str
-    status: str
     stopped_by: int | None
     stopped_by_name: str | None
     stopped_at: str | None
@@ -63,17 +73,12 @@ class FluidAdministration(AuditedResult, NotesResult):
     route: str
 
 
-class TreatmentTask(AuditedResult, AnimalRefResult):
-    id: int
-    admission_id: int
-    branch_id: int
-    branch_code: str
+class TreatmentTask(WardRefResult):
     task_type: str
     description: str
     scheduled_at: str
     interval_hours: int | None
     assigned_role: str
-    status: str
     done_by: int | None
     done_by_name: str | None
     done_at: str | None
@@ -82,7 +87,7 @@ class TreatmentTask(AuditedResult, AnimalRefResult):
     minutes_overdue: int
 
 
-class FluidBalance(TypedDict):
+class FluidBalance(AllowanceResult):
     admission_id: int
     animal_id: int
     animal_name: str
@@ -92,9 +97,6 @@ class FluidBalance(TypedDict):
     administered_ml: int
     losses_ml: int
     net_ml: int
-    deficit_ml: int
-    maintenance_ml_per_day: int
-    ongoing_losses_ml_per_day: int
 
 
 class WardWorkload(TypedDict):

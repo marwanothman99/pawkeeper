@@ -12,13 +12,11 @@ noise - is a warning to recheck the pump, the chart or the rate.
 
 from __future__ import annotations
 
-from vetora.quality_types import CheckSpec, check_table
+from vetora.hospital import ward_joins
+from vetora.quality_types import CheckSpec, branch_finding
 
-_PLAN_SOURCE = (
-    "fluid_plans p JOIN admissions a ON a.id = p.admission_id"
-    " JOIN animals an ON an.id = p.animal_id"
-    " JOIN ward_cages c ON c.id = a.cage_id"
-)
+_PLAN_SOURCE = "fluid_plans p" + ward_joins("p")
+_TASK_SOURCE = "treatment_tasks t" + ward_joins("t")
 _EXPECTED = (
     "(p.rate_ml_per_kg_hr_tenths * p.weight_kg_tenths / 100.0"
     " * (julianday(:now) - julianday(p.started_at)) * 24)"
@@ -28,56 +26,47 @@ _ADMINISTERED = (
     " WHERE fa.plan_id = p.id)"
 )
 
-CHECKS: tuple[CheckSpec, ...] = check_table(
-    (
-        (
-            "fluid_plan_active_closed_admission",
-            "error",
-            "fluid_plan",
-            "Active fluid plans on closed admissions",
-            "SELECT p.id AS entity_id,"  # noqa: S608 - closed literals
-            " an.name || ' fluid plan ' || p.id || ' is active on '"
-            " || a.status || ' admission ' || a.id AS detail,"
-            f" c.branch_id AS branch_id FROM {_PLAN_SOURCE}"
-            " WHERE p.status = 'active'"
-            " AND a.status NOT IN ('admitted', 'stable', 'critical')",
-            "c.branch_id",
-            "p.id",
-            False,
-        ),
-        (
-            "treatment_task_overdue_2h",
-            "warning",
-            "treatment_task",
-            "Pending treatment tasks more than two hours overdue",
-            "SELECT t.id AS entity_id,"
-            " an.name || ' ' || t.task_type || ' task due '"
-            " || t.scheduled_at || ' is still pending' AS detail,"
-            " c.branch_id AS branch_id FROM treatment_tasks t"
-            " JOIN admissions a ON a.id = t.admission_id"
-            " JOIN animals an ON an.id = t.animal_id"
-            " JOIN ward_cages c ON c.id = a.cage_id"
-            " WHERE t.status = 'pending'"
-            " AND t.scheduled_at < strftime('%Y-%m-%dT%H:%M:%SZ', :now, '-2 hours')",
-            "c.branch_id",
-            "t.id",
-            False,
-        ),
-        (
-            "fluid_plan_variance_high",
-            "warning",
-            "fluid_plan",
-            "Active fluid plans over 25% from expected volume",
-            "SELECT p.id AS entity_id,"  # noqa: S608 - closed literals
-            " an.name || ' fluid plan ' || p.id || ' administered '"
-            f" || {_ADMINISTERED} || ' ml against '"
-            f" || CAST({_EXPECTED} AS INTEGER) || ' ml expected' AS detail,"
-            f" c.branch_id AS branch_id FROM {_PLAN_SOURCE}"
-            f" WHERE p.status = 'active' AND {_EXPECTED} >= 50"
-            f" AND ABS({_ADMINISTERED} - {_EXPECTED}) > 0.25 * {_EXPECTED}",
-            "c.branch_id",
-            "p.id",
-            False,
-        ),
-    )
+CHECKS: tuple[CheckSpec, ...] = (
+    branch_finding(
+        "fluid_plan_active_closed_admission",
+        "error",
+        "fluid_plan",
+        "Active fluid plans on closed admissions",
+        entity_id="p.id",
+        detail="an.name || ' fluid plan ' || p.id || ' is active on '"
+        " || a.status || ' admission ' || a.id",
+        source=_PLAN_SOURCE,
+        where="p.status = 'active'" " AND a.status NOT IN ('admitted', 'stable', 'critical')",
+        branch_column="c.branch_id",
+        order="p.id",
+    ),
+    branch_finding(
+        "treatment_task_overdue_2h",
+        "warning",
+        "treatment_task",
+        "Pending treatment tasks more than two hours overdue",
+        entity_id="t.id",
+        detail="an.name || ' ' || t.task_type || ' task due '"
+        " || t.scheduled_at || ' is still pending'",
+        source=_TASK_SOURCE,
+        where="t.status = 'pending' AND t.scheduled_at <"
+        " strftime('%Y-%m-%dT%H:%M:%SZ', :now, '-2 hours')",
+        branch_column="c.branch_id",
+        order="t.id",
+    ),
+    branch_finding(
+        "fluid_plan_variance_high",
+        "warning",
+        "fluid_plan",
+        "Active fluid plans over 25% from expected volume",
+        entity_id="p.id",
+        detail="an.name || ' fluid plan ' || p.id || ' administered '"
+        f" || {_ADMINISTERED} || ' ml against '"
+        f" || CAST({_EXPECTED} AS INTEGER) || ' ml expected'",
+        source=_PLAN_SOURCE,
+        where=f"p.status = 'active' AND {_EXPECTED} >= 50"
+        f" AND ABS({_ADMINISTERED} - {_EXPECTED}) > 0.25 * {_EXPECTED}",
+        branch_column="c.branch_id",
+        order="p.id",
+    ),
 )

@@ -28,7 +28,7 @@ from vetora.inventory import get_medicine, require_witness
 from vetora.pharmacy import get_prescription
 from vetora.pharmacy_labels import label_text, repeats_after
 from vetora.pharmacy_refills import require_approved_refill
-from vetora.registry import require_active_staff, require_living_animal
+from vetora.registry import require_clinical_staff, require_living_animal
 from vetora.results_pharmacy import (
     DispensingBatchLine,
     DispensingEvent,
@@ -47,8 +47,6 @@ from vetora.validation import (
     require_bounded_int,
     require_positive_id,
 )
-
-DISPENSER_ROLES = ("veterinarian", "nurse")
 
 EVENT_SELECT = (
     "SELECT e.id, e.prescription_id, p.animal_id, a.name AS animal_name,"
@@ -140,15 +138,6 @@ def dispensing_label(store: Store, event_id: int) -> PharmacyLabel:
     }
 
 
-def _require_dispenser(store: Store, staff_id: int) -> None:
-    member = require_active_staff(store, staff_id)
-    if member["role"] not in DISPENSER_ROLES:
-        raise ValidationError(
-            f"staff member {staff_id} is a {member['role']};"
-            " dispensing is veterinarian or nurse work"
-        )
-
-
 def _require_fillable(
     store: Store, prescription: Prescription, *, quantity: int, stamp: str
 ) -> None:
@@ -205,7 +194,7 @@ def dispense_prescription(
     stamp = past_instant_or_now(dispensed_at, field="dispensed at")
     clean_notes = optional_text(notes, field="notes", max_length=500)
     prescription = get_prescription(store, prescription_id)
-    _require_dispenser(store, dispensed_by)
+    require_clinical_staff(store, dispensed_by, work="dispensing")
     amount = fill if fill is not None else prescription["quantity_prescribed"]
     _require_fillable(store, prescription, quantity=amount, stamp=stamp)
     site = resolve_branch(store, prescription["branch_id"], require_active=True)

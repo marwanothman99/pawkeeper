@@ -182,8 +182,7 @@ def require_living_animal(store: Store, animal_id: int, *, what: str) -> None:
     everywhere.
     """
     row = store.connection.execute(
-        "SELECT manner, died_at FROM death_records WHERE animal_id = ?",
-        (animal_id,),
+        "SELECT manner, died_at FROM death_records WHERE animal_id = ?", (animal_id,)
     ).fetchone()
     if row is not None:
         raise InvalidStateError(
@@ -252,6 +251,20 @@ def require_active_veterinarian(store: Store, staff_id: int) -> StaffMember:
     if not veterinarian["active"]:
         raise InvalidStateError(f"veterinarian {staff_id} is inactive")
     return veterinarian
+
+
+CLINICAL_ROLES = ("veterinarian", "nurse")
+
+
+def require_clinical_staff(store: Store, staff_id: int, *, work: str) -> StaffMember:
+    """An active veterinarian or nurse; the clinical-work guard."""
+    member = require_active_staff(store, staff_id)
+    if member["role"] not in CLINICAL_ROLES:
+        raise ValidationError(
+            f"staff member {staff_id} is a {member['role']};"
+            f" {work} is veterinarian or nurse work"
+        )
+    return member
 
 
 def list_staff(

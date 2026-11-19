@@ -59,68 +59,110 @@ ADMITTED = "2026-02-27T09:00:00Z"
 STARTED = "2026-02-27T09:30:00Z"
 
 
-def admission(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:
-    cage = create_ward_cage(store, actor=ACTOR, name="Ward 1", kind="standard", capacity=2)
-    values = actor_values(
-        overrides,
+def admission(store: Store, clinic: dict[str, int]) -> dict[str, Any]:
+    """Biscuit in a fresh ward cage, admitted vomiting on 2026-02-27."""
+    cage_id = create_ward_cage(store, actor=ACTOR, name="Ward 1", kind="standard", capacity=2)["id"]
+    stay = admit_animal(
+        store,
+        actor=ACTOR,
         animal_id=clinic["animal_id"],
-        cage_id=cage["id"],
+        cage_id=cage_id,
         attending_vet_id=clinic["veterinarian_id"],
-        reason="vomiting",
+        reason="dehydrated",
         admitted_at=ADMITTED,
     )
-    return dict(admit_animal(store, **values))
+    return dict(stay)
 
 
 def plan(store: Store, clinic: dict[str, int], admission_id: int, **kw: Any) -> dict[str, Any]:
-    values = actor_values(
-        kw,
-        admission_id=admission_id,
-        prescribed_by=clinic["veterinarian_id"],
-        fluid_type="lactated_ringers",
-        rate_ml_per_kg_hr_tenths=50,
-        weight_kg_tenths=82,
-        dehydration_percent=5,
-        maintenance_ml_per_day=410,
-        ongoing_losses_ml_per_day=100,
-        started_at=STARTED,
-    )
-    return dict(prescribe_fluid_plan(store, **values))
+    defaults = {
+        "admission_id": admission_id,
+        "prescribed_by": clinic["veterinarian_id"],
+        "fluid_type": "lactated_ringers",
+        "rate_ml_per_kg_hr_tenths": 50,
+        "weight_kg_tenths": 82,
+        "dehydration_percent": 5,
+        "maintenance_ml_per_day": 410,
+        "ongoing_losses_ml_per_day": 100,
+        "started_at": STARTED,
+    }
+    return dict(prescribe_fluid_plan(store, **actor_values(kw, **defaults)))
 
 
 def administer(store: Store, clinic: dict[str, int], plan_id: int, **kw: Any) -> dict[str, Any]:
-    values = actor_values(
-        kw,
-        plan_id=plan_id,
-        recorded_by=clinic["nurse_id"],
-        volume_ml=82,
-        losses_ml=10,
-        recorded_at="2026-02-27T11:30:00Z",
-    )
-    return dict(record_fluid_administration(store, **values))
+    defaults = {
+        "plan_id": plan_id,
+        "recorded_by": clinic["nurse_id"],
+        "volume_ml": 82,
+        "losses_ml": 10,
+        "recorded_at": "2026-02-27T11:30:00Z",
+    }
+    return dict(record_fluid_administration(store, **actor_values(kw, **defaults)))
 
 
 def tasks(store: Store, admission_id: int, **kw: Any) -> list[dict[str, Any]]:
-    values = actor_values(
-        kw,
-        admission_id=admission_id,
-        task_type="medication",
-        description="maropitant 8 mg IV",
-        scheduled_at="2026-02-27T10:00:00Z",
-    )
-    return [dict(row) for row in schedule_treatment_tasks(store, **values)]
+    defaults = {
+        "admission_id": admission_id,
+        "task_type": "medication",
+        "description": "maropitant 8 mg IV",
+        "scheduled_at": "2026-02-27T10:00:00Z",
+    }
+    return [dict(row) for row in schedule_treatment_tasks(store, **actor_values(kw, **defaults))]
 
 
 def receptionist(store: Store) -> dict[str, Any]:
-    return dict(
-        create_staff(
-            store,
-            actor=ACTOR,
-            full_name="Rita Desk",
-            role="receptionist",
-            email="rita@example.com",
-        )
+    staff = create_staff(
+        store, actor=ACTOR, full_name="Rita Desk", role="receptionist", email="rita@example.com"
     )
+    return dict(staff)
+
+
+def close_plan(
+    store: Store, clinic: dict[str, int], plan_id: int, status: str, **kw: Any
+) -> dict[str, Any]:
+    values = actor_values(kw, plan_id=plan_id, stopped_by=clinic["nurse_id"], new_status=status)
+    return dict(close_fluid_plan(store, **values))
+
+
+def resolve(store: Store, task_id: int, status: str, **kw: Any) -> dict[str, Any]:
+    return dict(
+        resolve_treatment_task(store, actor=ACTOR, task_id=task_id, new_status=status, **kw)
+    )
+
+
+def transfer(store: Store, admission_id: int) -> dict[str, Any]:
+    ended = end_admission(
+        store,
+        actor=ACTOR,
+        admission_id=admission_id,
+        new_status="transferred",
+        reason="specialist",
+        at="2026-02-28T09:00:00Z",
+    )
+    return dict(ended)
+
+
+def discharge(store: Store, clinic: dict[str, int], admission_id: int) -> dict[str, Any]:
+    ended = discharge_admission(
+        store,
+        actor=ACTOR,
+        admission_id=admission_id,
+        summary="well",
+        discharged_by=clinic["veterinarian_id"],
+        at="2026-02-28T09:00:00Z",
+    )
+    return dict(ended)
+
+
+def seed_cli_ward(db: Path) -> None:
+    commands = (
+        "staff add --name Alan --role nurse --email alan@example.com",
+        "ward-cage add --name Ward1 --kind standard --capacity 2",
+        f"admission admit --animal-id 1 --cage-id 1 --attending-vet-id 1"
+        f" --reason vomiting --admitted-at {ADMITTED}",
+    )
+    for command in commands:
+        ok_cli_as(db, ACTOR, *command.split())
 
 
 def test_prescribe_derives_animal_deficit_and_variance(
@@ -129,31 +171,18 @@ def test_prescribe_derives_animal_deficit_and_variance(
     stay = admission(store, clinic)
     prescribed = plan(store, clinic, stay["id"])
     assert set(prescribed) == set(FluidPlan.__annotations__)
-    assert prescribed["animal_id"] == clinic["animal_id"]
-    assert prescribed["animal_name"] == "Biscuit"
-    assert prescribed["rate_ml_per_kg_hr"] == 5.0
-    assert prescribed["weight_kg"] == 8.2
-    assert prescribed["deficit_ml"] == 410  # 8.2 kg x 5% x 10
-    assert prescribed["status"] == "active"
+    # Deficit is 8.2 kg x 5% x 10 = 410 ml.
+    assert (prescribed["animal_id"], prescribed["animal_name"]) == (clinic["animal_id"], "Biscuit")
+    assert (prescribed["rate_ml_per_kg_hr"], prescribed["weight_kg"]) == (5.0, 8.2)
+    assert (prescribed["deficit_ml"], prescribed["status"]) == (410, "active")
     assert prescribed["administered_ml"] == 0
     charted = administer(store, clinic, prescribed["id"])
     assert set(charted) == set(FluidAdministration.__annotations__)
     assert charted["route"] == "iv" and charted["admission_id"] == stay["id"]
-    closed = dict(
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["nurse_id"],
-            new_status="completed",
-            at="2026-02-27T13:30:00Z",
-        )
-    )
+    closed = close_plan(store, clinic, prescribed["id"], "completed", at="2026-02-27T13:30:00Z")
     # 5 ml/kg/hr x 8.2 kg x 4 h = 164 ml expected, 82 given.
-    assert closed["expected_ml"] == 164.0
-    assert closed["variance_ml"] == -82.0
-    assert closed["variance_percent"] == -50.0
-    assert closed["losses_ml"] == 10
+    assert (closed["expected_ml"], closed["variance_ml"]) == (164.0, -82.0)
+    assert (closed["variance_percent"], closed["losses_ml"]) == (-50.0, 10)
     assert list_fluid_plans(store, admission_id=stay["id"], status="completed")
     assert list_fluid_plans(store, admission_id=stay["id"], status="active") == []
     assert [row["id"] for row in list_fluid_administrations(store, plan_id=prescribed["id"])] == [
@@ -188,14 +217,7 @@ def test_prescribe_rules(store: Store, clinic: dict[str, int]) -> None:
         plan(store, clinic, stay["id"], prescribed_by=inactive["id"])
     with pytest.raises(NotFoundError, match="admission 99"):
         plan(store, clinic, 99)
-    end_admission(
-        store,
-        actor=ACTOR,
-        admission_id=stay["id"],
-        new_status="transferred",
-        reason="specialist",
-        at="2026-02-28T09:00:00Z",
-    )
+    transfer(store, stay["id"])
     with pytest.raises(InvalidStateError, match="no longer in the ward"):
         plan(store, clinic, stay["id"], started_at="2026-02-28T10:00:00Z")
 
@@ -215,71 +237,29 @@ def test_administer_and_close_rules(store: Store, clinic: dict[str, int]) -> Non
         with pytest.raises(ValidationError):
             administer(store, clinic, prescribed["id"], **overrides)
     with pytest.raises(ValidationError, match="stop reason"):
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["nurse_id"],
-            new_status="stopped",
-        )
+        close_plan(store, clinic, prescribed["id"], "stopped")
     with pytest.raises(ValidationError, match="no stop reason"):
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["nurse_id"],
-            new_status="completed",
-            reason="done",
-        )
+        close_plan(store, clinic, prescribed["id"], "completed", reason="done")
     with pytest.raises(ValidationError, match="before the plan starts"):
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["nurse_id"],
-            new_status="completed",
-            at="2026-02-27T09:00:00Z",
-        )
+        close_plan(store, clinic, prescribed["id"], "completed", at="2026-02-27T09:00:00Z")
     # Discharge waits for the active plan, like an active order.
     with pytest.raises(InvalidStateError, match="active fluid"):
-        discharge_admission(
-            store,
-            actor=ACTOR,
-            admission_id=stay["id"],
-            summary="well",
-            discharged_by=clinic["veterinarian_id"],
-            at="2026-02-28T09:00:00Z",
-        )
-    stopped = dict(
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["veterinarian_id"],
-            new_status="stopped",
-            reason="eating and drinking",
-            at="2026-02-27T13:30:00Z",
-        )
+        discharge(store, clinic, stay["id"])
+    stopped = close_plan(
+        store,
+        clinic,
+        prescribed["id"],
+        "stopped",
+        stopped_by=clinic["veterinarian_id"],
+        reason="eating and drinking",
+        at="2026-02-27T13:30:00Z",
     )
     assert stopped["stop_reason"] == "eating and drinking"
     with pytest.raises(InvalidStateError, match="already stopped"):
-        close_fluid_plan(
-            store,
-            actor=ACTOR,
-            plan_id=prescribed["id"],
-            stopped_by=clinic["nurse_id"],
-            new_status="completed",
-        )
+        close_plan(store, clinic, prescribed["id"], "completed")
     with pytest.raises(InvalidStateError, match="is stopped"):
         administer(store, clinic, prescribed["id"])
-    discharged = discharge_admission(
-        store,
-        actor=ACTOR,
-        admission_id=stay["id"],
-        summary="well",
-        discharged_by=clinic["veterinarian_id"],
-        at="2026-02-28T09:00:00Z",
-    )
+    discharged = discharge(store, clinic, stay["id"])
     assert discharged["status"] == "discharged"
 
 
@@ -287,7 +267,7 @@ def test_fluid_balance_zeroes_and_totals(store: Store, clinic: dict[str, int]) -
     stay = admission(store, clinic)
     empty = fluid_balance(store, admission_id=stay["id"])
     assert set(empty) == set(FluidBalance.__annotations__)
-    assert empty["plans"] == 0 and empty["net_ml"] == 0
+    assert (empty["plans"], empty["net_ml"]) == (0, 0)
     first = plan(store, clinic, stay["id"])
     administer(store, clinic, first["id"], volume_ml=200, losses_ml=30)
     second = plan(
@@ -301,11 +281,9 @@ def test_fluid_balance_zeroes_and_totals(store: Store, clinic: dict[str, int]) -
     )
     administer(store, clinic, second["id"], volume_ml=50, losses_ml=5, route="sc")
     balance = fluid_balance(store, admission_id=stay["id"])
-    assert balance["plans"] == 2 and balance["active_plans"] == 2
-    assert balance["administrations"] == 2
-    assert balance["administered_ml"] == 250 and balance["losses_ml"] == 35
-    assert balance["net_ml"] == 215 and balance["deficit_ml"] == 410
-    assert balance["maintenance_ml_per_day"] == 410
+    assert (balance["plans"], balance["active_plans"], balance["administrations"]) == (2, 2, 2)
+    assert (balance["administered_ml"], balance["losses_ml"], balance["net_ml"]) == (250, 35, 215)
+    assert (balance["deficit_ml"], balance["maintenance_ml_per_day"]) == (410, 410)
     assert balance["ongoing_losses_ml_per_day"] == 100
     with pytest.raises(NotFoundError):
         fluid_balance(store, admission_id=99)
@@ -320,8 +298,7 @@ def test_schedule_single_and_recurring_series(store: Store, clinic: dict[str, in
         "2026-02-28T02:00:00Z",
     ]
     assert set(series[0]) == set(TreatmentTask.__annotations__)
-    assert series[0]["animal_id"] == clinic["animal_id"]
-    assert series[0]["assigned_role"] == "nurse"
+    assert (series[0]["animal_id"], series[0]["assigned_role"]) == (clinic["animal_id"], "nurse")
     assert series[0]["late"] is False
     single = tasks(
         store,
@@ -354,73 +331,33 @@ def test_resolve_task_window_late_missed_skipped(store: Store, clinic: dict[str,
     series = tasks(store, stay["id"], interval_hours=8, occurrences=3)
     desk = receptionist(store)
     with pytest.raises(ValidationError, match="before it is due"):
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[0]["id"],
-            new_status="done",
-            done_by=clinic["nurse_id"],
-            at="2026-02-27T09:59:00Z",
+        resolve(
+            store, series[0]["id"], "done", done_by=clinic["nurse_id"], at="2026-02-27T09:59:00Z"
         )
     with pytest.raises(ValidationError, match="done by is required"):
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[0]["id"],
-            new_status="done",
-            at="2026-02-27T10:00:00Z",
-        )
+        resolve(store, series[0]["id"], "done", at="2026-02-27T10:00:00Z")
     with pytest.raises(ValidationError, match="veterinarian or nurse"):
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[0]["id"],
-            new_status="done",
-            done_by=desk["id"],
-            at="2026-02-27T10:00:00Z",
-        )
-    done = dict(
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[0]["id"],
-            new_status="done",
-            done_by=clinic["nurse_id"],
-            at="2026-02-27T10:45:00Z",
-        )
+        resolve(store, series[0]["id"], "done", done_by=desk["id"], at="2026-02-27T10:00:00Z")
+    done = resolve(
+        store, series[0]["id"], "done", done_by=clinic["nurse_id"], at="2026-02-27T10:45:00Z"
     )
     assert done["late"] is True and done["minutes_overdue"] == 0
     with pytest.raises(InvalidStateError, match="already done"):
-        resolve_treatment_task(store, actor=ACTOR, task_id=series[0]["id"], new_status="missed")
-    missed = dict(
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[1]["id"],
-            new_status="missed",
-            at="2026-02-27T20:00:00Z",
-        )
-    )
+        resolve(store, series[0]["id"], "missed")
+    with pytest.raises(ValidationError, match="done by only"):
+        resolve(store, series[1]["id"], "missed", done_by=clinic["nurse_id"])
+    missed = resolve(store, series[1]["id"], "missed", at="2026-02-27T20:00:00Z")
     assert missed["done_by"] is None and missed["done_at"] is None
     with pytest.raises(ValidationError, match="skip reason"):
-        resolve_treatment_task(store, actor=ACTOR, task_id=series[2]["id"], new_status="skipped")
+        resolve(store, series[2]["id"], "skipped")
     with pytest.raises(ValidationError, match="only a skipped"):
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[2]["id"],
-            new_status="missed",
-            reason="forgot",
-        )
-    skipped = dict(
-        resolve_treatment_task(
-            store,
-            actor=ACTOR,
-            task_id=series[2]["id"],
-            new_status="skipped",
-            reason="animal discharged early",
-            at="2026-02-28T03:00:00Z",
-        )
+        resolve(store, series[2]["id"], "missed", reason="forgot")
+    skipped = resolve(
+        store,
+        series[2]["id"],
+        "skipped",
+        reason="animal discharged early",
+        at="2026-02-28T03:00:00Z",
     )
     assert skipped["skip_reason"] == "animal discharged early"
     assert get_treatment_task(store, series[0]["id"])["status"] == "done"
@@ -430,23 +367,12 @@ def test_resolve_task_window_late_missed_skipped(store: Store, clinic: dict[str,
 
 def test_overdue_and_workload_zero_rows(store: Store, clinic: dict[str, int]) -> None:
     empty = ward_workload(store, as_of="2026-02-27T12:00:00Z")
-    assert [row["assigned_role"] for row in empty] == [
-        "veterinarian",
-        "nurse",
-        "receptionist",
-    ]
+    assert [row["assigned_role"] for row in empty] == ["veterinarian", "nurse", "receptionist"]
     assert all(row["pending"] == 0 for row in empty)
     assert set(empty[0]) == set(WardWorkload.__annotations__)
     stay = admission(store, clinic)
     series = tasks(store, stay["id"], interval_hours=8, occurrences=3)
-    resolve_treatment_task(
-        store,
-        actor=ACTOR,
-        task_id=series[0]["id"],
-        new_status="done",
-        done_by=clinic["nurse_id"],
-        at="2026-02-27T10:00:00Z",
-    )
+    resolve(store, series[0]["id"], "done", done_by=clinic["nurse_id"], at="2026-02-27T10:00:00Z")
     overdue = overdue_treatment_tasks(store, as_of="2026-02-28T12:00:00Z")
     assert [row["id"] for row in overdue] == [series[1]["id"], series[2]["id"]]
     assert (
@@ -457,9 +383,8 @@ def test_overdue_and_workload_zero_rows(store: Store, clinic: dict[str, int]) ->
     workload = {
         row["assigned_role"]: row for row in ward_workload(store, as_of="2026-02-28T12:00:00Z")
     }
-    assert workload["nurse"]["pending"] == 2
-    assert workload["nurse"]["overdue"] == 2
-    assert workload["nurse"]["done"] == 1
+    nurse = workload["nurse"]
+    assert (nurse["pending"], nurse["overdue"], nurse["done"]) == (2, 2, 1)
     assert workload["nurse"]["next_scheduled_at"] == "2026-02-27T18:00:00Z"
     assert workload["veterinarian"]["pending"] == 0
     with pytest.raises(ValidationError):
@@ -480,14 +405,7 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
     administer(store, clinic, prescribed["id"], volume_ml=164, losses_ml=0)
     assert quality_findings(store, "fluid_plan_variance_high", as_of=as_of) == []
     # Transfer leaves the plan active on a closed admission: error.
-    end_admission(
-        store,
-        actor=ACTOR,
-        admission_id=stay["id"],
-        new_status="transferred",
-        reason="specialist",
-        at="2026-02-28T09:00:00Z",
-    )
+    transfer(store, stay["id"])
     closed = quality_findings(store, "fluid_plan_active_closed_admission", as_of=as_of)
     assert [row["entity_id"] for row in closed] == [prescribed["id"]]
     assert "transferred" in str(closed[0]["detail"])
@@ -495,235 +413,87 @@ def test_quality_checks(store: Store, clinic: dict[str, int]) -> None:
 
 def test_cli_flow_and_exits(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
-    ok_cli_as(
-        db,
-        ACTOR,
-        "staff",
-        "add",
-        "--name",
-        "Alan",
-        "--role",
-        "nurse",
-        "--email",
-        "alan@example.com",
+    seed_cli_ward(db)
+    prescribe = (
+        "fluid-plan prescribe --admission-id 1 --prescribed-by 1"
+        " --fluid-type lactated_ringers --rate-ml-per-kg-hr-tenths 50"
+        f" --weight-kg-tenths 82 --dehydration-percent 5 --started-at {STARTED}"
     )
-    ok_cli_as(
-        db, ACTOR, "ward-cage", "add", "--name", "Ward 1", "--kind", "standard", "--capacity", "2"
-    )
-    ok_cli_as(
-        db,
-        ACTOR,
-        "admission",
-        "admit",
-        "--animal-id",
-        "1",
-        "--cage-id",
-        "1",
-        "--attending-vet-id",
-        "1",
-        "--reason",
-        "vomiting",
-        "--admitted-at",
-        ADMITTED,
-    )
-    prescribed = ok_json_as(
-        db,
-        "grace",
-        capsys,
-        "fluid-plan",
-        "prescribe",
-        "--admission-id",
-        "1",
-        "--prescribed-by",
-        "1",
-        "--fluid-type",
-        "lactated_ringers",
-        "--rate-ml-per-kg-hr-tenths",
-        "50",
-        "--weight-kg-tenths",
-        "82",
-        "--dehydration-percent",
-        "5",
-        "--started-at",
-        STARTED,
-    )
+    prescribed = ok_json_as(db, "grace", capsys, *prescribe.split())
     assert isinstance(prescribed, dict) and prescribed["deficit_ml"] == 410
-    ok_cli_as(
-        db,
-        ACTOR,
-        "fluid-plan",
-        "administer",
-        "1",
-        "--recorded-by",
-        "2",
-        "--volume-ml",
-        "82",
-        "--recorded-at",
-        "2026-02-27T11:30:00Z",
+    administer = (
+        "fluid-plan administer 1 --recorded-by 2 --volume-ml 82"
+        " --recorded-at 2026-02-27T11:30:00Z"
     )
-    balance = ok_json_as(db, ACTOR, capsys, "fluid-plan", "balance", "--admission-id", "1")
+    ok_cli_as(db, ACTOR, *administer.split())
+    balance = ok_json_as(db, ACTOR, capsys, *"fluid-plan balance --admission-id 1".split())
     assert isinstance(balance, dict) and balance["administered_ml"] == 82
-    scheduled = ok_json_as(
-        db,
-        ACTOR,
-        capsys,
-        "treatment-task",
-        "schedule",
-        "--admission-id",
-        "1",
-        "--task-type",
-        "feeding",
-        "--description",
-        "small meal",
-        "--scheduled-at",
-        "2026-02-27T12:00:00Z",
-        "--interval-hours",
-        "6",
-        "--occurrences",
-        "2",
+    schedule = (
+        "treatment-task schedule --admission-id 1 --task-type feeding"
+        " --description meal --scheduled-at 2026-02-27T12:00:00Z"
+        " --interval-hours 6 --occurrences 2"
     )
+    scheduled = ok_json_as(db, ACTOR, capsys, *schedule.split())
     assert isinstance(scheduled, list) and len(scheduled) == 2
-    ok_cli_as(
-        db, ACTOR, "treatment-task", "done", "1", "--done-by", "2", "--at", "2026-02-27T12:10:00Z"
-    )
+    done = "treatment-task done 1 --done-by 2 --at 2026-02-27T12:10:00Z"
+    ok_cli_as(db, ACTOR, *done.split())
     overdue = ok_json_as(
-        db, ACTOR, capsys, "treatment-task", "overdue", "--as-of", "2026-02-28T12:00:00Z"
+        db, ACTOR, capsys, *"treatment-task overdue --as-of 2026-02-28T12:00:00Z".split()
     )
     assert isinstance(overdue, list) and len(overdue) == 1
     workload = ok_json_as(
-        db, ACTOR, capsys, "treatment-task", "workload", "--as-of", "2026-02-28T12:00:00Z"
+        db, ACTOR, capsys, *"treatment-task workload --as-of 2026-02-28T12:00:00Z".split()
     )
     assert isinstance(workload, list) and len(workload) == 3
-    code, err = err_cli_as(db, ACTOR, capsys, "fluid-plan", "show", "99")
+    code, err = err_cli_as(db, ACTOR, capsys, *"fluid-plan show 99".split())
     assert code == 1 and "does not exist" in err
-    code, err = err_cli_as(
-        db,
-        ACTOR,
-        capsys,
-        "fluid-plan",
-        "prescribe",
-        "--admission-id",
-        "1",
-        "--prescribed-by",
-        "2",
-        "--fluid-type",
-        "other",
-        "--rate-ml-per-kg-hr-tenths",
-        "10",
-        "--weight-kg-tenths",
-        "82",
+    nurse_prescribe = (
+        "fluid-plan prescribe --admission-id 1 --prescribed-by 2"
+        " --fluid-type other --rate-ml-per-kg-hr-tenths 10"
+        " --weight-kg-tenths 82"
     )
+    code, err = err_cli_as(db, ACTOR, capsys, *nurse_prescribe.split())
     assert code == 2 and "not a veterinarian" in err
     with pytest.raises(SystemExit) as exit_info:
-        err_cli_as(db, ACTOR, capsys, "treatment-task", "skip", "2")
+        err_cli_as(db, ACTOR, capsys, *"treatment-task skip 2".split())
     assert exit_info.value.code == 2  # argparse: --reason is required
 
 
 def test_strict_permissions(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
-    ok_cli_as(db, "root", "actor", "add", "--name", "root", "--role", "admin")
-    ok_cli_as(db, "root", "actor", "add", "--name", "grace", "--role", "veterinarian")
-    ok_cli_as(db, "root", "actor", "add", "--name", "alan", "--role", "nurse")
-    ok_cli_as(db, "root", "actor", "add", "--name", "reception", "--role", "receptionist")
-    ok_cli_as(
-        db,
-        ACTOR,
-        "staff",
-        "add",
-        "--name",
-        "Alan",
-        "--role",
-        "nurse",
-        "--email",
-        "alan@example.com",
-    )
-    ok_cli_as(
-        db, ACTOR, "ward-cage", "add", "--name", "Ward 1", "--kind", "standard", "--capacity", "2"
-    )
-    ok_cli_as(
-        db,
-        ACTOR,
-        "admission",
-        "admit",
-        "--animal-id",
-        "1",
-        "--cage-id",
-        "1",
-        "--attending-vet-id",
-        "1",
-        "--reason",
-        "vomiting",
-        "--admitted-at",
-        ADMITTED,
-    )
-    ok_cli_as(db, "root", "settings", "strict-actor", "--on")
+    for name, role in (
+        ("root", "admin"),
+        ("grace", "veterinarian"),
+        ("alan", "nurse"),
+        ("reception", "receptionist"),
+    ):
+        ok_cli_as(db, "root", *"actor add --name".split(), name, "--role", role)
+    seed_cli_ward(db)
+    ok_cli_as(db, "root", *"settings strict-actor --on".split())
     prescribe = (
-        "fluid-plan",
-        "prescribe",
-        "--admission-id",
-        "1",
-        "--prescribed-by",
-        "1",
-        "--fluid-type",
-        "other",
-        "--rate-ml-per-kg-hr-tenths",
-        "10",
-        "--weight-kg-tenths",
-        "82",
-        "--started-at",
-        STARTED,
-    )
-    code, _ = err_cli_as(db, "alan", capsys, *prescribe)
-    assert code == 1
-    code, _ = err_cli_as(db, "reception", capsys, *prescribe)
-    assert code == 1
+        "fluid-plan prescribe --admission-id 1 --prescribed-by 1"
+        " --fluid-type other --rate-ml-per-kg-hr-tenths 10"
+        f" --weight-kg-tenths 82 --started-at {STARTED}"
+    ).split()
+    for actor in ("alan", "reception"):
+        code, _ = err_cli_as(db, actor, capsys, *prescribe)
+        assert code == 1
     ok_cli_as(db, "grace", *prescribe)
-    ok_cli_as(
-        db,
-        "alan",
-        "fluid-plan",
-        "administer",
-        "1",
-        "--recorded-by",
-        "2",
-        "--volume-ml",
-        "10",
-        "--recorded-at",
-        "2026-02-27T10:30:00Z",
+    chart = (
+        "fluid-plan administer 1 --recorded-by 2 --volume-ml 10"
+        " --recorded-at 2026-02-27T10:30:00Z"
     )
-    code, _ = err_cli_as(
-        db,
-        "reception",
-        capsys,
-        "treatment-task",
-        "schedule",
-        "--admission-id",
-        "1",
-        "--task-type",
-        "walk",
-        "--description",
-        "walk",
-        "--scheduled-at",
-        "2026-02-27T12:00:00Z",
-    )
+    ok_cli_as(db, "alan", *chart.split())
+    walk = (
+        "treatment-task schedule --admission-id 1 --task-type walk"
+        " --description walk --scheduled-at 2026-02-27T12:00:00Z"
+    ).split()
+    code, _ = err_cli_as(db, "reception", capsys, *walk)
     assert code == 1
-    ok_cli_as(
-        db,
-        "alan",
-        "treatment-task",
-        "schedule",
-        "--admission-id",
-        "1",
-        "--task-type",
-        "walk",
-        "--description",
-        "walk",
-        "--scheduled-at",
-        "2026-02-27T12:00:00Z",
-    )
+    ok_cli_as(db, "alan", *walk)
     # Reads stay open to any registered actor.
-    ok_cli_as(db, "reception", "fluid-plan", "list", "--admission-id", "1")
-    ok_cli_as(db, "reception", "treatment-task", "workload")
+    ok_cli_as(db, "reception", *"fluid-plan list --admission-id 1".split())
+    ok_cli_as(db, "reception", *"treatment-task workload".split())
 
 
 def test_export_health_and_migration_45(
@@ -736,19 +506,15 @@ def test_export_health_and_migration_45(
     assert store.schema_version == 45
     health = health_report(store)
     assert health["status"] == "ok"
-    assert health["counts"]["fluid_plans"] == 1
-    assert health["counts"]["fluid_administrations"] == 1
-    assert health["counts"]["treatment_tasks"] == 1
+    counts = health["counts"]
+    assert (counts["fluid_plans"], counts["fluid_administrations"]) == (1, 1)
+    assert counts["treatment_tasks"] == 1
     assert_export_only(store, tmp_path, ("fluid_plans", "fluid_administrations", "treatment_tasks"))
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 44))
     with Store(path) as upgraded:
         assert upgraded.schema_version == 45
-        assert {
-            "fluid_plans",
-            "fluid_administrations",
-            "treatment_tasks",
-        } <= table_names(upgraded)
+        assert {"fluid_plans", "fluid_administrations", "treatment_tasks"} <= table_names(upgraded)
         # CHECKs mirror the domain rules even for raw writes.
         with pytest.raises(Exception, match="CHECK"):
             raw_sql(

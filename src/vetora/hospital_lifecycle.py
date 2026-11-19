@@ -181,8 +181,7 @@ def end_admission(
         )
         if new_status == "deceased":
             existing = store.connection.execute(
-                "SELECT id FROM death_records WHERE animal_id = ?",
-                (admission["animal_id"],),
+                "SELECT id FROM death_records WHERE animal_id = ?", (admission["animal_id"],)
             ).fetchone()
             if existing is None:
                 insert_death_record(

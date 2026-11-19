@@ -39,6 +39,17 @@ from vetora.treatment_tasks import (
 )
 
 
+def _admission_listing(
+    group: argparse._SubParsersAction[Any], help_text: str, statuses: tuple[str, ...]
+) -> argparse.ArgumentParser:
+    """A list parser scoped to one admission, with status and limit."""
+    listing = group.add_parser("list", help=help_text)
+    listing.add_argument("--admission-id", type=int, required=True)
+    add_status_argument(listing, statuses)
+    add_limit_argument(listing)
+    return listing
+
+
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     plan = add_group(commands, "fluid-plan", "weight-based fluid therapy plans")
     prescribe = plan.add_parser("prescribe", help="prescribe a fluid plan (veterinarian)")
@@ -49,16 +60,17 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         "--rate-ml-per-kg-hr-tenths", type=int, required=True, help="tenths of ml/kg/hr"
     )
     prescribe.add_argument("--weight-kg-tenths", type=int, required=True, help="tenths of a kg")
-    prescribe.add_argument("--dehydration-percent", type=int, default=0)
-    prescribe.add_argument("--maintenance-ml-per-day", type=int, default=0)
-    prescribe.add_argument("--ongoing-losses-ml-per-day", type=int, default=0)
+    for flag in (
+        "--dehydration-percent",
+        "--maintenance-ml-per-day",
+        "--ongoing-losses-ml-per-day",
+    ):
+        prescribe.add_argument(flag, type=int, default=0)
     add_instant_argument(prescribe, "--started-at")
-    listing = plan.add_parser("list", help="list an admission's fluid plans")
-    listing.add_argument("--admission-id", type=int, required=True)
-    add_status_argument(listing, PLAN_STATUSES)
-    add_limit_argument(listing)
-    show = plan.add_parser("show", help="show one fluid plan with variance")
-    show.add_argument("plan_id", type=int)
+    _admission_listing(plan, "list an admission's fluid plans", PLAN_STATUSES)
+    plan.add_parser("show", help="show one fluid plan with variance").add_argument(
+        "plan_id", type=int
+    )
     administer = plan.add_parser("administer", help="chart a volume given against a plan")
     administer.add_argument("plan_id", type=int)
     administer.add_argument("--recorded-by", type=int, required=True, help="staff id")
@@ -80,8 +92,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
         if verb == "stop":
             step.add_argument("--reason", required=True)
         add_instant_argument(step, "--at")
-    balance = plan.add_parser("balance", help="an admission's fluid balance")
-    balance.add_argument("--admission-id", type=int, required=True)
+    plan.add_parser("balance", help="an admission's fluid balance").add_argument(
+        "--admission-id", type=int, required=True
+    )
 
     task = add_group(commands, "treatment-task", "inpatient treatment sheets")
     schedule = task.add_parser("schedule", help="schedule a task or recurring series")
@@ -92,13 +105,9 @@ def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
     schedule.add_argument("--assigned-role", choices=STAFF_ROLES, default="nurse")
     schedule.add_argument("--interval-hours", type=int)
     schedule.add_argument("--occurrences", type=int, default=1)
-    listing = task.add_parser("list", help="list an admission's treatment sheet")
-    listing.add_argument("--admission-id", type=int, required=True)
-    add_status_argument(listing, TASK_STATUSES)
+    listing = _admission_listing(task, "list an admission's treatment sheet", TASK_STATUSES)
     listing.add_argument("--assigned-role", choices=STAFF_ROLES)
-    add_limit_argument(listing)
-    show = task.add_parser("show", help="show one treatment task")
-    show.add_argument("task_id", type=int)
+    task.add_parser("show", help="show one treatment task").add_argument("task_id", type=int)
     for verb, help_text in (
         ("done", "complete a task in its window"),
         ("miss", "mark a task missed"),
@@ -143,20 +152,8 @@ _SPECS: dict[tuple[str, str], Spec] = spec_table(
             True,
         ),
         ("administrations", list_fluid_administrations, "plan_id limit", False),
-        (
-            "stop",
-            close_fluid_plan,
-            "plan_id stopped_by reason at",
-            True,
-            {"new_status": "stopped"},
-        ),
-        (
-            "complete",
-            close_fluid_plan,
-            "plan_id stopped_by at",
-            True,
-            {"new_status": "completed"},
-        ),
+        ("stop", close_fluid_plan, "plan_id stopped_by reason at", True, {"new_status": "stopped"}),
+        ("complete", close_fluid_plan, "plan_id stopped_by at", True, {"new_status": "completed"}),
         ("balance", fluid_balance, "admission_id", False),
     ),
 ) | spec_table(
@@ -173,21 +170,9 @@ _SPECS: dict[tuple[str, str], Spec] = spec_table(
         ),
         ("list", list_treatment_tasks, "admission_id status assigned_role limit", False),
         ("show", get_treatment_task, "task_id", False),
-        (
-            "done",
-            resolve_treatment_task,
-            "task_id done_by at",
-            True,
-            {"new_status": "done"},
-        ),
+        ("done", resolve_treatment_task, "task_id done_by at", True, {"new_status": "done"}),
         ("miss", resolve_treatment_task, "task_id at", True, {"new_status": "missed"}),
-        (
-            "skip",
-            resolve_treatment_task,
-            "task_id reason at",
-            True,
-            {"new_status": "skipped"},
-        ),
+        ("skip", resolve_treatment_task, "task_id reason at", True, {"new_status": "skipped"}),
         ("overdue", overdue_treatment_tasks, "as_of assigned_role branch limit", False),
         ("workload", ward_workload, "as_of branch", False),
     ),

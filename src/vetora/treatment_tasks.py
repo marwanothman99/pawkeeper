@@ -32,9 +32,8 @@ from vetora.common import (
 from vetora.common_guards import audit_status
 from vetora.common_summaries import count_columns, dimension_rows
 from vetora.errors import InvalidStateError, ValidationError
-from vetora.fluid_therapy import require_clinical_staff
-from vetora.hospital import get_admission, require_open_admission
-from vetora.registry import STAFF_ROLES, require_living_animal
+from vetora.hospital import get_admission, require_open_admission, ward_joins
+from vetora.registry import STAFF_ROLES, require_clinical_staff, require_living_animal
 from vetora.results_fluid import (
     TreatmentTask,
     WardWorkload,
@@ -58,16 +57,13 @@ MAX_INTERVAL_HOURS = 168
 MAX_OCCURRENCES = 100
 
 TASK_SELECT = (
-    "SELECT t.id, t.admission_id, t.animal_id, an.name AS animal_name,"
+    "SELECT t.id, t.admission_id, t.animal_id, an.name AS animal_name,"  # noqa: S608
     " c.branch_id, b.code AS branch_code, t.task_type, t.description,"
     " t.scheduled_at, t.interval_hours, t.assigned_role, t.status,"
     " t.done_by, s.full_name AS done_by_name, t.done_at, t.skip_reason,"
     " t.created_by, t.created_at FROM treatment_tasks t"
-    " JOIN admissions a ON a.id = t.admission_id"
-    " JOIN animals an ON an.id = t.animal_id"
-    " JOIN ward_cages c ON c.id = a.cage_id"
-    " JOIN branches b ON b.id = c.branch_id"
-    " LEFT JOIN staff s ON s.id = t.done_by"
+    + ward_joins("t")
+    + " LEFT JOIN staff s ON s.id = t.done_by"
 )
 
 get_treatment_task = result_getter(TASK_SELECT, "t", "treatment task", treatment_task_from_row)
@@ -130,12 +126,7 @@ def schedule_treatment_tasks(
         for step in range(count)
     ]
     audit_now(
-        store,
-        actor,
-        "create",
-        "treatment_task",
-        ids[0],
-        f"{task_type} x{count}: {clean[:60]}",
+        store, actor, "create", "treatment_task", ids[0], f"{task_type} x{count}: {clean[:60]}"
     )
     return _tasks_by_ids(store, ids)
 
@@ -162,14 +153,15 @@ def list_treatment_tasks(
     require_choice(status, TASK_STATUSES, field="status", include_value=False)
     require_choice(assigned_role, STAFF_ROLES, field="assigned role", include_value=False)
     get_admission(store, admission_id)
+    filters = {
+        "admission_id": ("t.admission_id = :admission_id", admission_id),
+        "status": ("t.status = :status", status),
+        "assigned_role": ("t.assigned_role = :assigned_role", assigned_role),
+    }
     return fetch_filtered(
         store,
         TASK_SELECT,
-        {
-            "admission_id": ("t.admission_id = :admission_id", admission_id),
-            "status": ("t.status = :status", status),
-            "assigned_role": ("t.assigned_role = :assigned_role", assigned_role),
-        },
+        filters,
         order="t.scheduled_at, t.id",
         convert=treatment_task_from_row,
         limit=limit,
