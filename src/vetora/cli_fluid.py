@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any
+from typing import Any, cast
 
 from vetora.cli_dispatch import (
     Spec,
@@ -47,7 +47,7 @@ def _admission_listing(
     listing.add_argument("--admission-id", type=int, required=True)
     add_status_argument(listing, statuses)
     add_limit_argument(listing)
-    return listing
+    return cast(argparse.ArgumentParser, listing)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
