@@ -33,7 +33,9 @@ standard library.
    `hospital.py` / `hospital_lifecycle.py` /
    `hospital_observations.py` / `hospital_fluids.py` /
    `hospital_reporting.py` (ward cages, admissions, observation
-   charts, fluid orders, discharge, census), `breeding.py` /
+   charts, fluid orders, discharge, census), `fluid_therapy.py` /
+   `treatment_tasks.py` (weight-based fluid plans, charted
+   administrations, balance, treatment sheets, ward workload), `breeding.py` /
    `breeding_pregnancy.py` / `breeding_litters.py` /
    `breeding_reporting.py` (heat cycles, matings, pregnancy
    checks, litters, neonates, summary), `behaviour.py` /
@@ -160,7 +162,8 @@ standard library.
    `migrations_pharmacy.py` 38, `migrations_estimates.py` 39,
    `migrations_equipment.py` 40,
    `migrations_cpd.py` 41, `migrations_health_plans.py` 42,
-   `migrations_complaints.py` 43, `migrations_travel.py` 44);
+   `migrations_complaints.py` 43, `migrations_travel.py` 44,
+   `migrations_fluid_therapy.py` 45);
    shared
    helpers live in
    `common.py` (the `mutation` context manager every write opens
@@ -205,7 +208,10 @@ shapes (`ScreeningProtocol`, `ProtocolItem`, `WellnessEnrolment`,
 `WellnessCheck`, `ParasiteTreatment`, `ComplianceRow` and their
 composites) `results_hospital.py` the inpatient shapes
 (`WardCage`, `Admission`, `ObservationChart`, `FluidOrder`,
-`DischargeSummary`, `CensusRow` and their composites) and
+`DischargeSummary`, `CensusRow` and their composites),
+`results_fluid.py` the fluid-therapy shapes (`FluidPlan`,
+`FluidAdministration`, `TreatmentTask`, `FluidBalance`,
+`WardWorkload`) and
 `results_breeding.py` the reproduction shapes (`HeatCycle`,
 `Mating`, `PregnancyCheck`, `Litter`, `Neonate`,
 `BreedingSummary` and their composites) and

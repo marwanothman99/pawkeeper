@@ -28,12 +28,7 @@ from vetora.common import (
 from vetora.common_guards import refuse_overweight
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.registry import get_animal, require_active_veterinarian, require_living_animal
-from vetora.results_hospital import (
-    Admission,
-    WardCage,
-    admission_from_row,
-    cage_from_row,
-)
+from vetora.results_hospital import Admission, WardCage, admission_from_row, cage_from_row
 from vetora.store import Store
 from vetora.validation import (
     optional_text,
@@ -49,6 +44,22 @@ CAGE_KINDS = ("standard", "isolation", "oxygen", "ic")
 ADMISSION_STATUSES = ("admitted", "stable", "critical", "discharged", "transferred", "deceased")
 OPEN_STATUSES = ("admitted", "stable", "critical")
 MAX_CAGE_CAPACITY = 20
+
+
+def ward_joins(alias: str) -> str:
+    """Admission/animal/cage/branch joins for a ward record alias.
+
+    Fluid plans and treatment tasks both hang off an admission and
+    present its animal and branch; the join chain lives here once.
+    ``alias`` is a closed literal from the caller, never input.
+    """
+    return (
+        f" JOIN admissions a ON a.id = {alias}.admission_id"
+        f" JOIN animals an ON an.id = {alias}.animal_id"
+        " JOIN ward_cages c ON c.id = a.cage_id"
+        " JOIN branches b ON b.id = c.branch_id"
+    )
+
 
 CAGE_SELECT = (
     "SELECT c.id, c.branch_id, b.code AS branch_code, c.name, c.kind,"
@@ -96,16 +107,7 @@ def create_ward_cage(
         "INSERT INTO ward_cages (branch_id, kind, name, capacity,"
         " max_weight_grams, active, created_by, created_at)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            site["id"],
-            kind,
-            clean_name,
-            capacity,
-            max_weight_grams,
-            int(active),
-            actor,
-            now_iso(),
-        ),
+        (site["id"], kind, clean_name, capacity, max_weight_grams, int(active), actor, now_iso()),
         conflict=f"branch {site['code']} already has a ward cage named {clean_name}",
     )
     audit_now(store, actor, "create", "ward_cage", cage_id, f"{kind} {clean_name}")

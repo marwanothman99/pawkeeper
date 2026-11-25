@@ -58,11 +58,7 @@ def record_observation(
 ) -> ObservationChart:
     require_choice(appetite, APPETITES, field="appetite", include_value=False)
     require_choice(mentation, MENTATIONS, field="mentation", include_value=False)
-    require_vitals(
-        heart_rate=heart_rate,
-        respiratory_rate=respiratory_rate,
-        pain_score=pain_score,
-    )
+    require_vitals(heart_rate=heart_rate, respiratory_rate=respiratory_rate, pain_score=pain_score)
     tenths = parse_temperature_tenths(temperature_c) if temperature_c is not None else None
     clinical = (tenths, heart_rate, respiratory_rate, pain_score, appetite, mentation)
     if all(value is None for value in clinical):

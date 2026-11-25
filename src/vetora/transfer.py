@@ -45,8 +45,9 @@ wellness enrolments, checks, check items and parasite treatments
 export for the record only, because recreating them would forge a
 clinical examination, its findings and the cover history behind a
 compliance figure. Ward cages are reference data and import like
-kennels; admissions, observation charts, fluid orders and discharge
-summaries export for the record only, because recreating them would
+kennels; admissions, observation charts, fluid orders, fluid
+plans, administrations, treatment tasks and discharge summaries
+export for the record only, because recreating them would
 forge an inpatient stay, its charted vitals and the discharge
 decision behind both. Heat cycles, matings, pregnancy checks,
 litters and neonates likewise export for the record only;

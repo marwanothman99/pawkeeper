@@ -23,6 +23,7 @@ from vetora.quality_checks_clinical import CHECKS as _CLINICAL
 from vetora.quality_checks_complaints import CHECKS as _COMPLAINTS
 from vetora.quality_checks_equipment import CHECKS as _EQUIPMENT
 from vetora.quality_checks_finance import CHECKS as _FINANCE
+from vetora.quality_checks_fluid import CHECKS as _FLUID
 from vetora.quality_checks_health_plans import CHECKS as _HEALTH_PLANS
 from vetora.quality_checks_operations import CHECKS as _OPERATIONS
 from vetora.quality_checks_registry import CHECKS as _REGISTRY
@@ -51,6 +52,7 @@ ALL_CHECKS: tuple[CheckSpec, ...] = (
     + _HEALTH_PLANS
     + _COMPLAINTS
     + _TRAVEL
+    + _FLUID
 )
 _BY_CODE = {spec.code: spec for spec in ALL_CHECKS}
 

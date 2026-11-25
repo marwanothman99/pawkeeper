@@ -5,6 +5,31 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-22
+
+### Added
+
+- Inpatient fluid therapy and treatment sheets (schema 45):
+  weight-based fluid plans prescribed by a veterinarian for an
+  animal in the ward — rate in tenths of a ml/kg/hr against the
+  weight snapshot in tenths of a kg, dehydration percentage with
+  the deficit derived, maintenance and ongoing-losses allowances
+  — with charted administrations (volume, recorded losses,
+  IV/SC/IO route) by veterinarian or nurse, expected volume and
+  variance derived from elapsed time, stop-with-reason versus
+  planned completion, discharge waiting for active plans, and a
+  per-admission fluid balance with zeroes included. Treatment
+  sheets schedule medication, feeding, walks, wound care and
+  physio by role, recurring series generated in one transaction
+  capped at 100 occurrences, each task done only in its window
+  (late flagged), missed, or skipped with a reason, beside the
+  overdue list and per-role ward workload with zero rows.
+  Prescribing is veterinarian-only in strict mode; administering
+  and working the sheet are veterinarian or nurse acts. Quality
+  checks flag active plans on closed admissions, tasks over two
+  hours overdue, and active plans over 25% from expected volume;
+  plans, administrations and tasks export for the record only.
+
 ## [0.50.0] - 2026-12-22
 
 ### Added

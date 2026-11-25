@@ -68,6 +68,17 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("travel-certificate", "record-exam"): ("veterinarian",),
     ("travel-certificate", "record-tapeworm"): ("veterinarian", "nurse"),
     ("travel-certificate", "cancel"): ("manager", "veterinarian"),
+    # Prescribing fluids is the veterinarian's act; charting
+    # administrations, closing plans and working the treatment
+    # sheet are veterinarian or nurse work.
+    ("fluid-plan", "prescribe"): ("veterinarian",),
+    ("fluid-plan", "administer"): ("veterinarian", "nurse"),
+    ("fluid-plan", "stop"): ("veterinarian", "nurse"),
+    ("fluid-plan", "complete"): ("veterinarian", "nurse"),
+    ("treatment-task", "schedule"): ("veterinarian", "nurse"),
+    ("treatment-task", "done"): ("veterinarian", "nurse"),
+    ("treatment-task", "miss"): ("veterinarian", "nurse"),
+    ("treatment-task", "skip"): ("veterinarian", "nurse"),
     ("incident", "complete"): ("manager", "veterinarian"),
     ("room", "add"): ("manager",),
     ("service-area", "add"): ("manager",),
