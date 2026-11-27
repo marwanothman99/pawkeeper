@@ -109,4 +109,15 @@ CORE_ENTITY_QUERIES: dict[str, str] = {
     " s.created_by, s.checked_in_at, s.completed_at, s.created_at"
     " FROM service_bookings s JOIN service_areas ar ON ar.id = s.area_id"
     " ORDER BY s.id",
+    "credit_accounts": "SELECT id, owner_id, credit_limit_cents, terms_days, status,"
+    " hold_reason, status_changed_at, created_by, created_at"
+    " FROM credit_accounts ORDER BY id",
+    "debt_chases": "SELECT id, owner_id, chased_at, channel, stage, outcome,"
+    " next_action_on, override_reason, created_by, created_at"
+    " FROM debt_chases ORDER BY id",
+    "payment_plans": "SELECT id, owner_id, total_cents, instalments_count, frequency,"
+    " started_on, status, cancel_reason, created_by, created_at"
+    " FROM payment_plans ORDER BY id",
+    "payment_plan_instalments": "SELECT id, plan_id, sequence, due_on, amount_cents,"
+    " paid_on, paid_amount_cents FROM payment_plan_instalments ORDER BY id",
 }

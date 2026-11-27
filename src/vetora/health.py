@@ -131,6 +131,10 @@ _COUNT_TABLES = (
     "pay_rates",
     "timesheet_periods",
     "timesheet_entries",
+    "credit_accounts",
+    "debt_chases",
+    "payment_plans",
+    "payment_plan_instalments",
     "audit_log",
 )
 _COUNTS_SQL = " UNION ALL ".join(

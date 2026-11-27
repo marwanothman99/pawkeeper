@@ -75,6 +75,9 @@ and entitlement usage likewise export for the record only;
 recreating them would forge a subscription, its payment history
 and the settlement behind a cancellation. Destination rules
 and travel certificates likewise export for the record only;
+credit accounts, debt chases, payment plans and their instalments
+likewise, because recreating them would forge a credit decision,
+a pursuit history and a repayment agreement;
 recreating them would forge the issuing veterinarian's
 certification. Import lives in
 ``vetora.transfer_import``; the entity allowlist lives in

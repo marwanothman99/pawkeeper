@@ -135,6 +135,10 @@ READS = pairs(
         "communication": ("list", "show", "summary", "stale"),
         "price": ("list",),
         "invoice": ("list", "show"),
+        "credit-account": ("show", "list", "over-limit"),
+        "debt": ("aged", "list", "branch-summary"),
+        "debt-chase": ("list", "due"),
+        "payment-plan": ("show", "list", "instalments"),
         "estimate": (
             "list",
             "show",

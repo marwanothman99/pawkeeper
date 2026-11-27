@@ -91,6 +91,17 @@ RESTRICTED: dict[tuple[str, str], tuple[str, ...]] = {
     ("invoice", "void"): ("manager",),
     ("invoice", "pay"): ("cashier", "manager"),
     ("invoice", "refund"): ("cashier", "manager"),
+    # Credit limits and holds are manager acts; agreeing a payment
+    # plan is manager or cashier work, taking its instalments
+    # cashier work like invoice payment, cancelling a manager act.
+    # Chasing debt is any registered actor (below).
+    ("credit-account", "set"): ("manager",),
+    ("credit-account", "hold"): ("manager",),
+    ("credit-account", "release"): ("manager",),
+    ("credit-account", "close"): ("manager",),
+    ("payment-plan", "create"): ("manager", "cashier"),
+    ("payment-plan", "pay"): ("cashier", "manager"),
+    ("payment-plan", "cancel"): ("manager",),
     # Taking a client's deposit is cashier work, like invoice payment.
     ("estimate", "deposit"): ("cashier", "manager"),
     # The asset register and its schedules are manager work; recording
@@ -245,6 +256,7 @@ ANY_ACTOR = pairs(
             "note",
         ),
         "invoice": ("create", "from-visit", "add-line", "from-boarding", "from-surgery"),
+        "debt-chase": ("record",),
         "estimate": (
             "convert",
             "revise",

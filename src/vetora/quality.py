@@ -21,6 +21,7 @@ from vetora.errors import ValidationError
 from vetora.quality_checks_care import CHECKS as _CARE
 from vetora.quality_checks_clinical import CHECKS as _CLINICAL
 from vetora.quality_checks_complaints import CHECKS as _COMPLAINTS
+from vetora.quality_checks_credit import CHECKS as _CREDIT
 from vetora.quality_checks_equipment import CHECKS as _EQUIPMENT
 from vetora.quality_checks_finance import CHECKS as _FINANCE
 from vetora.quality_checks_fluid import CHECKS as _FLUID
@@ -53,6 +54,7 @@ ALL_CHECKS: tuple[CheckSpec, ...] = (
     + _COMPLAINTS
     + _TRAVEL
     + _FLUID
+    + _CREDIT
 )
 _BY_CODE = {spec.code: spec for spec in ALL_CHECKS}
 
