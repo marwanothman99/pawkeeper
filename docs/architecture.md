@@ -28,7 +28,12 @@ standard library.
    `billing.py` / `payments.py` (price list, invoices, payments,
    segregation of duties; totals and the issued-family status
    derived in the `invoice_totals` view, never stored - the stored
-   column is only the draft/issued/void gate) and `boarding.py`
+   column is only the draft/issued/void gate), `credit_control.py` /
+   `debt_reporting.py` / `debt_chases.py` / `payment_plans.py`
+   (client credit limits and holds, aged-debt buckets per client and
+   branch derived from invoice balances, staged debt chases, and
+   payment plans whose instalments sum to the debt snapshot with
+   default derived from overdue instalments) and `boarding.py`
    (kennels, stays, capacity/species/weight conflict rules),
    `hospital.py` / `hospital_lifecycle.py` /
    `hospital_observations.py` / `hospital_fluids.py` /
@@ -163,7 +168,8 @@ standard library.
    `migrations_equipment.py` 40,
    `migrations_cpd.py` 41, `migrations_health_plans.py` 42,
    `migrations_complaints.py` 43, `migrations_travel.py` 44,
-   `migrations_fluid_therapy.py` 45);
+   `migrations_fluid_therapy.py` 45,
+   `migrations_credit.py` 46);
    shared
    helpers live in
    `common.py` (the `mutation` context manager every write opens
@@ -209,7 +215,10 @@ shapes (`ScreeningProtocol`, `ProtocolItem`, `WellnessEnrolment`,
 composites) `results_hospital.py` the inpatient shapes
 (`WardCage`, `Admission`, `ObservationChart`, `FluidOrder`,
 `DischargeSummary`, `CensusRow` and their composites),
-`results_fluid.py` the fluid-therapy shapes (`FluidPlan`,
+`results_credit.py` the credit-control shapes (`CreditAccount`,
+`AgedDebt`, `BranchDebt`, `DebtChase`, `PaymentPlan`,
+`PaymentPlanInstalment`), `results_fluid.py` the fluid-therapy
+shapes (`FluidPlan`,
 `FluidAdministration`, `TreatmentTask`, `FluidBalance`,
 `WardWorkload`) and
 `results_breeding.py` the reproduction shapes (`HeatCycle`,

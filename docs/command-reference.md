@@ -438,6 +438,70 @@ against a refundable excess (payments plus credits beyond the total),
 so a refund never reopens a balance still owed. A boarding stay can be
 invoiced once, priced per calendar night.
 
+## credit-account / debt / debt-chase / payment-plan
+
+```text
+vetora credit-account set --owner-id ID --credit-limit AMOUNT [--terms-days N]
+vetora credit-account show --owner-id ID
+vetora credit-account list [--status active|on_hold|closed] [--limit N]
+vetora credit-account hold --owner-id ID --reason TEXT
+vetora credit-account release --owner-id ID
+vetora credit-account close --owner-id ID
+vetora credit-account over-limit [--limit N]
+vetora debt aged --owner-id ID [--as-of YYYY-MM-DD]
+vetora debt list [--as-of YYYY-MM-DD] [--limit N]
+vetora debt branch-summary [--as-of YYYY-MM-DD] [--branch CODE]
+vetora debt-chase record --owner-id ID --channel email|phone|letter|sms|in_person
+                         --stage reminder|first_notice|final_notice|referral
+                         --outcome TEXT [--chased-at ISO8601]
+                         [--next-action-on YYYY-MM-DD] [--override-reason TEXT]
+vetora debt-chase list --owner-id ID [--limit N]
+vetora debt-chase due [--as-of YYYY-MM-DD] [--limit N]
+vetora payment-plan create --owner-id ID --instalments N
+                           --frequency weekly|monthly [--started-on YYYY-MM-DD]
+vetora payment-plan show PLAN_ID [--as-of YYYY-MM-DD]
+vetora payment-plan list [--owner-id ID] [--status STATUS]
+                         [--as-of YYYY-MM-DD] [--limit N]
+vetora payment-plan instalments PLAN_ID [--as-of YYYY-MM-DD] [--limit N]
+vetora payment-plan pay PLAN_ID --sequence N --amount AMOUNT [--paid-on YYYY-MM-DD]
+vetora payment-plan cancel PLAN_ID --reason TEXT
+```
+
+One credit account per client: `set` creates it or revises the limit
+and terms (a closed account is final), `hold` requires the reason,
+`release` returns it to active, and `close` refuses while debt or an
+open payment plan remains. Debt derives from issued invoice balances
+in `invoice_totals`, never stored; `show` and `over-limit` present it
+against the limit with the available credit. A hold blocks neither
+clinical care nor invoicing; the quality registry flags invoices
+issued to held clients instead.
+
+`debt aged` buckets one client's debt by days past terms (current,
+1-30, 31-60, 61-90, 90+; thirty terms days when no account exists),
+`debt list` every client owing, largest first, and
+`debt branch-summary` the same buckets per branch with zero rows -
+an invoice belongs to its visit, appointment, boarding or surgery
+anchor's branch, unanchored invoices to the main branch.
+
+Chases progress reminder -> first notice -> final notice -> referral:
+repeating or stepping back is allowed, skipping ahead refuses, and a
+referral without a final notice needs `--override-reason`. Chasing a
+client who owes nothing refuses. `due` lists latest chases whose next
+action date has arrived while debt remains.
+
+A payment plan snapshots the client's debt and spreads it over 1-60
+weekly or monthly instalments from `--started-on` (default today; the
+first instalment falls due on it), summing exactly to the snapshot
+with the remainder on the last. One open plan per client. `pay`
+records a full or partial payment against an instalment; settling the
+last completes the plan. `defaulted` derives at read time from an
+instalment more than fourteen days overdue and cures when the arrears
+are paid; `cancel` needs the reason and refuses a completed or
+cancelled plan. In strict mode `set`, `hold`, `release`, `close` and
+plan `cancel` need a manager, plan `create` a manager or cashier,
+plan `pay` a cashier or manager, chase `record` any registered actor,
+and the rest are reads.
+
 ## insurer / policy / claim
 
 ```text

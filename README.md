@@ -1818,6 +1818,48 @@ vetora --db clinic.db --actor reception fluid-plan stop 1 \
   --at 2026-07-03T09:00:00Z
 ```
 
+## Credit control and debt management
+
+Each client can carry one credit account: an agreed limit and
+payment terms in days, active, on hold (with the reason) or
+closed. Debt itself is never stored - it derives from issued
+invoice balances - so the account shows the debt, the available
+credit and an over-limit flag that cannot drift from the ledger.
+Aged debt buckets what is owed by days past terms (current,
+1-30, 31-60, 61-90, 90+) per client, across every client, and
+per branch with zero rows; an invoice belongs to its anchor's
+branch, or the main branch when unanchored. Holding an account
+blocks nothing - clinical care and invoicing continue - but an
+invoice issued to a held client is flagged by the quality
+registry. Debt chases record the pursuit stage by stage
+(reminder, first notice, final notice, referral; referral needs
+a final notice behind it or a recorded manager override), and a
+payment plan snapshots the debt and spreads it over weekly or
+monthly instalments summing exactly to the snapshot, the
+remainder on the last; an instalment more than fourteen days
+overdue defaults the plan until the arrears are paid.
+
+```bash
+vetora --db clinic.db --actor manager credit-account set \
+  --owner-id 1 --credit-limit 500.00 --terms-days 30
+vetora --db clinic.db credit-account show --owner-id 1
+vetora --db clinic.db credit-account over-limit
+vetora --db clinic.db debt aged --owner-id 1
+vetora --db clinic.db debt list
+vetora --db clinic.db debt branch-summary
+vetora --db clinic.db --actor reception debt-chase record \
+  --owner-id 1 --channel email --stage reminder \
+  --outcome "statement sent" --next-action-on 2027-01-15
+vetora --db clinic.db debt-chase due
+vetora --db clinic.db --actor cashier payment-plan create \
+  --owner-id 1 --instalments 6 --frequency monthly
+vetora --db clinic.db payment-plan instalments 1
+vetora --db clinic.db --actor cashier payment-plan pay 1 \
+  --sequence 1 --amount 50.00
+vetora --db clinic.db --actor manager credit-account hold \
+  --owner-id 1 --reason "two missed instalments"
+```
+
 ## Money
 
 Money is integer USD cents everywhere. Amounts are parsed exactly:
