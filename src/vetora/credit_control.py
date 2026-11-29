@@ -103,7 +103,9 @@ def set_credit_account(
     store: Store, *, actor: str, owner_id: int, credit_limit: str, terms_days: int = 30
 ) -> CreditAccount:
     """Create a client's credit account, or revise its limit and terms."""
-    limit = require_non_negative(parse_cents(credit_limit, field="credit limit"), field="limit")
+    limit = require_non_negative(
+        parse_cents(credit_limit, field="credit limit"), field="credit limit"
+    )
     if limit > MAX_LIMIT_CENTS:
         raise ValidationError(f"credit limit must be at most {format_cents(MAX_LIMIT_CENTS)}")
     terms = require_bounded_int(terms_days, field="terms days", minimum=0, maximum=MAX_TERMS_DAYS)

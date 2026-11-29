@@ -193,7 +193,7 @@ def create_payment_plan(
         " VALUES (?, ?, ?, ?)",
         schedule,
     )
-    return get_payment_plan(store, plan_id)
+    return get_payment_plan(store, plan_id, as_of=start.isoformat())
 
 
 def list_instalments(
