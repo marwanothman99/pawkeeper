@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from typing import Any
+from typing import Any, cast
 
 from vetora.cli_dispatch import (
     Spec,
@@ -54,7 +54,7 @@ def _owner_listing(
     if as_of:
         add_as_of_argument(listing)
     add_limit_argument(listing)
-    return listing
+    return cast(argparse.ArgumentParser, listing)
 
 
 def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
