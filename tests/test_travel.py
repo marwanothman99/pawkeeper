@@ -504,7 +504,7 @@ def test_export_health_and_migration_44(
 ) -> None:
     certificate = ready_draft(store, clinic)
     issue(store, clinic, certificate["id"])
-    assert store.schema_version == 45
+    assert store.schema_version == 46
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["certificate_requirements"] == 1
@@ -513,7 +513,7 @@ def test_export_health_and_migration_44(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 43))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 45
+        assert upgraded.schema_version == 46
         assert {"certificate_requirements", "travel_certificates"} <= table_names(upgraded)
         # CHECKs mirror the domain rules even for raw writes.
         with pytest.raises(Exception, match="CHECK"):

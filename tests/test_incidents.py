@@ -443,7 +443,7 @@ def test_export_health_and_migration_43(
     survey(store, clinic)
     incident(store, clinic)
     action(store, clinic)
-    assert store.schema_version == 45
+    assert store.schema_version == 46
     health = health_report(store)
     assert health["status"] == "ok"
     assert health["counts"]["complaints"] == 1
@@ -458,7 +458,7 @@ def test_export_health_and_migration_43(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 42))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 45
+        assert upgraded.schema_version == 46
         assert {
             "complaints",
             "feedback_surveys",

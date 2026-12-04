@@ -434,7 +434,7 @@ def test_export_health_and_migration_41(
     registration(store, clinic["veterinarian_id"])
     cpd(store, clinic["veterinarian_id"])
     set_cpd_requirement(store, actor=ACTOR, role="veterinarian", year=2026, target_hours="35")
-    assert store.schema_version == 45
+    assert store.schema_version == 46
     health = health_report(store)
     assert health["status"] == "ok"
     for table in ("staff_registrations", "cpd_records", "cpd_requirements"):
@@ -443,7 +443,7 @@ def test_export_health_and_migration_41(
     path = tmp_path / "old.db"
     seed_legacy_owner(database_at_schema(path, 40))
     with Store(path) as upgraded:
-        assert upgraded.schema_version == 45
+        assert upgraded.schema_version == 46
         assert {"staff_registrations", "cpd_records", "cpd_requirements"} <= table_names(upgraded)
         # CHECKs mirror the domain rules even for raw writes.
         create_staff(
