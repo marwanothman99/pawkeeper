@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
     create_inactive_veterinarian,
     create_second_animal,
 )
-
 from vetora.branches import create_branch
 from vetora.complaint_lifecycle import (
     acknowledge_complaint,

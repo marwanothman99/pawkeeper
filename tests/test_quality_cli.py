@@ -6,13 +6,13 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     QUALITY_AS_OF,
     book_clinic_appointment,
     insert_overlapping_appointment,
 )
-
 from vetora.branches import create_branch
 from vetora.cli import main
 from vetora.errors import ValidationError

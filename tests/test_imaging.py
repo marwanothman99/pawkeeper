@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -19,7 +20,6 @@ from tests.conftest import (
     seed_legacy_owner,
     table_names,
 )
-
 from vetora import imaging, imaging_reporting, imaging_reports
 from vetora.branches import create_branch, deactivate_branch
 from vetora.clinical import open_visit

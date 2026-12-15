@@ -6,12 +6,13 @@ import copy
 import json
 import re
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from conftest import ACTOR, run_cli_as
+from tests.conftest import ACTOR, run_cli_as
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.branches import create_branch
 from vetora.bundle_export import bundle_text, export_bundle
@@ -190,6 +191,7 @@ def test_unknown_type_field_and_dangling_reference_refuse(
         validate_bundle(dangling)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 def test_file_export_is_private_and_validate_import_via_cli(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:

@@ -1,9 +1,10 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.backup import backup_database, restore_database
 from vetora.errors import ValidationError
 from vetora.prices import create_price_item, list_price_items
@@ -19,7 +20,8 @@ def test_export_csv_and_json_round_trip(
     csv_path = tmp_path / "owners.csv"
     result = export_entity(store, entity="owners", export_format="csv", out_path=str(csv_path))
     assert result["rows"] == 1
-    assert csv_path.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":
+        assert csv_path.stat().st_mode & 0o777 == 0o600
     assert "ada@example.com" in csv_path.read_text(encoding="utf-8")
     json_path = tmp_path / "animals.json"
     export_entity(store, entity="animals", export_format="json", out_path=str(json_path))
@@ -90,7 +92,8 @@ def test_backup_and_restore(store: Store, clinic: dict[str, int], tmp_path: Path
     backup = tmp_path / "backup.db"
     result = backup_database(store, out_path=str(backup))
     assert result["bytes"] > 0
-    assert backup.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":
+        assert backup.stat().st_mode & 0o777 == 0o600
     with pytest.raises(ValidationError, match="already exists"):
         backup_database(store, out_path=str(backup))
     restored = tmp_path / "restored.db"

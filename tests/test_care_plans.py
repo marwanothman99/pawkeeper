@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.care_plans import (
     care_plan_history,
     care_plans_due,

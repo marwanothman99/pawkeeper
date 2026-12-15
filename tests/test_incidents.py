@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     assert_export_only,
@@ -19,7 +20,6 @@ from tests.conftest import (
     table_names,
 )
 from tests.test_complaints import action, complaint, incident, survey
-
 from vetora.branches import create_branch
 from vetora.errors import (
     InvalidStateError,

@@ -45,4 +45,4 @@ jobs:
         with:
           version: "0.5.14"
       - run: uv sync --locked --extra dev
-      - run: uv run pip-audit
+      - run: uv run pip-audit --strict -r requirements-dev.txt

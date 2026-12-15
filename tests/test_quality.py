@@ -17,7 +17,6 @@ from tests.conftest import (
     raw_sql,
     schedule_surgery_case,
 )
-
 from vetora.boarding import create_kennel
 from vetora.branches import create_branch
 from vetora.care_plans import complete_care_plan, create_care_plan

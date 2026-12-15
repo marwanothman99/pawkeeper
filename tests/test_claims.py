@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+
 from tests.conftest import ACTOR, issued_invoice
 from tests.test_insurance import make_policy
-
 from vetora.billing import add_invoice_line, create_invoice
 from vetora.claim_lifecycle import (
     add_document,

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import pytest
+
 from tests.conftest import (
     advance_surgery,
     complete_surgery_checklist,
     schedule_surgery_case,
 )
-
 from vetora.branches import create_branch
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff

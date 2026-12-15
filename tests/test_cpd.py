@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import shlex
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,7 +24,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-
 from vetora.branches import create_branch
 from vetora.clinical import open_visit
 from vetora.cpd import (
@@ -462,6 +463,7 @@ def test_export_health_and_migration_41(
             )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="shlex.split corrupts Windows paths")
 def test_cpd_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
 

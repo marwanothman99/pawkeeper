@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.boarding import (
     change_stay_status,
     create_kennel,

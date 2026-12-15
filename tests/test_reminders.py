@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.audit import list_audit_log
 from vetora.cli import main
 from vetora.errors import InvalidStateError

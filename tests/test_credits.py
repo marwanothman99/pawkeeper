@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, issued_invoice
 
+from tests.conftest import ACTOR, issued_invoice
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.invoice_drafts import invoice_from_boarding

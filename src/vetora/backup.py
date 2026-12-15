@@ -57,7 +57,8 @@ def _create_private(path: Path) -> None:
     """Create/truncate ``path`` at 0600 before any data lands in it."""
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.fchmod(descriptor, 0o600)
+        if hasattr(os, "fchmod"):
+            os.fchmod(descriptor, 0o600)
     finally:
         os.close(descriptor)
 

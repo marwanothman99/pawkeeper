@@ -6,8 +6,8 @@ import argparse
 import pathlib
 
 import pytest
-from tests.conftest import ok_json_as, schedule_surgery_case
 
+from tests.conftest import ok_json_as, schedule_surgery_case
 from vetora.cli_dispatch import dispatch_table
 from vetora.store import Store
 

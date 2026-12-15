@@ -5,12 +5,12 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+
 from tests.conftest import (
     advance_surgery,
     complete_surgery_checklist,
     schedule_surgery_case,
 )
-
 from vetora.anaesthesia import (
     administer_drug,
     calculate_dose_mg,

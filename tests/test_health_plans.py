@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -20,7 +21,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-
 from vetora.branches import create_branch
 from vetora.death import record_death
 from vetora.errors import (

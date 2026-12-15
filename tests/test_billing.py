@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.billing import (
     add_invoice_line,
     create_invoice,

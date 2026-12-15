@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+
 from tests.conftest import ACTOR
 from tests.test_claims import MANAGER, attach_required, draft_claim, issued_invoice
-
 from vetora.billing import get_invoice
 from vetora.claim_lifecycle import close_claim, decide_claim, review_claim, submit_claim
 from vetora.claim_payouts import claim_ageing, insurer_summary, record_payout

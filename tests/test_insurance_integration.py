@@ -8,7 +8,6 @@ from pathlib import Path
 from tests.conftest import ACTOR, database_at_schema, seed_legacy_invoice_reminder, table_names
 from tests.test_claim_payouts import approved_claim
 from tests.test_insurance import make_policy
-
 from vetora.health import health_report
 from vetora.reminders import generate_reminders, list_reminders
 from vetora.reporting import operations_summary

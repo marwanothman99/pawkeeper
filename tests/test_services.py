@@ -3,8 +3,8 @@
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, actor_values, merged, ok_json_as, raw_sql, run_cli_as
 
+from tests.conftest import ACTOR, actor_values, merged, ok_json_as, raw_sql, run_cli_as
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.health import health_report

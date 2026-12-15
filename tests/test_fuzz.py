@@ -8,8 +8,8 @@ import string
 from pathlib import Path
 
 import pytest
-from tests.conftest import initialized_cli_db
 
+from tests.conftest import initialized_cli_db
 from vetora.cli import main
 from vetora.errors import ValidationError
 from vetora.money import format_cents, parse_cents

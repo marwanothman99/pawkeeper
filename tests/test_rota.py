@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
 
+from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
 from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
 from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError

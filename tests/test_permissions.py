@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import ACTOR, STAFF_ADD, initialized_cli_db
 from tests.conftest import run_cli_as as cli
-
 from vetora.errors import InvalidStateError, PermissionDeniedError
 from vetora.permissions import (
     authorize,

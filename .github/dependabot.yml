@@ -8,7 +8,7 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: pytest
-        versions: [">=8.4"]
+        versions: [">=9.3"]
       - dependency-name: pytest-cov
         versions: [">=6.1"]
       - dependency-name: ruff

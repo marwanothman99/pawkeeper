@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import shlex
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,7 +24,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-
 from vetora.billing import add_invoice_line, get_invoice, issue_invoice
 from vetora.branches import create_branch, deactivate_branch
 from vetora.death import record_death
@@ -521,6 +522,7 @@ def test_export_health_and_migration_39(
         assert {"estimates", "estimate_lines", "estimate_consents"} <= table_names(upgraded)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="shlex.split corrupts Windows paths")
 def test_estimate_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
 

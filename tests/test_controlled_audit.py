@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     advance_surgery,
@@ -14,7 +15,6 @@ from tests.conftest import (
     database_at_schema,
     schedule_surgery_case,
 )
-
 from vetora.anaesthesia import administer_drug, plan_drug
 from vetora.branches import create_branch
 from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit

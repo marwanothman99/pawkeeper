@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, actor_values, book_clinic_appointment, merged
 
+from tests.conftest import ACTOR, actor_values, book_clinic_appointment, merged
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.scheduling import change_status, reschedule_appointment
 from vetora.store import Store

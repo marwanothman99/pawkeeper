@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from tests.conftest import ACTOR, STAFF_ADD
 
+from tests.conftest import ACTOR, STAFF_ADD
 from vetora import lab
 from vetora.cli import main
 from vetora.errors import ConflictError, InvalidStateError

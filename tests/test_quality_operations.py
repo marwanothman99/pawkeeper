@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+
 from tests.conftest import ACTOR, QUALITY_AS_OF, book_clinic_appointment, quality_findings, raw_sql
 from tests.test_insurance import make_policy
-
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.errors import ValidationError
 from vetora.quality_repairs import repair_quality

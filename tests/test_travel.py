@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     STAFF_ADD,
@@ -21,7 +22,6 @@ from tests.conftest import (
     seed_legacy_owner,
     table_names,
 )
-
 from vetora.branches import create_branch
 from vetora.death import record_death
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError

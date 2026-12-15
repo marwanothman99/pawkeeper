@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import re
 import shlex
+import sys
 from pathlib import Path
 
 import pytest
 
 from vetora.cli import main
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="shlex.split corrupts Windows paths"
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 

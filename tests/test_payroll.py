@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import json
 import stat
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     STAFF_ADD,
@@ -25,7 +27,6 @@ from tests.conftest import (
     run_cli_as,
     table_names,
 )
-
 from vetora.branches import create_branch, deactivate_branch
 from vetora.errors import (
     ConflictError,
@@ -417,6 +418,7 @@ def test_lifecycle_segregation_and_lock_after_export(
         lock_timesheet(store, actor="manager", period_id=int(sheet["id"]))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 def test_export_csv_is_neutralised_and_private(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:

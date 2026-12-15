@@ -11,8 +11,8 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from tests.conftest import database_at_schema, seed_legacy_rows
 
+from tests.conftest import database_at_schema, seed_legacy_rows
 from vetora.migrations import MIGRATIONS
 from vetora.store import Store
 

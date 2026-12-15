@@ -5,13 +5,14 @@ from __future__ import annotations
 import random
 import stat
 import string
+import sys
 from contextlib import suppress
 from pathlib import Path
 
 import pytest
 
-from conftest import ACTOR, run_cli_as
-from test_bundle import seed_record
+from tests.conftest import ACTOR, run_cli_as
+from tests.test_bundle import seed_record
 from vetora.errors import ValidationError
 from vetora.hl7 import (
     animal_message,
@@ -138,6 +139,7 @@ def test_seeded_fuzz_escaping_never_tracebacks(store: Store) -> None:
             parse_message(garbage)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 def test_hl7_files_are_private_and_cli_validates(
     store: Store, clinic: dict[str, int], tmp_path: Path
 ) -> None:

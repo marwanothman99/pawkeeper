@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import actor_values, merged
 
+from tests.conftest import actor_values, merged
 from vetora.errors import ConflictError, InvalidStateError, ValidationError
 from vetora.registry import create_animal, create_room, create_staff
 from vetora.reporting_daily import daily_summary

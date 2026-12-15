@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.audit import list_audit_log
 from vetora.errors import InvalidStateError
 from vetora.inventory import create_medicine, get_medicine

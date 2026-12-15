@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 from vetora.clinical import (
     add_diagnosis,
     add_treatment,

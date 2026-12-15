@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import ACTOR
 
+from tests.conftest import ACTOR
 from vetora.errors import InvalidStateError, ValidationError
 from vetora.inventory import create_medicine, get_medicine, list_medicines
 from vetora.results_inventory import (

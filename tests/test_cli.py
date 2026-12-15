@@ -1,9 +1,10 @@
 import json
+import sys
 from pathlib import Path
 
 import pytest
-from tests.conftest import STAFF_ADD, initialized_cli_db
 
+from tests.conftest import STAFF_ADD, initialized_cli_db
 from vetora.cli import main
 
 
@@ -112,6 +113,7 @@ def test_missing_actor_exits_2(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert "actor" in capsys.readouterr().err
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 def test_database_file_is_private(tmp_path: Path) -> None:
     db = initialized_cli_db(tmp_path)
     assert db.stat().st_mode & 0o777 == 0o600

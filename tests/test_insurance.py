@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from tests.conftest import ACTOR, actor_values
 
+from tests.conftest import ACTOR, actor_values
 from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
 from vetora.insurance import (
     add_exclusion,

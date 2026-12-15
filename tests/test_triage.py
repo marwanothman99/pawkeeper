@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import shlex
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -23,7 +25,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-
 from vetora import (
     critical_care,
     critical_care_observations,
@@ -673,6 +674,7 @@ def test_export_health_and_migration_37(
         } <= table_names(upgraded)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="shlex.split corrupts Windows paths")
 def test_triage_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = seeded_cli_db(tmp_path)
 

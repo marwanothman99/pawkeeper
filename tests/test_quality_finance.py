@@ -11,7 +11,6 @@ from tests.conftest import ACTOR, book_clinic_appointment, quality_findings, raw
 from tests.test_claim_payouts import approved_claim
 from tests.test_claims import attach_required, draft_claim, issued_invoice
 from tests.test_insurance import make_policy
-
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.claim_lifecycle import submit_claim
 from vetora.claim_payouts import record_payout

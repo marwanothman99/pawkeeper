@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from conftest import (
+from tests.conftest import (
     ACTOR,
     actor_values,
     assert_export_only,

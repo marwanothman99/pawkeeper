@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 
 from tests.conftest import ACTOR, book_clinic_appointment
-
 from vetora.billing import add_invoice_line, create_invoice, invoice_detail, issue_invoice
 from vetora.boarding import create_kennel, reserve_stay
 from vetora.care_plans import complete_care_plan, create_care_plan

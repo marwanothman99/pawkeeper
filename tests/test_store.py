@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,10 @@ def test_restore_refuses_backup_missing_a_late_table(store: Store, tmp_path: Pat
         restore_database(database_path=str(tmp_path / "restored.db"), backup_path=str(backup))
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11),
+    reason="Python 3.10 sqlite3 rejects multi-statement strings",
+)
 def test_failed_migration_rolls_back_and_reports_storage_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -201,6 +206,7 @@ def test_expected_tables_replays_rebuild_renames_and_drops(
     assert backup_module._expected_tables(2) == {"rooms"}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 def test_wal_sidecars_are_tightened_on_open(tmp_path: Path) -> None:
     import os
     import stat

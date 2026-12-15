@@ -1,6 +1,6 @@
 import pytest
-from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 from vetora.billing import add_invoice_line, create_invoice, issue_invoice
 from vetora.boarding import change_stay_status, create_kennel, reserve_stay
 from vetora.clinical import add_diagnosis, add_treatment, set_treatment_status
