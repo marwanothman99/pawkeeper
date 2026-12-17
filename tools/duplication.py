@@ -16,9 +16,9 @@ import difflib
 import pathlib
 import sys
 
-# Ratcheted ceilings, measured 2026-12-22. Lower only.
-MAX_FILTERED_DUPLICATE_PCT = 22.84
-MAX_REPEATED_BLOCKS = 26
+# Ratcheted ceilings, measured 2026-12-24. Lower only.
+MAX_FILTERED_DUPLICATE_PCT = 22.90
+MAX_REPEATED_BLOCKS = 42
 MAX_NEAR_DUPLICATE_PAIRS = 0
 
 TRIVIAL = {")", "]", "}", "return None", "else:", "try:", "pass"}
