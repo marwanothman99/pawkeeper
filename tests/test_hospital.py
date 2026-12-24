@@ -8,6 +8,39 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.hospital import (
+    admit_animal,
+    create_ward_cage,
+    get_admission,
+    get_ward_cage,
+    list_admissions,
+    list_ward_cages,
+)
+from pawkeeper.hospital_fluids import list_fluid_orders, start_fluid_order, stop_fluid_order
+from pawkeeper.hospital_lifecycle import (
+    change_admission_status,
+    discharge_admission,
+    end_admission,
+    get_discharge_summary,
+)
+from pawkeeper.hospital_observations import list_observations, observation_trend, record_observation
+from pawkeeper.hospital_reporting import overdue_admissions, ward_census
+from pawkeeper.registry import create_staff
+from pawkeeper.results_hospital import (
+    Admission,
+    CensusRow,
+    DischargeSummary,
+    FluidOrder,
+    ObservationChart,
+    OverdueAdmission,
+    WardCage,
+)
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,39 +55,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.hospital import (
-    admit_animal,
-    create_ward_cage,
-    get_admission,
-    get_ward_cage,
-    list_admissions,
-    list_ward_cages,
-)
-from vetora.hospital_fluids import list_fluid_orders, start_fluid_order, stop_fluid_order
-from vetora.hospital_lifecycle import (
-    change_admission_status,
-    discharge_admission,
-    end_admission,
-    get_discharge_summary,
-)
-from vetora.hospital_observations import list_observations, observation_trend, record_observation
-from vetora.hospital_reporting import overdue_admissions, ward_census
-from vetora.registry import create_staff
-from vetora.results_hospital import (
-    Admission,
-    CensusRow,
-    DischargeSummary,
-    FluidOrder,
-    ObservationChart,
-    OverdueAdmission,
-    WardCage,
-)
-from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
 
 ADMITTED = "2026-02-27T09:00:00Z"
 

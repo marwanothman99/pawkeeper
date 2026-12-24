@@ -3,7 +3,7 @@
 ## Reporting
 
 Report suspected vulnerabilities privately to the maintainer named in
-`pyproject.toml`. Please include the Vetora version, the command that
+`pyproject.toml`. Please include the Pawkeeper version, the command that
 triggered the issue and a minimal reproduction. Do not open a public issue
 for an unpatched vulnerability.
 
@@ -13,7 +13,7 @@ for an unpatched vulnerability.
   `0600` on open; they hold client contact details and medical notes.
 - Every mutation requires a non-blank `--actor` and is written to the
   audit log in the same transaction as the change. By default the
-  actor is attribution, not authentication: Vetora trusts the local
+  actor is attribution, not authentication: Pawkeeper trusts the local
   user who can already read the database file, and says so rather than
   pretending otherwise.
 - Clinics can register actors with roles (`actor add`) and enable
@@ -55,10 +55,10 @@ for an unpatched vulnerability.
   formulas are neutralised.
 - Invalid input fails loudly with a typed error. Nothing is clamped,
   defaulted or skipped silently.
-- Vetora makes no network calls and reads no secrets from the
+- Pawkeeper makes no network calls and reads no secrets from the
   environment. There is nothing to leak to a third party. The only
   environment variables read are non-secret configuration
-  (`VETORA_DB`, `VETORA_ACTOR`, `VETORA_LOG_*`).
+  (`PAWKEEPER_DB`, `PAWKEEPER_ACTOR`, `PAWKEEPER_LOG_*`).
 - Logs carry the command, exit status and duration only - never client
   data or actor names.
 

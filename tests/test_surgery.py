@@ -4,22 +4,22 @@ from __future__ import annotations
 
 import pytest
 
+from pawkeeper.branches import create_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.registry import create_animal, create_room, create_staff
+from pawkeeper.results_surgery import SurgeryCase, SurgeryProcedure
+from pawkeeper.rota import publish_week, set_rota_enforcement
+from pawkeeper.rota_shifts import cancel_shift, create_shift
+from pawkeeper.scheduling import book_appointment
+from pawkeeper.store import Store
+from pawkeeper.surgery import list_cases, update_checklist
+from pawkeeper.surgery_lifecycle import advance_case, discharge_case, reschedule_case
+from pawkeeper.surgery_procedures import create_procedure, deactivate_procedure, list_procedures
 from tests.conftest import (
     advance_surgery,
     complete_surgery_checklist,
     schedule_surgery_case,
 )
-from vetora.branches import create_branch
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.registry import create_animal, create_room, create_staff
-from vetora.results_surgery import SurgeryCase, SurgeryProcedure
-from vetora.rota import publish_week, set_rota_enforcement
-from vetora.rota_shifts import cancel_shift, create_shift
-from vetora.scheduling import book_appointment
-from vetora.store import Store
-from vetora.surgery import list_cases, update_checklist
-from vetora.surgery_lifecycle import advance_case, discharge_case, reschedule_case
-from vetora.surgery_procedures import create_procedure, deactivate_procedure, list_procedures
 
 ACTOR = "reception"
 

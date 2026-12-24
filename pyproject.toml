@@ -3,7 +3,7 @@ requires = ["hatchling>=1.25,<1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "vetora"
+name = "pawkeeper"
 version = "0.51.0"
 description = "Operations CLI for veterinary practice networks"
 readme = "README.md"
@@ -25,7 +25,7 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
-vetora = "vetora.cli:main"
+pawkeeper = "pawkeeper.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -37,7 +37,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/vetora"]
+packages = ["src/pawkeeper"]
 
 [tool.uv]
 exclude-newer = "2026-12-31T23:59:59Z"
@@ -54,7 +54,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
 "tests/**" = ["S101", "S603", "S607"]
 # Migration scripts are closed DDL literals by construction; the
 # generated rebuild DDL in migrations_end_of_life is not injection.
-"src/vetora/migrations_*.py" = ["S608"]
+"src/pawkeeper/migrations_*.py" = ["S608"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -67,7 +67,7 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.coverage.run]
-source = ["vetora"]
+source = ["pawkeeper"]
 branch = true
 
 [tool.coverage.report]

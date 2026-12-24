@@ -7,6 +7,37 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.fluid_therapy import (
+    close_fluid_plan,
+    fluid_balance,
+    get_fluid_administration,
+    get_fluid_plan,
+    list_fluid_administrations,
+    list_fluid_plans,
+    prescribe_fluid_plan,
+    record_fluid_administration,
+)
+from pawkeeper.health import health_report
+from pawkeeper.hospital import admit_animal, create_ward_cage
+from pawkeeper.hospital_lifecycle import discharge_admission, end_admission
+from pawkeeper.registry import create_staff
+from pawkeeper.results_fluid import (
+    FluidAdministration,
+    FluidBalance,
+    FluidPlan,
+    TreatmentTask,
+    WardWorkload,
+)
+from pawkeeper.store import Store
+from pawkeeper.treatment_tasks import (
+    get_treatment_task,
+    list_treatment_tasks,
+    overdue_treatment_tasks,
+    resolve_treatment_task,
+    schedule_treatment_tasks,
+    ward_workload,
+)
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,37 +53,6 @@ from tests.conftest import (
     seed_legacy_owner,
     seeded_cli_db,
     table_names,
-)
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.fluid_therapy import (
-    close_fluid_plan,
-    fluid_balance,
-    get_fluid_administration,
-    get_fluid_plan,
-    list_fluid_administrations,
-    list_fluid_plans,
-    prescribe_fluid_plan,
-    record_fluid_administration,
-)
-from vetora.health import health_report
-from vetora.hospital import admit_animal, create_ward_cage
-from vetora.hospital_lifecycle import discharge_admission, end_admission
-from vetora.registry import create_staff
-from vetora.results_fluid import (
-    FluidAdministration,
-    FluidBalance,
-    FluidPlan,
-    TreatmentTask,
-    WardWorkload,
-)
-from vetora.store import Store
-from vetora.treatment_tasks import (
-    get_treatment_task,
-    list_treatment_tasks,
-    overdue_treatment_tasks,
-    resolve_treatment_task,
-    schedule_treatment_tasks,
-    ward_workload,
 )
 
 ADMITTED = "2026-02-27T09:00:00Z"

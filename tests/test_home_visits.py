@@ -7,6 +7,26 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.home_visit_lifecycle import transition_home_visit
+from pawkeeper.home_visit_reporting import branch_workload, staff_workload
+from pawkeeper.home_visits import (
+    get_home_visit,
+    list_home_visits,
+    overdue_follow_ups,
+    schedule_home_visit,
+    upcoming_home_visits,
+)
+from pawkeeper.registry import create_animal, create_owner
+from pawkeeper.results_home_visits import (
+    BranchWorkload,
+    HomeVisit,
+    OverdueFollowUp,
+    StaffWorkload,
+)
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,26 +42,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.home_visit_lifecycle import transition_home_visit
-from vetora.home_visit_reporting import branch_workload, staff_workload
-from vetora.home_visits import (
-    get_home_visit,
-    list_home_visits,
-    overdue_follow_ups,
-    schedule_home_visit,
-    upcoming_home_visits,
-)
-from vetora.registry import create_animal, create_owner
-from vetora.results_home_visits import (
-    BranchWorkload,
-    HomeVisit,
-    OverdueFollowUp,
-    StaffWorkload,
-)
-from vetora.store import Store
 
 
 def visit(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:

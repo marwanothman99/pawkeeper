@@ -3,19 +3,19 @@
 Global flags come before the command:
 
 ```text
-vetora [--db PATH] [--json] [--actor NAME]
+pawkeeper [--db PATH] [--json] [--actor NAME]
        [--log-level LEVEL] [--log-format text|json] [--log-file PATH]
        <command> ...
-vetora --version
+pawkeeper --version
 ```
 
-- `--db PATH` - database file (default `vetora.db`); created `0600`.
+- `--db PATH` - database file (default `pawkeeper.db`); created `0600`.
 - `--json` - machine-readable output, including errors on stderr.
 - `--actor NAME` - required for every mutation; written to the audit log
-  (or `$VETORA_ACTOR`). `--db` likewise falls back to `$VETORA_DB`.
+  (or `$PAWKEEPER_ACTOR`). `--db` likewise falls back to `$PAWKEEPER_DB`.
 - `--log-level`, `--log-format`, `--log-file` - structured logging to
-  stderr or a file (or `$VETORA_LOG_LEVEL` / `$VETORA_LOG_FORMAT` /
-  `$VETORA_LOG_FILE`). Logs never contain client data.
+  stderr or a file (or `$PAWKEEPER_LOG_LEVEL` / `$PAWKEEPER_LOG_FORMAT` /
+  `$PAWKEEPER_LOG_FILE`). Logs never contain client data.
 
 Exit codes: `0` answered, `1` negative/partial answer, `2` unusable
 input or environment.
@@ -23,7 +23,7 @@ input or environment.
 ## init
 
 ```text
-vetora init
+pawkeeper init
 ```
 
 Creates or migrates the database and reports the schema version.
@@ -33,7 +33,7 @@ path that does not exist, so a typo cannot silently start a new clinic.
 ## health
 
 ```text
-vetora health
+pawkeeper health
 ```
 
 Runs SQLite integrity and foreign-key checks, compares the schema
@@ -43,8 +43,8 @@ exit 1 when `degraded`.
 ## owner
 
 ```text
-vetora owner add --name NAME --email EMAIL [--phone PHONE] [--address TEXT]
-vetora owner list [--search TEXT] [--limit N]
+pawkeeper owner add --name NAME --email EMAIL [--phone PHONE] [--address TEXT]
+pawkeeper owner list [--search TEXT] [--limit N]
 ```
 
 Emails are unique and stored lower-case. `--search` matches name or email
@@ -53,11 +53,11 @@ literally; LIKE wildcards in the search text have no special meaning.
 ## animal
 
 ```text
-vetora animal add --owner-id ID --name NAME --species SPECIES
+pawkeeper animal add --owner-id ID --name NAME --species SPECIES
                   [--breed TEXT] [--sex female|male|unknown] [--neutered]
                   [--birth-date YYYY-MM-DD] [--microchip TEXT]
                   [--weight-grams N]
-vetora animal list [--owner-id ID] [--limit N]
+pawkeeper animal list [--owner-id ID] [--limit N]
 ```
 
 The owner must exist. Microchip numbers are unique when present. Birth
@@ -66,13 +66,13 @@ dates must not be in the future; weight must be positive.
 ## branch
 
 ```text
-vetora branch add --code CODE --name NAME [--address TEXT]
+pawkeeper branch add --code CODE --name NAME [--address TEXT]
                   [--timezone IANA-NAME]
-vetora branch list [--status active|inactive]
-vetora branch show CODE
-vetora branch deactivate CODE
-vetora branch activate CODE
-vetora branch summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper branch list [--status active|inactive]
+pawkeeper branch show CODE
+pawkeeper branch deactivate CODE
+pawkeeper branch activate CODE
+pawkeeper branch summary [--from YYYY-MM-DD --to YYYY-MM-DD]
 ```
 
 Codes are unique and normalise to upper case. Migration seeds one
@@ -92,9 +92,9 @@ display and planning; instants are stored and compared in UTC.
 ## staff
 
 ```text
-vetora staff add --name NAME --role veterinarian|nurse|receptionist
+pawkeeper staff add --name NAME --role veterinarian|nurse|receptionist
                  --email EMAIL [--branch CODE]
-vetora staff list [--role ROLE] [--branch CODE]
+pawkeeper staff list [--role ROLE] [--branch CODE]
 ```
 
 `--branch` is the staff member's home branch (default `MAIN`).
@@ -102,9 +102,9 @@ vetora staff list [--role ROLE] [--branch CODE]
 ## room
 
 ```text
-vetora room add --name NAME --kind consult|surgery|imaging|isolation
+pawkeeper room add --name NAME --kind consult|surgery|imaging|isolation
                 [--branch CODE]
-vetora room list [--branch CODE]
+pawkeeper room list [--branch CODE]
 ```
 
 Room names are unique per branch, not globally.
@@ -112,17 +112,17 @@ Room names are unique per branch, not globally.
 ## appointment
 
 ```text
-vetora appointment book --animal-id ID --veterinarian-id ID --room-id ID
+pawkeeper appointment book --animal-id ID --veterinarian-id ID --room-id ID
                         --starts-at ISO8601 --reason TEXT
                         [--duration-minutes N]
-vetora appointment list [--status STATUS] [--veterinarian-id ID]
+pawkeeper appointment list [--status STATUS] [--veterinarian-id ID]
                         [--date YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora appointment check-in ID
-vetora appointment complete ID
-vetora appointment cancel ID
-vetora appointment no-show ID
-vetora appointment summary --date YYYY-MM-DD
-vetora appointment reschedule ID --starts-at ISO8601 [--duration-minutes N]
+pawkeeper appointment check-in ID
+pawkeeper appointment complete ID
+pawkeeper appointment cancel ID
+pawkeeper appointment no-show ID
+pawkeeper appointment summary --date YYYY-MM-DD
+pawkeeper appointment reschedule ID --starts-at ISO8601 [--duration-minutes N]
 ```
 
 Only `booked` appointments can move; rescheduling re-checks conflicts
@@ -131,14 +131,14 @@ on the veterinarian, room and animal, excluding the appointment itself.
 ## waitlist
 
 ```text
-vetora waitlist add --animal-id ID --earliest-at ISO8601 --latest-at ISO8601
+pawkeeper waitlist add --animal-id ID --earliest-at ISO8601 --latest-at ISO8601
                     --reason TEXT [--duration-minutes N]
                     [--veterinarian-id ID] [--room-id ID]
-vetora waitlist list [--status waiting|booked|cancelled|expired] [--limit N]
-vetora waitlist cancel ID
-vetora waitlist promote ID --starts-at ISO8601
+pawkeeper waitlist list [--status waiting|booked|cancelled|expired] [--limit N]
+pawkeeper waitlist cancel ID
+pawkeeper waitlist promote ID --starts-at ISO8601
                            [--veterinarian-id ID] [--room-id ID]
-vetora waitlist expire --before ISO8601
+pawkeeper waitlist expire --before ISO8601
 ```
 
 An entry records the window the owner can accept. Promotion books a
@@ -162,19 +162,19 @@ or to `cancelled` / `no_show` from `booked`; anything else is an
 ## visit / diagnosis / treatment
 
 ```text
-vetora visit open --animal-id ID --veterinarian-id ID --started-at ISO8601
+pawkeeper visit open --animal-id ID --veterinarian-id ID --started-at ISO8601
                   --complaint TEXT [--appointment-id ID] [--notes TEXT]
                   [--weight-grams N]
-vetora visit list [--animal-id ID] [--status open|closed] [--limit N]
-vetora visit show ID
-vetora visit close ID --ended-at ISO8601 [--notes TEXT]
-vetora diagnosis add --visit-id ID --code CODE --description TEXT
+pawkeeper visit list [--animal-id ID] [--status open|closed] [--limit N]
+pawkeeper visit show ID
+pawkeeper visit close ID --ended-at ISO8601 [--notes TEXT]
+pawkeeper diagnosis add --visit-id ID --code CODE --description TEXT
                      [--severity mild|moderate|severe|critical]
-vetora diagnosis status ID --status active|resolved|ruled_out
-vetora treatment add --visit-id ID --kind KIND --description TEXT
+pawkeeper diagnosis status ID --status active|resolved|ruled_out
+pawkeeper treatment add --visit-id ID --kind KIND --description TEXT
                      [--quantity N] [--price-code CODE]
-vetora treatment done ID --performed-by STAFF_ID [--performed-at ISO8601]
-vetora treatment cancel ID
+pawkeeper treatment done ID --performed-by STAFF_ID [--performed-at ISO8601]
+pawkeeper treatment cancel ID
 ```
 
 A visit tied to an appointment must match its animal and veterinarian,
@@ -186,11 +186,11 @@ open; closing refuses while treatments are planned. Treatment kinds:
 ## vaccination
 
 ```text
-vetora vaccination record --animal-id ID --vaccine NAME
+pawkeeper vaccination record --animal-id ID --vaccine NAME
                           --administered-on YYYY-MM-DD --interval-days N
                           --administered-by STAFF_ID [--batch TEXT]
                           [--visit-id ID]
-vetora vaccination due --on-or-before YYYY-MM-DD [--limit N]
+pawkeeper vaccination due --on-or-before YYYY-MM-DD [--limit N]
 ```
 
 The due date is the administered date plus the interval. The due list
@@ -200,15 +200,15 @@ removes the animal from the list until its own due date.
 ## plan
 
 ```text
-vetora plan add --animal-id ID --kind vaccination|treatment|checkup|other
+pawkeeper plan add --animal-id ID --kind vaccination|treatment|checkup|other
                 --name TEXT --interval-days N --starts-on YYYY-MM-DD
                 [--ends-on YYYY-MM-DD] [--price-code CODE] [--notes TEXT]
-vetora plan list [--animal-id ID] [--status STATUS] [--limit N]
-vetora plan due --on-or-before YYYY-MM-DD [--limit N]
-vetora plan complete ID --completed-on YYYY-MM-DD [--visit-id ID]
+pawkeeper plan list [--animal-id ID] [--status STATUS] [--limit N]
+pawkeeper plan due --on-or-before YYYY-MM-DD [--limit N]
+pawkeeper plan complete ID --completed-on YYYY-MM-DD [--visit-id ID]
                         [--administered-by STAFF_ID] [--batch TEXT]
-vetora plan pause|resume|cancel ID
-vetora plan history ID
+pawkeeper plan pause|resume|cancel ID
+pawkeeper plan history ID
 ```
 
 A recurring care plan repeats on a fixed grid from its start date.
@@ -219,17 +219,17 @@ the occurrences skipped. Completing a vaccination plan with
 ## lab
 
 ```text
-vetora lab order --animal-id ID --test-name TEXT --sample-type TEXT
+pawkeeper lab order --animal-id ID --test-name TEXT --sample-type TEXT
                  --ordered-by STAFF_ID [--visit-id ID]
                  [--priority routine|urgent] [--ordered-at ISO8601]
-vetora lab list [--animal-id ID] [--status STATUS] [--priority P] [--limit N]
-vetora lab show ID
-vetora lab collect ID [--collected-at ISO8601]
-vetora lab cancel ID
-vetora lab result ID --analyte TEXT --value TEXT --resulted-by STAFF_ID
+pawkeeper lab list [--animal-id ID] [--status STATUS] [--priority P] [--limit N]
+pawkeeper lab show ID
+pawkeeper lab collect ID [--collected-at ISO8601]
+pawkeeper lab cancel ID
+pawkeeper lab result ID --analyte TEXT --value TEXT --resulted-by STAFF_ID
                      [--numeric-value N] [--unit TEXT]
                      [--reference-low N] [--reference-high N] [--abnormal]
-vetora lab abnormal [--limit N]
+pawkeeper lab abnormal [--limit N]
 ```
 
 Orders move `ordered -> collected -> resulted`; results cannot be
@@ -240,7 +240,7 @@ against their reference range by derivation, never by hand, and
 ## imaging
 
 ```text
-vetora imaging request --animal-id ID --modality MODALITY
+pawkeeper imaging request --animal-id ID --modality MODALITY
                        --body-region REGION --indication TEXT
                        --requested-by STAFF_ID [--branch CODE]
                        [--visit-id ID] [--priority routine|urgent]
@@ -249,28 +249,28 @@ vetora imaging request --animal-id ID --modality MODALITY
                        [--sedation-notes TEXT] [--external-referral]
                        [--external-provider TEXT] [--fee AMOUNT]
                        [--notes TEXT]
-vetora imaging list [--animal-id ID] [--branch CODE]
+pawkeeper imaging list [--animal-id ID] [--branch CODE]
                     [--modality MODALITY] [--status STATUS]
                     [--priority P] [--limit N]
-vetora imaging show ID
-vetora imaging schedule ID --scheduled-at ISO8601
-vetora imaging perform ID --performed-by STAFF_ID [--performed-at ISO8601]
-vetora imaging cancel ID --reason TEXT [--cancelled-at ISO8601]
-vetora imaging report ID --reporter-id STAFF_ID --findings TEXT
+pawkeeper imaging show ID
+pawkeeper imaging schedule ID --scheduled-at ISO8601
+pawkeeper imaging perform ID --performed-by STAFF_ID [--performed-at ISO8601]
+pawkeeper imaging cancel ID --reason TEXT [--cancelled-at ISO8601]
+pawkeeper imaging report ID --reporter-id STAFF_ID --findings TEXT
                       --impression TEXT [--recommendation TEXT]
                       [--critical] [--reported-at ISO8601]
-vetora imaging measure ID --label TEXT --value N --unit TEXT
+pawkeeper imaging measure ID --label TEXT --value N --unit TEXT
                        --recorded-by STAFF_ID [--recorded-at ISO8601]
-vetora imaging communicate ID --communicated-to TEXT
+pawkeeper imaging communicate ID --communicated-to TEXT
                            [--communicated-at ISO8601]
-vetora imaging close ID
-vetora imaging unreported-overdue [--as-of YYYY-MM-DD] [--days N]
+pawkeeper imaging close ID
+pawkeeper imaging unreported-overdue [--as-of YYYY-MM-DD] [--days N]
                                   [--limit N]
-vetora imaging critical-uncommunicated [--as-of YYYY-MM-DD] [--limit N]
-vetora imaging turnaround [--branch CODE]
+pawkeeper imaging critical-uncommunicated [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper imaging turnaround [--branch CODE]
                           [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora imaging modality-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora imaging branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper imaging modality-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper imaging branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```
 
 A study moves `requested -> scheduled -> performed -> reported ->
@@ -315,7 +315,7 @@ deposit balances per stage, optionally for one branch.
 ## triage / critical-care
 
 ```text
-vetora triage assess --animal-id ID --assessed-by STAFF_ID
+pawkeeper triage assess --animal-id ID --assessed-by STAFF_ID
                      --presenting-complaint TEXT --category 1-5
                      [--branch CODE] [--assessed-at ISO8601]
                      [--heart-rate N] [--respiratory-rate N]
@@ -326,38 +326,38 @@ vetora triage assess --animal-id ID --assessed-by STAFF_ID
                      [--disposition admit|treat_and_discharge|refer|
                                     euthanasia_discussed|dead_on_arrival]
                      [--admission-id ID] [--cause TEXT] [--notes TEXT]
-vetora triage list [--animal-id ID] [--branch CODE] [--category 1-5]
+pawkeeper triage list [--animal-id ID] [--branch CODE] [--category 1-5]
                    [--disposition DISPOSITION] [--pending-only]
                    [--limit N]
-vetora triage show ID
-vetora triage disposition ID
+pawkeeper triage show ID
+pawkeeper triage disposition ID
                      --disposition admit|treat_and_discharge|refer|
                                    euthanasia_discussed
                      [--disposition-at ISO8601] [--admission-id ID]
-vetora triage reassessment-overdue [--as-of ISO8601] [--branch CODE]
+pawkeeper triage reassessment-overdue [--as-of ISO8601] [--branch CODE]
                                    [--limit N]
-vetora triage summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora critical-care chart-start [--animal-id ID] [--admission-id ID]
+pawkeeper triage summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper critical-care chart-start [--animal-id ID] [--admission-id ID]
                      --started-by STAFF_ID --interval-minutes N
                      [--branch CODE] [--started-at ISO8601]
                      [--notes TEXT]
-vetora critical-care chart-list [--animal-id ID] [--admission-id ID]
+pawkeeper critical-care chart-list [--animal-id ID] [--admission-id ID]
                      [--branch CODE] [--status active|closed]
                      [--limit N]
-vetora critical-care chart-show ID
-vetora critical-care chart-close ID --closed-by STAFF_ID
+pawkeeper critical-care chart-show ID
+pawkeeper critical-care chart-close ID --closed-by STAFF_ID
                      --reason TEXT [--closed-at ISO8601]
-vetora critical-care observe ID --observer-id STAFF_ID
+pawkeeper critical-care observe ID --observer-id STAFF_ID
                      [--observed-at ISO8601] [--heart-rate N]
                      [--respiratory-rate N] [--temperature-c DECIMAL]
                      [--spo2-percent N] [--systolic-bp N]
                      [--diastolic-bp N] [--pain-score N]
                      [--mentation MENTATION] [--notes TEXT]
-vetora critical-care observations ID [--limit N]
-vetora critical-care trend ID
-vetora critical-care overdue [--as-of ISO8601] [--branch CODE]
+pawkeeper critical-care observations ID [--limit N]
+pawkeeper critical-care trend ID
+pawkeeper critical-care overdue [--as-of ISO8601] [--branch CODE]
                      [--limit N]
-vetora critical-care summary [--as-of ISO8601]
+pawkeeper critical-care summary [--as-of ISO8601]
 ```
 
 Categories run 1 red (resuscitation) to 5 blue (non-urgent) with
@@ -403,24 +403,24 @@ record only.
 ## price / invoice
 
 ```text
-vetora price add --code CODE --name NAME --unit-price DECIMAL
-vetora price list [--active-only]
-vetora price deactivate CODE
-vetora invoice create (--owner-id ID | --visit-id ID | --appointment-id ID)
+pawkeeper price add --code CODE --name NAME --unit-price DECIMAL
+pawkeeper price list [--active-only]
+pawkeeper price deactivate CODE
+pawkeeper invoice create (--owner-id ID | --visit-id ID | --appointment-id ID)
                       [--discount DECIMAL] [--tax-rate-bps N]
-vetora invoice from-visit --visit-id ID [--discount DECIMAL]
+pawkeeper invoice from-visit --visit-id ID [--discount DECIMAL]
                           [--tax-rate-bps N]
-vetora invoice add-line ID [--price-code CODE]
+pawkeeper invoice add-line ID [--price-code CODE]
                            [--description TEXT --unit-price DECIMAL]
                            [--quantity N]
-vetora invoice list [--owner-id ID] [--status STATUS] [--limit N]
-vetora invoice show ID
-vetora invoice issue ID
-vetora invoice void ID --reason TEXT
-vetora invoice pay ID --amount DECIMAL --method cash|card|transfer|other
-vetora invoice from-boarding --stay-id ID (--price-code CODE | --unit-price DECIMAL)
-vetora invoice credit ID --amount DECIMAL --reason TEXT [--reference TEXT]
-vetora invoice refund ID --amount DECIMAL --method cash|card|transfer|other
+pawkeeper invoice list [--owner-id ID] [--status STATUS] [--limit N]
+pawkeeper invoice show ID
+pawkeeper invoice issue ID
+pawkeeper invoice void ID --reason TEXT
+pawkeeper invoice pay ID --amount DECIMAL --method cash|card|transfer|other
+pawkeeper invoice from-boarding --stay-id ID (--price-code CODE | --unit-price DECIMAL)
+pawkeeper invoice credit ID --amount DECIMAL --reason TEXT [--reference TEXT]
+pawkeeper invoice refund ID --amount DECIMAL --method cash|card|transfer|other
                       [--reference TEXT] [--paid-at ISO8601]
 ```
 
@@ -441,30 +441,30 @@ invoiced once, priced per calendar night.
 ## credit-account / debt / debt-chase / payment-plan
 
 ```text
-vetora credit-account set --owner-id ID --credit-limit AMOUNT [--terms-days N]
-vetora credit-account show --owner-id ID
-vetora credit-account list [--status active|on_hold|closed] [--limit N]
-vetora credit-account hold --owner-id ID --reason TEXT
-vetora credit-account release --owner-id ID
-vetora credit-account close --owner-id ID
-vetora credit-account over-limit [--limit N]
-vetora debt aged --owner-id ID [--as-of YYYY-MM-DD]
-vetora debt list [--as-of YYYY-MM-DD] [--limit N]
-vetora debt branch-summary [--as-of YYYY-MM-DD] [--branch CODE]
-vetora debt-chase record --owner-id ID --channel email|phone|letter|sms|in_person
+pawkeeper credit-account set --owner-id ID --credit-limit AMOUNT [--terms-days N]
+pawkeeper credit-account show --owner-id ID
+pawkeeper credit-account list [--status active|on_hold|closed] [--limit N]
+pawkeeper credit-account hold --owner-id ID --reason TEXT
+pawkeeper credit-account release --owner-id ID
+pawkeeper credit-account close --owner-id ID
+pawkeeper credit-account over-limit [--limit N]
+pawkeeper debt aged --owner-id ID [--as-of YYYY-MM-DD]
+pawkeeper debt list [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper debt branch-summary [--as-of YYYY-MM-DD] [--branch CODE]
+pawkeeper debt-chase record --owner-id ID --channel email|phone|letter|sms|in_person
                          --stage reminder|first_notice|final_notice|referral
                          --outcome TEXT [--chased-at ISO8601]
                          [--next-action-on YYYY-MM-DD] [--override-reason TEXT]
-vetora debt-chase list --owner-id ID [--limit N]
-vetora debt-chase due [--as-of YYYY-MM-DD] [--limit N]
-vetora payment-plan create --owner-id ID --instalments N
+pawkeeper debt-chase list --owner-id ID [--limit N]
+pawkeeper debt-chase due [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper payment-plan create --owner-id ID --instalments N
                            --frequency weekly|monthly [--started-on YYYY-MM-DD]
-vetora payment-plan show PLAN_ID [--as-of YYYY-MM-DD]
-vetora payment-plan list [--owner-id ID] [--status STATUS]
+pawkeeper payment-plan show PLAN_ID [--as-of YYYY-MM-DD]
+pawkeeper payment-plan list [--owner-id ID] [--status STATUS]
                          [--as-of YYYY-MM-DD] [--limit N]
-vetora payment-plan instalments PLAN_ID [--as-of YYYY-MM-DD] [--limit N]
-vetora payment-plan pay PLAN_ID --sequence N --amount AMOUNT [--paid-on YYYY-MM-DD]
-vetora payment-plan cancel PLAN_ID --reason TEXT
+pawkeeper payment-plan instalments PLAN_ID [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper payment-plan pay PLAN_ID --sequence N --amount AMOUNT [--paid-on YYYY-MM-DD]
+pawkeeper payment-plan cancel PLAN_ID --reason TEXT
 ```
 
 One credit account per client: `set` creates it or revises the limit
@@ -505,40 +505,40 @@ and the rest are reads.
 ## insurer / policy / claim
 
 ```text
-vetora insurer add --name NAME [--email EMAIL] [--phone PHONE]
-vetora insurer list [--include-inactive]
-vetora insurer show ID
-vetora insurer deactivate ID
-vetora policy add --insurer-id ID --animal-id ID --policy-number TEXT
+pawkeeper insurer add --name NAME [--email EMAIL] [--phone PHONE]
+pawkeeper insurer list [--include-inactive]
+pawkeeper insurer show ID
+pawkeeper insurer deactivate ID
+pawkeeper policy add --insurer-id ID --animal-id ID --policy-number TEXT
                   --coverage-percent N --annual-limit DECIMAL
                   [--deductible DECIMAL] [--excess DECIMAL]
                   [--copay-percent N] --starts-on YYYY-MM-DD
                   --ends-on YYYY-MM-DD [--exclusion-code CODE]...
                   [--exclusion-text TEXT]...
-vetora policy list [--animal-id ID] [--insurer-id ID] [--status STATUS]
+pawkeeper policy list [--animal-id ID] [--insurer-id ID] [--status STATUS]
                    [--limit N]
-vetora policy show ID
-vetora policy lapse ID --reason TEXT
-vetora policy cancel ID --reason TEXT
-vetora policy activate ID
-vetora policy exclusion-add ID --kind diagnosis_code|text --pattern TEXT
-vetora claim create --policy-id ID --invoice-id ID [--invoice-id ID]...
+pawkeeper policy show ID
+pawkeeper policy lapse ID --reason TEXT
+pawkeeper policy cancel ID --reason TEXT
+pawkeeper policy activate ID
+pawkeeper policy exclusion-add ID --kind diagnosis_code|text --pattern TEXT
+pawkeeper claim create --policy-id ID --invoice-id ID [--invoice-id ID]...
                     --incident-on YYYY-MM-DD --description TEXT
                     [--visit-id ID] [--diagnosis-code CODE] [--requires-lab]
-vetora claim list [--policy-id ID] [--insurer-id ID] [--status STATUS]
+pawkeeper claim list [--policy-id ID] [--insurer-id ID] [--status STATUS]
                   [--limit N]
-vetora claim show ID
-vetora claim document ID --kind invoice|clinical_notes|lab_results|other
+pawkeeper claim show ID
+pawkeeper claim document ID --kind invoice|clinical_notes|lab_results|other
                          --reference TEXT --received-on YYYY-MM-DD
-vetora claim submit ID [--submitted-at ISO8601]
-vetora claim review ID
-vetora claim decide ID --approved DECIMAL [--denial-reason TEXT]
+pawkeeper claim submit ID [--submitted-at ISO8601]
+pawkeeper claim review ID
+pawkeeper claim decide ID --approved DECIMAL [--denial-reason TEXT]
                        [--decided-at ISO8601]
-vetora claim payout ID --invoice-id ID --amount DECIMAL
+pawkeeper claim payout ID --invoice-id ID --amount DECIMAL
                        [--reference TEXT] [--paid-at ISO8601]
-vetora claim close ID
-vetora claim ageing --on YYYY-MM-DD
-vetora claim insurer-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper claim close ID
+pawkeeper claim ageing --on YYYY-MM-DD
+pawkeeper claim insurer-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```
 
 A policy number is unique per insurer. Policies move
@@ -565,66 +565,66 @@ or manager; claim reads are open.
 
 ## procedure / surgery
 
-- `vetora procedure add --code CODE --name NAME
+- `pawkeeper procedure add --code CODE --name NAME
   --typical-duration-minutes N [--price-code CODE]` - catalogue entry;
   the price link is what `invoice from-surgery` charges.
-- `vetora procedure list [--active-only]`,
-  `vetora procedure deactivate CODE`.
-- `vetora surgery schedule --animal-id ID --procedure-code CODE
+- `pawkeeper procedure list [--active-only]`,
+  `pawkeeper procedure deactivate CODE`.
+- `pawkeeper surgery schedule --animal-id ID --procedure-code CODE
   --surgeon-id ID --anaesthetist-id ID --theatre-room-id ID
   --starts-at ISO [--duration-minutes N]` - the theatre must be a
   surgery room; surgeon, anaesthetist, theatre and animal are all
   conflict-checked against appointments and other cases.
-- `vetora surgery list [--status S] [--animal-id ID] [--surgeon-id ID]
+- `pawkeeper surgery list [--status S] [--animal-id ID] [--surgeon-id ID]
   [--date YYYY-MM-DD] [--branch CODE] [--limit N]`,
-  `vetora surgery show CASE_ID` - case, drugs, vitals, complications.
-- `vetora surgery checklist CASE_ID [--fasting-confirmed]
+  `pawkeeper surgery show CASE_ID` - case, drugs, vitals, complications.
+- `pawkeeper surgery checklist CASE_ID [--fasting-confirmed]
   [--consent-signed] [--bloodwork-done] [--weight-grams N]` - each
   flag also takes a `--no-...` form; anaesthesia refuses until the
   checklist is complete.
-- `vetora surgery admit|anaesthetise|start|recovery CASE_ID [--at ISO]`,
-  `vetora surgery cancel|postpone CASE_ID --reason TEXT`,
-  `vetora surgery reschedule CASE_ID --starts-at ISO
+- `pawkeeper surgery admit|anaesthetise|start|recovery CASE_ID [--at ISO]`,
+  `pawkeeper surgery cancel|postpone CASE_ID --reason TEXT`,
+  `pawkeeper surgery reschedule CASE_ID --starts-at ISO
   [--duration-minutes N]`.
-- `vetora surgery discharge CASE_ID --instructions TEXT
+- `pawkeeper surgery discharge CASE_ID --instructions TEXT
   [--outcome recovered|complications] [--at ISO]
   [--follow-up-at ISO --follow-up-room-id ID
   [--follow-up-duration-minutes N]]` - from recovery only; a follow-up
   books the appointment and queues its reminder atomically.
-- `vetora surgery plan-drug CASE_ID --sku SKU --dose-mg-per-kg DECIMAL
+- `pawkeeper surgery plan-drug CASE_ID --sku SKU --dose-mg-per-kg DECIMAL
   [--concentration-mg-per-ml DECIMAL] [--quantity-units N]
   [--price-code CODE]` - exact Decimal dose from the recorded weight.
-- `vetora surgery administer-drug DRUG_ID [--witness NAME]
+- `pawkeeper surgery administer-drug DRUG_ID [--witness NAME]
   [--administered-at ISO] [--dose-mg-per-kg DECIMAL]
   [--quantity-units N]` - dispenses FEFO from the theatre branch;
   controlled medicines need a witness.
-- `vetora surgery cancel-drug DRUG_ID`.
-- `vetora surgery vitals CASE_ID --recorded-at ISO
+- `pawkeeper surgery cancel-drug DRUG_ID`.
+- `pawkeeper surgery vitals CASE_ID --recorded-at ISO
   [--heart-rate-bpm N] [--respiratory-rate N] [--spo2-percent N]
   [--temperature-c DECIMAL] [--systolic-bp N] [--diastolic-bp N]`,
-  `vetora surgery vitals-trend CASE_ID` - min/max/latest per metric.
-- `vetora surgery complication CASE_ID --description TEXT
+  `pawkeeper surgery vitals-trend CASE_ID` - min/max/latest per metric.
+- `pawkeeper surgery complication CASE_ID --description TEXT
   [--severity S] [--recorded-at ISO]`,
-  `vetora surgery complication-resolve COMPLICATION_ID
+  `pawkeeper surgery complication-resolve COMPLICATION_ID
   [--resolved-at ISO]`.
-- `vetora invoice from-surgery --case-id ID [--discount D]
+- `pawkeeper invoice from-surgery --case-id ID [--discount D]
   [--tax-rate-bps N]` - procedure plus administered drugs, once.
 
 ## kennel / boarding
 
 ```text
-vetora kennel add --name NAME --capacity N [--max-weight-grams N]
+pawkeeper kennel add --name NAME --capacity N [--max-weight-grams N]
                   [--isolation] [--branch CODE]
-vetora kennel list [--branch CODE]
-vetora kennel occupancy --date YYYY-MM-DD [--branch CODE]
-vetora boarding reserve --animal-id ID --kennel-id ID
+pawkeeper kennel list [--branch CODE]
+pawkeeper kennel occupancy --date YYYY-MM-DD [--branch CODE]
+pawkeeper boarding reserve --animal-id ID --kennel-id ID
                         --starts-at ISO8601 --ends-at ISO8601
                         [--feeding-notes TEXT] [--medication-notes TEXT]
-vetora boarding list [--kennel-id ID] [--status STATUS]
+pawkeeper boarding list [--kennel-id ID] [--status STATUS]
                      [--date YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora boarding check-in ID [--at ISO8601]
-vetora boarding check-out ID [--at ISO8601]
-vetora boarding cancel ID [--at ISO8601]
+pawkeeper boarding check-in ID [--at ISO8601]
+pawkeeper boarding check-out ID [--at ISO8601]
+pawkeeper boarding cancel ID [--at ISO8601]
 ```
 
 Isolation kennels have capacity 1. Stays run at most 90 days and
@@ -636,32 +636,32 @@ names are unique per branch; a stay's branch is its kennel's.
 ## service-area / package / package-purchase / service-booking
 
 ```text
-vetora service-area add --name NAME --kind grooming|daycare
+pawkeeper service-area add --name NAME --kind grooming|daycare
                         --capacity N [--max-weight-grams N]
                         [--branch CODE]
-vetora service-area list [--kind grooming|daycare] [--active-only]
+pawkeeper service-area list [--kind grooming|daycare] [--active-only]
                          [--branch CODE]
-vetora service-area occupancy --date YYYY-MM-DD
+pawkeeper service-area occupancy --date YYYY-MM-DD
                               [--kind grooming|daycare] [--branch CODE]
-vetora package add --code CODE --name NAME --kind grooming|daycare
+pawkeeper package add --code CODE --name NAME --kind grooming|daycare
                    --sessions N --validity-days N [--price-code CODE]
-vetora package list [--kind grooming|daycare] [--active-only]
-vetora package-purchase buy --animal-id ID --package-code CODE
+pawkeeper package list [--kind grooming|daycare] [--active-only]
+pawkeeper package-purchase buy --animal-id ID --package-code CODE
                             [--purchased-on YYYY-MM-DD]
-vetora package-purchase list [--animal-id ID] [--status STATUS]
+pawkeeper package-purchase list [--animal-id ID] [--status STATUS]
                              [--limit N]
-vetora package-purchase cancel ID
-vetora package-purchase expire --as-of YYYY-MM-DD
-vetora service-booking book --animal-id ID --area-id ID
+pawkeeper package-purchase cancel ID
+pawkeeper package-purchase expire --as-of YYYY-MM-DD
+pawkeeper service-booking book --animal-id ID --area-id ID
                             --starts-at ISO8601 --ends-at ISO8601
                             [--package-purchase-id ID] [--notes TEXT]
-vetora service-booking list [--animal-id ID] [--area-id ID]
+pawkeeper service-booking list [--animal-id ID] [--area-id ID]
                             [--status STATUS] [--date YYYY-MM-DD]
                             [--branch CODE] [--limit N]
-vetora service-booking check-in ID [--at ISO8601]
-vetora service-booking complete ID [--at ISO8601]
-vetora service-booking cancel ID [--at ISO8601]
-vetora service-booking no-show ID [--at ISO8601]
+pawkeeper service-booking check-in ID [--at ISO8601]
+pawkeeper service-booking complete ID [--at ISO8601]
+pawkeeper service-booking cancel ID [--at ISO8601]
+pawkeeper service-booking no-show ID [--at ISO8601]
 ```
 
 Areas belong to a branch (names unique per branch) and hold up to
@@ -691,30 +691,30 @@ registered actor.
 ## nutrition-plan / weight
 
 ```text
-vetora nutrition-plan add --animal-id ID --veterinarian-id ID
+pawkeeper nutrition-plan add --animal-id ID --veterinarian-id ID
                           --goal lose|gain|maintain
                           --start-weight-grams N --target-weight-grams N
                           --daily-kcal N --food-name TEXT
                           --grams-per-day N --starts-on YYYY-MM-DD
                           --review-on YYYY-MM-DD
-vetora nutrition-plan list [--animal-id ID] [--status STATUS]
+pawkeeper nutrition-plan list [--animal-id ID] [--status STATUS]
                            [--goal GOAL] [--limit N]
-vetora nutrition-plan show ID
-vetora nutrition-plan pause|resume ID
-vetora nutrition-plan cancel|achieve ID [--reason TEXT]
-vetora nutrition-plan review ID --reviewer-id ID
+pawkeeper nutrition-plan show ID
+pawkeeper nutrition-plan pause|resume ID
+pawkeeper nutrition-plan cancel|achieve ID [--reason TEXT]
+pawkeeper nutrition-plan review ID --reviewer-id ID
                              --reviewed-on YYYY-MM-DD
                              --decision continue|adjust|achieve|pause
                              [--new-daily-kcal N]
                              [--next-review-on YYYY-MM-DD] [--notes TEXT]
-vetora nutrition-plan reviews ID
-vetora nutrition-plan overdue [--as-of YYYY-MM-DD] [--limit N]
-vetora nutrition-plan progress ID [--as-of YYYY-MM-DD]
-vetora weight record --animal-id ID --recorded-on YYYY-MM-DD
+pawkeeper nutrition-plan reviews ID
+pawkeeper nutrition-plan overdue [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper nutrition-plan progress ID [--as-of YYYY-MM-DD]
+pawkeeper weight record --animal-id ID --recorded-on YYYY-MM-DD
                      --weight-grams N [--body-condition-score 1-9]
                      [--source visit|manual|service]
                      [--plan-id ID] [--visit-id ID]
-vetora weight list [--animal-id ID] [--plan-id ID] [--limit N]
+pawkeeper weight list [--animal-id ID] [--plan-id ID] [--limit N]
 ```
 
 A plan's target must match its goal: below the start for `lose`,
@@ -743,29 +743,29 @@ the clinical decision.
 ## dental-chart / tooth-finding / dental-treatment
 
 ```text
-vetora dental-chart add --animal-id ID --examined-by ID
+pawkeeper dental-chart add --animal-id ID --examined-by ID
                         --examined-on YYYY-MM-DD --overall-grade 0-4
                         [--visit-id ID] [--notes TEXT]
-vetora dental-chart show ID
-vetora dental-chart list [--animal-id ID] [--examined-by ID]
+pawkeeper dental-chart show ID
+pawkeeper dental-chart list [--animal-id ID] [--examined-by ID]
                          [--limit N]
-vetora tooth-finding add --chart-id ID --tooth-code CODE
+pawkeeper tooth-finding add --chart-id ID --tooth-code CODE
                          --finding FINDING [--severity 0-3]
                          [--note TEXT]
-vetora tooth-finding list --chart-id ID
-vetora dental-treatment plan --animal-id ID --procedure PROCEDURE
+pawkeeper tooth-finding list --chart-id ID
+pawkeeper dental-treatment plan --animal-id ID --procedure PROCEDURE
                              --planned-on YYYY-MM-DD
                              [--chart-id ID] [--tooth-code CODE]
                              [--price-code CODE] [--notes TEXT]
-vetora dental-treatment list [--animal-id ID] [--status STATUS]
+pawkeeper dental-treatment list [--animal-id ID] [--status STATUS]
                              [--procedure PROCEDURE] [--limit N]
-vetora dental-treatment schedule ID [--planned-on YYYY-MM-DD]
-vetora dental-treatment done ID --performed-by ID
+pawkeeper dental-treatment schedule ID [--planned-on YYYY-MM-DD]
+pawkeeper dental-treatment done ID --performed-by ID
                              [--done-on YYYY-MM-DD]
                              [--anaesthesia-case-id ID]
-vetora dental-treatment cancel ID
-vetora dental-treatment overdue [--as-of YYYY-MM-DD] [--limit N]
-vetora dental-treatment summary --animal-id ID [--as-of YYYY-MM-DD]
+pawkeeper dental-treatment cancel ID
+pawkeeper dental-treatment overdue [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper dental-treatment summary --animal-id ID [--as-of YYYY-MM-DD]
 ```
 
 The examiner (and the performer named at completion) must be an
@@ -794,7 +794,7 @@ clinical decision.
 ## chronic-condition / monitoring / medication-schedule / adherence / flare
 
 ```text
-vetora chronic-condition add --animal-id ID --condition-code CODE
+pawkeeper chronic-condition add --animal-id ID --condition-code CODE
                              --diagnosed-on YYYY-MM-DD
                              --diagnosed-by ID [--label TEXT]
                              [--stage TEXT] [--target-metric METRIC
@@ -804,40 +804,40 @@ vetora chronic-condition add --animal-id ID --condition-code CODE
                              [--review-interval-days N]
                              [--next-review-on YYYY-MM-DD]
                              [--notes TEXT]
-vetora chronic-condition show ID
-vetora chronic-condition list [--animal-id ID] [--status STATUS]
+pawkeeper chronic-condition show ID
+pawkeeper chronic-condition list [--animal-id ID] [--status STATUS]
                               [--condition-code CODE] [--limit N]
-vetora chronic-condition status ID --status STATUS
+pawkeeper chronic-condition status ID --status STATUS
                                 [--reason TEXT] [--on YYYY-MM-DD]
-vetora chronic-condition review ID [--reviewed-on YYYY-MM-DD]
-vetora chronic-condition review-due [--as-of YYYY-MM-DD] [--limit N]
-vetora chronic-condition summary --animal-id ID [--as-of YYYY-MM-DD]
-vetora monitoring record --condition-id ID --metric METRIC
+pawkeeper chronic-condition review ID [--reviewed-on YYYY-MM-DD]
+pawkeeper chronic-condition review-due [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper chronic-condition summary --animal-id ID [--as-of YYYY-MM-DD]
+pawkeeper monitoring record --condition-id ID --metric METRIC
                          --value-milli N --unit UNIT
                          --recorded-by NAME [--recorded-at ISO8601]
                          [--source clinic|home|lab]
                          [--lab-order-id ID]
-vetora monitoring list --condition-id ID [--metric METRIC]
+pawkeeper monitoring list --condition-id ID [--metric METRIC]
                        [--limit N]
-vetora medication-schedule add --condition-id ID --drug-name NAME
+pawkeeper medication-schedule add --condition-id ID --drug-name NAME
                                --dose-text TEXT
                                --frequency-per-day 1-6
                                --starts-on YYYY-MM-DD
                                [--ends-on YYYY-MM-DD]
                                --prescribed-by ID [--medicine-id ID]
-vetora medication-schedule list --condition-id ID
+pawkeeper medication-schedule list --condition-id ID
                                 [--status STATUS] [--limit N]
-vetora medication-schedule pause|resume|stop ID [--on YYYY-MM-DD]
-vetora adherence log --schedule-id ID --due-on YYYY-MM-DD
+pawkeeper medication-schedule pause|resume|stop ID [--on YYYY-MM-DD]
+pawkeeper adherence log --schedule-id ID --due-on YYYY-MM-DD
                      --taken|--missed --recorded-by NAME
                      [--note TEXT]
-vetora adherence report --schedule-id ID [--from-on YYYY-MM-DD]
+pawkeeper adherence report --schedule-id ID [--from-on YYYY-MM-DD]
                         [--to-on YYYY-MM-DD]
-vetora flare start --condition-id ID --started-on YYYY-MM-DD
+pawkeeper flare start --condition-id ID --started-on YYYY-MM-DD
                    --severity mild|moderate|severe --signs TEXT
                    --recorded-by NAME [--treatment-notes TEXT]
-vetora flare end ID --ended-on YYYY-MM-DD [--treatment-notes TEXT]
-vetora flare list --condition-id ID [--limit N]
+pawkeeper flare end ID --ended-on YYYY-MM-DD [--treatment-notes TEXT]
+pawkeeper flare list --condition-id ID [--limit N]
 ```
 
 Condition codes are `diabetes`, `ckd`, `hyperthyroid`, `epilepsy`,
@@ -869,44 +869,44 @@ clinical decision.
 ## screening-protocol / wellness-enrolment / wellness-check / parasite-treatment
 
 ```text
-vetora screening-protocol add --code CODE --name NAME
+pawkeeper screening-protocol add --code CODE --name NAME
                               --species SPECIES|any
                               --life-stage puppy|kitten|adult|senior|any
                               --interval-days N
-vetora screening-protocol list [--species SPECIES]
+pawkeeper screening-protocol list [--species SPECIES]
                                [--life-stage STAGE] [--active-only]
                                [--limit N]
-vetora screening-protocol show ID
-vetora screening-protocol deactivate|activate ID
-vetora screening-protocol item-add --protocol-id ID --kind KIND
+pawkeeper screening-protocol show ID
+pawkeeper screening-protocol deactivate|activate ID
+pawkeeper screening-protocol item-add --protocol-id ID --kind KIND
                                    --label TEXT [--optional]
-vetora screening-protocol item-list --protocol-id ID
-vetora wellness-enrolment add --animal-id ID --protocol-id ID
+pawkeeper screening-protocol item-list --protocol-id ID
+pawkeeper wellness-enrolment add --animal-id ID --protocol-id ID
                               --enrolled-by ID
                               [--enrolled-on YYYY-MM-DD]
                               [--next-due-on YYYY-MM-DD]
-vetora wellness-enrolment list [--animal-id ID] [--status STATUS]
+pawkeeper wellness-enrolment list [--animal-id ID] [--status STATUS]
                                [--limit N]
-vetora wellness-enrolment show ID
-vetora wellness-enrolment pause|resume|complete|cancel ID
-vetora wellness-enrolment overdue [--as-of YYYY-MM-DD] [--limit N]
-vetora wellness-enrolment compliance [--as-of YYYY-MM-DD]
+pawkeeper wellness-enrolment show ID
+pawkeeper wellness-enrolment pause|resume|complete|cancel ID
+pawkeeper wellness-enrolment overdue [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper wellness-enrolment compliance [--as-of YYYY-MM-DD]
                                      [--branch CODE|ID]
                                      [--species SPECIES]
-vetora wellness-check record --enrolment-id ID --checked-by ID
+pawkeeper wellness-check record --enrolment-id ID --checked-by ID
                              --overall-status pass|follow_up|refer
                              [--checked-on YYYY-MM-DD] [--notes TEXT]
                              [--item ID:STATUS[:FINDING]]...
-vetora wellness-check list --enrolment-id ID [--limit N]
-vetora wellness-check show ID
-vetora parasite-treatment record --animal-id ID --product NAME
+pawkeeper wellness-check list --enrolment-id ID [--limit N]
+pawkeeper wellness-check show ID
+pawkeeper parasite-treatment record --animal-id ID --product NAME
                                  --kind flea|tick|worm|heartworm|combined
                                  --administered-by ID
                                  [--administered-on YYYY-MM-DD]
                                  [--interval-days N] [--batch TEXT]
-vetora parasite-treatment list --animal-id ID [--kind KIND]
+pawkeeper parasite-treatment list --animal-id ID [--kind KIND]
                                [--limit N]
-vetora parasite-treatment due [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper parasite-treatment due [--as-of YYYY-MM-DD] [--limit N]
 ```
 
 A protocol's code is unique; `puppy` protocols are for dogs and
@@ -946,41 +946,41 @@ and treatments export for the record only.
 ## ward-cage / admission / observation / fluid-order / discharge-summary
 
 ```text
-vetora ward-cage add --name NAME --kind standard|isolation|oxygen|ic
+pawkeeper ward-cage add --name NAME --kind standard|isolation|oxygen|ic
                      --capacity N [--max-weight-grams N]
                      [--branch CODE|ID] [--inactive]
-vetora ward-cage list [--branch CODE|ID] [--kind KIND] [--active-only]
-vetora ward-cage census [--branch CODE|ID]
-vetora admission admit --animal-id ID --cage-id ID
+pawkeeper ward-cage list [--branch CODE|ID] [--kind KIND] [--active-only]
+pawkeeper ward-cage census [--branch CODE|ID]
+pawkeeper admission admit --animal-id ID --cage-id ID
                        --attending-vet-id ID --reason TEXT
                        [--diagnosis TEXT] [--contagious]
                        [--admitted-at ISO8601]
                        [--estimated-discharge-on YYYY-MM-DD]
-vetora admission list [--animal-id ID] [--status STATUS]
+pawkeeper admission list [--animal-id ID] [--status STATUS]
                       [--branch CODE|ID] [--limit N]
-vetora admission show ID
-vetora admission status ID --status stable|critical
-vetora admission discharge ID --summary TEXT --discharged-by ID
+pawkeeper admission show ID
+pawkeeper admission status ID --status stable|critical
+pawkeeper admission discharge ID --summary TEXT --discharged-by ID
                            [--medications TEXT]
                            [--follow-up-on YYYY-MM-DD] [--at ISO8601]
-vetora admission transfer|deceased ID --reason TEXT [--at ISO8601]
-vetora admission overdue [--as-of YYYY-MM-DD] [--branch CODE|ID]
+pawkeeper admission transfer|deceased ID --reason TEXT [--at ISO8601]
+pawkeeper admission overdue [--as-of YYYY-MM-DD] [--branch CODE|ID]
                          [--limit N]
-vetora observation record --admission-id ID --recorded-by ID
+pawkeeper observation record --admission-id ID --recorded-by ID
                           [--recorded-at ISO8601]
                           [--temperature-c DEGREES] [--heart-rate N]
                           [--respiratory-rate N] [--pain-score 0-10]
                           [--appetite normal|reduced|absent]
                           [--mentation bright|quiet|dull|stuporous|comatose]
                           [--notes TEXT]
-vetora observation list --admission-id ID [--limit N]
-vetora observation trend --admission-id ID
-vetora fluid-order start --admission-id ID --fluid-type TYPE
+pawkeeper observation list --admission-id ID [--limit N]
+pawkeeper observation trend --admission-id ID
+pawkeeper fluid-order start --admission-id ID --fluid-type TYPE
                          --rate-ml-per-hour N --ordered-by ID
                          [--starts-at ISO8601] [--ends-at ISO8601]
-vetora fluid-order stop ID --stopped-by ID [--at ISO8601] [--completed]
-vetora fluid-order list --admission-id ID [--status STATUS] [--limit N]
-vetora discharge-summary show ADMISSION_ID
+pawkeeper fluid-order stop ID --stopped-by ID [--at ISO8601] [--completed]
+pawkeeper fluid-order list --admission-id ID [--status STATUS] [--limit N]
+pawkeeper discharge-summary show ADMISSION_ID
 ```
 
 A cage's name is unique per branch; capacity is 1-20 and an
@@ -1019,7 +1019,7 @@ likewise, below).
 ## fluid-plan / treatment-task
 
 ```text
-vetora fluid-plan prescribe --admission-id ID --prescribed-by ID
+pawkeeper fluid-plan prescribe --admission-id ID --prescribed-by ID
                             --fluid-type TYPE
                             --rate-ml-per-kg-hr-tenths N
                             --weight-kg-tenths N
@@ -1027,28 +1027,28 @@ vetora fluid-plan prescribe --admission-id ID --prescribed-by ID
                             [--maintenance-ml-per-day N]
                             [--ongoing-losses-ml-per-day N]
                             [--started-at ISO8601]
-vetora fluid-plan list --admission-id ID [--status STATUS] [--limit N]
-vetora fluid-plan show ID
-vetora fluid-plan administer ID --recorded-by ID --volume-ml N
+pawkeeper fluid-plan list --admission-id ID [--status STATUS] [--limit N]
+pawkeeper fluid-plan show ID
+pawkeeper fluid-plan administer ID --recorded-by ID --volume-ml N
                             [--losses-ml N] [--route iv|sc|io]
                             [--recorded-at ISO8601] [--notes TEXT]
-vetora fluid-plan administrations ID [--limit N]
-vetora fluid-plan stop ID --stopped-by ID --reason TEXT [--at ISO8601]
-vetora fluid-plan complete ID --stopped-by ID [--at ISO8601]
-vetora fluid-plan balance --admission-id ID
-vetora treatment-task schedule --admission-id ID --task-type TYPE
+pawkeeper fluid-plan administrations ID [--limit N]
+pawkeeper fluid-plan stop ID --stopped-by ID --reason TEXT [--at ISO8601]
+pawkeeper fluid-plan complete ID --stopped-by ID [--at ISO8601]
+pawkeeper fluid-plan balance --admission-id ID
+pawkeeper treatment-task schedule --admission-id ID --task-type TYPE
                             --description TEXT --scheduled-at ISO8601
                             [--assigned-role ROLE]
                             [--interval-hours 1-168] [--occurrences N]
-vetora treatment-task list --admission-id ID [--status STATUS]
+pawkeeper treatment-task list --admission-id ID [--status STATUS]
                             [--assigned-role ROLE] [--limit N]
-vetora treatment-task show ID
-vetora treatment-task done ID --done-by ID [--at ISO8601]
-vetora treatment-task miss ID [--at ISO8601]
-vetora treatment-task skip ID --reason TEXT [--at ISO8601]
-vetora treatment-task overdue [--as-of ISO8601] [--assigned-role ROLE]
+pawkeeper treatment-task show ID
+pawkeeper treatment-task done ID --done-by ID [--at ISO8601]
+pawkeeper treatment-task miss ID [--at ISO8601]
+pawkeeper treatment-task skip ID --reason TEXT [--at ISO8601]
+pawkeeper treatment-task overdue [--as-of ISO8601] [--assigned-role ROLE]
                             [--branch CODE|ID] [--limit N]
-vetora treatment-task workload [--as-of ISO8601] [--branch CODE|ID]
+pawkeeper treatment-task workload [--as-of ISO8601] [--branch CODE|ID]
 ```
 
 A plan is prescribed by an active veterinarian only for an open
@@ -1082,39 +1082,39 @@ and active plans over 25% from expected volume once 50 ml was due.
 ## heat-cycle / mating / pregnancy-check / litter / neonate / breeding
 
 ```text
-vetora heat-cycle record --animal-id ID --started-on YYYY-MM-DD
+pawkeeper heat-cycle record --animal-id ID --started-on YYYY-MM-DD
                          [--ended-on YYYY-MM-DD] [--signs TEXT]
                          --recorded-by ID
-vetora heat-cycle list [--animal-id ID] [--limit N]
-vetora mating record --female-id ID [--male-id ID]
+pawkeeper heat-cycle list [--animal-id ID] [--limit N]
+pawkeeper mating record --female-id ID [--male-id ID]
                      [--external-sire NAME]
                      --method natural|ai|frozen|thawed
                      --mated-on YYYY-MM-DD --performed-by ID
                      [--notes TEXT]
-vetora mating list [--female-id ID] [--male-id ID]
+pawkeeper mating list [--female-id ID] [--male-id ID]
                    [--method METHOD] [--limit N]
-vetora pregnancy-check record --animal-id ID [--mating-id ID]
+pawkeeper pregnancy-check record --animal-id ID [--mating-id ID]
                               --checked-on YYYY-MM-DD
                               --method ultrasound|palpation|xray|hormone
                               --result pregnant|not_pregnant|uncertain
                               [--estimated-due-on YYYY-MM-DD]
                               [--foetus-count N] --checked-by ID
-vetora pregnancy-check list [--animal-id ID] [--result RESULT]
+pawkeeper pregnancy-check list [--animal-id ID] [--result RESULT]
                             [--limit N]
-vetora pregnancy-check due [--as-of YYYY-MM-DD]
+pawkeeper pregnancy-check due [--as-of YYYY-MM-DD]
                            [--within-days N] [--limit N]
-vetora litter record --mother-id ID [--mating-id ID]
+pawkeeper litter record --mother-id ID [--mating-id ID]
                      --born-on YYYY-MM-DD --total-born N
                      --born-alive N --stillborn N
                      [--complications TEXT] --attended-by ID
-vetora litter list [--mother-id ID] [--limit N]
-vetora litter show ID
-vetora neonate add --litter-id ID [--animal-id ID]
+pawkeeper litter list [--mother-id ID] [--limit N]
+pawkeeper litter show ID
+pawkeeper neonate add --litter-id ID [--animal-id ID]
                    [--sex female|male|unknown]
                    [--status alive|stillborn|deceased|sold|retained]
                    [--birth-weight-grams N] [--notes TEXT]
-vetora neonate list --litter-id ID [--status STATUS] [--limit N]
-vetora breeding summary --animal-id ID
+pawkeeper neonate list --litter-id ID [--status STATUS] [--limit N]
+pawkeeper breeding summary --animal-id ID
 ```
 
 Only an intact female has heat cycles, matings or pregnancy
@@ -1153,38 +1153,38 @@ export for the record only.
 ## behaviour-assessment / training-plan / training-session / behaviour-incident
 
 ```text
-vetora behaviour-assessment record --animal-id ID --assessed-by ID
+pawkeeper behaviour-assessment record --animal-id ID --assessed-by ID
                          --assessed-on YYYY-MM-DD
                          --context clinic|home|boarding
                          --fear N --aggression N --anxiety N
                          --sociability N --handling N [--notes TEXT]
-vetora behaviour-assessment list [--animal-id ID] [--context CONTEXT]
+pawkeeper behaviour-assessment list [--animal-id ID] [--context CONTEXT]
                          [--limit N]
-vetora behaviour-assessment trend --animal-id ID [--context CONTEXT]
-vetora training-plan add --animal-id ID --trainer-id ID --goal TEXT
+pawkeeper behaviour-assessment trend --animal-id ID [--context CONTEXT]
+pawkeeper training-plan add --animal-id ID --trainer-id ID --goal TEXT
                          --method positive_reinforcement|desensitisation|
                                   counter_conditioning|other
                          --starts-on YYYY-MM-DD --review-on YYYY-MM-DD
-vetora training-plan list [--animal-id ID] [--status STATUS]
+pawkeeper training-plan list [--animal-id ID] [--status STATUS]
                          [--trainer-id ID] [--limit N]
-vetora training-plan show ID
-vetora training-plan pause|resume|complete|cancel ID
-vetora training-plan overdue [--as-of YYYY-MM-DD] [--limit N]
-vetora training-plan progress ID
-vetora training-session log --plan-id ID --session-on YYYY-MM-DD
+pawkeeper training-plan show ID
+pawkeeper training-plan pause|resume|complete|cancel ID
+pawkeeper training-plan overdue [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper training-plan progress ID
+pawkeeper training-session log --plan-id ID --session-on YYYY-MM-DD
                          --duration-minutes N [--location TEXT]
                          --exercises TEXT --score N --trainer-id ID
                          [--notes TEXT]
-vetora training-session list --plan-id ID [--limit N]
-vetora behaviour-incident report --animal-id ID --occurred-at ISO8601
+pawkeeper training-session list --plan-id ID [--limit N]
+pawkeeper behaviour-incident report --animal-id ID --occurred-at ISO8601
                          --kind bite|scratch|lunge|escape|
                                 resource_guarding|other
                          --severity N [--context TEXT]
                          --reported-by ID [--follow-up]
-vetora behaviour-incident list [--animal-id ID] [--kind KIND]
+pawkeeper behaviour-incident list [--animal-id ID] [--kind KIND]
                          [--open-only] [--limit N]
-vetora behaviour-incident show ID
-vetora behaviour-incident resolve ID --resolved-by ID [--at ISO8601]
+pawkeeper behaviour-incident show ID
+pawkeeper behaviour-incident resolve ID --resolved-by ID [--at ISO8601]
                          [--resolution TEXT]
 ```
 
@@ -1215,7 +1215,7 @@ only.
 ## home-visit
 
 ```text
-vetora home-visit add --animal-id ID --staff-id ID
+pawkeeper home-visit add --animal-id ID --staff-id ID
                          --scheduled-start ISO8601
                          --scheduled-end ISO8601 --reason TEXT
                          [--owner-id ID] [--branch CODE]
@@ -1223,22 +1223,22 @@ vetora home-visit add --animal-id ID --staff-id ID
                          [--travel-distance-metres N]
                          [--travel-minutes N] [--visit-fee AMOUNT]
                          [--notes TEXT]
-vetora home-visit list [--animal-id ID] [--staff-id ID]
+pawkeeper home-visit list [--animal-id ID] [--staff-id ID]
                          [--branch CODE] [--status STATUS]
                          [--limit N]
-vetora home-visit show ID
-vetora home-visit depart ID [--at ISO8601]
-vetora home-visit arrive ID [--at ISO8601]
-vetora home-visit complete ID --findings TEXT
+pawkeeper home-visit show ID
+pawkeeper home-visit depart ID [--at ISO8601]
+pawkeeper home-visit arrive ID [--at ISO8601]
+pawkeeper home-visit complete ID --findings TEXT
                          [--follow-up-by YYYY-MM-DD]
                          [--travel-distance-metres N]
                          [--travel-minutes N] [--at ISO8601]
-vetora home-visit cancel ID --reason TEXT [--at ISO8601]
-vetora home-visit no-show ID --reason TEXT [--at ISO8601]
-vetora home-visit upcoming [--as-of ISO8601] [--days N] [--limit N]
-vetora home-visit follow-up-overdue [--as-of YYYY-MM-DD] [--limit N]
-vetora home-visit staff-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora home-visit branch-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper home-visit cancel ID --reason TEXT [--at ISO8601]
+pawkeeper home-visit no-show ID --reason TEXT [--at ISO8601]
+pawkeeper home-visit upcoming [--as-of ISO8601] [--days N] [--limit N]
+pawkeeper home-visit follow-up-overdue [--as-of YYYY-MM-DD] [--limit N]
+pawkeeper home-visit staff-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper home-visit branch-workload [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```
 
 The assigned staff member is any active staff member, dispatched
@@ -1278,54 +1278,54 @@ their outcomes export for the record only.
 ## euthanasia / death / body-care / condolence
 
 ```text
-vetora euthanasia record --animal-id ID --attending-staff-id ID
+pawkeeper euthanasia record --animal-id ID --attending-staff-id ID
                          --consent-reference TEXT
                          --consent-recorded-by ID
                          --consent-at ISO8601 --performed-at ISO8601
                          --reason-category CATEGORY [--branch CODE]
                          [--reason-notes TEXT] [--method-notes TEXT]
                          [--witness-staff-id ID] [--owner-present]
-vetora euthanasia list [--animal-id ID] [--owner-id ID]
+pawkeeper euthanasia list [--animal-id ID] [--owner-id ID]
                          [--branch CODE] [--reason-category CATEGORY]
                          [--limit N]
-vetora euthanasia show ID
-vetora euthanasia branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora death record --animal-id ID --manner MANNER --died-at ISO8601
+pawkeeper euthanasia show ID
+pawkeeper euthanasia branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper death record --animal-id ID --manner MANNER --died-at ISO8601
                          --recorded-by ID [--branch CODE] [--cause TEXT]
                          [--notes TEXT] [--admission-id ID]
-vetora death list [--animal-id ID] [--owner-id ID] [--branch CODE]
+pawkeeper death list [--animal-id ID] [--owner-id ID] [--branch CODE]
                          [--manner MANNER] [--from YYYY-MM-DD]
                          [--to YYYY-MM-DD] [--limit N]
-vetora death show ID
-vetora death summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora death future-bookings [--animal-id ID] [--as-of ISO8601]
+pawkeeper death show ID
+pawkeeper death summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper death future-bookings [--animal-id ID] [--as-of ISO8601]
                          [--limit N]
-vetora body-care arrange --record-id ID --type TYPE
+pawkeeper body-care arrange --record-id ID --type TYPE
                          [--provider-name TEXT] [--arranged-at ISO8601]
                          [--paw-print] [--keepsake]
                          [--keepsake-description TEXT] [--fee AMOUNT]
                          [--notes TEXT]
-vetora body-care list [--record-id ID] [--branch CODE] [--type TYPE]
+pawkeeper body-care list [--record-id ID] [--branch CODE] [--type TYPE]
                          [--status STATUS] [--provider-name TEXT]
                          [--limit N]
-vetora body-care show ID
-vetora body-care collect ID [--at ISO8601]
-vetora body-care cremate ID [--at ISO8601]
-vetora body-care return-ashes ID
+pawkeeper body-care show ID
+pawkeeper body-care collect ID [--at ISO8601]
+pawkeeper body-care cremate ID [--at ISO8601]
+pawkeeper body-care return-ashes ID
                          [--ashes-return-method METHOD]
                          [--ashes-returned-to TEXT] [--at ISO8601]
-vetora body-care complete ID [--at ISO8601]
-vetora body-care collection-overdue [--as-of YYYY-MM-DD] [--days N]
+pawkeeper body-care complete ID [--at ISO8601]
+pawkeeper body-care collection-overdue [--as-of YYYY-MM-DD] [--days N]
                          [--limit N]
-vetora body-care ashes-overdue [--as-of YYYY-MM-DD] [--days N]
+pawkeeper body-care ashes-overdue [--as-of YYYY-MM-DD] [--days N]
                          [--limit N]
-vetora body-care provider-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora condolence record --record-id ID --channel CHANNEL
+pawkeeper body-care provider-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper condolence record --record-id ID --channel CHANNEL
                          --sent-by ID [--sent-at ISO8601]
                          [--template-ref TEXT] [--notes TEXT]
-vetora condolence list [--record-id ID] [--owner-id ID]
+pawkeeper condolence list [--record-id ID] [--owner-id ID]
                          [--channel CHANNEL] [--limit N]
-vetora condolence due [--as-of YYYY-MM-DD] [--within-days N]
+pawkeeper condolence due [--as-of YYYY-MM-DD] [--within-days N]
                          [--limit N]
 ```
 
@@ -1405,30 +1405,30 @@ record only.
 ## tele-consult
 
 ```text
-vetora tele-consult book --animal-id ID --veterinarian-id ID
+pawkeeper tele-consult book --animal-id ID --veterinarian-id ID
                          --channel video|phone|chat
                          --starts-at ISO8601 --duration-minutes N
                          --reason TEXT [--branch CODE]
                          [--meeting-ref TEXT] [--recording]
-vetora tele-consult list [--animal-id ID] [--veterinarian-id ID]
+pawkeeper tele-consult list [--animal-id ID] [--veterinarian-id ID]
                          [--status STATUS] [--channel CHANNEL]
                          [--branch CODE] [--limit N]
-vetora tele-consult show ID
-vetora tele-consult consent ID
+pawkeeper tele-consult show ID
+pawkeeper tele-consult consent ID
                          --type recording|data_sharing|treatment
                          --status granted|declined|revoked
                          --method verbal|written|electronic
                          [--owner-id ID] [--notes TEXT] [--at ISO8601]
-vetora tele-consult consents ID
-vetora tele-consult start ID [--meeting-ref TEXT] [--at ISO8601]
-vetora tele-consult complete ID --outcome TEXT
+pawkeeper tele-consult consents ID
+pawkeeper tele-consult start ID [--meeting-ref TEXT] [--at ISO8601]
+pawkeeper tele-consult complete ID --outcome TEXT
                          [--follow-up-required] [--at ISO8601]
-vetora tele-consult cancel ID [--reason TEXT] [--at ISO8601]
-vetora tele-consult no-show ID [--reason TEXT] [--at ISO8601]
-vetora tele-consult fail ID --reason TEXT [--at ISO8601]
-vetora tele-consult note ID [--kind note|advice|prescription_ref]
+pawkeeper tele-consult cancel ID [--reason TEXT] [--at ISO8601]
+pawkeeper tele-consult no-show ID [--reason TEXT] [--at ISO8601]
+pawkeeper tele-consult fail ID --reason TEXT [--at ISO8601]
+pawkeeper tele-consult note ID [--kind note|advice|prescription_ref]
                          --body TEXT
-vetora tele-consult notes ID
+pawkeeper tele-consult notes ID
 ```
 
 The veterinarian must be active; the branch is optional context, never
@@ -1461,31 +1461,31 @@ veterinarian carries the clinical decision.
 ## referral
 
 ```text
-vetora referral create --animal-id ID --referring-vet-id ID
+pawkeeper referral create --animal-id ID --referring-vet-id ID
                        --specialty TEXT
                        --urgency routine|urgent|emergency
                        --reason TEXT --clinical-summary TEXT
                        [--from-branch CODE]
                        [--to-branch CODE | --external-specialist TEXT]
                        [--receiving-vet-id ID] [--expires-on YYYY-MM-DD]
-vetora referral list [--animal-id ID] [--status STATUS]
+pawkeeper referral list [--animal-id ID] [--status STATUS]
                      [--urgency URGENCY] [--from-branch CODE]
                      [--to-branch CODE] [--limit N]
-vetora referral show ID
-vetora referral send ID [--at ISO8601]
-vetora referral accept ID [--at ISO8601]
-vetora referral decline ID --reason TEXT [--at ISO8601]
-vetora referral schedule ID --appointment-id ID [--at ISO8601]
-vetora referral complete ID --outcome TEXT [--at ISO8601]
-vetora referral cancel ID --reason TEXT [--at ISO8601]
-vetora referral expire [--on YYYY-MM-DD]
-vetora referral document ID
+pawkeeper referral show ID
+pawkeeper referral send ID [--at ISO8601]
+pawkeeper referral accept ID [--at ISO8601]
+pawkeeper referral decline ID --reason TEXT [--at ISO8601]
+pawkeeper referral schedule ID --appointment-id ID [--at ISO8601]
+pawkeeper referral complete ID --outcome TEXT [--at ISO8601]
+pawkeeper referral cancel ID --reason TEXT [--at ISO8601]
+pawkeeper referral expire [--on YYYY-MM-DD]
+pawkeeper referral document ID
                        --kind history|lab|imaging|consent|other
                        --reference TEXT
-vetora referral documents ID
-vetora referral note ID --body TEXT
-vetora referral notes ID
-vetora referral awaiting [--urgency URGENCY] [--to-branch CODE]
+pawkeeper referral documents ID
+pawkeeper referral note ID --body TEXT
+pawkeeper referral notes ID
+pawkeeper referral awaiting [--urgency URGENCY] [--to-branch CODE]
                          [--as-of YYYY-MM-DD] [--limit N]
 ```
 
@@ -1526,8 +1526,8 @@ in the domain regardless of mode.
 ## preference
 
 ```text
-vetora preference show --owner-id ID
-vetora preference set --owner-id ID
+pawkeeper preference show --owner-id ID
+pawkeeper preference set --owner-id ID
                       [--preferred-channel email|sms|phone|post|none]
                       [--language TAG]
                       [--marketing-opt-in | --no-marketing-opt-in]
@@ -1546,13 +1546,13 @@ setting in one call refuses.
 ## consent
 
 ```text
-vetora consent record --owner-id ID
+pawkeeper consent record --owner-id ID
                       --purpose marketing|appointment|lab|billing
                       --status granted|declined|revoked
                       --method verbal|written|electronic
                       [--notes TEXT] [--at ISO8601]
-vetora consent list --owner-id ID [--purpose PURPOSE]
-vetora consent check --owner-id ID --purpose PURPOSE
+pawkeeper consent list --owner-id ID [--purpose PURPOSE]
+pawkeeper consent check --owner-id ID --purpose PURPOSE
                      --channel email|sms|phone|post|none [--at ISO8601]
 ```
 
@@ -1569,22 +1569,22 @@ appointment/lab toggles also switch those off), preferred channel
 ## communication
 
 ```text
-vetora communication queue --owner-id ID [--animal-id ID]
+pawkeeper communication queue --owner-id ID [--animal-id ID]
                            --channel email|sms|phone|post
                            --purpose marketing|appointment|lab|billing
                            [--subject TEXT] --body TEXT
                            [--related-entity TEXT --related-id ID]
                            [--at ISO8601]
-vetora communication record-inbound (same options as queue)
-vetora communication list [--owner-id ID] [--animal-id ID]
+pawkeeper communication record-inbound (same options as queue)
+pawkeeper communication list [--owner-id ID] [--animal-id ID]
                           [--channel CHANNEL] [--direction outbound|inbound]
                           [--purpose PURPOSE] [--status STATUS] [--limit N]
-vetora communication show ID
-vetora communication mark-sent ID [--at ISO8601]
-vetora communication mark-delivered ID [--at ISO8601]
-vetora communication mark-failed ID --failure-reason TEXT [--at ISO8601]
-vetora communication summary [--owner-id ID]
-vetora communication stale [--older-than-hours N] [--as-of ISO8601]
+pawkeeper communication show ID
+pawkeeper communication mark-sent ID [--at ISO8601]
+pawkeeper communication mark-delivered ID [--at ISO8601]
+pawkeeper communication mark-failed ID --failure-reason TEXT [--at ISO8601]
+pawkeeper communication summary [--owner-id ID]
+pawkeeper communication stale [--older-than-hours N] [--as-of ISO8601]
                            [--limit N]
 ```
 
@@ -1597,33 +1597,33 @@ with `--failure-reason`; final states do not move. An animal named
 must belong to the owner, and `--related-entity`/`--related-id` come
 together or not at all. `summary` counts by purpose and status in
 SQL, zeros included; `stale` lists queued messages past the
-threshold whose quiet-hours deferral is over. Vetora records
+threshold whose quiet-hours deferral is over. Pawkeeper records
 messages, it does not send them. In strict mode these mutations are
 open to any registered actor.
 
 ## medicine
 
 ```text
-vetora medicine add --sku SKU --name NAME --unit UNIT [--controlled]
+pawkeeper medicine add --sku SKU --name NAME --unit UNIT [--controlled]
                     [--reorder-level N]
-vetora medicine list [--low-stock-only] [--branch CODE]
-vetora medicine set-supplier --sku SKU (--supplier CODE | --clear)
-vetora medicine receive --sku SKU --lot LOT --expires-on YYYY-MM-DD
+pawkeeper medicine list [--low-stock-only] [--branch CODE]
+pawkeeper medicine set-supplier --sku SKU (--supplier CODE | --clear)
+pawkeeper medicine receive --sku SKU --lot LOT --expires-on YYYY-MM-DD
                         --quantity N [--reason TEXT] [--witness NAME]
                         [--branch CODE]
-vetora medicine dispense --sku SKU --quantity N --animal-id ID
+pawkeeper medicine dispense --sku SKU --quantity N --animal-id ID
                          [--visit-id ID] [--reason TEXT] [--witness NAME]
                          [--branch CODE]
-vetora medicine adjust --sku SKU --lot LOT --delta N
+pawkeeper medicine adjust --sku SKU --lot LOT --delta N
                        --kind adjust|waste|return --reason TEXT
                        [--witness NAME] [--branch CODE]
-vetora medicine transfer --sku SKU --quantity N
+pawkeeper medicine transfer --sku SKU --quantity N
                          --from-branch CODE --to-branch CODE
                          [--reason TEXT] [--witness NAME]
-vetora medicine batches --sku SKU [--branch CODE]
-vetora medicine expiring --within-days N [--branch CODE]
-vetora medicine history --sku SKU [--limit N]
-vetora medicine register [--sku SKU] [--branch CODE] [--limit N]
+pawkeeper medicine batches --sku SKU [--branch CODE]
+pawkeeper medicine expiring --within-days N [--branch CODE]
+pawkeeper medicine history --sku SKU [--limit N]
+pawkeeper medicine register [--sku SKU] [--branch CODE] [--limit N]
 ```
 
 `set-supplier` points a medicine at its preferred (active)
@@ -1645,42 +1645,42 @@ expired stock never transfers.
 ## pharmacy
 
 ```text
-vetora pharmacy prescribe --animal-id ID --prescriber-id STAFF_ID
+pawkeeper pharmacy prescribe --animal-id ID --prescriber-id STAFF_ID
                           --sku SKU --dose-instructions TEXT
                           --quantity N --expires-on YYYY-MM-DD
                           [--repeats N] [--quantity-per-day N]
                           [--branch CODE] [--schedule-id ID]
                           [--issued-at ISO8601] [--warnings TEXT]
                           [--notes TEXT]
-vetora pharmacy list [--animal-id ID] [--branch CODE] [--sku SKU]
+pawkeeper pharmacy list [--animal-id ID] [--branch CODE] [--sku SKU]
                      [--prescriber-id ID]
                      [--status active|completed|cancelled|expired]
                      [--limit N]
-vetora pharmacy show ID
-vetora pharmacy cancel ID --reason TEXT [--cancelled-at ISO8601]
-vetora pharmacy dispense ID --dispensed-by STAFF_ID [--quantity N]
+pawkeeper pharmacy show ID
+pawkeeper pharmacy cancel ID --reason TEXT [--cancelled-at ISO8601]
+pawkeeper pharmacy dispense ID --dispensed-by STAFF_ID [--quantity N]
                          [--dispensed-at ISO8601] [--witness NAME]
                          [--label-printed|--no-label-printed]
                          [--refill-request-id ID] [--notes TEXT]
-vetora pharmacy events [--prescription-id ID] [--animal-id ID]
+pawkeeper pharmacy events [--prescription-id ID] [--animal-id ID]
                        [--branch CODE] [--sku SKU] [--limit N]
-vetora pharmacy label EVENT_ID
-vetora pharmacy refill-request ID --requested-by TEXT
+pawkeeper pharmacy label EVENT_ID
+pawkeeper pharmacy refill-request ID --requested-by TEXT
                                --channel phone|in_person|email|portal
                                [--requested-at ISO8601] [--quantity N]
                                [--notes TEXT]
-vetora pharmacy refill-list [--prescription-id ID]
+pawkeeper pharmacy refill-list [--prescription-id ID]
                             [--status pending|approved|refused]
                             [--limit N]
-vetora pharmacy refill-approve ID --decided-by STAFF_ID
+pawkeeper pharmacy refill-approve ID --decided-by STAFF_ID
                                   [--decided-at ISO8601] [--reason TEXT]
-vetora pharmacy refill-refuse ID --decided-by STAFF_ID --reason TEXT
+pawkeeper pharmacy refill-refuse ID --decided-by STAFF_ID --reason TEXT
                                  [--decided-at ISO8601]
-vetora pharmacy refill-due [--as-of YYYY-MM-DD] [--within-days N]
+pawkeeper pharmacy refill-due [--as-of YYYY-MM-DD] [--within-days N]
                            [--branch CODE] [--limit N]
-vetora pharmacy branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora pharmacy medicine-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora pharmacy prescriber-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper pharmacy branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper pharmacy medicine-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper pharmacy prescriber-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```
 
 A prescription authorises `--quantity` per fill plus `--repeats`
@@ -1725,43 +1725,43 @@ and refill requests export for the record only.
 ## estimate
 
 ```text
-vetora estimate create --animal-id ID --title TEXT
+pawkeeper estimate create --animal-id ID --title TEXT
                        --valid-until YYYY-MM-DD [--branch CODE]
                        [--discount AMOUNT] [--tax-rate-bps N]
                        [--deposit AMOUNT | --deposit-percent-bps N]
                        [--notes TEXT]
-vetora estimate list [--animal-id ID] [--owner-id ID] [--branch CODE]
+pawkeeper estimate list [--animal-id ID] [--owner-id ID] [--branch CODE]
                      [--status draft|sent|accepted|declined|superseded|expired]
                      [--created-by NAME] [--limit N]
-vetora estimate show ID
-vetora estimate document ID
-vetora estimate add-line ID [--description TEXT] [--price-code CODE]
+pawkeeper estimate show ID
+pawkeeper estimate document ID
+pawkeeper estimate add-line ID [--description TEXT] [--price-code CODE]
                             [--medicine-sku SKU] [--quantity N]
                             [--unit-price AMOUNT]
-vetora estimate remove-line ID --line-id ID
-vetora estimate update ID [--title TEXT] [--valid-until YYYY-MM-DD]
+pawkeeper estimate remove-line ID --line-id ID
+pawkeeper estimate update ID [--title TEXT] [--valid-until YYYY-MM-DD]
                           [--discount AMOUNT] [--tax-rate-bps N]
                           [--deposit AMOUNT | --deposit-percent-bps N]
                           [--clear-deposit] [--notes TEXT]
-vetora estimate send ID [--sent-at ISO8601]
-vetora estimate consent ID --accepted-by TEXT
+pawkeeper estimate send ID [--sent-at ISO8601]
+pawkeeper estimate consent ID --accepted-by TEXT
                            --channel in_person|phone|email|portal
                            [--recorded-at ISO8601] [--consent-text TEXT]
                            [--consent-text-version TEXT] [--notes TEXT]
-vetora estimate accept ID [--decided-at ISO8601]
-vetora estimate decline ID --reason TEXT [--decided-at ISO8601]
-vetora estimate revise ID [--title TEXT] [--valid-until YYYY-MM-DD]
+pawkeeper estimate accept ID [--decided-at ISO8601]
+pawkeeper estimate decline ID --reason TEXT [--decided-at ISO8601]
+pawkeeper estimate revise ID [--title TEXT] [--valid-until YYYY-MM-DD]
                           [--notes TEXT]
-vetora estimate convert ID [--converted-at ISO8601]
-vetora estimate deposit ID --amount AMOUNT
+pawkeeper estimate convert ID [--converted-at ISO8601]
+pawkeeper estimate deposit ID --amount AMOUNT
                            --method cash|card|transfer|other
                            [--reference TEXT] [--paid-at ISO8601]
-vetora estimate expiring [--as-of YYYY-MM-DD] [--within-days N]
+pawkeeper estimate expiring [--as-of YYYY-MM-DD] [--within-days N]
                          [--branch CODE] [--limit N]
-vetora estimate variance [--branch CODE] [--limit N]
-vetora estimate pipeline [--branch CODE]
-vetora estimate branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora estimate creator-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper estimate variance [--branch CODE] [--limit N]
+pawkeeper estimate pipeline [--branch CODE]
+pawkeeper estimate branch-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper estimate creator-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 ```
 
 An estimate prices one animal's proposed treatment at one branch;
@@ -1803,7 +1803,7 @@ export for the record only.
 ## equipment
 
 ```text
-vetora equipment add --name TEXT
+pawkeeper equipment add --name TEXT
                      --category anaesthesia|imaging|lab|surgical|
                                 sterilisation|monitoring|other
                      --acquired-on YYYY-MM-DD [--branch CODE]
@@ -1812,11 +1812,11 @@ vetora equipment add --name TEXT
                      [--location TEXT]
                      [--storage-min-c DECIMAL --storage-max-c DECIMAL]
                      [--notes TEXT]
-vetora equipment list [--branch CODE] [--category CATEGORY]
+pawkeeper equipment list [--branch CODE] [--category CATEGORY]
                       [--status in_service|out_of_service|retired]
                       [--room-id ID] [--search TEXT] [--limit N]
-vetora equipment show ID
-vetora equipment update ID [--name TEXT] [--manufacturer TEXT]
+pawkeeper equipment show ID
+pawkeeper equipment update ID [--name TEXT] [--manufacturer TEXT]
                            [--model TEXT] [--serial-number TEXT]
                            [--warranty-until YYYY-MM-DD | --clear-warranty]
                            [--room-id ID | --clear-room]
@@ -1824,21 +1824,21 @@ vetora equipment update ID [--name TEXT] [--manufacturer TEXT]
                            [--storage-min-c DECIMAL --storage-max-c DECIMAL
                             | --clear-storage-range]
                            [--notes TEXT]
-vetora equipment out-of-service ID --reason TEXT
-vetora equipment return-to-service ID
-vetora equipment retire ID --reason TEXT [--retired-at ISO8601]
-vetora equipment schedule-add --asset-id ID
+pawkeeper equipment out-of-service ID --reason TEXT
+pawkeeper equipment return-to-service ID
+pawkeeper equipment retire ID --reason TEXT [--retired-at ISO8601]
+pawkeeper equipment schedule-add --asset-id ID
                               --task-type service|calibration|
                                           safety_test|cleaning
                               --interval-days N
                               [--first-due-on YYYY-MM-DD |
                                --last-done-on YYYY-MM-DD]
                               [--notes TEXT]
-vetora equipment schedule-list [--asset-id ID] [--branch CODE]
+pawkeeper equipment schedule-list [--asset-id ID] [--branch CODE]
                                [--task-type TYPE] [--active-only]
                                [--limit N]
-vetora equipment schedule-deactivate ID
-vetora equipment record-add --asset-id ID
+pawkeeper equipment schedule-deactivate ID
+pawkeeper equipment record-add --asset-id ID
                             --result pass|fail|conditional
                             [--task-type TYPE] [--schedule-id ID]
                             [--performed-by-staff-id ID |
@@ -1847,49 +1847,49 @@ vetora equipment record-add --asset-id ID
                             [--certificate-reference TEXT]
                             [--next-due-override YYYY-MM-DD]
                             [--notes TEXT]
-vetora equipment record-list [--asset-id ID] [--branch CODE]
+pawkeeper equipment record-list [--asset-id ID] [--branch CODE]
                              [--task-type TYPE] [--result RESULT]
                              [--schedule-id ID]
                              [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                              [--limit N]
-vetora equipment fault-report --asset-id ID --reported-by-staff-id ID
+pawkeeper equipment fault-report --asset-id ID --reported-by-staff-id ID
                               --severity low|medium|high|critical
                               --description TEXT [--reported-at ISO8601]
-vetora equipment fault-list [--asset-id ID] [--branch CODE]
+pawkeeper equipment fault-list [--asset-id ID] [--branch CODE]
                             [--status open|in_progress|resolved]
                             [--severity SEVERITY] [--limit N]
-vetora equipment fault-start ID
-vetora equipment fault-resolve ID --resolved-by-staff-id ID
+pawkeeper equipment fault-start ID
+pawkeeper equipment fault-resolve ID --resolved-by-staff-id ID
                                --resolution TEXT [--resolved-at ISO8601]
-vetora equipment temp-log --asset-id ID --recorded-by-staff-id ID
+pawkeeper equipment temp-log --asset-id ID --recorded-by-staff-id ID
                           --temperature-c DECIMAL [--recorded-at ISO8601]
                           [--notes TEXT]
-vetora equipment temp-list [--asset-id ID] [--branch CODE]
+pawkeeper equipment temp-list [--asset-id ID] [--branch CODE]
                            [--excursions-only]
                            [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                            [--limit N]
-vetora equipment excursions [--asset-id ID] [--branch CODE]
+pawkeeper equipment excursions [--asset-id ID] [--branch CODE]
                             [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                             [--limit N]
-vetora equipment temp-summary [--branch CODE]
-vetora equipment overdue [--branch CODE] [--task-type TYPE]
+pawkeeper equipment temp-summary [--branch CODE]
+pawkeeper equipment overdue [--branch CODE] [--task-type TYPE]
                          [--category CATEGORY] [--as-of YYYY-MM-DD]
                          [--limit N]
-vetora equipment due [--branch CODE] [--task-type TYPE]
+pawkeeper equipment due [--branch CODE] [--task-type TYPE]
                      [--within-days N] [--as-of YYYY-MM-DD] [--limit N]
-vetora equipment calibration-due [--branch CODE] [--within-days N]
+pawkeeper equipment calibration-due [--branch CODE] [--within-days N]
                                  [--as-of YYYY-MM-DD] [--limit N]
-vetora equipment warranty-expiring [--branch CODE] [--within-days N]
+pawkeeper equipment warranty-expiring [--branch CODE] [--within-days N]
                                    [--as-of YYYY-MM-DD] [--limit N]
-vetora equipment asset-summary [--as-of YYYY-MM-DD]
-vetora equipment category-summary [--as-of YYYY-MM-DD]
-vetora equipment fault-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper equipment asset-summary [--as-of YYYY-MM-DD]
+pawkeeper equipment category-summary [--as-of YYYY-MM-DD]
+pawkeeper equipment fault-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
                                [--as-of YYYY-MM-DD]
-vetora equipment fault-category-summary [--from YYYY-MM-DD]
+pawkeeper equipment fault-category-summary [--from YYYY-MM-DD]
                                         [--to YYYY-MM-DD]
                                         [--as-of YYYY-MM-DD]
-vetora equipment cost-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
-vetora equipment cost-category-summary [--from YYYY-MM-DD]
+pawkeeper equipment cost-summary [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+pawkeeper equipment cost-category-summary [--from YYYY-MM-DD]
                                        [--to YYYY-MM-DD]
 ```
 
@@ -1948,20 +1948,20 @@ export for the record only.
 ## registration
 
 ```text
-vetora registration add --staff-id ID --body TEXT --number TEXT
+pawkeeper registration add --staff-id ID --body TEXT --number TEXT
                         --registered-on YYYY-MM-DD --renews-on YYYY-MM-DD
                         [--status active|lapsed|suspended]
                         [--status-reason TEXT]
-vetora registration list [--staff-id ID] [--status STATUS] [--body TEXT]
+pawkeeper registration list [--staff-id ID] [--status STATUS] [--body TEXT]
                          [--branch CODE] [--limit N]
-vetora registration show ID
-vetora registration status ID --status active|lapsed|suspended
+pawkeeper registration show ID
+pawkeeper registration status ID --status active|lapsed|suspended
                            [--status-reason TEXT]
-vetora registration renew ID --renews-on YYYY-MM-DD
-vetora registration overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora registration expiring [--within-days N] [--as-of YYYY-MM-DD]
+pawkeeper registration renew ID --renews-on YYYY-MM-DD
+pawkeeper registration overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+pawkeeper registration expiring [--within-days N] [--as-of YYYY-MM-DD]
                              [--branch CODE] [--limit N]
-vetora registration branch-summary [--as-of YYYY-MM-DD]
+pawkeeper registration branch-summary [--as-of YYYY-MM-DD]
 ```
 
 One row is one staff member's standing with one professional body
@@ -1987,19 +1987,19 @@ Registrations export for the record only.
 ## cpd
 
 ```text
-vetora cpd record --staff-id ID --title TEXT --provider TEXT
+pawkeeper cpd record --staff-id ID --title TEXT --provider TEXT
                   --completed-on YYYY-MM-DD --hours DECIMAL
                   --category clinical|management|welfare|other
                   [--evidence-reference TEXT]
-vetora cpd list [--staff-id ID] [--category CATEGORY] [--year YYYY]
+pawkeeper cpd list [--staff-id ID] [--category CATEGORY] [--year YYYY]
                 [--branch CODE] [--limit N]
-vetora cpd show ID
-vetora cpd requirement-set --role veterinarian|nurse|receptionist
+pawkeeper cpd show ID
+pawkeeper cpd requirement-set --role veterinarian|nurse|receptionist
                            --year YYYY --target-hours DECIMAL
-vetora cpd requirement-list [--year YYYY] [--role ROLE] [--limit N]
-vetora cpd summary [--year YYYY] [--branch CODE]
-vetora cpd shortfall [--year YYYY] [--branch CODE]
-vetora cpd category-summary [--year YYYY] [--branch CODE]
+pawkeeper cpd requirement-list [--year YYYY] [--role ROLE] [--limit N]
+pawkeeper cpd summary [--year YYYY] [--branch CODE]
+pawkeeper cpd shortfall [--year YYYY] [--branch CODE]
+pawkeeper cpd category-summary [--year YYYY] [--branch CODE]
 ```
 
 A record is one completed learning activity; hours are exact
@@ -2021,15 +2021,15 @@ requirements export for the record only.
 ## health-plan
 
 ```text
-vetora health-plan add --code CODE --name NAME --monthly-price DECIMAL
+pawkeeper health-plan add --code CODE --name NAME --monthly-price DECIMAL
                        --term-months N [--vaccinations N]
                        [--health-checks N] [--parasite-treatments N]
                        [--dental-discount-percent N] [--branch CODE]
-vetora health-plan list [--branch CODE] [--active-only] [--limit N]
-vetora health-plan show ID
-vetora health-plan deactivate ID
-vetora health-plan activate ID
-vetora health-plan summary [--as-of YYYY-MM-DD] [--branch CODE]
+pawkeeper health-plan list [--branch CODE] [--active-only] [--limit N]
+pawkeeper health-plan show ID
+pawkeeper health-plan deactivate ID
+pawkeeper health-plan activate ID
+pawkeeper health-plan summary [--as-of YYYY-MM-DD] [--branch CODE]
 ```
 
 A plan is a subscription wellness product priced monthly in
@@ -2051,26 +2051,26 @@ only.
 ## plan-enrolment
 
 ```text
-vetora plan-enrolment add --animal-id ID --plan-id ID
+pawkeeper plan-enrolment add --animal-id ID --plan-id ID
                           [--started-on YYYY-MM-DD] [--branch CODE]
                           [--payment-method-note TEXT]
-vetora plan-enrolment list [--animal-id ID] [--plan-id ID]
+pawkeeper plan-enrolment list [--animal-id ID] [--plan-id ID]
                            [--status STATUS] [--branch CODE] [--limit N]
-vetora plan-enrolment show ID
-vetora plan-enrolment pause ID
-vetora plan-enrolment resume ID
-vetora plan-enrolment cancel ID --reason TEXT --settlement-note TEXT
+pawkeeper plan-enrolment show ID
+pawkeeper plan-enrolment pause ID
+pawkeeper plan-enrolment resume ID
+pawkeeper plan-enrolment cancel ID --reason TEXT --settlement-note TEXT
                              [--cancelled-on YYYY-MM-DD]
-vetora plan-enrolment entitlements ID [--as-of YYYY-MM-DD]
-vetora plan-enrolment use ID --type vaccination|health_check|parasite_treatment
+pawkeeper plan-enrolment entitlements ID [--as-of YYYY-MM-DD]
+pawkeeper plan-enrolment use ID --type vaccination|health_check|parasite_treatment
                           [--used-on YYYY-MM-DD]
                           [--linked-record-reference TEXT] [--value DECIMAL]
-vetora plan-enrolment usage [--enrolment-id ID] [--type TYPE] [--limit N]
-vetora plan-enrolment arrears [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora plan-enrolment renewal-due [--within-days N] [--as-of YYYY-MM-DD]
+pawkeeper plan-enrolment usage [--enrolment-id ID] [--type TYPE] [--limit N]
+pawkeeper plan-enrolment arrears [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+pawkeeper plan-enrolment renewal-due [--within-days N] [--as-of YYYY-MM-DD]
                                   [--branch CODE] [--limit N]
-vetora plan-enrolment branch-summary [--as-of YYYY-MM-DD]
-vetora plan-enrolment revenue --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper plan-enrolment branch-summary [--as-of YYYY-MM-DD]
+pawkeeper plan-enrolment revenue --from YYYY-MM-DD --to YYYY-MM-DD
                               [--branch CODE]
 ```
 
@@ -2108,11 +2108,11 @@ for the record only.
 ## plan-payment
 
 ```text
-vetora plan-payment list [--enrolment-id ID]
+pawkeeper plan-payment list [--enrolment-id ID]
                          [--status scheduled|due|overdue|paid]
                          [--branch CODE] [--limit N]
-vetora plan-payment show ID
-vetora plan-payment pay ID [--paid-on YYYY-MM-DD] [--method TEXT]
+pawkeeper plan-payment show ID
+pawkeeper plan-payment pay ID [--paid-on YYYY-MM-DD] [--method TEXT]
                            [--reference TEXT]
 ```
 
@@ -2128,39 +2128,39 @@ Payments export for the record only.
 ## complaint
 
 ```text
-vetora complaint add --owner-id ID [--animal-id ID]
+pawkeeper complaint add --owner-id ID [--animal-id ID]
                      --category clinical|billing|communication|facilities|other
                      --description TEXT
                      [--channel phone|email|in_person|letter|online|other]
                      [--severity low|medium|high|critical]
                      [--received-at ISO-8601] [--assigned-to STAFF-ID]
                      [--branch CODE]
-vetora complaint list [--owner-id ID] [--animal-id ID]
+pawkeeper complaint list [--owner-id ID] [--animal-id ID]
                       [--status STATUS] [--category CATEGORY]
                       [--severity SEVERITY] [--assigned-to STAFF-ID]
                       [--branch CODE] [--limit N]
-vetora complaint show ID
-vetora complaint assign ID --staff-id ID
-vetora complaint acknowledge ID [--at ISO-8601]
-vetora complaint investigate ID [--at ISO-8601]
-vetora complaint escalate ID [--reason TEXT] [--at ISO-8601]
-vetora complaint respond ID --resolution TEXT [--at ISO-8601]
-vetora complaint close ID [--goodwill DECIMAL]
-vetora complaint ack-overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora complaint response-overdue [--as-of YYYY-MM-DD] [--branch CODE]
+pawkeeper complaint show ID
+pawkeeper complaint assign ID --staff-id ID
+pawkeeper complaint acknowledge ID [--at ISO-8601]
+pawkeeper complaint investigate ID [--at ISO-8601]
+pawkeeper complaint escalate ID [--reason TEXT] [--at ISO-8601]
+pawkeeper complaint respond ID --resolution TEXT [--at ISO-8601]
+pawkeeper complaint close ID [--goodwill DECIMAL]
+pawkeeper complaint ack-overdue [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+pawkeeper complaint response-overdue [--as-of YYYY-MM-DD] [--branch CODE]
                                   [--limit N]
-vetora complaint escalated [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
-vetora complaint repeat-clients [--min-count N]
+pawkeeper complaint escalated [--as-of YYYY-MM-DD] [--branch CODE] [--limit N]
+pawkeeper complaint repeat-clients [--min-count N]
                                 [--from YYYY-MM-DD --to YYYY-MM-DD]
                                 [--branch CODE] [--limit N]
-vetora complaint branch-summary [--as-of YYYY-MM-DD]
+pawkeeper complaint branch-summary [--as-of YYYY-MM-DD]
                                 [--from YYYY-MM-DD --to YYYY-MM-DD]
-vetora complaint category-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper complaint category-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                   [--branch CODE]
-vetora complaint severity-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper complaint severity-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                   [--branch CODE]
-vetora complaint sla-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
-vetora complaint assignee-workload [--as-of YYYY-MM-DD] [--branch CODE]
+pawkeeper complaint sla-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper complaint assignee-workload [--as-of YYYY-MM-DD] [--branch CODE]
                                    [--limit N]
 ```
 
@@ -2198,22 +2198,22 @@ only.
 ## feedback
 
 ```text
-vetora feedback record --owner-id ID [--animal-id ID] --rating 1-5
+pawkeeper feedback record --owner-id ID [--animal-id ID] --rating 1-5
                        [--nps 0-10] [--comment TEXT]
                        [--visit-reference TEXT]
                        [--source in_clinic|email|sms|phone|online|other]
                        [--submitted-at ISO-8601] [--branch CODE]
-vetora feedback list [--owner-id ID] [--animal-id ID]
+pawkeeper feedback list [--owner-id ID] [--animal-id ID]
                      [--source SOURCE] [--min-rating N]
                      [--from YYYY-MM-DD --to YYYY-MM-DD]
                      [--branch CODE] [--limit N]
-vetora feedback show ID
-vetora feedback branch-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
-vetora feedback source-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper feedback show ID
+pawkeeper feedback branch-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper feedback source-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                                [--branch CODE]
-vetora feedback detractors [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper feedback detractors [--from YYYY-MM-DD --to YYYY-MM-DD]
                            [--branch CODE] [--limit N]
-vetora feedback distribution [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper feedback distribution [--from YYYY-MM-DD --to YYYY-MM-DD]
 ```
 
 A survey is one client's verdict on one branch after a visit: a
@@ -2236,38 +2236,38 @@ reads. Surveys export for the record only.
 ## incident
 
 ```text
-vetora incident report --reported-by STAFF-ID
+pawkeeper incident report --reported-by STAFF-ID
                        --type medication|anaesthesia|surgical|fall|escape|equipment|other
                        --harm none|near_miss|minor|moderate|severe|death
                        --description TEXT [--contributing-factors TEXT]
                        [--animal-id ID] [--occurred-at ISO-8601]
                        [--branch CODE]
-vetora incident list [--status open|reviewed|actions_complete]
+pawkeeper incident list [--status open|reviewed|actions_complete]
                      [--type TYPE] [--harm HARM] [--animal-id ID]
                      [--reported-by STAFF-ID] [--branch CODE] [--limit N]
-vetora incident show ID
-vetora incident review ID --reviewer-id STAFF-ID [--notes TEXT]
+pawkeeper incident show ID
+pawkeeper incident review ID --reviewer-id STAFF-ID [--notes TEXT]
                           [--at ISO-8601]
-vetora incident complete ID
-vetora incident action-add ID --action TEXT --owner-id STAFF-ID
+pawkeeper incident complete ID
+pawkeeper incident action-add ID --action TEXT --owner-id STAFF-ID
                               --due-on YYYY-MM-DD
-vetora incident action-list [--incident-id ID] [--owner-id STAFF-ID]
+pawkeeper incident action-list [--incident-id ID] [--owner-id STAFF-ID]
                             [--status open|completed] [--limit N]
-vetora incident action-show ID
-vetora incident action-complete ID [--completed-on YYYY-MM-DD]
-vetora incident overdue-actions [--as-of YYYY-MM-DD]
+pawkeeper incident action-show ID
+pawkeeper incident action-complete ID [--completed-on YYYY-MM-DD]
+pawkeeper incident overdue-actions [--as-of YYYY-MM-DD]
                                 [--owner-id STAFF-ID] [--branch CODE]
                                 [--limit N]
-vetora incident unreviewed [--min-days N] [--as-of YYYY-MM-DD]
+pawkeeper incident unreviewed [--min-days N] [--as-of YYYY-MM-DD]
                            [--branch CODE] [--limit N]
-vetora incident harm-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper incident harm-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                              [--branch CODE]
-vetora incident type-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper incident type-summary [--from YYYY-MM-DD --to YYYY-MM-DD]
                              [--branch CODE]
-vetora incident action-workload [--as-of YYYY-MM-DD] [--branch CODE]
+pawkeeper incident action-workload [--as-of YYYY-MM-DD] [--branch CODE]
                                 [--limit N]
-vetora incident review-timeliness [--from YYYY-MM-DD --to YYYY-MM-DD]
-vetora incident branch-summary [--as-of YYYY-MM-DD]
+pawkeeper incident review-timeliness [--from YYYY-MM-DD --to YYYY-MM-DD]
+pawkeeper incident branch-summary [--as-of YYYY-MM-DD]
 ```
 
 An incident is a clinical safety event at one branch, reported
@@ -2295,13 +2295,13 @@ Incidents and actions export for the record only.
 ## travel-rule
 
 ```text
-vetora travel-rule set --country COUNTRY [--rabies|--no-rabies]
+pawkeeper travel-rule set --country COUNTRY [--rabies|--no-rabies]
                        [--rabies-min-days N]
                        [--tapeworm|--no-tapeworm]
                        [--tapeworm-window-hours N]
                        [--exam-window-hours N] [--notes TEXT]
-vetora travel-rule list
-vetora travel-rule show --country COUNTRY
+pawkeeper travel-rule list
+pawkeeper travel-rule show --country COUNTRY
 ```
 
 One destination country's entry requirements, recorded by the
@@ -2319,33 +2319,33 @@ reads. Rules export for the record only.
 ## travel-certificate
 
 ```text
-vetora travel-certificate add --animal-id ID --destination COUNTRY
+pawkeeper travel-certificate add --animal-id ID --destination COUNTRY
                               --travel-on YYYY-MM-DD
                               [--vaccination-id ID] [--notes TEXT]
                               [--branch CODE]
-vetora travel-certificate list [--animal-id ID] [--owner-id ID]
+pawkeeper travel-certificate list [--animal-id ID] [--owner-id ID]
                                [--status draft|issued|used|cancelled|expired]
                                [--destination COUNTRY] [--branch CODE]
                                [--limit N]
-vetora travel-certificate show ID
-vetora travel-certificate update ID [--destination COUNTRY]
+pawkeeper travel-certificate show ID
+pawkeeper travel-certificate update ID [--destination COUNTRY]
                                     [--travel-on YYYY-MM-DD]
                                     [--vaccination-id ID] [--notes TEXT]
-vetora travel-certificate record-exam ID --veterinarian-id ID [--at ISO-8601]
-vetora travel-certificate record-tapeworm ID --staff-id ID [--at ISO-8601]
-vetora travel-certificate readiness ID [--as-of YYYY-MM-DD]
-vetora travel-certificate issue ID --veterinarian-id ID
+pawkeeper travel-certificate record-exam ID --veterinarian-id ID [--at ISO-8601]
+pawkeeper travel-certificate record-tapeworm ID --staff-id ID [--at ISO-8601]
+pawkeeper travel-certificate readiness ID [--as-of YYYY-MM-DD]
+pawkeeper travel-certificate issue ID --veterinarian-id ID
                                    --certificate-number TEXT [--at ISO-8601]
-vetora travel-certificate use ID [--at ISO-8601]
-vetora travel-certificate cancel ID --reason TEXT [--at ISO-8601]
-vetora travel-certificate expiring [--as-of YYYY-MM-DD] [--within-days N]
+pawkeeper travel-certificate use ID [--at ISO-8601]
+pawkeeper travel-certificate cancel ID --reason TEXT [--at ISO-8601]
+pawkeeper travel-certificate expiring [--as-of YYYY-MM-DD] [--within-days N]
                                    [--branch CODE] [--limit N]
-vetora travel-certificate drafts-soon [--as-of YYYY-MM-DD] [--within-days N]
+pawkeeper travel-certificate drafts-soon [--as-of YYYY-MM-DD] [--within-days N]
                                    [--branch CODE] [--limit N]
-vetora travel-certificate branch-summary [--as-of YYYY-MM-DD]
-vetora travel-certificate destination-summary [--as-of YYYY-MM-DD]
+pawkeeper travel-certificate branch-summary [--as-of YYYY-MM-DD]
+pawkeeper travel-certificate destination-summary [--as-of YYYY-MM-DD]
                                               [--branch CODE]
-vetora travel-certificate vet-summary [--as-of YYYY-MM-DD]
+pawkeeper travel-certificate vet-summary [--as-of YYYY-MM-DD]
 ```
 
 A certificate is one living animal's journey to one destination.
@@ -2386,10 +2386,10 @@ reports are reads. Certificates export for the record only.
 ## supplier
 
 ```text
-vetora supplier add --code CODE --name NAME [--email EMAIL]
+pawkeeper supplier add --code CODE --name NAME [--email EMAIL]
                     [--phone PHONE] [--lead-time-days N]
-vetora supplier list [--active-only]
-vetora supplier deactivate CODE
+pawkeeper supplier list [--active-only]
+pawkeeper supplier deactivate CODE
 ```
 
 A supplier is reference data identified by a short unique code
@@ -2402,22 +2402,22 @@ orders (draft through partially received). In strict mode `add` and
 ## purchase-order
 
 ```text
-vetora purchase-order create --supplier CODE [--branch CODE]
+pawkeeper purchase-order create --supplier CODE [--branch CODE]
                              [--expected-on YYYY-MM-DD] [--notes TEXT]
-vetora purchase-order add-line ID --sku SKU --quantity N
+pawkeeper purchase-order add-line ID --sku SKU --quantity N
                                --unit-cost DECIMAL
-vetora purchase-order remove-line ID --sku SKU
-vetora purchase-order list [--status STATUS] [--supplier CODE]
+pawkeeper purchase-order remove-line ID --sku SKU
+pawkeeper purchase-order list [--status STATUS] [--supplier CODE]
                            [--branch CODE] [--limit N]
-vetora purchase-order show ID
-vetora purchase-order submit ID
-vetora purchase-order approve ID
-vetora purchase-order cancel ID [--reason TEXT]
-vetora purchase-order receive ID --sku SKU --lot LOT
+pawkeeper purchase-order show ID
+pawkeeper purchase-order submit ID
+pawkeeper purchase-order approve ID
+pawkeeper purchase-order cancel ID [--reason TEXT]
+pawkeeper purchase-order receive ID --sku SKU --lot LOT
                               --expires-on YYYY-MM-DD --quantity N
                               [--witness NAME]
-vetora purchase-order reorder [--branch CODE] [--supplier CODE]
-vetora purchase-order generate --supplier CODE --unit-cost DECIMAL
+pawkeeper purchase-order reorder [--branch CODE] [--supplier CODE]
+pawkeeper purchase-order generate --supplier CODE --unit-cost DECIMAL
                                [--branch CODE]
                                [--expected-on YYYY-MM-DD] [--notes TEXT]
 ```
@@ -2458,13 +2458,13 @@ manager, and the remaining mutations any registered actor; `list`,
 ## stock-count
 
 ```text
-vetora stock-count start --counted-on YYYY-MM-DD [--branch CODE]
-vetora stock-count list [--status open|completed|cancelled]
+pawkeeper stock-count start --counted-on YYYY-MM-DD [--branch CODE]
+pawkeeper stock-count list [--status open|completed|cancelled]
                         [--branch CODE] [--limit N]
-vetora stock-count lines ID
-vetora stock-count record ID --sku SKU --lot LOT --quantity N
-vetora stock-count complete ID [--witness NAME]
-vetora stock-count cancel ID
+pawkeeper stock-count lines ID
+pawkeeper stock-count record ID --sku SKU --lot LOT --quantity N
+pawkeeper stock-count complete ID [--witness NAME]
+pawkeeper stock-count cancel ID
 ```
 
 Starting a count snapshots expected quantities for every batch at the
@@ -2477,33 +2477,33 @@ witness distinct from the actor.
 ## controlled
 
 ```text
-vetora controlled register --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper controlled register --from YYYY-MM-DD --to YYYY-MM-DD
                            [--sku SKU] [--branch CODE]
-vetora controlled witness-audit --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper controlled witness-audit --from YYYY-MM-DD --to YYYY-MM-DD
                                 [--sku SKU] [--branch CODE]
-vetora controlled waste --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper controlled waste --from YYYY-MM-DD --to YYYY-MM-DD
                         [--sku SKU] [--branch CODE]
-vetora controlled activity --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper controlled activity --from YYYY-MM-DD --to YYYY-MM-DD
                            [--sku SKU] [--branch CODE]
-vetora controlled export --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper controlled export --from YYYY-MM-DD --to YYYY-MM-DD
                          --format csv|json --out PATH
                          [--sku SKU] [--branch CODE]
-vetora controlled verify --in PATH --format csv|json
-vetora controlled investigation-open --sku SKU --note TEXT
+pawkeeper controlled verify --in PATH --format csv|json
+pawkeeper controlled investigation-open --sku SKU --note TEXT
                                      [--variance-units N]
                                      [--stock-count-id ID] [--branch CODE]
-vetora controlled investigation-list [--status STATUS] [--sku SKU]
+pawkeeper controlled investigation-list [--status STATUS] [--sku SKU]
                                      [--branch CODE] [--limit N]
-vetora controlled investigation-show ID
-vetora controlled investigation-start ID
-vetora controlled investigation-note ID --note TEXT
-vetora controlled investigation-escalate ID --reason TEXT
-vetora controlled investigation-resolve ID --resolution TEXT
-vetora controlled signoff --sku SKU --counted-quantity N
+pawkeeper controlled investigation-show ID
+pawkeeper controlled investigation-start ID
+pawkeeper controlled investigation-note ID --note TEXT
+pawkeeper controlled investigation-escalate ID --reason TEXT
+pawkeeper controlled investigation-resolve ID --resolution TEXT
+pawkeeper controlled signoff --sku SKU --counted-quantity N
                           --counted-by NAME --unit-price DECIMAL
                           --period-start YYYY-MM-DD
                           --period-end YYYY-MM-DD [--branch CODE]
-vetora controlled signoffs [--sku SKU] [--branch CODE] [--limit N]
+pawkeeper controlled signoffs [--sku SKU] [--branch CODE] [--limit N]
 ```
 
 The audit surface over the controlled-drug register. `register`
@@ -2554,7 +2554,7 @@ end proceed normally.
 ## audit
 
 ```text
-vetora audit list [--by-actor NAME] [--entity NAME] [--entity-id ID]
+pawkeeper audit list [--by-actor NAME] [--entity NAME] [--entity-id ID]
                   [--audit-action NAME] [--since ISO8601] [--until ISO8601]
                   [--limit N]
 ```
@@ -2565,11 +2565,11 @@ first, filtered by any combination of actor, entity and time window.
 ## export / import / snapshot / backup / restore
 
 ```text
-vetora export ENTITY [--format csv|json] --out PATH
-vetora snapshot --out PATH
-vetora import ENTITY [--format csv|json] --in PATH
-vetora backup --out PATH [--force]
-vetora restore --from PATH [--force]
+pawkeeper export ENTITY [--format csv|json] --out PATH
+pawkeeper snapshot --out PATH
+pawkeeper import ENTITY [--format csv|json] --in PATH
+pawkeeper backup --out PATH [--force]
+pawkeeper restore --from PATH [--force]
 ```
 
 Exportable entities include branches, owners, animals, staff, rooms,
@@ -2621,17 +2621,17 @@ to overwrite an existing database without `--force`.
 ## bundle / hl7
 
 ```text
-vetora bundle export --animal-id ID --out PATH [--since INSTANT] [--branch CODE]
-vetora bundle import --in PATH
-vetora bundle validate --in PATH
-vetora hl7 lab --order-id ID --out PATH
-vetora hl7 animal --animal-id ID --out PATH
-vetora hl7 validate --in PATH
+pawkeeper bundle export --animal-id ID --out PATH [--since INSTANT] [--branch CODE]
+pawkeeper bundle import --in PATH
+pawkeeper bundle validate --in PATH
+pawkeeper hl7 lab --order-id ID --out PATH
+pawkeeper hl7 animal --animal-id ID --out PATH
+pawkeeper hl7 validate --in PATH
 ```
 
 `bundle export` writes one animal's record as a deterministic
 FHIR-inspired JSON bundle (profile
-`urn:vetora:profile:animal-bundle:1`); `--since` drops older dated
+`urn:pawkeeper:profile:animal-bundle:1`); `--since` drops older dated
 records and `--branch` keeps one branch's records, with reference
 closure keeping the result valid. `bundle validate` checks a bundle
 file alone - profile, exactly one Patient, closed field sets, known
@@ -2649,11 +2649,11 @@ veterinarian and bundle import a manager; validates are reads. See
 ## actor / settings
 
 ```text
-vetora actor add --name NAME --role admin|manager|receptionist|veterinarian|nurse|cashier
+pawkeeper actor add --name NAME --role admin|manager|receptionist|veterinarian|nurse|cashier
                  [--staff-id ID]
-vetora actor list
-vetora actor deactivate NAME
-vetora settings strict-actor [--on | --off]
+pawkeeper actor list
+pawkeeper actor deactivate NAME
+pawkeeper settings strict-actor [--on | --off]
 ```
 
 By default actor names are attribution only. With strict mode on,
@@ -2667,44 +2667,44 @@ not authentication; see SECURITY.md.
 ## reminder
 
 ```text
-vetora reminder generate --on YYYY-MM-DD [--within-days N]
-vetora reminder list [--status pending|sent|failed|cancelled] [--limit N]
-vetora reminder mark-sent ID
-vetora reminder mark-failed ID --error TEXT
-vetora reminder cancel ID
+pawkeeper reminder generate --on YYYY-MM-DD [--within-days N]
+pawkeeper reminder list [--status pending|sent|failed|cancelled] [--limit N]
+pawkeeper reminder mark-sent ID
+pawkeeper reminder mark-failed ID --error TEXT
+pawkeeper reminder cancel ID
 ```
 
 Generation collects reminders for booked appointments, due care
 plans, unpaid invoices, recent abnormal lab results and active
 policies expiring in the window into a pending
-outbox, deduplicated so regenerating never duplicates. Vetora sends
+outbox, deduplicated so regenerating never duplicates. Pawkeeper sends
 nothing itself; an external sender delivers pending reminders and the
 outcome is marked back, with failures staying retryable.
 
 ## rota
 
 ```text
-vetora rota add --staff-id ID [--branch CODE] --starts-at ISO8601
+pawkeeper rota add --staff-id ID [--branch CODE] --starts-at ISO8601
                 --ends-at ISO8601 [--role ROLE]
-vetora rota list [--branch CODE] [--staff-id ID] [--status STATUS]
+pawkeeper rota list [--branch CODE] [--staff-id ID] [--status STATUS]
                  [--from YYYY-MM-DD --to YYYY-MM-DD] [--limit N]
-vetora rota show ID
-vetora rota update ID --starts-at ISO8601 --ends-at ISO8601
-vetora rota cancel ID --reason TEXT
-vetora rota complete ID
-vetora rota weeks [--branch CODE] [--status draft|published]
-vetora rota publish [--branch CODE] --week YYYY-MM-DD
-vetora rota enforcement CODE on|off
-vetora rota coverage --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
-vetora rota hours --week YYYY-MM-DD [--branch CODE]
-vetora rota swap-request --shift-id ID --counterpart-shift-id ID
+pawkeeper rota show ID
+pawkeeper rota update ID --starts-at ISO8601 --ends-at ISO8601
+pawkeeper rota cancel ID --reason TEXT
+pawkeeper rota complete ID
+pawkeeper rota weeks [--branch CODE] [--status draft|published]
+pawkeeper rota publish [--branch CODE] --week YYYY-MM-DD
+pawkeeper rota enforcement CODE on|off
+pawkeeper rota coverage --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
+pawkeeper rota hours --week YYYY-MM-DD [--branch CODE]
+pawkeeper rota swap-request --shift-id ID --counterpart-shift-id ID
                          [--reason TEXT]
-vetora rota swaps [--status STATUS] [--staff-id ID]
-vetora rota swap-show ID
-vetora rota swap-respond ID --staff-id ID --accept|--decline
-vetora rota swap-cancel ID --staff-id ID
-vetora rota swap-approve ID
-vetora rota swap-reject ID
+pawkeeper rota swaps [--status STATUS] [--staff-id ID]
+pawkeeper rota swap-show ID
+pawkeeper rota swap-respond ID --staff-id ID --accept|--decline
+pawkeeper rota swap-cancel ID --staff-id ID
+pawkeeper rota swap-approve ID
+pawkeeper rota swap-reject ID
 ```
 
 A rota week is one branch's ISO week (Monday to Sunday, UTC);
@@ -2740,9 +2740,9 @@ boundary, with overtime past 40 hours.
 ## pay-rate
 
 ```text
-vetora pay-rate set --staff-id ID --hourly DECIMAL
+pawkeeper pay-rate set --staff-id ID --hourly DECIMAL
                     --effective-from YYYY-MM-DD
-vetora pay-rate list [--staff-id ID] [--limit N]
+pawkeeper pay-rate list [--staff-id ID] [--limit N]
 ```
 
 A pay rate is one staff member's hourly amount in exact cents
@@ -2757,19 +2757,19 @@ write.
 ## timesheet
 
 ```text
-vetora timesheet create --starts-on YYYY-MM-DD --ends-on YYYY-MM-DD
+pawkeeper timesheet create --starts-on YYYY-MM-DD --ends-on YYYY-MM-DD
                         [--branch CODE]
-vetora timesheet list [--branch CODE] [--status STATUS] [--limit N]
-vetora timesheet show ID
-vetora timesheet generate ID
-vetora timesheet entry-add ID --staff-id ID --work-date YYYY-MM-DD
+pawkeeper timesheet list [--branch CODE] [--status STATUS] [--limit N]
+pawkeeper timesheet show ID
+pawkeeper timesheet generate ID
+pawkeeper timesheet entry-add ID --staff-id ID --work-date YYYY-MM-DD
                            --minutes N [--kind KIND] [--note TEXT]
-vetora timesheet entry-remove ID ENTRY_ID
-vetora timesheet submit ID
-vetora timesheet approve ID
-vetora timesheet export ID --out PATH
-vetora timesheet lock ID
-vetora timesheet report ID
+pawkeeper timesheet entry-remove ID ENTRY_ID
+pawkeeper timesheet submit ID
+pawkeeper timesheet approve ID
+pawkeeper timesheet export ID --out PATH
+pawkeeper timesheet lock ID
+pawkeeper timesheet report ID
 ```
 
 A period is one branch's pay window, at most 366 days, never
@@ -2812,11 +2812,11 @@ entry edits and submitting are any registered actor, and `list`,
 ## quality
 
 ```text
-vetora quality check [--as-of ISO8601] [--check CODE ...]
+pawkeeper quality check [--as-of ISO8601] [--check CODE ...]
                      [--severity error|warning|info ...] [--branch CODE]
                      [--claim-ageing-days N]
-vetora quality list-checks
-vetora quality repair --check CODE [--apply] [--as-of ISO8601] [--branch CODE]
+pawkeeper quality list-checks
+pawkeeper quality repair --check CODE [--apply] [--as-of ISO8601] [--branch CODE]
 ```
 
 `check` runs the data-quality registry: declarative, set-based
@@ -2849,13 +2849,13 @@ appointment) are reported, never auto-mutated.
 ## report
 
 ```text
-vetora report revenue --from YYYY-MM-DD --to YYYY-MM-DD
-vetora report utilisation --from YYYY-MM-DD --to YYYY-MM-DD
-vetora report clinical --from YYYY-MM-DD --to YYYY-MM-DD
-vetora report balances [--limit N]
-vetora report vaccinations --on YYYY-MM-DD [--within-days N]
-vetora report summary --date YYYY-MM-DD
-vetora report surgery --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
+pawkeeper report revenue --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper report utilisation --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper report clinical --from YYYY-MM-DD --to YYYY-MM-DD
+pawkeeper report balances [--limit N]
+pawkeeper report vaccinations --on YYYY-MM-DD [--within-days N]
+pawkeeper report summary --date YYYY-MM-DD
+pawkeeper report surgery --from YYYY-MM-DD --to YYYY-MM-DD [--branch CODE]
 ```
 
 Periods are inclusive, must not run backwards, and are capped at 366

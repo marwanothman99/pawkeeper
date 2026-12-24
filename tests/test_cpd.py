@@ -9,6 +9,50 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch
+from pawkeeper.clinical import open_visit
+from pawkeeper.cpd import (
+    cpd_category_summary,
+    cpd_shortfall,
+    cpd_summary,
+    get_cpd_record,
+    list_cpd_records,
+    list_cpd_requirements,
+    record_cpd,
+    set_cpd_requirement,
+)
+from pawkeeper.errors import (
+    ConflictError,
+    InvalidStateError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
+from pawkeeper.health import health_report
+from pawkeeper.permissions import authorize, create_actor, set_strict_actor
+from pawkeeper.registry import create_staff
+from pawkeeper.results_cpd import (
+    CpdCategorySummary,
+    CpdRecord,
+    CpdRequirement,
+    CpdStaffSummary,
+    OverdueRegistration,
+    RegistrationBranchSummary,
+    StaffRegistration,
+)
+from pawkeeper.staff_registration import (
+    change_registration_status,
+    create_registration,
+    get_registration,
+    list_registrations,
+    renew_registration,
+)
+from pawkeeper.staff_registration_reporting import (
+    registration_branch_summary,
+    registration_expiring,
+    registration_renewal_overdue,
+)
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -24,50 +68,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.branches import create_branch
-from vetora.clinical import open_visit
-from vetora.cpd import (
-    cpd_category_summary,
-    cpd_shortfall,
-    cpd_summary,
-    get_cpd_record,
-    list_cpd_records,
-    list_cpd_requirements,
-    record_cpd,
-    set_cpd_requirement,
-)
-from vetora.errors import (
-    ConflictError,
-    InvalidStateError,
-    NotFoundError,
-    PermissionDeniedError,
-    ValidationError,
-)
-from vetora.health import health_report
-from vetora.permissions import authorize, create_actor, set_strict_actor
-from vetora.registry import create_staff
-from vetora.results_cpd import (
-    CpdCategorySummary,
-    CpdRecord,
-    CpdRequirement,
-    CpdStaffSummary,
-    OverdueRegistration,
-    RegistrationBranchSummary,
-    StaffRegistration,
-)
-from vetora.staff_registration import (
-    change_registration_status,
-    create_registration,
-    get_registration,
-    list_registrations,
-    renew_registration,
-)
-from vetora.staff_registration_reporting import (
-    registration_branch_summary,
-    registration_expiring,
-    registration_renewal_overdue,
-)
-from vetora.store import Store
 
 
 def registration(store: Store, staff_id: int, **overrides: Any) -> dict[str, Any]:
@@ -400,7 +400,7 @@ def test_quality_checks_registration_and_cpd(store: Store, clinic: dict[str, int
 
 
 def test_quality_cpd_branch_filter(store: Store, clinic: dict[str, int]) -> None:
-    from vetora.quality import run_quality
+    from pawkeeper.quality import run_quality
 
     create_branch(store, actor=ACTOR, code="NORTH", name="North clinic")
     set_cpd_requirement(store, actor=ACTOR, role="veterinarian", year=2025, target_hours="35")

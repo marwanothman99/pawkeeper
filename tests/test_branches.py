@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.migrations import MIGRATIONS
+from pawkeeper.store import Store
 from tests.conftest import database_at_schema, seed_legacy_rows
-from vetora.migrations import MIGRATIONS
-from vetora.store import Store
 
 ACTOR = "manager"
 STAMP = "2026-01-01T00:00:00Z"
@@ -106,15 +106,15 @@ def test_fresh_database_starts_with_main_branch(store: Store) -> None:
 
 
 def test_branch_lifecycle_and_code_rules(store: Store) -> None:
-    from vetora.branches import (
+    from pawkeeper.branches import (
         activate_branch,
         create_branch,
         deactivate_branch,
         list_branches,
         resolve_branch,
     )
-    from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-    from vetora.results_branches import Branch
+    from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+    from pawkeeper.results_branches import Branch
 
     north = create_branch(
         store,
@@ -155,7 +155,7 @@ def test_branch_cli_text_json_and_exit_codes(
 ) -> None:
     import json
 
-    from vetora.cli import main
+    from pawkeeper.cli import main
 
     db = str(tmp_path / "clinic.db")
     assert main(["--db", db, "init"]) == 0
@@ -181,8 +181,8 @@ def test_branch_cli_text_json_and_exit_codes(
 
 def _north_clinic(store: Store) -> dict[str, int]:
     """A second branch with its own veterinarian and a same-named room."""
-    from vetora.branches import create_branch
-    from vetora.registry import create_room, create_staff
+    from pawkeeper.branches import create_branch
+    from pawkeeper.registry import create_room, create_staff
 
     branch = create_branch(store, actor=ACTOR, code="NORTH", name="Northgate")
     vet = create_staff(
@@ -200,9 +200,9 @@ def _north_clinic(store: Store) -> dict[str, int]:
 def test_room_names_unique_per_branch_and_staff_home_branch(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    from vetora.branches import deactivate_branch
-    from vetora.errors import ConflictError, InvalidStateError
-    from vetora.registry import create_room, create_staff, list_rooms, list_staff
+    from pawkeeper.branches import deactivate_branch
+    from pawkeeper.errors import ConflictError, InvalidStateError
+    from pawkeeper.registry import create_room, create_staff, list_rooms, list_staff
 
     north = _north_clinic(store)
     # The fixture room is also "Consult 1", at MAIN: same name, two sites.
@@ -231,10 +231,10 @@ def test_room_names_unique_per_branch_and_staff_home_branch(
 def test_appointment_room_must_match_veterinarian_home_branch(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    from vetora.branches import deactivate_branch
-    from vetora.errors import InvalidStateError, ValidationError
-    from vetora.scheduling import book_appointment, list_appointments
-    from vetora.waitlist import add_waitlist_entry
+    from pawkeeper.branches import deactivate_branch
+    from pawkeeper.errors import InvalidStateError, ValidationError
+    from pawkeeper.scheduling import book_appointment, list_appointments
+    from pawkeeper.waitlist import add_waitlist_entry
 
     north = _north_clinic(store)
     booking = {
@@ -283,10 +283,10 @@ def test_appointment_room_must_match_veterinarian_home_branch(
 
 
 def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int]) -> None:
-    from vetora.boarding import create_kennel, list_kennels, list_stays, reserve_stay
-    from vetora.branches import create_branch, deactivate_branch
-    from vetora.errors import ConflictError, InvalidStateError
-    from vetora.reporting_daily import occupancy
+    from pawkeeper.boarding import create_kennel, list_kennels, list_stays, reserve_stay
+    from pawkeeper.branches import create_branch, deactivate_branch
+    from pawkeeper.errors import ConflictError, InvalidStateError
+    from pawkeeper.reporting_daily import occupancy
 
     _north_clinic(store)
     main_kennel = create_kennel(store, actor=ACTOR, name="Ward A", capacity=2)
@@ -328,12 +328,12 @@ def test_kennels_and_stays_are_branch_scoped(store: Store, clinic: dict[str, int
 def test_stock_is_branch_scoped_and_dispense_follows_the_visit(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    from vetora.clinical import open_visit
-    from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-    from vetora.inventory import create_medicine, get_medicine
-    from vetora.scheduling import book_appointment, change_status
-    from vetora.stock import apply_movement, dispense, receive_stock
-    from vetora.stock_ledger import list_batches
+    from pawkeeper.clinical import open_visit
+    from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+    from pawkeeper.inventory import create_medicine, get_medicine
+    from pawkeeper.scheduling import book_appointment, change_status
+    from pawkeeper.stock import apply_movement, dispense, receive_stock
+    from pawkeeper.stock_ledger import list_batches
 
     north = _north_clinic(store)
     create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
@@ -399,8 +399,8 @@ def test_stock_is_branch_scoped_and_dispense_follows_the_visit(
 
 
 def _stocked_network(store: Store) -> None:
-    from vetora.inventory import create_medicine
-    from vetora.stock import receive_stock
+    from pawkeeper.inventory import create_medicine
+    from pawkeeper.stock import receive_stock
 
     _north_clinic(store)
     create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
@@ -409,10 +409,10 @@ def _stocked_network(store: Store) -> None:
 
 
 def test_transfer_moves_stock_fefo_with_both_sides_audited(store: Store) -> None:
-    from vetora.errors import InvalidStateError, ValidationError
-    from vetora.inventory import get_medicine
-    from vetora.stock_ledger import list_batches, movement_history
-    from vetora.stock_transfer import transfer_stock
+    from pawkeeper.errors import InvalidStateError, ValidationError
+    from pawkeeper.inventory import get_medicine
+    from pawkeeper.stock_ledger import list_batches, movement_history
+    from pawkeeper.stock_transfer import transfer_stock
 
     _stocked_network(store)
     result = transfer_stock(
@@ -451,10 +451,10 @@ def test_transfer_moves_stock_fefo_with_both_sides_audited(store: Store) -> None
 
 
 def test_transfer_refuses_expired_and_controlled_without_witness(store: Store) -> None:
-    from vetora.errors import InvalidStateError, ValidationError
-    from vetora.inventory import create_medicine
-    from vetora.stock import receive_stock
-    from vetora.stock_transfer import transfer_stock
+    from pawkeeper.errors import InvalidStateError, ValidationError
+    from pawkeeper.inventory import create_medicine
+    from pawkeeper.stock import receive_stock
+    from pawkeeper.stock_transfer import transfer_stock
 
     _north_clinic(store)
     create_medicine(store, actor=ACTOR, sku="KETA", name="Ketamine", unit="vials", controlled=True)
@@ -488,9 +488,9 @@ def test_transfer_refuses_expired_and_controlled_without_witness(store: Store) -
 def test_transfer_is_atomic_when_a_movement_fails(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import vetora.stock_transfer as transfer_module
-    from vetora.inventory import get_medicine
-    from vetora.stock_ledger import movement_history
+    import pawkeeper.stock_transfer as transfer_module
+    from pawkeeper.inventory import get_medicine
+    from pawkeeper.stock_ledger import movement_history
 
     _stocked_network(store)
     real_apply = transfer_module.apply_movement
@@ -514,11 +514,11 @@ def test_transfer_is_atomic_when_a_movement_fails(
 
 
 def test_stock_counts_run_per_branch(store: Store) -> None:
-    from vetora.branches import deactivate_branch
-    from vetora.errors import InvalidStateError
-    from vetora.inventory import get_medicine
-    from vetora.stock import receive_stock
-    from vetora.stock_counts import (
+    from pawkeeper.branches import deactivate_branch
+    from pawkeeper.errors import InvalidStateError
+    from pawkeeper.inventory import get_medicine
+    from pawkeeper.stock import receive_stock
+    from pawkeeper.stock_counts import (
         complete_stock_count,
         list_stock_counts,
         record_counted_quantity,
@@ -559,17 +559,17 @@ def test_stock_counts_run_per_branch(store: Store) -> None:
 def test_branch_summary_counts_and_revenue_attribution(
     store: Store, clinic: dict[str, int]
 ) -> None:
-    from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-    from vetora.boarding import create_kennel, reserve_stay
-    from vetora.branches import branch_summary
-    from vetora.errors import ValidationError
-    from vetora.payments import record_payment
-    from vetora.results_branches import BranchSummary, BranchSummaryRow
-    from vetora.scheduling import book_appointment
+    from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+    from pawkeeper.boarding import create_kennel, reserve_stay
+    from pawkeeper.branches import branch_summary
+    from pawkeeper.errors import ValidationError
+    from pawkeeper.payments import record_payment
+    from pawkeeper.results_branches import BranchSummary, BranchSummaryRow
+    from pawkeeper.scheduling import book_appointment
 
     north = _north_clinic(store)
-    from vetora.inventory import create_medicine
-    from vetora.stock import receive_stock
+    from pawkeeper.inventory import create_medicine
+    from pawkeeper.stock import receive_stock
 
     create_medicine(store, actor=ACTOR, sku="AMOX", name="Amoxicillin", unit="tablets")
     receive_stock(
@@ -645,7 +645,7 @@ def test_branch_summary_counts_and_revenue_attribution(
     }
     with pytest.raises(ValidationError, match="both --from and --to"):
         branch_summary(store, from_date="2026-02-01")
-    from vetora.reporting import utilisation_report
+    from pawkeeper.reporting import utilisation_report
 
     utilisation = utilisation_report(store, from_date="2026-02-01", to_date="2026-02-28")
     assert {row["branch_code"] for row in utilisation["by_room"]} == {"MAIN", "NORTH"}
@@ -658,10 +658,10 @@ def test_branches_round_trip_through_export_import_and_health(
 ) -> None:
     import json
 
-    from vetora.health import health_report
-    from vetora.registry import list_rooms
-    from vetora.transfer import export_entity, export_snapshot
-    from vetora.transfer_import import import_entity
+    from pawkeeper.health import health_report
+    from pawkeeper.registry import list_rooms
+    from pawkeeper.transfer import export_entity, export_snapshot
+    from pawkeeper.transfer_import import import_entity
 
     north = _north_clinic(store)
     branches_path = tmp_path / "branches.json"

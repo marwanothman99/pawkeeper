@@ -9,6 +9,28 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.communication_consent import (
+    can_contact,
+    list_communication_consents,
+    record_communication_consent,
+)
+from pawkeeper.communication_log import (
+    get_communication,
+    list_communications,
+    mark_communication_delivered,
+    mark_communication_failed,
+    mark_communication_sent,
+    queue_communication,
+    record_inbound_communication,
+)
+from pawkeeper.communication_reports import communication_summary, stale_queued_communications
+from pawkeeper.communications import get_owner_preferences, in_quiet_hours, set_owner_preferences
+from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.registry import create_owner
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
 from tests.conftest import (
     ACTOR,
     assert_export_only,
@@ -18,28 +40,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.communication_consent import (
-    can_contact,
-    list_communication_consents,
-    record_communication_consent,
-)
-from vetora.communication_log import (
-    get_communication,
-    list_communications,
-    mark_communication_delivered,
-    mark_communication_failed,
-    mark_communication_sent,
-    queue_communication,
-    record_inbound_communication,
-)
-from vetora.communication_reports import communication_summary, stale_queued_communications
-from vetora.communications import get_owner_preferences, in_quiet_hours, set_owner_preferences
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.registry import create_owner
-from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
 
 AT = "2026-01-05T10:00:00Z"
 

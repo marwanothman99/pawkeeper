@@ -7,6 +7,24 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.clinical import open_visit
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.nutrition import (
+    change_nutrition_plan_status,
+    create_nutrition_plan,
+    get_nutrition_plan,
+    list_nutrition_plans,
+)
+from pawkeeper.nutrition_progress import (
+    list_plan_reviews,
+    overdue_reviews,
+    plan_progress,
+    review_nutrition_plan,
+)
+from pawkeeper.nutrition_weights import list_weight_entries, record_weight
+from pawkeeper.registry import get_animal
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -18,24 +36,6 @@ from tests.conftest import (
     run_cli_as,
     seeded_cli_db,
 )
-from vetora.clinical import open_visit
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.nutrition import (
-    change_nutrition_plan_status,
-    create_nutrition_plan,
-    get_nutrition_plan,
-    list_nutrition_plans,
-)
-from vetora.nutrition_progress import (
-    list_plan_reviews,
-    overdue_reviews,
-    plan_progress,
-    review_nutrition_plan,
-)
-from vetora.nutrition_weights import list_weight_entries, record_weight
-from vetora.registry import get_animal
-from vetora.store import Store
 
 
 def make_plan(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:

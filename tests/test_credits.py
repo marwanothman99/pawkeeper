@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
+from pawkeeper.boarding import create_kennel, reserve_stay
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.invoice_drafts import invoice_from_boarding
+from pawkeeper.payments import issue_credit_note, record_payment, record_refund
+from pawkeeper.store import Store
 from tests.conftest import ACTOR, issued_invoice
-from vetora.boarding import create_kennel, reserve_stay
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.invoice_drafts import invoice_from_boarding
-from vetora.payments import issue_credit_note, record_payment, record_refund
-from vetora.store import Store
 
 ISSUER = "manager"
 CASHIER = "cashier"

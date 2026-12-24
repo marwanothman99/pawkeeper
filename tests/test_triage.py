@@ -10,6 +10,32 @@ from typing import Any
 
 import pytest
 
+from pawkeeper import (
+    critical_care,
+    critical_care_observations,
+    critical_care_reporting,
+    triage,
+    triage_lifecycle,
+    triage_reporting,
+)
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.death import list_death_records, record_death
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.hospital import admit_animal, create_ward_cage
+from pawkeeper.hospital_lifecycle import discharge_admission
+from pawkeeper.registry import create_staff, get_animal
+from pawkeeper.results_triage import (
+    BranchMonitoringSummary,
+    MonitoringChart,
+    MonitoringObservation,
+    MonitoringTrend,
+    OverdueMonitoringChart,
+    OverdueTriageAssessment,
+    TriageAssessment,
+    TriageCategorySummary,
+)
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -25,32 +51,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora import (
-    critical_care,
-    critical_care_observations,
-    critical_care_reporting,
-    triage,
-    triage_lifecycle,
-    triage_reporting,
-)
-from vetora.branches import create_branch, deactivate_branch
-from vetora.death import list_death_records, record_death
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.hospital import admit_animal, create_ward_cage
-from vetora.hospital_lifecycle import discharge_admission
-from vetora.registry import create_staff, get_animal
-from vetora.results_triage import (
-    BranchMonitoringSummary,
-    MonitoringChart,
-    MonitoringObservation,
-    MonitoringTrend,
-    OverdueMonitoringChart,
-    OverdueTriageAssessment,
-    TriageAssessment,
-    TriageCategorySummary,
-)
-from vetora.store import Store
 
 ASSESSED = "2026-01-05T09:00:00Z"
 NO_VITALS: dict[str, Any] = {

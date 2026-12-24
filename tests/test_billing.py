@@ -1,7 +1,6 @@
 import pytest
 
-from tests.conftest import ACTOR
-from vetora.billing import (
+from pawkeeper.billing import (
     add_invoice_line,
     create_invoice,
     invoice_detail,
@@ -9,12 +8,13 @@ from vetora.billing import (
     list_invoices,
     void_invoice,
 )
-from vetora.clinical import add_treatment, close_visit, open_visit, set_treatment_status
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.invoice_drafts import invoice_from_visit
-from vetora.payments import record_payment
-from vetora.prices import create_price_item, deactivate_price_item, list_price_items
-from vetora.store import Store
+from pawkeeper.clinical import add_treatment, close_visit, open_visit, set_treatment_status
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.invoice_drafts import invoice_from_visit
+from pawkeeper.payments import record_payment
+from pawkeeper.prices import create_price_item, deactivate_price_item, list_price_items
+from pawkeeper.store import Store
+from tests.conftest import ACTOR
 
 CREATOR = "reception"
 ISSUER = "manager"

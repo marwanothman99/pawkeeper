@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import ACTOR, issued_invoice
-from tests.test_insurance import make_policy
-from vetora.billing import add_invoice_line, create_invoice
-from vetora.claim_lifecycle import (
+from pawkeeper.billing import add_invoice_line, create_invoice
+from pawkeeper.claim_lifecycle import (
     add_document,
     close_claim,
     decide_claim,
     review_claim,
     submit_claim,
 )
-from vetora.claims import claim_detail, create_claim, list_claims
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.insurance import deactivate_insurer, set_policy_status
-from vetora.registry import create_owner
-from vetora.store import Store
+from pawkeeper.claims import claim_detail, create_claim, list_claims
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.insurance import deactivate_insurer, set_policy_status
+from pawkeeper.registry import create_owner
+from pawkeeper.store import Store
+from tests.conftest import ACTOR, issued_invoice
+from tests.test_insurance import make_policy
 
 MANAGER = "manager"
 

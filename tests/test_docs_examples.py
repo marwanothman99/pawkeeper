@@ -1,4 +1,4 @@
-"""Every vetora command documented in the README must actually work.
+"""Every pawkeeper command documented in the README must actually work.
 
 The bash blocks are executed in order against a fresh directory, the
 way a new user would copy-paste them. A documented example that fails
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from vetora.cli import main
+from pawkeeper.cli import main
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="shlex.split corrupts Windows paths"
@@ -30,7 +30,7 @@ def documented_commands() -> list[list[str]]:
         joined = block.replace("\\\n", " ")
         for line in joined.splitlines():
             line = line.strip()
-            if line.startswith("vetora "):
+            if line.startswith("pawkeeper "):
                 commands.append(shlex.split(line)[1:])
     return commands
 
@@ -46,12 +46,12 @@ def test_readme_examples_run_in_order(
         output = capsys.readouterr()
         assert (
             code == 0
-        ), f"documented command failed ({code}): vetora {' '.join(argv)}\n{output.err}"
+        ), f"documented command failed ({code}): pawkeeper {' '.join(argv)}\n{output.err}"
 
 
 def test_command_reference_covers_every_command() -> None:
     """Each top-level command in the parser is documented by name."""
-    from vetora.cli import build_parser
+    from pawkeeper.cli import build_parser
 
     parser = build_parser()
     subparsers = [
@@ -59,5 +59,5 @@ def test_command_reference_covers_every_command() -> None:
     ]
     commands = set(subparsers[0].choices)
     reference = (ROOT / "docs" / "command-reference.md").read_text(encoding="utf-8")
-    missing = {name for name in commands if f"vetora {name}" not in reference}
+    missing = {name for name in commands if f"pawkeeper {name}" not in reference}
     assert missing == set(), f"undocumented commands: {sorted(missing)}"

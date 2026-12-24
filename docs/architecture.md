@@ -1,6 +1,6 @@
 # Architecture
 
-Vetora is a single-process CLI over one SQLite database. There is no
+Pawkeeper is a single-process CLI over one SQLite database. There is no
 server, no network surface and no runtime dependency beyond the Python
 standard library.
 
@@ -303,7 +303,7 @@ it: entity CSV/JSON, snapshots, the FHIR-inspired animal bundle
 (`bundle_*.py`) and HL7-style messages (`hl7.py`) are explicit,
 `0600` file egress with strict, fail-closed validation on the way
 back in (see `docs/interoperability.md` for the non-certification
-scope). Vetora makes no network calls,
+scope). Pawkeeper makes no network calls,
 sends no telemetry and reads no secrets from the environment. The audit
 log records the `--actor` supplied on each mutation; that is attribution
 for local accountability, not authentication (see `SECURITY.md`).

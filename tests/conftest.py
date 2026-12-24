@@ -9,20 +9,20 @@ from pathlib import Path
 
 import pytest
 
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.cli import main as cli_main
-from vetora.clinical import open_visit
-from vetora.errors import ValidationError
-from vetora.migrations import MIGRATIONS
-from vetora.quality import run_quality
-from vetora.registry import create_animal, create_owner, create_room, create_staff
-from vetora.scheduling import book_appointment
-from vetora.store import Store
-from vetora.surgery import schedule_case, update_checklist
-from vetora.surgery_lifecycle import advance_case
-from vetora.surgery_procedures import create_procedure
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
+from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+from pawkeeper.cli import main as cli_main
+from pawkeeper.clinical import open_visit
+from pawkeeper.errors import ValidationError
+from pawkeeper.migrations import MIGRATIONS
+from pawkeeper.quality import run_quality
+from pawkeeper.registry import create_animal, create_owner, create_room, create_staff
+from pawkeeper.scheduling import book_appointment
+from pawkeeper.store import Store
+from pawkeeper.surgery import schedule_case, update_checklist
+from pawkeeper.surgery_lifecycle import advance_case
+from pawkeeper.surgery_procedures import create_procedure
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
 
 ACTOR = "reception"
 # Shared CLI argv for creating the fixture veterinarian.
@@ -55,7 +55,7 @@ def actor_values(_overrides: dict[str, object] | None = None, **extra: object) -
 
 @pytest.fixture()
 def store(tmp_path: Path) -> Iterator[Store]:
-    with Store(tmp_path / "vetora.db") as opened:
+    with Store(tmp_path / "pawkeeper.db") as opened:
         yield opened
 
 

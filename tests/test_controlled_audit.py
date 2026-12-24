@@ -8,17 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import (
-    ACTOR,
-    advance_surgery,
-    complete_surgery_checklist,
-    database_at_schema,
-    schedule_surgery_case,
-)
-from vetora.anaesthesia import administer_drug, plan_drug
-from vetora.branches import create_branch
-from vetora.controlled_audit import AuditPeriod, register_extract, witness_audit
-from vetora.controlled_cases import (
+from pawkeeper.anaesthesia import administer_drug, plan_drug
+from pawkeeper.branches import create_branch
+from pawkeeper.controlled_audit import AuditPeriod, register_extract, witness_audit
+from pawkeeper.controlled_cases import (
     add_investigation_note,
     escalate_investigation,
     get_investigation,
@@ -27,15 +20,22 @@ from vetora.controlled_cases import (
     resolve_investigation,
     start_investigation,
 )
-from vetora.controlled_export import export_register, verify_register_export
-from vetora.controlled_reports import activity_report, waste_audit
-from vetora.controlled_signoffs import list_signoffs, signoff_reconciliation
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.inventory import create_medicine
-from vetora.stock import adjust_stock, dispense, receive_stock
-from vetora.stock_counts import complete_stock_count, record_counted_quantity, start_stock_count
-from vetora.stock_transfer import transfer_stock
-from vetora.store import Store
+from pawkeeper.controlled_export import export_register, verify_register_export
+from pawkeeper.controlled_reports import activity_report, waste_audit
+from pawkeeper.controlled_signoffs import list_signoffs, signoff_reconciliation
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.inventory import create_medicine
+from pawkeeper.stock import adjust_stock, dispense, receive_stock
+from pawkeeper.stock_counts import complete_stock_count, record_counted_quantity, start_stock_count
+from pawkeeper.stock_transfer import transfer_stock
+from pawkeeper.store import Store
+from tests.conftest import (
+    ACTOR,
+    advance_surgery,
+    complete_surgery_checklist,
+    database_at_schema,
+    schedule_surgery_case,
+)
 
 TODAY = datetime.now(timezone.utc).date()
 DAY = TODAY.isoformat()

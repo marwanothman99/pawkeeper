@@ -7,6 +7,17 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.body_care import arrange_body_care, list_body_care
+from pawkeeper.condolences import condolence_due, record_condolence
+from pawkeeper.death import get_death_record, list_death_records, record_death
+from pawkeeper.end_of_life import record_euthanasia
+from pawkeeper.end_of_life_reporting import branch_summary, death_summary, future_bookings
+from pawkeeper.errors import ConflictError, NotFoundError, ValidationError
+from pawkeeper.hospital import admit_animal, create_ward_cage, get_admission
+from pawkeeper.hospital_lifecycle import end_admission
+from pawkeeper.registry import get_animal
+from pawkeeper.results_end_of_life import DeathRecord, DeathSummaryRow, FutureBooking
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -19,17 +30,6 @@ from tests.conftest import (
     seed_legacy_rows,
     seeded_cli_db,
 )
-from vetora.body_care import arrange_body_care, list_body_care
-from vetora.condolences import condolence_due, record_condolence
-from vetora.death import get_death_record, list_death_records, record_death
-from vetora.end_of_life import record_euthanasia
-from vetora.end_of_life_reporting import branch_summary, death_summary, future_bookings
-from vetora.errors import ConflictError, NotFoundError, ValidationError
-from vetora.hospital import admit_animal, create_ward_cage, get_admission
-from vetora.hospital_lifecycle import end_admission
-from vetora.registry import get_animal
-from vetora.results_end_of_life import DeathRecord, DeathSummaryRow, FutureBooking
-from vetora.store import Store
 
 
 def natural(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:

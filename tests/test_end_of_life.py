@@ -7,6 +7,48 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.boarding import create_kennel, reserve_stay
+from pawkeeper.body_care import (
+    arrange_body_care,
+    get_body_care,
+    list_body_care,
+    transition_body_care,
+)
+from pawkeeper.branches import create_branch
+from pawkeeper.condolences import condolence_due, list_condolences, record_condolence
+from pawkeeper.end_of_life import (
+    get_euthanasia_record,
+    list_euthanasia_records,
+    record_euthanasia,
+)
+from pawkeeper.end_of_life_reporting import (
+    ashes_overdue,
+    branch_summary,
+    collection_overdue,
+    provider_summary,
+)
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.home_visits import schedule_home_visit
+from pawkeeper.hospital import admit_animal, create_ward_cage
+from pawkeeper.registry import create_room, get_animal, list_animals
+from pawkeeper.results_end_of_life import (
+    BodyCareArrangement,
+    BranchEndOfLifeSummary,
+    Condolence,
+    CondolenceDue,
+    EuthanasiaRecord,
+    OverdueBodyCare,
+    ProviderSummary,
+)
+from pawkeeper.scheduling import book_appointment
+from pawkeeper.service_bookings import book_service
+from pawkeeper.services import create_service_area
+from pawkeeper.store import Store
+from pawkeeper.surgery import schedule_case
+from pawkeeper.surgery_procedures import create_procedure
+from pawkeeper.telemedicine import book_tele_consult
+from pawkeeper.waitlist import add_waitlist_entry
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -20,48 +62,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.boarding import create_kennel, reserve_stay
-from vetora.body_care import (
-    arrange_body_care,
-    get_body_care,
-    list_body_care,
-    transition_body_care,
-)
-from vetora.branches import create_branch
-from vetora.condolences import condolence_due, list_condolences, record_condolence
-from vetora.end_of_life import (
-    get_euthanasia_record,
-    list_euthanasia_records,
-    record_euthanasia,
-)
-from vetora.end_of_life_reporting import (
-    ashes_overdue,
-    branch_summary,
-    collection_overdue,
-    provider_summary,
-)
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.home_visits import schedule_home_visit
-from vetora.hospital import admit_animal, create_ward_cage
-from vetora.registry import create_room, get_animal, list_animals
-from vetora.results_end_of_life import (
-    BodyCareArrangement,
-    BranchEndOfLifeSummary,
-    Condolence,
-    CondolenceDue,
-    EuthanasiaRecord,
-    OverdueBodyCare,
-    ProviderSummary,
-)
-from vetora.scheduling import book_appointment
-from vetora.service_bookings import book_service
-from vetora.services import create_service_area
-from vetora.store import Store
-from vetora.surgery import schedule_case
-from vetora.surgery_procedures import create_procedure
-from vetora.telemedicine import book_tele_consult
-from vetora.waitlist import add_waitlist_entry
 
 
 def death(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:

@@ -1,0 +1,223 @@
+"""Service bookings: grooming and daycare appointments in an area.
+
+Capacity is concurrent and half-open: overlapping ``booked``,
+``checked_in`` and ``completed`` bookings count against the area
+(completed work really happened, as with appointments), while
+cancelled and no-show bookings free their space, and a booking that
+starts exactly when another ends does not clash. An animal cannot
+be in two areas at once. A booking against a package purchase
+reserves one session - pending bookings plus sessions already used
+may not exceed the package total - and the session is consumed
+exactly once, on completion, never on check-in. The purchase kind
+must match the area kind, and the booking must start inside the
+purchase validity window. An animal with an open severity 4-5
+behaviour incident cannot book at all (see ``behaviour_incidents``).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+from pawkeeper.behaviour_incidents import refuse_open_severe_incident
+from pawkeeper.branches import branch_filter_id, resolve_branch
+from pawkeeper.common import audit_now, fetch_limited, insert_row, mutating, now_iso, result_getter
+from pawkeeper.common_guards import audit_status, refuse_overweight, require_transition
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.registry import get_animal, require_living_animal
+from pawkeeper.results_services import ServiceBooking, service_booking_from_row
+from pawkeeper.service_purchases import consume_purchase_session, reserve_purchase_session
+from pawkeeper.services import get_service_area
+from pawkeeper.store import Store
+from pawkeeper.validation import (
+    format_instant,
+    instant_or_now,
+    optional_text,
+    parse_instant,
+    require_choice,
+    utc_midnight,
+)
+
+BOOKING_STATUSES = ("booked", "checked_in", "completed", "cancelled", "no_show")
+BLOCKING_STATUSES = ("booked", "checked_in", "completed")
+TRANSITIONS: dict[str, tuple[str, ...]] = {
+    **dict.fromkeys(BOOKING_STATUSES, ()),
+    "booked": ("checked_in", "cancelled", "no_show"),
+    "checked_in": ("completed", "cancelled"),
+}
+MIN_BOOKING_MINUTES = 15
+MAX_BOOKING_HOURS = 72
+_STAMP_COLUMNS = {"checked_in": "checked_in_at", "completed": "completed_at"}
+
+_BOOKING_SELECT = (
+    "SELECT s.id, s.animal_id, a.name AS animal_name, a.species, a.owner_id,"
+    " s.area_id, ar.name AS area_name, ar.kind, ar.branch_id,"
+    " br.code AS branch_code, s.package_purchase_id, s.starts_at,"
+    " s.ends_at, s.status, s.notes, s.created_by, s.checked_in_at,"
+    " s.completed_at, s.created_at FROM service_bookings s"
+    " JOIN animals a ON a.id = s.animal_id"
+    " JOIN service_areas ar ON ar.id = s.area_id"
+    " JOIN branches br ON br.id = ar.branch_id"
+)
+
+
+@mutating
+def book_service(
+    store: Store,
+    *,
+    actor: str,
+    animal_id: int,
+    area_id: int,
+    starts_at: str,
+    ends_at: str,
+    package_purchase_id: int | None = None,
+    notes: str | None = None,
+) -> ServiceBooking:
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    start = parse_instant(starts_at, field="starts at")
+    end = parse_instant(ends_at, field="ends at")
+    if end <= start:
+        raise ValidationError("ends at must be after starts at")
+    seconds = (end - start).total_seconds()
+    if seconds < MIN_BOOKING_MINUTES * 60:
+        raise ValidationError(f"a booking must run at least {MIN_BOOKING_MINUTES} minutes")
+    if seconds > MAX_BOOKING_HOURS * 3600:
+        raise ValidationError(f"a booking must run at most {MAX_BOOKING_HOURS} hours")
+    animal = get_animal(store, animal_id)
+    require_living_animal(store, animal_id, what="service booking")
+    refuse_open_severe_incident(store, animal_id=animal_id, booking="service")
+    area = get_service_area(store, area_id)
+    if not area["active"]:
+        raise InvalidStateError(f"service area {area['name']} is inactive")
+    resolve_branch(store, area["branch_id"], require_active=True)
+    refuse_overweight(
+        animal_id=animal["id"],
+        weight_grams=animal["weight_grams"],
+        limit=area["max_weight_grams"],
+        kind="area",
+        name=area["name"],
+    )
+    if package_purchase_id is not None:
+        reserve_purchase_session(
+            store,
+            purchase_id=package_purchase_id,
+            animal_id=animal_id,
+            area=area,
+            starts_on=start.date().isoformat(),
+        )
+    overlapping = store.connection.execute(
+        "SELECT id, animal_id, area_id, starts_at, ends_at"
+        " FROM service_bookings"
+        " WHERE status IN (SELECT value FROM json_each(?))"
+        " AND starts_at < ? AND ends_at > ?"
+        " AND (animal_id = ? OR area_id = ?) ORDER BY starts_at, id",
+        (
+            json.dumps(list(BLOCKING_STATUSES)),
+            format_instant(end),
+            format_instant(start),
+            animal_id,
+            area_id,
+        ),
+    ).fetchall()
+    for row in overlapping:
+        if int(row["animal_id"]) == animal_id:
+            raise ConflictError(
+                f"animal is already booked in service booking {row['id']}"
+                f" from {row['starts_at']} to {row['ends_at']}"
+            )
+    in_area = [row for row in overlapping if int(row["area_id"]) == area_id]
+    if len(in_area) >= area["capacity"]:
+        raise ConflictError(
+            f"area {area['name']} is full (capacity {area['capacity']}) in that window"
+        )
+    booking_id = insert_row(
+        store,
+        "INSERT INTO service_bookings (animal_id, area_id,"
+        " package_purchase_id, starts_at, ends_at, status, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, 'booked', ?, ?, ?)",
+        (
+            animal_id,
+            area_id,
+            package_purchase_id,
+            format_instant(start),
+            format_instant(end),
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "book", "service_booking", booking_id, area["name"])
+    return get_service_booking(store, booking_id)
+
+
+get_service_booking = result_getter(
+    _BOOKING_SELECT, "s", "service booking", service_booking_from_row
+)
+
+
+def list_service_bookings(
+    store: Store,
+    *,
+    animal_id: int | None = None,
+    area_id: int | None = None,
+    status: str | None = None,
+    overlapping_date: str | None = None,
+    branch: str | int | None = None,
+    limit: int = 200,
+) -> list[ServiceBooking]:
+    require_choice(status, BOOKING_STATUSES, field="status")
+    day_start = day_end = None
+    if overlapping_date is not None:
+        midnight = utc_midnight(overlapping_date)
+        day_start = format_instant(midnight)
+        day_end = format_instant(midnight + timedelta(days=1))
+    branch_id = branch_filter_id(store, branch)
+    return fetch_limited(
+        store,
+        _BOOKING_SELECT + " WHERE (:animal IS NULL OR s.animal_id = :animal)"
+        " AND (:area IS NULL OR s.area_id = :area)"
+        " AND (:status IS NULL OR s.status = :status)"
+        " AND (:branch IS NULL OR ar.branch_id = :branch)"
+        " AND (:from_instant IS NULL OR (s.starts_at < :to_instant"
+        " AND s.ends_at > :from_instant))"
+        " ORDER BY s.starts_at, s.id",
+        {
+            "animal": animal_id,
+            "area": area_id,
+            "status": status,
+            "branch": branch_id,
+            "from_instant": day_start,
+            "to_instant": day_end,
+            "limit": limit,
+        },
+        service_booking_from_row,
+        limit,
+    )
+
+
+@mutating
+def change_booking_status(
+    store: Store, *, actor: str, booking_id: int, new_status: str, at: str | None = None
+) -> ServiceBooking:
+    require_choice(new_status, BOOKING_STATUSES, field="status")
+    stamp = instant_or_now(at, field="at")
+    booking = get_service_booking(store, booking_id)
+    require_transition(TRANSITIONS, f"service booking {booking_id}", booking["status"], new_status)
+    if new_status == "completed":
+        if booking["checked_in_at"] and stamp < booking["checked_in_at"]:
+            raise ValidationError("completion must not be before check-in")
+        consume_purchase_session(store, booking)
+    column = _STAMP_COLUMNS.get(new_status)
+    if column is not None:
+        # Column names come from the closed map above, never input.
+        store.connection.execute(
+            f"UPDATE service_bookings SET status = ?, {column} = ? WHERE id = ?",  # noqa: S608
+            (new_status, stamp, booking_id),
+        )
+    else:
+        store.connection.execute(
+            "UPDATE service_bookings SET status = ? WHERE id = ?",
+            (new_status, booking_id),
+        )
+    audit_status(store, actor, "service_booking", booking_id, booking["status"], new_status)
+    return get_service_booking(store, booking_id)

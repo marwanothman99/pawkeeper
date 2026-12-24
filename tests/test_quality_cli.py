@@ -7,23 +7,23 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.branches import create_branch
+from pawkeeper.cli import main
+from pawkeeper.errors import ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.permissions import create_actor, set_strict_actor
+from pawkeeper.quality import ALL_CHECKS, list_checks, run_quality
+from pawkeeper.quality_repairs import REPAIRABLE_CODES
+from pawkeeper.quality_types import SEVERITIES
+from pawkeeper.registry import create_animal, create_owner, create_room, create_staff
+from pawkeeper.reporting import operations_summary
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     QUALITY_AS_OF,
     book_clinic_appointment,
     insert_overlapping_appointment,
 )
-from vetora.branches import create_branch
-from vetora.cli import main
-from vetora.errors import ValidationError
-from vetora.health import health_report
-from vetora.permissions import create_actor, set_strict_actor
-from vetora.quality import ALL_CHECKS, list_checks, run_quality
-from vetora.quality_repairs import REPAIRABLE_CODES
-from vetora.quality_types import SEVERITIES
-from vetora.registry import create_animal, create_owner, create_room, create_staff
-from vetora.reporting import operations_summary
-from vetora.store import Store
 
 
 def seed_clinic(store: Store) -> dict[str, int]:

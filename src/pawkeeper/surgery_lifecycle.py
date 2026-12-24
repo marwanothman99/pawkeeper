@@ -1,0 +1,216 @@
+"""Surgery case lifecycle: status machine, reschedule and discharge.
+
+Discharge is separate from the other transitions because it carries
+its own gates: recovery reached, post-op instructions written, an
+outcome recorded, no planned anaesthesia drugs left unresolved, and
+an optional follow-up appointment plus reminder booked atomically.
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from pawkeeper.branches import resolve_branch
+from pawkeeper.common import audit_now
+from pawkeeper.common_guards import audit_status, require_transition
+from pawkeeper.errors import InvalidStateError, ValidationError
+from pawkeeper.registry import get_room
+from pawkeeper.reminders import create_reminder
+from pawkeeper.results_surgery import SurgeryCase
+from pawkeeper.scheduling import book_appointment, require_duration
+from pawkeeper.store import Store
+from pawkeeper.surgery import (
+    CASE_STATUSES,
+    get_case,
+    require_case_slot,
+)
+from pawkeeper.validation import (
+    format_instant,
+    instant_or_now,
+    optional_text,
+    parse_instant,
+    require_actor,
+    require_choice,
+    require_text,
+)
+
+TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "scheduled": ("admitted", "cancelled", "postponed"),
+    "admitted": ("anaesthetised", "cancelled", "postponed"),
+    "anaesthetised": ("in_progress", "cancelled"),
+    "in_progress": ("recovery",),
+    "recovery": ("discharged",),
+    "postponed": ("cancelled",),
+    "discharged": (),
+    "cancelled": (),
+}
+OUTCOMES = ("recovered", "complications")
+_STAMP_COLUMNS = {
+    "admitted": "admitted_at",
+    "anaesthetised": "anaesthetised_at",
+    "in_progress": "in_progress_at",
+    "recovery": "recovery_at",
+}
+
+
+def advance_case(
+    store: Store,
+    *,
+    actor: str,
+    case_id: int,
+    new_status: str,
+    at: str | None = None,
+    reason: str | None = None,
+) -> SurgeryCase:
+    """Move a case along its lifecycle, except discharge (its own rules)."""
+    actor = require_actor(actor)
+    require_choice(new_status, CASE_STATUSES, field="status")
+    if new_status == "discharged":
+        raise ValidationError("discharge needs post-op instructions; use discharge_case")
+    stamp = instant_or_now(at, field="at")
+    clean_reason = optional_text(reason, field="reason", max_length=500)
+    if new_status in ("cancelled", "postponed") and clean_reason is None:
+        raise ValidationError(f"a {new_status} case needs a reason")
+    with store.transaction():
+        case = get_case(store, case_id)
+        require_transition(TRANSITIONS, f"surgery case {case_id}", case["status"], new_status)
+        if new_status == "anaesthetised" and not case["checklist_complete"]:
+            raise InvalidStateError(
+                "pre-op checklist incomplete: missing " + ", ".join(case["checklist_missing"])
+            )
+        column = _STAMP_COLUMNS.get(new_status)
+        if column is not None:
+            # Column names come from the closed map above, never input.
+            store.connection.execute(
+                f"UPDATE surgery_cases SET status = ?, {column} = ? WHERE id = ?",  # noqa: S608
+                (new_status, stamp, case_id),
+            )
+        else:
+            store.connection.execute(
+                "UPDATE surgery_cases SET status = ?, status_reason = ? WHERE id = ?",
+                (new_status, clean_reason, case_id),
+            )
+        audit_status(store, actor, "surgery_case", case_id, case["status"], new_status)
+    return get_case(store, case_id)
+
+
+def reschedule_case(
+    store: Store,
+    *,
+    actor: str,
+    case_id: int,
+    starts_at: str,
+    duration_minutes: int | None = None,
+) -> SurgeryCase:
+    """Move a scheduled/postponed case, re-checking team, branch, clashes."""
+    actor = require_actor(actor)
+    start = parse_instant(starts_at, field="starts at")
+    with store.transaction():
+        case = get_case(store, case_id)
+        if case["status"] not in ("scheduled", "postponed"):
+            raise InvalidStateError(
+                f"surgery case {case_id} is {case['status']};"
+                " only scheduled or postponed cases can move"
+            )
+        old_start = parse_instant(case["starts_at"], field="starts at")
+        old_end = parse_instant(case["ends_at"], field="ends at")
+        minutes = duration_minutes or int((old_end - old_start).total_seconds() // 60)
+        require_duration(minutes)
+        end = start + timedelta(minutes=minutes)
+        if case["status"] == "scheduled" and start == old_start and end == old_end:
+            raise ValidationError("the new slot is the current slot; nothing to move")
+        theatre = get_room(store, case["theatre_room_id"])
+        resolve_branch(store, theatre["branch_id"], require_active=True)
+        require_case_slot(
+            store,
+            animal_id=case["animal_id"],
+            surgeon_id=case["surgeon_id"],
+            anaesthetist_id=case["anaesthetist_id"],
+            theatre=theatre,
+            start=start,
+            end=end,
+            exclude=case_id,
+        )
+        store.connection.execute(
+            "UPDATE surgery_cases SET starts_at = ?, ends_at = ?,"
+            " status = 'scheduled', status_reason = NULL WHERE id = ?",
+            (format_instant(start), format_instant(end), case_id),
+        )
+        audit_now(store, actor, "reschedule", "surgery_case", case_id, format_instant(start))
+    return get_case(store, case_id)
+
+
+def discharge_case(
+    store: Store,
+    *,
+    actor: str,
+    case_id: int,
+    instructions: str,
+    outcome: str = "recovered",
+    at: str | None = None,
+    follow_up_at: str | None = None,
+    follow_up_room_id: int | None = None,
+    follow_up_duration_minutes: int = 30,
+) -> SurgeryCase:
+    """Discharge from recovery with instructions, outcome and follow-up.
+
+    A requested follow-up books a real appointment with the surgeon
+    and queues its reminder in the same transaction: if the slot
+    clashes, the discharge itself rolls back rather than discharging
+    with a follow-up that does not exist.
+    """
+    actor = require_actor(actor)
+    clean_instructions = require_text(instructions, field="post-op instructions", max_length=2000)
+    require_choice(outcome, OUTCOMES, field="outcome")
+    stamp = instant_or_now(at, field="at")
+    if (follow_up_at is None) != (follow_up_room_id is None):
+        raise ValidationError("give both a follow-up time and room, or neither")
+    with store.transaction():
+        case = get_case(store, case_id)
+        if case["status"] != "recovery":
+            raise InvalidStateError(
+                f"surgery case {case_id} is {case['status']};"
+                " only a case in recovery can be discharged"
+            )
+        planned = store.connection.execute(
+            "SELECT COUNT(*) FROM anaesthesia_drugs WHERE case_id = ? AND status = 'planned'",
+            (case_id,),
+        ).fetchone()[0]
+        if int(planned):
+            raise InvalidStateError(
+                f"surgery case {case_id} still has {planned} planned drug(s);"
+                " administer or cancel them before discharge"
+            )
+        follow_up_id = None
+        if follow_up_at is not None and follow_up_room_id is not None:
+            appointment = book_appointment(
+                store,
+                actor=actor,
+                animal_id=case["animal_id"],
+                veterinarian_id=case["surgeon_id"],
+                room_id=follow_up_room_id,
+                starts_at=follow_up_at,
+                duration_minutes=follow_up_duration_minutes,
+                reason=f"post-op follow-up for surgery case {case_id}",
+            )
+            follow_up_id = appointment["id"]
+            create_reminder(
+                store,
+                kind="surgery_followup",
+                entity="surgery_case",
+                entity_id=case_id,
+                owner_id=case["owner_id"],
+                due_at=appointment["starts_at"],
+                message=(
+                    f"Post-op follow-up for {case['animal_name']}" f" at {appointment['starts_at']}"
+                ),
+                dedupe_key=f"surgery_followup:{case_id}:{follow_up_id}",
+            )
+        store.connection.execute(
+            "UPDATE surgery_cases SET status = 'discharged', discharged_at = ?,"
+            " post_op_instructions = ?, outcome = ?, follow_up_appointment_id = ?"
+            " WHERE id = ?",
+            (stamp, clean_instructions, outcome, follow_up_id, case_id),
+        )
+        audit_now(store, actor, "discharge", "surgery_case", case_id, outcome)
+    return get_case(store, case_id)

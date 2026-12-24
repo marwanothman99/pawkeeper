@@ -1,7 +1,7 @@
 import pytest
 
-from vetora.errors import ValidationError
-from vetora.validation import (
+from pawkeeper.errors import ValidationError
+from pawkeeper.validation import (
     escape_like,
     format_instant,
     parse_instant,

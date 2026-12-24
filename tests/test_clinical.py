@@ -1,7 +1,6 @@
 import pytest
 
-from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
-from vetora.clinical import (
+from pawkeeper.clinical import (
     add_diagnosis,
     add_treatment,
     close_visit,
@@ -11,10 +10,11 @@ from vetora.clinical import (
     set_treatment_status,
     visit_record,
 )
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.scheduling import change_status
-from vetora.store import Store
-from vetora.vaccinations import record_vaccination, vaccinations_due
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.scheduling import change_status
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import record_vaccination, vaccinations_due
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
 
 def open_for(store: Store, clinic: dict[str, int]) -> dict[str, object]:

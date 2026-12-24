@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import ACTOR
-from vetora.care_plans import (
+from pawkeeper.care_plans import (
     care_plan_history,
     care_plans_due,
     change_care_plan_status,
     complete_care_plan,
     create_care_plan,
 )
-from vetora.errors import InvalidStateError, ValidationError
-from vetora.store import Store
-from vetora.vaccinations import vaccinations_due
+from pawkeeper.errors import InvalidStateError, ValidationError
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import vaccinations_due
+from tests.conftest import ACTOR
 
 
 def test_plan_advances_without_drift_and_counts_missed(

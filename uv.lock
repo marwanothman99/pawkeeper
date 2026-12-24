@@ -661,7 +661,7 @@ wheels = [
 ]
 
 [[package]]
-name = "vetora"
+name = "pawkeeper"
 version = "0.51.0"
 source = { editable = "." }
 

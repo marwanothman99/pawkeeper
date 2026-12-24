@@ -1,7 +1,7 @@
 import pytest
 
-from vetora.errors import ValidationError
-from vetora.money import format_cents, parse_cents, split_cents
+from pawkeeper.errors import ValidationError
+from pawkeeper.money import format_cents, parse_cents, split_cents
 
 
 @pytest.mark.parametrize(

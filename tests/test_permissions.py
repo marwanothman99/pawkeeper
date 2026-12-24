@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import ACTOR, STAFF_ADD, initialized_cli_db
-from tests.conftest import run_cli_as as cli
-from vetora.errors import InvalidStateError, PermissionDeniedError
-from vetora.permissions import (
+from pawkeeper.errors import InvalidStateError, PermissionDeniedError
+from pawkeeper.permissions import (
     authorize,
     create_actor,
     deactivate_actor,
     set_strict_actor,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
+from tests.conftest import ACTOR, STAFF_ADD, initialized_cli_db
+from tests.conftest import run_cli_as as cli
 
 
 def test_strict_mode_requires_registered_actor_with_role(
@@ -97,8 +97,8 @@ def test_actor_and_settings_through_cli(tmp_path: Path, capsys: pytest.CaptureFi
 def test_every_parser_command_is_classified_and_unknown_refused(store: Store) -> None:
     import argparse
 
-    from vetora.cli import build_parser
-    from vetora.permissions import classified_commands
+    from pawkeeper.cli import build_parser
+    from pawkeeper.permissions import classified_commands
 
     def leaves(
         parser: argparse.ArgumentParser, prefix: tuple[str, ...] = ()

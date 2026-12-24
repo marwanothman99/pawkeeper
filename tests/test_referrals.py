@@ -8,6 +8,26 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.referral_lifecycle import expire_referrals, transition_referral
+from pawkeeper.referral_records import (
+    add_referral_document,
+    add_referral_note,
+    list_referral_documents,
+    list_referral_notes,
+)
+from pawkeeper.referrals import (
+    awaiting_referrals,
+    create_referral,
+    get_referral,
+    list_referrals,
+)
+from pawkeeper.registry import create_room, create_staff
+from pawkeeper.scheduling import book_appointment, change_status
+from pawkeeper.store import Store
+from pawkeeper.validation import utc_today
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -21,26 +41,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.referral_lifecycle import expire_referrals, transition_referral
-from vetora.referral_records import (
-    add_referral_document,
-    add_referral_note,
-    list_referral_documents,
-    list_referral_notes,
-)
-from vetora.referrals import (
-    awaiting_referrals,
-    create_referral,
-    get_referral,
-    list_referrals,
-)
-from vetora.registry import create_room, create_staff
-from vetora.scheduling import book_appointment, change_status
-from vetora.store import Store
-from vetora.validation import utc_today
 
 SENT = "2026-01-05T09:00:00Z"
 EAST_ACTOR = "east-reception"

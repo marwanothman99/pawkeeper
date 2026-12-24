@@ -4,31 +4,31 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import ACTOR, actor_values, merged, ok_json_as, raw_sql, run_cli_as
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.prices import create_price_item
-from vetora.registry import create_animal, create_owner
-from vetora.service_bookings import book_service, change_booking_status, list_service_bookings
-from vetora.service_occupancy import service_occupancy
-from vetora.service_purchases import (
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.prices import create_price_item
+from pawkeeper.registry import create_animal, create_owner
+from pawkeeper.service_bookings import book_service, change_booking_status, list_service_bookings
+from pawkeeper.service_occupancy import service_occupancy
+from pawkeeper.service_purchases import (
     buy_package,
     cancel_package_purchase,
     expire_package_purchases,
     get_package_purchase,
     list_package_purchases,
 )
-from vetora.services import (
+from pawkeeper.services import (
     create_service_area,
     create_service_package,
     get_service_area,
     list_service_areas,
     list_service_packages,
 )
-from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
+from tests.conftest import ACTOR, actor_values, merged, ok_json_as, raw_sql, run_cli_as
 
 SLOT = {"starts_at": "2026-02-02T09:00:00Z", "ends_at": "2026-02-02T10:00:00Z"}
 

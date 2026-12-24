@@ -21,7 +21,7 @@ jobs:
           version: "0.5.14"
       - name: Tag must match the package version
         run: |
-          version="$(grep -m1 '^__version__' src/vetora/__init__.py | cut -d'"' -f2)"
+          version="$(grep -m1 '^__version__' src/pawkeeper/__init__.py | cut -d'"' -f2)"
           test "v${version}" = "${GITHUB_REF_NAME}"
       - run: uv sync --locked --extra dev
       - run: uv run ruff check src tests
@@ -31,7 +31,7 @@ jobs:
       - run: uv build
       - name: Build and smoke-test the container
         run: |
-          docker build -t "vetora:${GITHUB_REF_NAME}" .
-          docker run --rm "vetora:${GITHUB_REF_NAME}" health
+          docker build -t "pawkeeper:${GITHUB_REF_NAME}" .
+          docker run --rm "pawkeeper:${GITHUB_REF_NAME}" health
       # Trusted publishing: PyPI verifies the OIDC token, no stored secret.
       - run: uv publish --trusted-publishing always dist/*

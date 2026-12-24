@@ -7,6 +7,48 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.chronic import (
+    change_condition_status,
+    conditions_review_due,
+    create_condition,
+    get_condition,
+    list_conditions,
+    review_condition,
+)
+from pawkeeper.chronic_adherence import adherence_report, log_adherence
+from pawkeeper.chronic_medication import (
+    change_schedule_status,
+    create_schedule,
+    get_schedule,
+    list_schedules,
+)
+from pawkeeper.chronic_monitoring import (
+    end_flare,
+    list_flares,
+    list_readings,
+    record_reading,
+    start_flare,
+)
+from pawkeeper.chronic_reporting import chronic_summary, condition_detail
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.inventory import create_medicine
+from pawkeeper.lab import order_lab_test
+from pawkeeper.results_chronic import (
+    AdherenceLog,
+    AdherenceReport,
+    ChronicCondition,
+    ChronicConditionDetail,
+    ChronicSummary,
+    ConditionSummary,
+    FlareEpisode,
+    MedicationSchedule,
+    MonitoringReading,
+    ReviewDueCondition,
+)
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -19,48 +61,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.chronic import (
-    change_condition_status,
-    conditions_review_due,
-    create_condition,
-    get_condition,
-    list_conditions,
-    review_condition,
-)
-from vetora.chronic_adherence import adherence_report, log_adherence
-from vetora.chronic_medication import (
-    change_schedule_status,
-    create_schedule,
-    get_schedule,
-    list_schedules,
-)
-from vetora.chronic_monitoring import (
-    end_flare,
-    list_flares,
-    list_readings,
-    record_reading,
-    start_flare,
-)
-from vetora.chronic_reporting import chronic_summary, condition_detail
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.inventory import create_medicine
-from vetora.lab import order_lab_test
-from vetora.results_chronic import (
-    AdherenceLog,
-    AdherenceReport,
-    ChronicCondition,
-    ChronicConditionDetail,
-    ChronicSummary,
-    ConditionSummary,
-    FlareEpisode,
-    MedicationSchedule,
-    MonitoringReading,
-    ReviewDueCondition,
-)
-from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
 
 TARGET = {
     "target_metric": "glucose",

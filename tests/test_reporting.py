@@ -1,15 +1,14 @@
 import pytest
 
-from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.boarding import change_stay_status, create_kennel, reserve_stay
-from vetora.clinical import add_diagnosis, add_treatment, set_treatment_status
-from vetora.errors import ValidationError
-from vetora.inventory import create_medicine
-from vetora.payments import record_payment
-from vetora.prices import create_price_item
-from vetora.registry import create_animal
-from vetora.reporting import (
+from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+from pawkeeper.boarding import change_stay_status, create_kennel, reserve_stay
+from pawkeeper.clinical import add_diagnosis, add_treatment, set_treatment_status
+from pawkeeper.errors import ValidationError
+from pawkeeper.inventory import create_medicine
+from pawkeeper.payments import record_payment
+from pawkeeper.prices import create_price_item
+from pawkeeper.registry import create_animal
+from pawkeeper.reporting import (
     clinical_report,
     operations_summary,
     outstanding_balances,
@@ -17,9 +16,10 @@ from vetora.reporting import (
     utilisation_report,
     vaccination_report,
 )
-from vetora.scheduling import change_status
-from vetora.store import Store
-from vetora.vaccinations import record_vaccination
+from pawkeeper.scheduling import change_status
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import record_vaccination
+from tests.conftest import ACTOR, book_clinic_appointment, open_clinic_visit
 
 
 def scenario(store: Store, clinic: dict[str, int]) -> None:
@@ -155,9 +155,9 @@ def test_animal_nights_clip_to_the_period_and_skip_cancelled(
 
 
 def test_reporting_result_key_pins(store: Store, clinic: dict[str, int]) -> None:
-    from vetora.communication_reports import communication_summary
-    from vetora.reporting_daily import daily_summary, occupancy
-    from vetora.results_reporting import (
+    from pawkeeper.communication_reports import communication_summary
+    from pawkeeper.reporting_daily import daily_summary, occupancy
+    from pawkeeper.results_reporting import (
         ClinicalReport,
         CommunicationSummary,
         DailySummary,
@@ -171,7 +171,7 @@ def test_reporting_result_key_pins(store: Store, clinic: dict[str, int]) -> None
         VaccinationReport,
         VetUtilisation,
     )
-    from vetora.surgery_reporting import surgery_report
+    from pawkeeper.surgery_reporting import surgery_report
 
     scenario(store, clinic)
     revenue = revenue_report(store, from_date="2026-01-01", to_date="2026-01-31")

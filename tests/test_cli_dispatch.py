@@ -7,9 +7,9 @@ import pathlib
 
 import pytest
 
+from pawkeeper.cli_dispatch import dispatch_table
+from pawkeeper.store import Store
 from tests.conftest import ok_json_as, schedule_surgery_case
-from vetora.cli_dispatch import dispatch_table
-from vetora.store import Store
 
 
 def test_no_cli_module_branches_on_command_or_action() -> None:
@@ -20,7 +20,7 @@ def test_no_cli_module_branches_on_command_or_action() -> None:
     module that only contributes leaves/specs to another module's
     handler (equipment reports) has no handler of its own to pin.
     """
-    source = pathlib.Path(__file__).parent.parent / "src" / "vetora"
+    source = pathlib.Path(__file__).parent.parent / "src" / "pawkeeper"
     offenders = []
     for path in sorted(source.glob("cli_*.py")):
         if path.name == "cli_dispatch.py":

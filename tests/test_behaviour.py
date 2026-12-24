@@ -8,6 +8,44 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.behaviour import (
+    DIMENSIONS,
+    assessment_trend,
+    get_assessment,
+    list_assessments,
+    record_assessment,
+)
+from pawkeeper.behaviour_incidents import (
+    get_incident,
+    list_incidents,
+    report_incident,
+    resolve_incident,
+)
+from pawkeeper.behaviour_progress import training_progress
+from pawkeeper.behaviour_training import (
+    change_training_plan_status,
+    create_training_plan,
+    get_training_plan,
+    list_training_plans,
+    list_training_sessions,
+    log_training_session,
+    overdue_training_plans,
+)
+from pawkeeper.boarding import create_kennel, reserve_stay
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.results_behaviour import (
+    BehaviourAssessment,
+    BehaviourIncident,
+    BehaviourTrend,
+    OverdueTrainingPlan,
+    TrainingPlan,
+    TrainingProgress,
+    TrainingSession,
+)
+from pawkeeper.service_bookings import book_service
+from pawkeeper.services import create_service_area
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -22,44 +60,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.behaviour import (
-    DIMENSIONS,
-    assessment_trend,
-    get_assessment,
-    list_assessments,
-    record_assessment,
-)
-from vetora.behaviour_incidents import (
-    get_incident,
-    list_incidents,
-    report_incident,
-    resolve_incident,
-)
-from vetora.behaviour_progress import training_progress
-from vetora.behaviour_training import (
-    change_training_plan_status,
-    create_training_plan,
-    get_training_plan,
-    list_training_plans,
-    list_training_sessions,
-    log_training_session,
-    overdue_training_plans,
-)
-from vetora.boarding import create_kennel, reserve_stay
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.results_behaviour import (
-    BehaviourAssessment,
-    BehaviourIncident,
-    BehaviourTrend,
-    OverdueTrainingPlan,
-    TrainingPlan,
-    TrainingProgress,
-    TrainingSession,
-)
-from vetora.service_bookings import book_service
-from vetora.services import create_service_area
-from vetora.store import Store
 
 
 def assess(store: Store, clinic: dict[str, int], **kw: Any) -> dict[str, Any]:

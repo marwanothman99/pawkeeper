@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Vetora are recorded here. The format follows
+All notable changes to Pawkeeper are recorded here. The format follows
 Keep a Changelog, and versions follow semantic versioning.
 
 ## [Unreleased]
@@ -1183,7 +1183,7 @@ Keep a Changelog, and versions follow semantic versioning.
   the honest scope stated there: inspired by the standards, not
   certified implementations). `bundle export/import/validate`
   exchanges one animal's record as a deterministic FHIR-inspired
-  JSON bundle under a closed Vetora profile: references resolve
+  JSON bundle under a closed Pawkeeper profile: references resolve
   inside the bundle, unknown resource types, fields and extensions
   refuse with typed errors, `--since`/`--branch` filters keep
   reference closure, import recreates the clinical record through
@@ -1479,7 +1479,7 @@ Keep a Changelog, and versions follow semantic versioning.
 
 ### Added
 
-- Docs-examples test executing every `vetora` command in the README
+- Docs-examples test executing every `pawkeeper` command in the README
   in order, plus a command-reference completeness check; seeded
   property/fuzz tests over money, date, instant and email parsers and
   CLI garbage input; duplication measurement (`tools/duplication.py`)
@@ -1687,11 +1687,11 @@ Keep a Changelog, and versions follow semantic versioning.
 ### Added
 
 - Structured logging (`--log-level`, `--log-format text|json`,
-  `--log-file`, or the matching `VETORA_LOG_*` variables) on stderr, so
+  `--log-file`, or the matching `PAWKEEPER_LOG_*` variables) on stderr, so
   stdout stays parseable.
 - `health` command: SQLite integrity and foreign-key checks, schema
   version and table counts; exit 1 when degraded.
-- Configuration from the environment (`VETORA_DB`, `VETORA_ACTOR`),
+- Configuration from the environment (`PAWKEEPER_DB`, `PAWKEEPER_ACTOR`),
   documented in `.env.example`; flags override variables.
 - Dockerfile (non-root, healthcheck, `/data` volume), Dependabot capped
   at the December 2024 freeze, and a tag-driven release workflow that

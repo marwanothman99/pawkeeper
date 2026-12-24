@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from vetora.cli import main
-from vetora.errors import ValidationError
-from vetora.health import health_report
-from vetora.observability import configure_logging
-from vetora.store import Store
+from pawkeeper.cli import main
+from pawkeeper.errors import ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.observability import configure_logging
+from pawkeeper.store import Store
 
 
 def test_health_report_ok_with_counts(store: Store, clinic: dict[str, int]) -> None:
@@ -35,7 +35,7 @@ def test_health_command_json_and_exit_code(
 
 
 def test_structured_json_logging_to_file(tmp_path: Path) -> None:
-    log_file = tmp_path / "vetora.log"
+    log_file = tmp_path / "pawkeeper.log"
     db = tmp_path / "clinic.db"
     code = main(
         [

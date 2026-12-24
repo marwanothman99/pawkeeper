@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import ACTOR, actor_values
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.insurance import (
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.insurance import (
     add_exclusion,
     create_insurer,
     create_policy,
@@ -18,7 +17,7 @@ from vetora.insurance import (
     policy_detail,
     set_policy_status,
 )
-from vetora.results_insurance import (
+from pawkeeper.results_insurance import (
     ExclusionAdded,
     Insurer,
     Policy,
@@ -26,7 +25,8 @@ from vetora.results_insurance import (
     PolicyExclusion,
     PolicyUsage,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
+from tests.conftest import ACTOR, actor_values
 
 
 def make_policy(store: Store, clinic: dict[str, int], **overrides: object) -> dict[str, object]:

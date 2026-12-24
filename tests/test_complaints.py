@@ -6,14 +6,8 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import (
-    ACTOR,
-    actor_values,
-    create_inactive_veterinarian,
-    create_second_animal,
-)
-from vetora.branches import create_branch
-from vetora.complaint_lifecycle import (
+from pawkeeper.branches import create_branch
+from pawkeeper.complaint_lifecycle import (
     acknowledge_complaint,
     assign_complaint,
     close_complaint,
@@ -21,7 +15,7 @@ from vetora.complaint_lifecycle import (
     investigate_complaint,
     respond_complaint,
 )
-from vetora.complaint_reporting import (
+from pawkeeper.complaint_reporting import (
     acknowledgement_overdue,
     branch_complaint_summary,
     category_complaint_summary,
@@ -32,9 +26,9 @@ from vetora.complaint_reporting import (
     response_overdue,
     severity_complaint_summary,
 )
-from vetora.complaints import SEVERITIES, create_complaint, get_complaint, list_complaints
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.feedback import (
+from pawkeeper.complaints import SEVERITIES, create_complaint, get_complaint, list_complaints
+from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.feedback import (
     branch_feedback_distribution,
     branch_feedback_summary,
     detractor_feedback,
@@ -43,9 +37,9 @@ from vetora.feedback import (
     record_feedback,
     source_feedback_summary,
 )
-from vetora.incidents import add_incident_action, report_incident
-from vetora.registry import create_owner
-from vetora.results_complaints import (
+from pawkeeper.incidents import add_incident_action, report_incident
+from pawkeeper.registry import create_owner
+from pawkeeper.results_complaints import (
     BranchComplaintSla,
     BranchComplaintSummary,
     BranchFeedbackDistribution,
@@ -60,7 +54,13 @@ from vetora.results_complaints import (
     SeverityComplaintSummary,
     SourceFeedbackSummary,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
+from tests.conftest import (
+    ACTOR,
+    actor_values,
+    create_inactive_veterinarian,
+    create_second_animal,
+)
 
 RECEIVED = "2026-06-01T10:00:00Z"
 

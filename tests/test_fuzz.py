@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.cli import main
+from pawkeeper.errors import ValidationError
+from pawkeeper.money import format_cents, parse_cents
+from pawkeeper.validation import parse_date, parse_instant, require_email
 from tests.conftest import initialized_cli_db
-from vetora.cli import main
-from vetora.errors import ValidationError
-from vetora.money import format_cents, parse_cents
-from vetora.validation import parse_date, parse_instant, require_email
 
 SEED = 20261222
 

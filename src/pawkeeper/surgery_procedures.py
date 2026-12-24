@@ -1,0 +1,96 @@
+"""The surgery procedure catalogue: coded operations and typical length.
+
+A procedure optionally links a price-list code, which is what the
+surgery invoice draft charges; deactivating a procedure keeps its
+history while refusing new cases against it.
+"""
+
+from __future__ import annotations
+
+from pawkeeper.common import (
+    audit_now,
+    fetch_result,
+    fetch_results,
+    insert_or_conflict,
+    mutating,
+    now_iso,
+)
+from pawkeeper.errors import InvalidStateError, ValidationError
+from pawkeeper.prices import active_price_code
+from pawkeeper.results_surgery import SurgeryProcedure, procedure_from_row
+from pawkeeper.scheduling import MAX_MINUTES, MIN_MINUTES
+from pawkeeper.store import Store
+from pawkeeper.validation import require_text
+
+_PROCEDURE_SELECT = (
+    "SELECT id, code, name, typical_duration_minutes, price_code, active, created_at"
+    " FROM surgery_procedures"
+)
+
+
+@mutating
+def create_procedure(
+    store: Store,
+    *,
+    actor: str,
+    code: str,
+    name: str,
+    typical_duration_minutes: int,
+    price_code: str | None = None,
+    active: bool | None = None,
+) -> SurgeryProcedure:
+    clean_code = require_text(code, field="procedure code", max_length=64).upper()
+    clean_name = require_text(name, field="procedure name", max_length=200)
+    if not MIN_MINUTES <= typical_duration_minutes <= MAX_MINUTES:
+        raise ValidationError(
+            f"typical duration must be between {MIN_MINUTES} and {MAX_MINUTES} minutes"
+        )
+    clean_price = active_price_code(store, price_code)
+    procedure_id = insert_or_conflict(
+        store,
+        "INSERT INTO surgery_procedures (code, name, typical_duration_minutes,"
+        " price_code, active, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (
+            clean_code,
+            clean_name,
+            typical_duration_minutes,
+            clean_price,
+            0 if active is False else 1,
+            now_iso(),
+        ),
+        conflict=f"procedure code {clean_code} already exists",
+    )
+    audit_now(store, actor, "create", "surgery_procedure", procedure_id, clean_code)
+    return get_procedure(store, clean_code)
+
+
+def get_procedure(store: Store, code: str) -> SurgeryProcedure:
+    clean_code = require_text(code, field="procedure code", max_length=64).upper()
+    return fetch_result(
+        store,
+        _PROCEDURE_SELECT + " WHERE code = ?",
+        (clean_code,),
+        missing=f"procedure {clean_code} does not exist",
+        convert=procedure_from_row,
+    )
+
+
+def list_procedures(store: Store, *, active_only: bool = False) -> list[SurgeryProcedure]:
+    return fetch_results(
+        store,
+        _PROCEDURE_SELECT + " WHERE (? = 0 OR active = 1) ORDER BY code",
+        (1 if active_only else 0,),
+        convert=procedure_from_row,
+    )
+
+
+@mutating
+def deactivate_procedure(store: Store, *, actor: str, code: str) -> SurgeryProcedure:
+    procedure = get_procedure(store, code)
+    if not procedure["active"]:
+        raise InvalidStateError(f"procedure {procedure['code']} is already inactive")
+    store.connection.execute(
+        "UPDATE surgery_procedures SET active = 0 WHERE id = ?", (procedure["id"],)
+    )
+    audit_now(store, actor, "deactivate", "surgery_procedure", procedure["id"], code)
+    return get_procedure(store, code)

@@ -7,6 +7,13 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.registry import create_owner, create_staff
+from pawkeeper.store import Store
+from pawkeeper.telemedicine import book_tele_consult, get_tele_consult, list_tele_consults
+from pawkeeper.telemedicine_lifecycle import transition_tele_consult
+from pawkeeper.telemedicine_records import add_note, list_consents, list_notes, record_consent
 from tests.conftest import (
     ACTOR,
     assert_export_only,
@@ -20,13 +27,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.registry import create_owner, create_staff
-from vetora.store import Store
-from vetora.telemedicine import book_tele_consult, get_tele_consult, list_tele_consults
-from vetora.telemedicine_lifecycle import transition_tele_consult
-from vetora.telemedicine_records import add_note, list_consents, list_notes, record_consent
 
 START = "2026-03-02T10:00:00Z"
 

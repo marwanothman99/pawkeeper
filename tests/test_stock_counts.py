@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import ACTOR
-from vetora.audit import list_audit_log
-from vetora.errors import InvalidStateError
-from vetora.inventory import create_medicine, get_medicine
-from vetora.results_inventory import StockCount, StockCountLine, StockMovement
-from vetora.stock import receive_stock
-from vetora.stock_counts import (
+from pawkeeper.audit import list_audit_log
+from pawkeeper.errors import InvalidStateError
+from pawkeeper.inventory import create_medicine, get_medicine
+from pawkeeper.results_inventory import StockCount, StockCountLine, StockMovement
+from pawkeeper.stock import receive_stock
+from pawkeeper.stock_counts import (
     cancel_stock_count,
     complete_stock_count,
     record_counted_quantity,
     start_stock_count,
     stock_count_lines,
 )
-from vetora.stock_ledger import movement_history
-from vetora.store import Store
+from pawkeeper.stock_ledger import movement_history
+from pawkeeper.store import Store
+from tests.conftest import ACTOR
 
 
 def stocked(store: Store) -> None:

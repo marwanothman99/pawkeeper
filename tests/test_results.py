@@ -9,18 +9,17 @@ from __future__ import annotations
 
 import json
 
-from tests.conftest import ACTOR, book_clinic_appointment
-from vetora.billing import add_invoice_line, create_invoice, invoice_detail, issue_invoice
-from vetora.boarding import create_kennel, reserve_stay
-from vetora.care_plans import complete_care_plan, create_care_plan
-from vetora.clinical import add_diagnosis, add_treatment, open_visit, visit_record
-from vetora.nutrition import create_nutrition_plan
-from vetora.nutrition_progress import overdue_reviews, plan_progress, review_nutrition_plan
-from vetora.nutrition_weights import record_weight
-from vetora.payments import issue_credit_note, record_payment, record_refund
-from vetora.prices import create_price_item
-from vetora.registry import get_animal, get_owner, get_room, get_staff
-from vetora.results import (
+from pawkeeper.billing import add_invoice_line, create_invoice, invoice_detail, issue_invoice
+from pawkeeper.boarding import create_kennel, reserve_stay
+from pawkeeper.care_plans import complete_care_plan, create_care_plan
+from pawkeeper.clinical import add_diagnosis, add_treatment, open_visit, visit_record
+from pawkeeper.nutrition import create_nutrition_plan
+from pawkeeper.nutrition_progress import overdue_reviews, plan_progress, review_nutrition_plan
+from pawkeeper.nutrition_weights import record_weight
+from pawkeeper.payments import issue_credit_note, record_payment, record_refund
+from pawkeeper.prices import create_price_item
+from pawkeeper.registry import get_animal, get_owner, get_room, get_staff
+from pawkeeper.results import (
     Animal,
     Appointment,
     CarePlan,
@@ -35,7 +34,7 @@ from vetora.results import (
     Visit,
     WaitlistEntry,
 )
-from vetora.results_finance import (
+from pawkeeper.results_finance import (
     CreditNote,
     Invoice,
     InvoiceDetail,
@@ -45,7 +44,7 @@ from vetora.results_finance import (
     PriceItem,
     Refund,
 )
-from vetora.results_nutrition import (
+from pawkeeper.results_nutrition import (
     NutritionPlan,
     OverdueReview,
     PlanProgress,
@@ -53,7 +52,7 @@ from vetora.results_nutrition import (
     PlanReviewResult,
     WeightEntry,
 )
-from vetora.results_services import (
+from pawkeeper.results_services import (
     BoardingStay,
     Kennel,
     PackageExpiry,
@@ -63,13 +62,14 @@ from vetora.results_services import (
     ServiceOccupancy,
     ServicePackage,
 )
-from vetora.service_bookings import book_service
-from vetora.service_occupancy import service_occupancy
-from vetora.service_purchases import buy_package, expire_package_purchases
-from vetora.services import create_service_area, create_service_package
-from vetora.store import Store
-from vetora.vaccinations import record_vaccination, vaccinations_due
-from vetora.waitlist import add_waitlist_entry
+from pawkeeper.service_bookings import book_service
+from pawkeeper.service_occupancy import service_occupancy
+from pawkeeper.service_purchases import buy_package, expire_package_purchases
+from pawkeeper.services import create_service_area, create_service_package
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import record_vaccination, vaccinations_due
+from pawkeeper.waitlist import add_waitlist_entry
+from tests.conftest import ACTOR, book_clinic_appointment
 
 
 def test_registry_and_scheduling_result_keys(store: Store, clinic: dict[str, int]) -> None:

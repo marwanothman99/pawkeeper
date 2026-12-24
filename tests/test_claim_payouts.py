@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
+from pawkeeper.billing import get_invoice
+from pawkeeper.claim_lifecycle import close_claim, decide_claim, review_claim, submit_claim
+from pawkeeper.claim_payouts import claim_ageing, insurer_summary, record_payout
+from pawkeeper.claims import create_claim
+from pawkeeper.errors import InvalidStateError, ValidationError
+from pawkeeper.payments import record_payment
+from pawkeeper.store import Store
 from tests.conftest import ACTOR
 from tests.test_claims import MANAGER, attach_required, draft_claim, issued_invoice
-from vetora.billing import get_invoice
-from vetora.claim_lifecycle import close_claim, decide_claim, review_claim, submit_claim
-from vetora.claim_payouts import claim_ageing, insurer_summary, record_payout
-from vetora.claims import create_claim
-from vetora.errors import InvalidStateError, ValidationError
-from vetora.payments import record_payment
-from vetora.store import Store
 
 CASHIER = "cashier"
 

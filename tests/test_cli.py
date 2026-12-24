@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.cli import main
 from tests.conftest import STAFF_ADD, initialized_cli_db
-from vetora.cli import main
 
 
 def ok_cli(db: Path, *argv: str) -> None:
@@ -377,7 +377,7 @@ def test_missing_database_is_not_created_by_a_read(
 def test_dispatch_covers_every_parser_command() -> None:
     import argparse
 
-    from vetora.cli import HANDLERS, build_parser
+    from pawkeeper.cli import HANDLERS, build_parser
 
     parser = build_parser()
     subparsers = [

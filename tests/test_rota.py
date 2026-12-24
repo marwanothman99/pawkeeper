@@ -14,22 +14,21 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
-from vetora.branches import create_branch, deactivate_branch, get_branch_by_code
-from vetora.cli import main
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.migrations import MIGRATIONS
-from vetora.registry import create_room, create_staff
-from vetora.rota import (
+from pawkeeper.branches import create_branch, deactivate_branch, get_branch_by_code
+from pawkeeper.cli import main
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.migrations import MIGRATIONS
+from pawkeeper.registry import create_room, create_staff
+from pawkeeper.rota import (
     list_weeks,
     publish_week,
     require_rota_coverage,
     set_rota_enforcement,
     week_start_for,
 )
-from vetora.rota_report import coverage_report, staff_hours_report
-from vetora.rota_shifts import (
+from pawkeeper.rota_report import coverage_report, staff_hours_report
+from pawkeeper.rota_shifts import (
     cancel_shift,
     complete_shift,
     create_shift,
@@ -37,7 +36,7 @@ from vetora.rota_shifts import (
     list_shifts,
     update_shift,
 )
-from vetora.rota_swaps import (
+from pawkeeper.rota_swaps import (
     cancel_swap,
     decide_swap,
     get_swap,
@@ -45,11 +44,12 @@ from vetora.rota_swaps import (
     request_swap,
     respond_swap,
 )
-from vetora.scheduling import book_appointment, change_status, reschedule_appointment
-from vetora.store import Store
-from vetora.transfer import export_entity, export_snapshot
-from vetora.validation import parse_instant
-from vetora.waitlist import add_waitlist_entry, promote_waitlist_entry
+from pawkeeper.scheduling import book_appointment, change_status, reschedule_appointment
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity, export_snapshot
+from pawkeeper.validation import parse_instant
+from pawkeeper.waitlist import add_waitlist_entry, promote_waitlist_entry
+from tests.conftest import ACTOR, STAFF_ADD, database_at_schema
 
 
 def add(

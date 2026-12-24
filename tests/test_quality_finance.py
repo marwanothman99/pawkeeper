@@ -7,18 +7,18 @@ the call site; everything else seeds through creators.
 
 from __future__ import annotations
 
+from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+from pawkeeper.claim_lifecycle import submit_claim
+from pawkeeper.claim_payouts import record_payout
+from pawkeeper.inventory import create_medicine
+from pawkeeper.payments import record_payment
+from pawkeeper.registry import create_animal, create_owner
+from pawkeeper.stock import receive_stock
+from pawkeeper.store import Store
 from tests.conftest import ACTOR, book_clinic_appointment, quality_findings, raw_sql
 from tests.test_claim_payouts import approved_claim
 from tests.test_claims import attach_required, draft_claim, issued_invoice
 from tests.test_insurance import make_policy
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.claim_lifecycle import submit_claim
-from vetora.claim_payouts import record_payout
-from vetora.inventory import create_medicine
-from vetora.payments import record_payment
-from vetora.registry import create_animal, create_owner
-from vetora.stock import receive_stock
-from vetora.store import Store
 
 
 def test_invoice_link_owner_mismatch(store: Store, clinic: dict[str, int]) -> None:
@@ -158,7 +158,7 @@ def test_claim_ageing_and_policy_past_end(store: Store, clinic: dict[str, int]) 
     ageing = quality_findings(store, "claim_submitted_ageing")
     assert [f["entity_id"] for f in ageing] == [claim_id]
     # A wider threshold makes the same claim unremarkable.
-    from vetora.quality import run_quality
+    from pawkeeper.quality import run_quality
 
     wide = run_quality(
         store,

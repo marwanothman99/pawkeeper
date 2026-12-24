@@ -1,0 +1,155 @@
+"""CLI surface for medicine inventory; parsing and formatting only."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from pawkeeper.cli_branches import add_branch_option
+from pawkeeper.cli_dispatch import (
+    Spec,
+    add_animal_argument,
+    add_date_argument,
+    add_limit_argument,
+    add_status_argument,
+    spec_table,
+    table_handler,
+)
+from pawkeeper.inventory import create_medicine, list_medicines
+from pawkeeper.procurement_suppliers import set_medicine_supplier
+from pawkeeper.stock import adjust_stock, dispense, receive_stock
+from pawkeeper.stock_counts import (
+    COUNT_STATUSES,
+    cancel_stock_count,
+    complete_stock_count,
+    list_stock_counts,
+    record_counted_quantity,
+    start_stock_count,
+    stock_count_lines,
+)
+from pawkeeper.stock_ledger import (
+    controlled_register,
+    expiring_batches,
+    list_batches,
+    movement_history,
+)
+from pawkeeper.stock_transfer import transfer_stock
+
+
+def add_commands(commands: argparse._SubParsersAction[Any]) -> None:
+    medicine = commands.add_parser("medicine", help="medicine inventory").add_subparsers(
+        dest="action", required=True
+    )
+    add = medicine.add_parser("add", help="register a medicine")
+    add.add_argument("--sku", required=True)
+    add.add_argument("--name", required=True)
+    add.add_argument("--unit", required=True, help="e.g. tablets, ml, vials")
+    add.add_argument("--controlled", action="store_true")
+    add.add_argument("--reorder-level", type=int, default=0)
+    set_supplier = medicine.add_parser(
+        "set-supplier", help="set or clear a medicine's preferred supplier"
+    )
+    set_supplier.add_argument("--sku", required=True)
+    set_supplier.add_argument("--supplier", help="supplier code")
+    set_supplier.add_argument("--clear", action="store_true")
+    listing = medicine.add_parser("list", help="list medicines with stock levels")
+    listing.add_argument("--low-stock-only", action="store_true")
+    listing.add_argument("--branch", help="totals for this branch code only")
+    receive = medicine.add_parser("receive", help="receive stock into a batch")
+    receive.add_argument("--sku", required=True)
+    receive.add_argument("--lot", required=True)
+    add_date_argument(receive, "--expires-on", required=True)
+    receive.add_argument("--quantity", type=int, required=True)
+    receive.add_argument("--reason", default="delivery")
+    receive.add_argument("--witness")
+    add_branch_option(receive)
+    dispensing = medicine.add_parser("dispense", help="dispense FEFO to an animal")
+    dispensing.add_argument("--sku", required=True)
+    dispensing.add_argument("--quantity", type=int, required=True)
+    add_animal_argument(dispensing, required=True)
+    dispensing.add_argument("--visit-id", type=int)
+    dispensing.add_argument("--reason", default="treatment")
+    dispensing.add_argument("--witness")
+    dispensing.add_argument("--branch", help="branch code (default: visit branch or MAIN)")
+    adjust = medicine.add_parser("adjust", help="waste, return or correction on one batch")
+    adjust.add_argument("--sku", required=True)
+    adjust.add_argument("--lot", required=True)
+    adjust.add_argument("--delta", type=int, required=True)
+    adjust.add_argument("--kind", choices=("adjust", "waste", "return"), required=True)
+    adjust.add_argument("--reason", required=True)
+    adjust.add_argument("--witness")
+    add_branch_option(adjust)
+    batches = medicine.add_parser("batches", help="list batches for a medicine")
+    batches.add_argument("--sku", required=True)
+    add_branch_option(batches, only=True)
+    expiring = medicine.add_parser("expiring", help="batches expiring within N days")
+    expiring.add_argument("--within-days", type=int, required=True)
+    add_branch_option(expiring, only=True)
+    history = medicine.add_parser("history", help="movement history for a medicine")
+    history.add_argument("--sku", required=True)
+    add_limit_argument(history)
+    transfer = medicine.add_parser("transfer", help="transfer stock between branches")
+    transfer.add_argument("--sku", required=True)
+    transfer.add_argument("--quantity", type=int, required=True)
+    transfer.add_argument("--from-branch", required=True, help="source branch code")
+    transfer.add_argument("--to-branch", required=True, help="destination branch code")
+    transfer.add_argument("--reason", default="branch transfer")
+    transfer.add_argument("--witness", help="required for controlled medicines")
+    register = medicine.add_parser("register", help="controlled-drug register")
+    register.add_argument("--sku")
+    add_branch_option(register, only=True)
+    add_limit_argument(register)
+
+    count = commands.add_parser("stock-count", help="physical stock counts").add_subparsers(
+        dest="action", required=True
+    )
+    start = count.add_parser("start", help="snapshot expected quantities")
+    add_date_argument(start, "--counted-on", required=True)
+    add_branch_option(start)
+    listing = count.add_parser("list", help="list stock counts")
+    add_status_argument(listing, COUNT_STATUSES)
+    add_branch_option(listing, only=True)
+    add_limit_argument(listing, default=50)
+    lines = count.add_parser("lines", help="count lines with variances")
+    lines.add_argument("count_id", type=int)
+    record = count.add_parser("record", help="record a counted quantity")
+    record.add_argument("count_id", type=int)
+    record.add_argument("--sku", required=True)
+    record.add_argument("--lot", required=True)
+    record.add_argument("--quantity", type=int, required=True)
+    complete = count.add_parser("complete", help="apply variances as adjustments")
+    complete.add_argument("count_id", type=int)
+    complete.add_argument("--witness", help="required for controlled variances")
+    cancel = count.add_parser("cancel", help="cancel an open count")
+    cancel.add_argument("count_id", type=int)
+
+
+_SPECS: dict[tuple[str, str], Spec] = spec_table(
+    "medicine",
+    (
+        ("add", create_medicine, "sku name unit controlled reorder_level", True),
+        ("set-supplier", set_medicine_supplier, "sku supplier clear", True),
+        ("list", list_medicines, "low_stock_only branch", False),
+        ("receive", receive_stock, "sku lot expires_on quantity reason witness branch", True),
+        ("dispense", dispense, "sku quantity animal_id visit_id reason witness branch", True),
+        ("adjust", adjust_stock, "sku lot delta kind reason witness branch", True),
+        ("transfer", transfer_stock, "sku quantity from_branch to_branch reason witness", True),
+        ("batches", list_batches, "sku branch", False),
+        ("expiring", expiring_batches, "within_days branch", False),
+        ("history", movement_history, "sku limit", False),
+        ("register", controlled_register, "sku limit branch", False),
+    ),
+) | spec_table(
+    "stock-count",
+    (
+        ("start", start_stock_count, "counted_on branch", True),
+        ("list", list_stock_counts, "status limit branch", False),
+        ("lines", stock_count_lines, "count_id", False),
+        ("record", record_counted_quantity, "count_id sku lot quantity", True),
+        ("complete", complete_stock_count, "count_id witness", True),
+        ("cancel", cancel_stock_count, "count_id", True),
+    ),
+)
+
+
+handle = table_handler(_SPECS)

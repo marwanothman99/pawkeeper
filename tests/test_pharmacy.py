@@ -9,6 +9,47 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.chronic import create_condition
+from pawkeeper.chronic_adherence import log_adherence
+from pawkeeper.chronic_medication import change_schedule_status, create_schedule
+from pawkeeper.death import record_death
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.inventory import create_medicine, get_medicine
+from pawkeeper.pharmacy import cancel_prescription, create_prescription, list_prescriptions
+from pawkeeper.pharmacy_dispensing import (
+    dispense_prescription,
+    dispensing_label,
+    get_dispensing_event,
+    list_dispensing_events,
+)
+from pawkeeper.pharmacy_refills import (
+    decide_refill_request,
+    get_refill_request,
+    list_refill_requests,
+    request_refill,
+)
+from pawkeeper.pharmacy_reporting import (
+    branch_summary,
+    medicine_summary,
+    prescriber_summary,
+    prescription_detail,
+    refill_due,
+)
+from pawkeeper.registry import create_staff
+from pawkeeper.results_pharmacy import (
+    DispensingEvent,
+    PharmacyBranchSummary,
+    PharmacyLabel,
+    PharmacyMedicineSummary,
+    PharmacyPrescriberSummary,
+    Prescription,
+    RefillDue,
+    RefillRequest,
+)
+from pawkeeper.stock import receive_stock
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -25,47 +66,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.branches import create_branch, deactivate_branch
-from vetora.chronic import create_condition
-from vetora.chronic_adherence import log_adherence
-from vetora.chronic_medication import change_schedule_status, create_schedule
-from vetora.death import record_death
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.inventory import create_medicine, get_medicine
-from vetora.pharmacy import cancel_prescription, create_prescription, list_prescriptions
-from vetora.pharmacy_dispensing import (
-    dispense_prescription,
-    dispensing_label,
-    get_dispensing_event,
-    list_dispensing_events,
-)
-from vetora.pharmacy_refills import (
-    decide_refill_request,
-    get_refill_request,
-    list_refill_requests,
-    request_refill,
-)
-from vetora.pharmacy_reporting import (
-    branch_summary,
-    medicine_summary,
-    prescriber_summary,
-    prescription_detail,
-    refill_due,
-)
-from vetora.registry import create_staff
-from vetora.results_pharmacy import (
-    DispensingEvent,
-    PharmacyBranchSummary,
-    PharmacyLabel,
-    PharmacyMedicineSummary,
-    PharmacyPrescriberSummary,
-    Prescription,
-    RefillDue,
-    RefillRequest,
-)
-from vetora.stock import receive_stock
-from vetora.store import Store
 
 ISSUED = "2026-05-01T09:00:00Z"
 

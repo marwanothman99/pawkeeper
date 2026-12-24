@@ -8,6 +8,19 @@ the call site. Every check gets a negative (clean) and positive
 
 from __future__ import annotations
 
+from pawkeeper.boarding import create_kennel
+from pawkeeper.branches import create_branch
+from pawkeeper.care_plans import complete_care_plan, create_care_plan
+from pawkeeper.clinical import add_treatment, close_visit, set_treatment_status
+from pawkeeper.insurance import create_insurer
+from pawkeeper.inventory import create_medicine
+from pawkeeper.lab import order_lab_test
+from pawkeeper.prices import create_price_item
+from pawkeeper.registry import create_animal, create_owner, create_room, create_staff
+from pawkeeper.scheduling import change_status
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import record_vaccination
+from pawkeeper.waitlist import add_waitlist_entry
 from tests.conftest import (
     ACTOR,
     book_clinic_appointment,
@@ -17,19 +30,6 @@ from tests.conftest import (
     raw_sql,
     schedule_surgery_case,
 )
-from vetora.boarding import create_kennel
-from vetora.branches import create_branch
-from vetora.care_plans import complete_care_plan, create_care_plan
-from vetora.clinical import add_treatment, close_visit, set_treatment_status
-from vetora.insurance import create_insurer
-from vetora.inventory import create_medicine
-from vetora.lab import order_lab_test
-from vetora.prices import create_price_item
-from vetora.registry import create_animal, create_owner, create_room, create_staff
-from vetora.scheduling import change_status
-from vetora.store import Store
-from vetora.vaccinations import record_vaccination
-from vetora.waitlist import add_waitlist_entry
 
 
 def checked_visit(
@@ -356,7 +356,7 @@ def test_price_item_seed_is_not_a_finding(store: Store) -> None:
 
 def test_check_table_row_kinds() -> None:
     """Each row encoding builds the spec its builder would have."""
-    from vetora.quality_types import check_table
+    from pawkeeper.quality_types import check_table
 
     def probe(store: object, context: object) -> list[object]:
         return []

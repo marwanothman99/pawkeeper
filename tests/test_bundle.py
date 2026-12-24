@@ -12,25 +12,25 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import ACTOR, run_cli_as
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.branches import create_branch
-from vetora.bundle_export import bundle_text, export_bundle
-from vetora.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
-from vetora.bundle_import import import_bundle
-from vetora.bundle_profile import validate_bundle
-from vetora.clinical import (
+from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+from pawkeeper.branches import create_branch
+from pawkeeper.bundle_export import bundle_text, export_bundle
+from pawkeeper.bundle_files import export_bundle_file, import_bundle_file, validate_bundle_file
+from pawkeeper.bundle_import import import_bundle
+from pawkeeper.bundle_profile import validate_bundle
+from pawkeeper.clinical import (
     add_diagnosis,
     add_treatment,
     close_visit,
     open_visit,
     set_treatment_status,
 )
-from vetora.errors import ValidationError
-from vetora.lab import add_lab_result, collect_lab_sample, order_lab_test
-from vetora.registry import create_animal, create_owner, create_staff
-from vetora.store import Store
-from vetora.vaccinations import record_vaccination
+from pawkeeper.errors import ValidationError
+from pawkeeper.lab import add_lab_result, collect_lab_sample, order_lab_test
+from pawkeeper.registry import create_animal, create_owner, create_staff
+from pawkeeper.store import Store
+from pawkeeper.vaccinations import record_vaccination
+from tests.conftest import ACTOR, run_cli_as
 
 
 def seed_record(store: Store, clinic: dict[str, int]) -> int:
@@ -120,7 +120,7 @@ def normalised(value: Any) -> Any:
             else [normalised(item) for item in value]
         )
     if isinstance(value, str):
-        return re.sub(r"urn:vetora:(?:[a-z-]+:)+\d+", "urn:vetora:ID", value)
+        return re.sub(r"urn:pawkeeper:(?:[a-z-]+:)+\d+", "urn:pawkeeper:ID", value)
     return value
 
 
@@ -186,7 +186,7 @@ def test_unknown_type_field_and_dangling_reference_refuse(
         for entry in dangling["entry"]
         if entry["resource"]["resourceType"] == "Patient"
     )
-    patient["link"] = [{"other": {"reference": "urn:vetora:owner:999"}}]
+    patient["link"] = [{"other": {"reference": "urn:pawkeeper:owner:999"}}]
     with pytest.raises(ValidationError, match="not in the bundle"):
         validate_bundle(dangling)
 
@@ -286,10 +286,10 @@ def test_since_and_branch_filters_keep_bundle_valid(store: Store, clinic: dict[s
             extension=[{"url": "urn:other:x", "valueString": "y"}]
         ),
         lambda b: b["entry"][0]["resource"].update(
-            extension=[{"url": "urn:vetora:extension:nope", "valueString": "y"}]
+            extension=[{"url": "urn:pawkeeper:extension:nope", "valueString": "y"}]
         ),
         lambda b: b["entry"][0]["resource"].update(
-            extension=[{"url": "urn:vetora:extension:kind"}]
+            extension=[{"url": "urn:pawkeeper:extension:kind"}]
         ),
     ],
 )

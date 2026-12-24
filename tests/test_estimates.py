@@ -10,6 +10,39 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.billing import add_invoice_line, get_invoice, issue_invoice
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.death import record_death
+from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.estimates import create_estimate, get_estimate, list_estimates
+from pawkeeper.estimates_consent import record_estimate_consent
+from pawkeeper.estimates_conversion import convert_estimate, record_estimate_deposit
+from pawkeeper.estimates_document import estimate_document
+from pawkeeper.estimates_lifecycle import (
+    accept_estimate,
+    decline_estimate,
+    revise_estimate,
+    send_estimate,
+)
+from pawkeeper.estimates_lines import (
+    add_estimate_line,
+    estimate_detail,
+    remove_estimate_line,
+    update_estimate,
+)
+from pawkeeper.estimates_reporting import (
+    branch_acceptance,
+    creator_acceptance,
+    estimate_pipeline,
+    estimate_variance,
+    expiring_soon,
+)
+from pawkeeper.health import health_report
+from pawkeeper.inventory import create_medicine
+from pawkeeper.payments import record_payment
+from pawkeeper.prices import create_price_item
+from pawkeeper.results_estimates import Estimate
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -24,39 +57,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.billing import add_invoice_line, get_invoice, issue_invoice
-from vetora.branches import create_branch, deactivate_branch
-from vetora.death import record_death
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.estimates import create_estimate, get_estimate, list_estimates
-from vetora.estimates_consent import record_estimate_consent
-from vetora.estimates_conversion import convert_estimate, record_estimate_deposit
-from vetora.estimates_document import estimate_document
-from vetora.estimates_lifecycle import (
-    accept_estimate,
-    decline_estimate,
-    revise_estimate,
-    send_estimate,
-)
-from vetora.estimates_lines import (
-    add_estimate_line,
-    estimate_detail,
-    remove_estimate_line,
-    update_estimate,
-)
-from vetora.estimates_reporting import (
-    branch_acceptance,
-    creator_acceptance,
-    estimate_pipeline,
-    estimate_variance,
-    expiring_soon,
-)
-from vetora.health import health_report
-from vetora.inventory import create_medicine
-from vetora.payments import record_payment
-from vetora.prices import create_price_item
-from vetora.results_estimates import Estimate
-from vetora.store import Store
 
 VALID = "2027-06-30"
 

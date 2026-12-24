@@ -9,6 +9,39 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.audit import list_audit_log
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.inventory import create_medicine, get_medicine
+from pawkeeper.procurement import (
+    add_purchase_order_line,
+    approve_purchase_order,
+    cancel_purchase_order,
+    create_purchase_order,
+    get_purchase_order,
+    list_purchase_orders,
+    remove_purchase_order_line,
+    submit_purchase_order,
+)
+from pawkeeper.procurement_receipt import (
+    generate_purchase_order,
+    receive_purchase_order,
+    reorder_report,
+)
+from pawkeeper.procurement_suppliers import (
+    create_supplier,
+    deactivate_supplier,
+    get_supplier,
+    list_suppliers,
+    set_medicine_supplier,
+)
+from pawkeeper.stock import receive_stock
+from pawkeeper.stock_ledger import list_batches, movement_history
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity
+from pawkeeper.transfer_import import import_entity
+from pawkeeper.validation import utc_today
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -20,39 +53,6 @@ from tests.conftest import (
     raw_sql,
     table_names,
 )
-from vetora.audit import list_audit_log
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.inventory import create_medicine, get_medicine
-from vetora.procurement import (
-    add_purchase_order_line,
-    approve_purchase_order,
-    cancel_purchase_order,
-    create_purchase_order,
-    get_purchase_order,
-    list_purchase_orders,
-    remove_purchase_order_line,
-    submit_purchase_order,
-)
-from vetora.procurement_receipt import (
-    generate_purchase_order,
-    receive_purchase_order,
-    reorder_report,
-)
-from vetora.procurement_suppliers import (
-    create_supplier,
-    deactivate_supplier,
-    get_supplier,
-    list_suppliers,
-    set_medicine_supplier,
-)
-from vetora.stock import receive_stock
-from vetora.stock_ledger import list_batches, movement_history
-from vetora.store import Store
-from vetora.transfer import export_entity
-from vetora.transfer_import import import_entity
-from vetora.validation import utc_today
 
 FUTURE = "2099-12-01"
 

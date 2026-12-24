@@ -9,54 +9,39 @@ from typing import Any
 
 import pytest
 
-from tests.conftest import (
-    ACTOR,
-    actor_values,
-    assert_export_only,
-    book_clinic_appointment,
-    database_at_schema,
-    err_cli_as,
-    merged,
-    ok_json_as,
-    quality_findings,
-    raw_sql,
-    seed_legacy_owner,
-    seeded_cli_db,
-    table_names,
-)
-from vetora.branches import create_branch, deactivate_branch
-from vetora.equipment import (
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.equipment import (
     ASSET_CATEGORIES,
     create_equipment_asset,
     get_equipment_asset,
     list_equipment_assets,
     update_equipment_asset,
 )
-from vetora.equipment_faults import (
+from pawkeeper.equipment_faults import (
     list_fault_reports,
     report_fault,
     resolve_fault,
     start_fault,
 )
-from vetora.equipment_records import list_maintenance_records, record_maintenance
-from vetora.equipment_reporting import (
+from pawkeeper.equipment_records import list_maintenance_records, record_maintenance
+from pawkeeper.equipment_reporting import (
     calibration_due,
     due_maintenance,
     equipment_detail,
     overdue_maintenance,
     warranty_expiring,
 )
-from vetora.equipment_schedules import (
+from pawkeeper.equipment_schedules import (
     create_maintenance_schedule,
     deactivate_maintenance_schedule,
     list_maintenance_schedules,
 )
-from vetora.equipment_status import (
+from pawkeeper.equipment_status import (
     retire_equipment_asset,
     return_to_service,
     take_out_of_service,
 )
-from vetora.equipment_summaries import (
+from pawkeeper.equipment_summaries import (
     asset_branch_summary,
     asset_category_summary,
     fault_branch_summary,
@@ -64,15 +49,15 @@ from vetora.equipment_summaries import (
     maintenance_cost_branch_summary,
     maintenance_cost_category_summary,
 )
-from vetora.equipment_temperature import (
+from pawkeeper.equipment_temperature import (
     list_temperature_logs,
     record_temperature,
     temperature_excursions,
     temperature_summary,
 )
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.results_equipment import (
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.results_equipment import (
     AssetBranchSummary,
     AssetCategorySummary,
     DueSchedule,
@@ -90,7 +75,22 @@ from vetora.results_equipment import (
     TemperatureSummary,
     WarrantyExpiring,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
+from tests.conftest import (
+    ACTOR,
+    actor_values,
+    assert_export_only,
+    book_clinic_appointment,
+    database_at_schema,
+    err_cli_as,
+    merged,
+    ok_json_as,
+    quality_findings,
+    raw_sql,
+    seed_legacy_owner,
+    seeded_cli_db,
+    table_names,
+)
 
 
 def asset(store: Store, **overrides: Any) -> dict[str, Any]:

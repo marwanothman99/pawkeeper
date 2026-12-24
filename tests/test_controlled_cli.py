@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.cli import main as cli_main
 from tests.conftest import ok_cli_as as ok
 from tests.conftest import ok_json_as as ok_json
 from tests.conftest import run_cli_as as cli
-from vetora.cli import main as cli_main
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="shlex.split corrupts Windows paths"
@@ -41,7 +41,7 @@ def run_json(
 
 @pytest.fixture()
 def db(tmp_path: Path) -> Path:
-    path = tmp_path / "vetora.db"
+    path = tmp_path / "pawkeeper.db"
     run_ok(path, "mgr", "init")
     run_ok(path, "mgr", "medicine add --sku KET --name Ketamine --unit vials --controlled")
     run_ok(

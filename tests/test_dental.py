@@ -7,6 +7,36 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.clinical import open_visit
+from pawkeeper.dental import (
+    add_tooth_finding,
+    create_dental_chart,
+    dental_chart_detail,
+    get_dental_chart,
+    list_dental_charts,
+    list_tooth_findings,
+)
+from pawkeeper.dental_reporting import dental_summary, overdue_dental_treatments
+from pawkeeper.dental_treatments import (
+    change_dental_treatment_status,
+    get_dental_treatment,
+    list_dental_treatments,
+    plan_dental_treatment,
+)
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.prices import create_price_item, deactivate_price_item
+from pawkeeper.results_dental import (
+    DentalChart,
+    DentalChartDetail,
+    DentalSummary,
+    DentalTreatment,
+    OverdueDentalTreatment,
+    ToothFinding,
+)
+from pawkeeper.store import Store
+from pawkeeper.surgery import update_checklist
+from pawkeeper.surgery_lifecycle import discharge_case
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -23,36 +53,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.clinical import open_visit
-from vetora.dental import (
-    add_tooth_finding,
-    create_dental_chart,
-    dental_chart_detail,
-    get_dental_chart,
-    list_dental_charts,
-    list_tooth_findings,
-)
-from vetora.dental_reporting import dental_summary, overdue_dental_treatments
-from vetora.dental_treatments import (
-    change_dental_treatment_status,
-    get_dental_treatment,
-    list_dental_treatments,
-    plan_dental_treatment,
-)
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.prices import create_price_item, deactivate_price_item
-from vetora.results_dental import (
-    DentalChart,
-    DentalChartDetail,
-    DentalSummary,
-    DentalTreatment,
-    OverdueDentalTreatment,
-    ToothFinding,
-)
-from vetora.store import Store
-from vetora.surgery import update_checklist
-from vetora.surgery_lifecycle import discharge_case
 
 
 def make_chart(store: Store, clinic: dict[str, int], **overrides: Any) -> dict[str, Any]:

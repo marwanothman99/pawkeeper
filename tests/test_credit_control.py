@@ -7,6 +7,39 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
+from pawkeeper.branches import create_branch
+from pawkeeper.credit_control import (
+    change_credit_status,
+    get_credit_account,
+    list_credit_accounts,
+    over_limit_accounts,
+    set_credit_account,
+)
+from pawkeeper.debt_chases import due_debt_chases, list_debt_chases, record_debt_chase
+from pawkeeper.debt_reporting import aged_debt, branch_debt_summary, list_aged_debt
+from pawkeeper.errors import InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.payment_plans import (
+    cancel_payment_plan,
+    create_payment_plan,
+    get_payment_plan,
+    list_instalments,
+    list_payment_plans,
+    pay_instalment,
+)
+from pawkeeper.payments import record_payment
+from pawkeeper.registry import create_owner, create_room, create_staff
+from pawkeeper.results_credit import (
+    AgedDebt,
+    BranchDebt,
+    CreditAccount,
+    DebtChase,
+    PaymentPlan,
+    PaymentPlanInstalment,
+)
+from pawkeeper.scheduling import book_appointment
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     assert_export_only,
@@ -22,39 +55,6 @@ from tests.conftest import (
     seeded_cli_db,
     table_names,
 )
-from vetora.billing import add_invoice_line, create_invoice, issue_invoice
-from vetora.branches import create_branch
-from vetora.credit_control import (
-    change_credit_status,
-    get_credit_account,
-    list_credit_accounts,
-    over_limit_accounts,
-    set_credit_account,
-)
-from vetora.debt_chases import due_debt_chases, list_debt_chases, record_debt_chase
-from vetora.debt_reporting import aged_debt, branch_debt_summary, list_aged_debt
-from vetora.errors import InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.payment_plans import (
-    cancel_payment_plan,
-    create_payment_plan,
-    get_payment_plan,
-    list_instalments,
-    list_payment_plans,
-    pay_instalment,
-)
-from vetora.payments import record_payment
-from vetora.registry import create_owner, create_room, create_staff
-from vetora.results_credit import (
-    AgedDebt,
-    BranchDebt,
-    CreditAccount,
-    DebtChase,
-    PaymentPlan,
-    PaymentPlanInstalment,
-)
-from vetora.scheduling import book_appointment
-from vetora.store import Store
 
 MANAGER = "manager"
 

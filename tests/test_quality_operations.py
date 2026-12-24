@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
+from pawkeeper.boarding import create_kennel, reserve_stay
+from pawkeeper.errors import ValidationError
+from pawkeeper.quality_repairs import repair_quality
+from pawkeeper.registry import create_animal
+from pawkeeper.reminders import generate_reminders, list_reminders
+from pawkeeper.rota import publish_week
+from pawkeeper.rota_shifts import create_shift
+from pawkeeper.store import Store
+from pawkeeper.waitlist import add_waitlist_entry
 from tests.conftest import ACTOR, QUALITY_AS_OF, book_clinic_appointment, quality_findings, raw_sql
 from tests.test_insurance import make_policy
-from vetora.boarding import create_kennel, reserve_stay
-from vetora.errors import ValidationError
-from vetora.quality_repairs import repair_quality
-from vetora.registry import create_animal
-from vetora.reminders import generate_reminders, list_reminders
-from vetora.rota import publish_week
-from vetora.rota_shifts import create_shift
-from vetora.store import Store
-from vetora.waitlist import add_waitlist_entry
 
 
 def stale_waitlist_entry(store: Store, clinic: dict[str, int]) -> dict[str, object]:

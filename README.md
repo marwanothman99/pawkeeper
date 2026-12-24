@@ -1,6 +1,6 @@
-# Vetora
+# Pawkeeper
 
-Vetora is an operations CLI for veterinary practice networks: owners and
+Pawkeeper is an operations CLI for veterinary practice networks: owners and
 animals, staff and rooms, appointment booking and surgery scheduling
 with conflict detection across people, rooms and the animal at the
 same time. A
@@ -9,7 +9,7 @@ practice never has to think about them, because everything defaults to
 the seeded `MAIN` branch. Data lives in a single SQLite database file,
 created with `0600` permissions.
 
-Vetora has no runtime dependencies. It needs Python 3.10 or newer.
+Pawkeeper has no runtime dependencies. It needs Python 3.10 or newer.
 
 Author and maintainer: Marwan Othman <othmanmarwan472@gmail.com>,
 [github.com/marwanothman99](https://github.com/marwanothman99).
@@ -17,23 +17,23 @@ Author and maintainer: Marwan Othman <othmanmarwan472@gmail.com>,
 ## Quick start
 
 ```bash
-vetora --db clinic.db init
-vetora --db clinic.db --actor reception owner add \
+pawkeeper --db clinic.db init
+pawkeeper --db clinic.db --actor reception owner add \
   --name "Ada Lovelace" --email ada@example.com
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Biscuit --species dog --sex female --neutered \
   --weight-grams 8200
-vetora --db clinic.db --actor reception staff add \
+pawkeeper --db clinic.db --actor reception staff add \
   --name "Grace Hopper" --role veterinarian --email grace@example.com
-vetora --db clinic.db --actor reception room add \
+pawkeeper --db clinic.db --actor reception room add \
   --name "Consult 1" --kind consult
-vetora --db clinic.db --actor reception appointment book \
+pawkeeper --db clinic.db --actor reception appointment book \
   --animal-id 1 --veterinarian-id 1 --room-id 1 \
   --starts-at 2026-01-05T10:00:00Z --duration-minutes 30 \
   --reason "annual check"
-vetora --db clinic.db appointment list --date 2026-01-05
-vetora --db clinic.db appointment summary --date 2026-01-05
-vetora --db clinic.db health
+pawkeeper --db clinic.db appointment list --date 2026-01-05
+pawkeeper --db clinic.db appointment summary --date 2026-01-05
+pawkeeper --db clinic.db health
 ```
 
 Every command accepts `--json` for machine-readable output, including
@@ -45,18 +45,18 @@ limits of that control.
 
 ## Operations
 
-`vetora health` checks database integrity, foreign keys and schema
+`pawkeeper health` checks database integrity, foreign keys and schema
 version and exits 1 when degraded, which makes it usable as a container
 healthcheck or cron probe. Structured logs go to stderr with
 `--log-level INFO --log-format json` (or `--log-file PATH`), leaving
 stdout clean for scripts. Configuration can come from the environment
-(`VETORA_DB`, `VETORA_ACTOR`, `VETORA_LOG_*`; see `.env.example`); flags
-override variables. Vetora does not load a `.env` file itself: copy the
+(`PAWKEEPER_DB`, `PAWKEEPER_ACTOR`, `PAWKEEPER_LOG_*`; see `.env.example`); flags
+override variables. Pawkeeper does not load a `.env` file itself: copy the
 values from `.env.example` into your shell environment, or pass them to
-the container with `--env-file`. The included `Dockerfile` runs Vetora
+the container with `--env-file`. The included `Dockerfile` runs Pawkeeper
 as a non-root user with the database on a `/data` volume; mutations in
 the container still need an actor, for example
-`docker run --rm -v vetora-data:/data -e VETORA_ACTOR=reception vetora
+`docker run --rm -v pawkeeper-data:/data -e PAWKEEPER_ACTOR=reception pawkeeper
 owner list` (or pass `--actor` on the command line).
 
 ## Exit codes
@@ -101,22 +101,22 @@ treatments and checkups on a fixed interval grid; completing late does
 not drift the series, and skipped occurrences are counted.
 
 ```bash
-vetora --db clinic.db --actor reception appointment check-in 1
-vetora --db clinic.db --actor reception visit open \
+pawkeeper --db clinic.db --actor reception appointment check-in 1
+pawkeeper --db clinic.db --actor reception visit open \
   --animal-id 1 --veterinarian-id 1 --appointment-id 1 \
   --started-at 2026-01-05T10:05:00Z --complaint "limping"
-vetora --db clinic.db --actor reception diagnosis add \
+pawkeeper --db clinic.db --actor reception diagnosis add \
   --visit-id 1 --code M25.5 --description "joint pain" --severity mild
-vetora --db clinic.db --actor reception price add \
+pawkeeper --db clinic.db --actor reception price add \
   --code CONSULT --name Consultation --unit-price 45.00
-vetora --db clinic.db --actor reception treatment add \
+pawkeeper --db clinic.db --actor reception treatment add \
   --visit-id 1 --kind procedure --description "annual check" \
   --price-code CONSULT
-vetora --db clinic.db --actor reception treatment done 1 --performed-by 1
-vetora --db clinic.db --actor reception vaccination record \
+pawkeeper --db clinic.db --actor reception treatment done 1 --performed-by 1
+pawkeeper --db clinic.db --actor reception vaccination record \
   --animal-id 1 --vaccine rabies --administered-on 2026-01-05 \
   --interval-days 365 --administered-by 1 --visit-id 1
-vetora --db clinic.db vaccination due --on-or-before 2027-01-05
+pawkeeper --db clinic.db vaccination due --on-or-before 2027-01-05
 ```
 
 ## Billing
@@ -132,11 +132,11 @@ refunds keep the full money history; boarding stays invoice per night,
 exactly once per stay.
 
 ```bash
-vetora --db clinic.db --actor reception invoice from-visit --visit-id 1
-vetora --db clinic.db --actor manager invoice issue 1
-vetora --db clinic.db --actor cashier invoice pay 1 \
+pawkeeper --db clinic.db --actor reception invoice from-visit --visit-id 1
+pawkeeper --db clinic.db --actor manager invoice issue 1
+pawkeeper --db clinic.db --actor cashier invoice pay 1 \
   --amount 45.00 --method card --reference txn-1
-vetora --db clinic.db invoice list --status issued
+pawkeeper --db clinic.db invoice list --status issued
 ```
 
 Physical stock counts (`stock-count start/record/complete`) reconcile
@@ -152,12 +152,12 @@ over the weight limit, or when the animal is already boarding
 elsewhere. `kennel occupancy` reports animals present per kennel.
 
 ```bash
-vetora --db clinic.db --actor reception kennel add \
+pawkeeper --db clinic.db --actor reception kennel add \
   --name "Ward A" --capacity 4 --max-weight-grams 30000
-vetora --db clinic.db --actor reception boarding reserve \
+pawkeeper --db clinic.db --actor reception boarding reserve \
   --animal-id 1 --kennel-id 1 --starts-at 2026-02-01T09:00:00Z \
   --ends-at 2026-02-04T09:00:00Z --feeding-notes "twice daily"
-vetora --db clinic.db kennel occupancy --date 2026-02-02
+pawkeeper --db clinic.db kennel occupancy --date 2026-02-02
 ```
 
 ## Grooming and daycare
@@ -179,20 +179,20 @@ actor than the one who sold it. `service-area occupancy` reports
 bookings, peak concurrency and utilisation per area for a date.
 
 ```bash
-vetora --db clinic.db --actor manager service-area add \
+pawkeeper --db clinic.db --actor manager service-area add \
   --name "Grooming salon" --kind grooming --capacity 3 \
   --max-weight-grams 40000
-vetora --db clinic.db --actor manager package add \
+pawkeeper --db clinic.db --actor manager package add \
   --code GROOM5 --name "Five grooms" --kind grooming \
   --sessions 5 --validity-days 90
-vetora --db clinic.db --actor reception package-purchase buy \
+pawkeeper --db clinic.db --actor reception package-purchase buy \
   --animal-id 1 --package-code GROOM5 --purchased-on 2026-02-01
-vetora --db clinic.db --actor reception service-booking book \
+pawkeeper --db clinic.db --actor reception service-booking book \
   --animal-id 1 --area-id 1 --starts-at 2026-02-05T09:00:00Z \
   --ends-at 2026-02-05T10:00:00Z --package-purchase-id 1
-vetora --db clinic.db --actor reception service-booking check-in 1
-vetora --db clinic.db --actor reception service-booking complete 1
-vetora --db clinic.db service-area occupancy --date 2026-02-05
+pawkeeper --db clinic.db --actor reception service-booking check-in 1
+pawkeeper --db clinic.db --actor reception service-booking complete 1
+pawkeeper --db clinic.db service-area occupancy --date 2026-02-05
 ```
 
 ## Nutrition and weight management
@@ -215,23 +215,23 @@ the target. `nutrition-plan overdue` lists active plans past their
 review date.
 
 ```bash
-vetora --db clinic.db --actor reception nutrition-plan add \
+pawkeeper --db clinic.db --actor reception nutrition-plan add \
   --animal-id 1 --veterinarian-id 1 --goal lose \
   --start-weight-grams 8200 --target-weight-grams 7000 \
   --daily-kcal 320 --food-name "Weight control" --grams-per-day 95 \
   --starts-on 2026-02-01 --review-on 2026-02-15
-vetora --db clinic.db --actor reception weight record \
+pawkeeper --db clinic.db --actor reception weight record \
   --animal-id 1 --recorded-on 2026-02-01 --weight-grams 8200 \
   --body-condition-score 7
-vetora --db clinic.db --actor reception weight record \
+pawkeeper --db clinic.db --actor reception weight record \
   --animal-id 1 --recorded-on 2026-02-15 --weight-grams 7900 \
   --body-condition-score 6
-vetora --db clinic.db nutrition-plan progress 1 --as-of 2026-02-15
-vetora --db clinic.db --actor reception nutrition-plan review 1 \
+pawkeeper --db clinic.db nutrition-plan progress 1 --as-of 2026-02-15
+pawkeeper --db clinic.db --actor reception nutrition-plan review 1 \
   --reviewer-id 1 --reviewed-on 2026-02-15 --decision adjust \
   --new-daily-kcal 300 --next-review-on 2026-03-01
-vetora --db clinic.db weight list --animal-id 1
-vetora --db clinic.db nutrition-plan overdue --as-of 2026-03-02
+pawkeeper --db clinic.db weight list --animal-id 1
+pawkeeper --db clinic.db nutrition-plan overdue --as-of 2026-03-02
 ```
 
 ## Dental health
@@ -256,21 +256,21 @@ lists pending work past its planned date, and
 finding counts and pending, overdue and done treatments.
 
 ```bash
-vetora --db clinic.db --actor reception dental-chart add \
+pawkeeper --db clinic.db --actor reception dental-chart add \
   --animal-id 1 --examined-by 1 --examined-on 2026-02-16 \
   --overall-grade 2
-vetora --db clinic.db --actor reception tooth-finding add \
+pawkeeper --db clinic.db --actor reception tooth-finding add \
   --chart-id 1 --tooth-code 104 --finding tartar --severity 2
-vetora --db clinic.db --actor reception tooth-finding add \
+pawkeeper --db clinic.db --actor reception tooth-finding add \
   --chart-id 1 --tooth-code 411 --finding missing
-vetora --db clinic.db dental-chart show 1
-vetora --db clinic.db --actor reception dental-treatment plan \
+pawkeeper --db clinic.db dental-chart show 1
+pawkeeper --db clinic.db --actor reception dental-treatment plan \
   --animal-id 1 --chart-id 1 --tooth-code 104 --procedure scale \
   --planned-on 2026-02-20
-vetora --db clinic.db --actor reception dental-treatment schedule 1
-vetora --db clinic.db --actor reception dental-treatment done 1 \
+pawkeeper --db clinic.db --actor reception dental-treatment schedule 1
+pawkeeper --db clinic.db --actor reception dental-treatment done 1 \
   --performed-by 1 --done-on 2026-02-20
-vetora --db clinic.db dental-treatment summary --animal-id 1 \
+pawkeeper --db clinic.db dental-treatment summary --animal-id 1 \
   --as-of 2026-02-21
 ```
 
@@ -296,30 +296,30 @@ condition's latest readings, in-target and adherence percents, open
 flares and review overdue days.
 
 ```bash
-vetora --db clinic.db --actor reception chronic-condition add \
+pawkeeper --db clinic.db --actor reception chronic-condition add \
   --animal-id 1 --condition-code diabetes --diagnosed-on 2026-02-21 \
   --diagnosed-by 1 --target-metric glucose --target-unit mmol/L \
   --target-low-milli 4500 --target-high-milli 12000 \
   --review-interval-days 30
-vetora --db clinic.db --actor reception monitoring record \
+pawkeeper --db clinic.db --actor reception monitoring record \
   --condition-id 1 --metric glucose --value-milli 8000 \
   --unit mmol/L --recorded-by owner --source home \
   --recorded-at 2026-02-22T08:00:00Z
-vetora --db clinic.db --actor reception medication-schedule add \
+pawkeeper --db clinic.db --actor reception medication-schedule add \
   --condition-id 1 --drug-name insulin --dose-text "2 units" \
   --frequency-per-day 2 --starts-on 2026-02-21 --prescribed-by 1
-vetora --db clinic.db --actor reception adherence log \
+pawkeeper --db clinic.db --actor reception adherence log \
   --schedule-id 1 --due-on 2026-02-22 --taken --recorded-by owner
-vetora --db clinic.db adherence report --schedule-id 1 \
+pawkeeper --db clinic.db adherence report --schedule-id 1 \
   --from-on 2026-02-21 --to-on 2026-02-28
-vetora --db clinic.db --actor reception flare start \
+pawkeeper --db clinic.db --actor reception flare start \
   --condition-id 1 --started-on 2026-02-23 --severity mild \
   --signs lethargy --recorded-by owner
-vetora --db clinic.db --actor reception flare end 1 \
+pawkeeper --db clinic.db --actor reception flare end 1 \
   --ended-on 2026-02-24
-vetora --db clinic.db chronic-condition summary --animal-id 1 \
+pawkeeper --db clinic.db chronic-condition summary --animal-id 1 \
   --as-of 2026-02-25
-vetora --db clinic.db chronic-condition review-due \
+pawkeeper --db clinic.db chronic-condition review-due \
   --as-of 2026-03-25
 ```
 
@@ -349,27 +349,27 @@ latest cover of each kind counts as due. `wellness-enrolment
 compliance` reports the up-to-date percent per branch and species.
 
 ```bash
-vetora --db clinic.db --actor reception screening-protocol add \
+pawkeeper --db clinic.db --actor reception screening-protocol add \
   --code DOG-SCREEN --name "Dog wellness screen" --species dog \
   --life-stage any --interval-days 365
-vetora --db clinic.db --actor reception screening-protocol item-add \
+pawkeeper --db clinic.db --actor reception screening-protocol item-add \
   --protocol-id 1 --kind exam --label "Full exam"
-vetora --db clinic.db --actor reception screening-protocol item-add \
+pawkeeper --db clinic.db --actor reception screening-protocol item-add \
   --protocol-id 1 --kind blood --label "Blood panel" --optional
-vetora --db clinic.db --actor reception wellness-enrolment add \
+pawkeeper --db clinic.db --actor reception wellness-enrolment add \
   --animal-id 1 --protocol-id 1 --enrolled-by 1 \
   --enrolled-on 2026-02-26
-vetora --db clinic.db --actor reception wellness-check record \
+pawkeeper --db clinic.db --actor reception wellness-check record \
   --enrolment-id 1 --checked-by 1 --overall-status pass \
   --checked-on 2026-02-26 --item 1:done --item 2:skipped
-vetora --db clinic.db --actor reception parasite-treatment record \
+pawkeeper --db clinic.db --actor reception parasite-treatment record \
   --animal-id 1 --product SpotOn --kind flea --administered-by 1 \
   --administered-on 2026-02-26
-vetora --db clinic.db wellness-enrolment compliance \
+pawkeeper --db clinic.db wellness-enrolment compliance \
   --as-of 2026-02-27
-vetora --db clinic.db wellness-enrolment overdue \
+pawkeeper --db clinic.db wellness-enrolment overdue \
   --as-of 2027-03-01
-vetora --db clinic.db parasite-treatment due --as-of 2026-03-30
+pawkeeper --db clinic.db parasite-treatment due --as-of 2026-03-30
 ```
 
 ## Inpatient hospitalisation
@@ -396,30 +396,30 @@ reports capacity and occupancy per branch and kind, and
 discharge date.
 
 ```bash
-vetora --db clinic.db --actor reception ward-cage add \
+pawkeeper --db clinic.db --actor reception ward-cage add \
   --name "Ward 1" --kind standard --capacity 2
-vetora --db clinic.db --actor reception admission admit \
+pawkeeper --db clinic.db --actor reception admission admit \
   --animal-id 1 --cage-id 1 --attending-vet-id 1 \
   --reason vomiting --admitted-at 2026-02-27T09:00:00Z \
   --estimated-discharge-on 2026-03-01
-vetora --db clinic.db --actor reception observation record \
+pawkeeper --db clinic.db --actor reception observation record \
   --admission-id 1 --recorded-by 1 \
   --recorded-at 2026-02-27T10:00:00Z --temperature-c 38.5 \
   --heart-rate 110 --pain-score 4 --appetite reduced
-vetora --db clinic.db --actor reception fluid-order start \
+pawkeeper --db clinic.db --actor reception fluid-order start \
   --admission-id 1 --fluid-type lactated_ringers \
   --rate-ml-per-hour 50 --ordered-by 1 \
   --starts-at 2026-02-27T09:30:00Z
-vetora --db clinic.db --actor reception fluid-order stop 1 \
+pawkeeper --db clinic.db --actor reception fluid-order stop 1 \
   --stopped-by 1 --at 2026-02-27T13:30:00Z
-vetora --db clinic.db --actor reception admission status 1 \
+pawkeeper --db clinic.db --actor reception admission status 1 \
   --status stable
-vetora --db clinic.db ward-cage census
-vetora --db clinic.db admission overdue --as-of 2026-03-03
-vetora --db clinic.db --actor reception admission discharge 1 \
+pawkeeper --db clinic.db ward-cage census
+pawkeeper --db clinic.db admission overdue --as-of 2026-03-03
+pawkeeper --db clinic.db --actor reception admission discharge 1 \
   --summary "Recovered, eating well" --discharged-by 1 \
   --at 2026-02-28T09:00:00Z --follow-up-on 2026-03-07
-vetora --db clinic.db discharge-summary show 1
+pawkeeper --db clinic.db discharge-summary show 1
 ```
 
 ## Reproduction and breeding
@@ -447,29 +447,29 @@ cycles, matings, pregnancy rate over checked matings, litters and
 survival for either parent.
 
 ```bash
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Bella --species dog --sex female \
   --birth-date 2023-01-01
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Rex --species dog --sex male \
   --birth-date 2022-01-01
-vetora --db clinic.db --actor reception heat-cycle record \
+pawkeeper --db clinic.db --actor reception heat-cycle record \
   --animal-id 2 --started-on 2026-01-01 --ended-on 2026-01-20 \
   --recorded-by 1
-vetora --db clinic.db --actor reception mating record \
+pawkeeper --db clinic.db --actor reception mating record \
   --female-id 2 --male-id 3 --method natural \
   --mated-on 2026-01-12 --performed-by 1
-vetora --db clinic.db --actor reception pregnancy-check record \
+pawkeeper --db clinic.db --actor reception pregnancy-check record \
   --animal-id 2 --mating-id 1 --checked-on 2026-02-10 \
   --method ultrasound --result pregnant --foetus-count 4 \
   --checked-by 1
-vetora --db clinic.db pregnancy-check due --as-of 2026-03-10
-vetora --db clinic.db --actor reception litter record \
+pawkeeper --db clinic.db pregnancy-check due --as-of 2026-03-10
+pawkeeper --db clinic.db --actor reception litter record \
   --mother-id 2 --mating-id 1 --born-on 2026-03-16 \
   --total-born 4 --born-alive 3 --stillborn 1 --attended-by 1
-vetora --db clinic.db --actor reception neonate add \
+pawkeeper --db clinic.db --actor reception neonate add \
   --litter-id 1 --sex female --birth-weight-grams 320
-vetora --db clinic.db breeding summary --animal-id 2
+pawkeeper --db clinic.db breeding summary --animal-id 2
 ```
 
 ## Behaviour and training
@@ -496,36 +496,36 @@ open it blocks boarding reservations and service bookings for that
 animal.
 
 ```bash
-vetora --db clinic.db --actor reception behaviour-assessment record \
+pawkeeper --db clinic.db --actor reception behaviour-assessment record \
   --animal-id 2 --assessed-by 1 --assessed-on 2026-04-01 \
   --context clinic --fear 4 --aggression 2 --anxiety 3 \
   --sociability 2 --handling 3
-vetora --db clinic.db --actor reception behaviour-assessment record \
+pawkeeper --db clinic.db --actor reception behaviour-assessment record \
   --animal-id 2 --assessed-by 1 --assessed-on 2026-04-20 \
   --context clinic --fear 2 --aggression 1 --anxiety 2 \
   --sociability 3 --handling 4
-vetora --db clinic.db behaviour-assessment trend --animal-id 2 \
+pawkeeper --db clinic.db behaviour-assessment trend --animal-id 2 \
   --context clinic
-vetora --db clinic.db --actor reception training-plan add \
+pawkeeper --db clinic.db --actor reception training-plan add \
   --animal-id 2 --trainer-id 1 --goal "calm handling" \
   --method desensitisation --starts-on 2026-04-02 \
   --review-on 2026-05-01
-vetora --db clinic.db --actor reception training-session log \
+pawkeeper --db clinic.db --actor reception training-session log \
   --plan-id 1 --session-on 2026-04-03 --duration-minutes 30 \
   --exercises "paw handling" --score 4 --trainer-id 1
-vetora --db clinic.db --actor reception training-session log \
+pawkeeper --db clinic.db --actor reception training-session log \
   --plan-id 1 --session-on 2026-04-10 --duration-minutes 30 \
   --exercises "paw handling" --score 7 --trainer-id 1
-vetora --db clinic.db training-plan progress 1
-vetora --db clinic.db training-plan overdue --as-of 2026-05-02
-vetora --db clinic.db --actor reception behaviour-incident report \
+pawkeeper --db clinic.db training-plan progress 1
+pawkeeper --db clinic.db training-plan overdue --as-of 2026-05-02
+pawkeeper --db clinic.db --actor reception behaviour-incident report \
   --animal-id 2 --occurred-at 2026-04-11T10:00:00Z --kind lunge \
   --severity 3 --reported-by 1 --follow-up
-vetora --db clinic.db behaviour-incident list --animal-id 2 --open-only
-vetora --db clinic.db --actor reception behaviour-incident resolve 1 \
+pawkeeper --db clinic.db behaviour-incident list --animal-id 2 --open-only
+pawkeeper --db clinic.db --actor reception behaviour-incident resolve 1 \
   --resolved-by 1 --at 2026-04-12T10:00:00Z \
   --resolution "handling plan revised"
-vetora --db clinic.db --actor reception training-plan complete 1
+pawkeeper --db clinic.db --actor reception training-plan complete 1
 ```
 
 ## Home visits
@@ -555,35 +555,35 @@ has arrived - and `staff-workload` / `branch-workload` summarise
 visits by status with travel and fee totals, zeroes included.
 
 ```bash
-vetora --db clinic.db --actor reception home-visit add \
+pawkeeper --db clinic.db --actor reception home-visit add \
   --animal-id 2 --staff-id 1 \
   --scheduled-start 2026-04-21T10:00:00Z \
   --scheduled-end 2026-04-21T11:00:00Z --reason "wound check" \
   --address "1 Rose Lane" --address-notes "side gate" \
   --travel-distance-metres 3200 --travel-minutes 12 \
   --visit-fee 45.00
-vetora --db clinic.db home-visit upcoming \
+pawkeeper --db clinic.db home-visit upcoming \
   --as-of 2026-04-21T09:00:00Z --days 7
-vetora --db clinic.db --actor reception home-visit depart 1 \
+pawkeeper --db clinic.db --actor reception home-visit depart 1 \
   --at 2026-04-21T09:40:00Z
-vetora --db clinic.db --actor reception home-visit arrive 1 \
+pawkeeper --db clinic.db --actor reception home-visit arrive 1 \
   --at 2026-04-21T10:05:00Z
-vetora --db clinic.db --actor reception home-visit complete 1 \
+pawkeeper --db clinic.db --actor reception home-visit complete 1 \
   --findings "wound healing well" --follow-up-by 2026-04-28 \
   --travel-distance-metres 3400 --travel-minutes 14 \
   --at 2026-04-21T10:40:00Z
-vetora --db clinic.db home-visit show 1
-vetora --db clinic.db home-visit follow-up-overdue --as-of 2026-04-29
-vetora --db clinic.db --actor reception home-visit add \
+pawkeeper --db clinic.db home-visit show 1
+pawkeeper --db clinic.db home-visit follow-up-overdue --as-of 2026-04-29
+pawkeeper --db clinic.db --actor reception home-visit add \
   --animal-id 1 --staff-id 1 \
   --scheduled-start 2026-04-22T10:00:00Z \
   --scheduled-end 2026-04-22T11:00:00Z --reason "nail trim" \
   --address "1 Rose Lane"
-vetora --db clinic.db --actor reception home-visit cancel 2 \
+pawkeeper --db clinic.db --actor reception home-visit cancel 2 \
   --reason "client rescheduled" --at 2026-04-21T12:00:00Z
-vetora --db clinic.db home-visit staff-workload \
+pawkeeper --db clinic.db home-visit staff-workload \
   --from 2026-04-01 --to 2026-04-30
-vetora --db clinic.db home-visit branch-workload
+pawkeeper --db clinic.db home-visit branch-workload
 ```
 
 ## Telemedicine
@@ -609,23 +609,23 @@ to a prescription issued through the usual clinical route, not
 prescribing itself) form the consult timeline.
 
 ```bash
-vetora --db clinic.db --actor reception tele-consult book \
+pawkeeper --db clinic.db --actor reception tele-consult book \
   --animal-id 1 --veterinarian-id 1 --channel video \
   --starts-at 2026-03-02T10:00:00Z --duration-minutes 30 \
   --reason "skin check" --recording
-vetora --db clinic.db --actor reception tele-consult consent 1 \
+pawkeeper --db clinic.db --actor reception tele-consult consent 1 \
   --type treatment --status granted --method electronic
-vetora --db clinic.db --actor reception tele-consult consent 1 \
+pawkeeper --db clinic.db --actor reception tele-consult consent 1 \
   --type recording --status granted --method verbal
-vetora --db clinic.db --actor reception tele-consult start 1 \
+pawkeeper --db clinic.db --actor reception tele-consult start 1 \
   --meeting-ref meet-1 --at 2026-03-02T10:01:00Z
-vetora --db clinic.db --actor reception tele-consult note 1 \
+pawkeeper --db clinic.db --actor reception tele-consult note 1 \
   --kind advice --body "Keep the cone on and recheck in a week"
-vetora --db clinic.db --actor reception tele-consult complete 1 \
+pawkeeper --db clinic.db --actor reception tele-consult complete 1 \
   --outcome "Improving" --follow-up-required --at 2026-03-02T10:20:00Z
-vetora --db clinic.db tele-consult list --status completed
-vetora --db clinic.db tele-consult consents 1
-vetora --db clinic.db tele-consult notes 1
+pawkeeper --db clinic.db tele-consult list --status completed
+pawkeeper --db clinic.db tele-consult consents 1
+pawkeeper --db clinic.db tele-consult notes 1
 ```
 
 Laboratory orders (`lab order/collect/result`) track samples through
@@ -666,32 +666,32 @@ rate and average days to decision per insurer. Active policies
 expiring soon join the reminder outbox.
 
 ```bash
-vetora --db clinic.db --actor reception invoice create --owner-id 1
-vetora --db clinic.db --actor reception invoice add-line 2 \
+pawkeeper --db clinic.db --actor reception invoice create --owner-id 1
+pawkeeper --db clinic.db --actor reception invoice add-line 2 \
   --description Surgery --unit-price 1000.00
-vetora --db clinic.db --actor manager invoice issue 2
-vetora --db clinic.db --actor manager insurer add --name PetCover
-vetora --db clinic.db --actor manager policy add --insurer-id 1 \
+pawkeeper --db clinic.db --actor manager invoice issue 2
+pawkeeper --db clinic.db --actor manager insurer add --name PetCover
+pawkeeper --db clinic.db --actor manager policy add --insurer-id 1 \
   --animal-id 1 --policy-number PC-100 --coverage-percent 80 \
   --annual-limit 5000.00 --deductible 100.00 --excess 25.00 \
   --copay-percent 10 --starts-on 2026-01-01 --ends-on 2026-12-31 \
   --exclusion-text dental
-vetora --db clinic.db --actor reception claim create --policy-id 1 \
+pawkeeper --db clinic.db --actor reception claim create --policy-id 1 \
   --invoice-id 2 --incident-on 2026-03-01 --description "limp surgery"
-vetora --db clinic.db --actor reception claim document 1 \
+pawkeeper --db clinic.db --actor reception claim document 1 \
   --kind invoice --reference inv-2 --received-on 2026-03-02
-vetora --db clinic.db --actor reception claim document 1 \
+pawkeeper --db clinic.db --actor reception claim document 1 \
   --kind clinical_notes --reference notes-1 --received-on 2026-03-02
-vetora --db clinic.db --actor reception claim submit 1 \
+pawkeeper --db clinic.db --actor reception claim submit 1 \
   --submitted-at 2026-03-03T09:00:00Z
-vetora --db clinic.db --actor manager claim review 1
-vetora --db clinic.db --actor manager claim decide 1 \
+pawkeeper --db clinic.db --actor manager claim review 1
+pawkeeper --db clinic.db --actor manager claim decide 1 \
   --approved 630.00 --decided-at 2026-03-13T09:00:00Z
-vetora --db clinic.db --actor cashier claim payout 1 \
+pawkeeper --db clinic.db --actor cashier claim payout 1 \
   --invoice-id 2 --amount 630.00 --reference ins-pay-1 \
   --paid-at 2026-03-20T09:00:00Z
-vetora --db clinic.db claim insurer-summary
-vetora --db clinic.db claim ageing --on 2026-03-21
+pawkeeper --db clinic.db claim insurer-summary
+pawkeeper --db clinic.db claim ageing --on 2026-03-21
 ```
 
 ## Medicine inventory
@@ -704,16 +704,16 @@ from the actor on every movement, and their movements form the
 controlled-drug register.
 
 ```bash
-vetora --db clinic.db --actor reception medicine add \
+pawkeeper --db clinic.db --actor reception medicine add \
   --sku AMOX --name Amoxicillin --unit tablets --reorder-level 10
-vetora --db clinic.db --actor reception medicine receive \
+pawkeeper --db clinic.db --actor reception medicine receive \
   --sku AMOX --lot L1 --expires-on 2027-12-01 --quantity 100
-vetora --db clinic.db --actor reception medicine dispense \
+pawkeeper --db clinic.db --actor reception medicine dispense \
   --sku AMOX --quantity 14 --animal-id 1
-vetora --db clinic.db medicine expiring --within-days 60
-vetora --db clinic.db medicine register
-vetora --db clinic.db controlled register --from 2026-01-01 --to 2026-01-31
-vetora --db clinic.db controlled witness-audit --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db medicine expiring --within-days 60
+pawkeeper --db clinic.db medicine register
+pawkeeper --db clinic.db controlled register --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db controlled witness-audit --from 2026-01-01 --to 2026-01-31
 ```
 
 ## Procurement
@@ -742,22 +742,22 @@ Suppliers import like other reference data; purchase orders export
 for the record only.
 
 ```bash
-vetora --db clinic.db --actor manager supplier add \
+pawkeeper --db clinic.db --actor manager supplier add \
   --code ACME --name "Acme Veterinary" --email orders@acme.example \
   --lead-time-days 3
-vetora --db clinic.db --actor reception medicine add \
+pawkeeper --db clinic.db --actor reception medicine add \
   --sku BAND --name Bandages --unit rolls --reorder-level 20
-vetora --db clinic.db --actor manager medicine set-supplier \
+pawkeeper --db clinic.db --actor manager medicine set-supplier \
   --sku BAND --supplier ACME
-vetora --db clinic.db purchase-order reorder
-vetora --db clinic.db --actor alice purchase-order generate \
+pawkeeper --db clinic.db purchase-order reorder
+pawkeeper --db clinic.db --actor alice purchase-order generate \
   --supplier ACME --unit-cost 0.85
-vetora --db clinic.db --actor bob purchase-order submit 1
-vetora --db clinic.db --actor carol purchase-order approve 1
-vetora --db clinic.db --actor nurse purchase-order receive 1 \
+pawkeeper --db clinic.db --actor bob purchase-order submit 1
+pawkeeper --db clinic.db --actor carol purchase-order approve 1
+pawkeeper --db clinic.db --actor nurse purchase-order receive 1 \
   --sku BAND --lot B1 --expires-on 2099-12-01 --quantity 40
-vetora --db clinic.db purchase-order show 1
-vetora --db clinic.db supplier list
+pawkeeper --db clinic.db purchase-order show 1
+pawkeeper --db clinic.db supplier list
 ```
 
 ## Branches
@@ -785,21 +785,21 @@ revenue that belongs to no branch reported as unattributed instead of
 being silently assigned to `MAIN`.
 
 ```bash
-vetora --db clinic.db --actor manager branch add \
+pawkeeper --db clinic.db --actor manager branch add \
   --code NORTH --name Northgate --timezone Europe/London
-vetora --db clinic.db --actor manager staff add \
+pawkeeper --db clinic.db --actor manager staff add \
   --name "Nina North" --role veterinarian --email nina@example.com \
   --branch NORTH
-vetora --db clinic.db --actor manager room add \
+pawkeeper --db clinic.db --actor manager room add \
   --name "Consult 1" --kind consult --branch NORTH
-vetora --db clinic.db --actor reception appointment book \
+pawkeeper --db clinic.db --actor reception appointment book \
   --animal-id 1 --veterinarian-id 2 --room-id 2 \
   --starts-at 2026-01-06T10:00:00Z --duration-minutes 30 \
   --reason "annual check"
-vetora --db clinic.db --actor reception medicine transfer \
+pawkeeper --db clinic.db --actor reception medicine transfer \
   --sku AMOX --quantity 10 --from-branch MAIN --to-branch NORTH
-vetora --db clinic.db branch summary
-vetora --db clinic.db branch list
+pawkeeper --db clinic.db branch summary
+pawkeeper --db clinic.db branch list
 ```
 
 ## Referrals
@@ -831,31 +831,31 @@ awaiting` reports sent referrals still waiting, emergency first,
 with counts by urgency and destination and overdue flags.
 
 ```bash
-vetora --db clinic.db --actor reception referral create \
+pawkeeper --db clinic.db --actor reception referral create \
   --animal-id 1 --referring-vet-id 1 --specialty cardiology \
   --urgency urgent --reason "heart murmur" \
   --clinical-summary "Grade 3 murmur, bright, eating well" \
   --to-branch NORTH --receiving-vet-id 2
-vetora --db clinic.db --actor reception referral document 1 \
+pawkeeper --db clinic.db --actor reception referral document 1 \
   --kind history --reference history-1
-vetora --db clinic.db --actor reception referral send 1
-vetora --db clinic.db referral awaiting
-vetora --db clinic.db --actor north-reception referral accept 1
-vetora --db clinic.db --actor reception appointment book \
+pawkeeper --db clinic.db --actor reception referral send 1
+pawkeeper --db clinic.db referral awaiting
+pawkeeper --db clinic.db --actor north-reception referral accept 1
+pawkeeper --db clinic.db --actor reception appointment book \
   --animal-id 1 --veterinarian-id 2 --room-id 2 \
   --starts-at 2099-01-06T10:00:00Z --duration-minutes 30 \
   --reason "cardiology referral"
-vetora --db clinic.db --actor north-reception referral schedule 1 \
+pawkeeper --db clinic.db --actor north-reception referral schedule 1 \
   --appointment-id 3
-vetora --db clinic.db --actor north-reception referral note 1 \
+pawkeeper --db clinic.db --actor north-reception referral note 1 \
   --body "Echo booked with cardiology"
-vetora --db clinic.db --actor north-reception referral complete 1 \
+pawkeeper --db clinic.db --actor north-reception referral complete 1 \
   --outcome "Echo normal; recheck in a year" \
   --at 2099-01-06T11:00:00Z
-vetora --db clinic.db referral list --status completed
-vetora --db clinic.db referral show 1
-vetora --db clinic.db referral documents 1
-vetora --db clinic.db referral notes 1
+pawkeeper --db clinic.db referral list --status completed
+pawkeeper --db clinic.db referral show 1
+pawkeeper --db clinic.db referral documents 1
+pawkeeper --db clinic.db referral notes 1
 ```
 
 ## Client communications
@@ -878,7 +878,7 @@ before then. `consent check` reports the decision (`allowed`,
 `deliverable_now`, `reason`) without queueing anything. The log
 records outbound messages (`queued -> sent -> delivered`, or
 `failed` with a reason) and inbound ones (`received`, always
-recordable); Vetora records messages, it does not send them, so
+recordable); Pawkeeper records messages, it does not send them, so
 `mark-sent` is the clinic noting its own channel sent it.
 `communication summary` counts by purpose and status, and
 `communication stale` lists queued messages nobody sent.
@@ -886,28 +886,28 @@ Preferences import like other reference data; consent records and
 the log export for the record only.
 
 ```bash
-vetora --db clinic.db preference show --owner-id 1
-vetora --db clinic.db --actor reception preference set --owner-id 1 \
+pawkeeper --db clinic.db preference show --owner-id 1
+pawkeeper --db clinic.db --actor reception preference set --owner-id 1 \
   --preferred-channel sms --marketing-opt-in \
   --quiet-hours-start 22:00 --quiet-hours-end 07:00
-vetora --db clinic.db --actor reception consent record --owner-id 1 \
+pawkeeper --db clinic.db --actor reception consent record --owner-id 1 \
   --purpose marketing --status granted --method electronic
-vetora --db clinic.db consent check --owner-id 1 \
+pawkeeper --db clinic.db consent check --owner-id 1 \
   --purpose marketing --channel sms --at 2026-01-05T10:00:00Z
-vetora --db clinic.db --actor reception communication queue \
+pawkeeper --db clinic.db --actor reception communication queue \
   --owner-id 1 --animal-id 1 --channel sms --purpose marketing \
   --body "Dental month: 20% off scale and polish" \
   --at 2026-01-05T10:00:00Z
-vetora --db clinic.db --actor reception communication mark-sent 1 \
+pawkeeper --db clinic.db --actor reception communication mark-sent 1 \
   --at 2026-01-05T10:01:00Z
-vetora --db clinic.db --actor reception communication mark-delivered 1 \
+pawkeeper --db clinic.db --actor reception communication mark-delivered 1 \
   --at 2026-01-05T10:02:00Z
-vetora --db clinic.db --actor reception communication record-inbound \
+pawkeeper --db clinic.db --actor reception communication record-inbound \
   --owner-id 1 --channel phone --purpose appointment \
   --body "Owner rang to move Thursday's visit"
-vetora --db clinic.db communication list --owner-id 1
-vetora --db clinic.db communication summary --owner-id 1
-vetora --db clinic.db communication stale --as-of 2026-01-06T10:00:00Z
+pawkeeper --db clinic.db communication list --owner-id 1
+pawkeeper --db clinic.db communication summary --owner-id 1
+pawkeeper --db clinic.db communication stale --as-of 2026-01-06T10:00:00Z
 ```
 
 ## Staff rotas
@@ -943,27 +943,27 @@ window with no veterinarian; `rota hours` reports rostered minutes
 and overtime past 40 hours per person for a week.
 
 ```bash
-vetora --db clinic.db --actor manager rota add --staff-id 1 \
+pawkeeper --db clinic.db --actor manager rota add --staff-id 1 \
   --branch NORTH --starts-at 2026-01-07T08:00:00Z \
   --ends-at 2026-01-07T16:00:00Z
-vetora --db clinic.db --actor manager rota publish \
+pawkeeper --db clinic.db --actor manager rota publish \
   --branch NORTH --week 2026-01-05
-vetora --db clinic.db --actor manager rota enforcement NORTH on
-vetora --db clinic.db --actor manager rota add --staff-id 2 \
+pawkeeper --db clinic.db --actor manager rota enforcement NORTH on
+pawkeeper --db clinic.db --actor manager rota add --staff-id 2 \
   --branch NORTH --starts-at 2026-01-08T08:00:00Z \
   --ends-at 2026-01-08T16:00:00Z
-vetora --db clinic.db --actor reception rota swap-request \
+pawkeeper --db clinic.db --actor reception rota swap-request \
   --shift-id 1 --counterpart-shift-id 2 --reason "family event"
-vetora --db clinic.db --actor reception rota swap-respond 1 \
+pawkeeper --db clinic.db --actor reception rota swap-respond 1 \
   --staff-id 2 --accept
-vetora --db clinic.db --actor manager rota swap-approve 1
-vetora --db clinic.db --actor reception appointment book \
+pawkeeper --db clinic.db --actor manager rota swap-approve 1
+pawkeeper --db clinic.db --actor reception appointment book \
   --animal-id 1 --veterinarian-id 2 --room-id 2 \
   --starts-at 2026-01-07T10:00:00Z --duration-minutes 30 \
   --reason "rota cover check"
-vetora --db clinic.db rota coverage \
+pawkeeper --db clinic.db rota coverage \
   --from 2026-01-05 --to 2026-01-11 --branch NORTH
-vetora --db clinic.db rota hours --week 2026-01-05
+pawkeeper --db clinic.db rota hours --week 2026-01-05
 ```
 
 ## Payroll hours
@@ -997,24 +997,24 @@ then only be locked. An unlocked period blocks branch deactivation.
 Pay rates, periods and entries export for the record only.
 
 ```bash
-vetora --db clinic.db --actor manager pay-rate set --staff-id 1 \
+pawkeeper --db clinic.db --actor manager pay-rate set --staff-id 1 \
   --hourly 60.00 --effective-from 2026-01-01
-vetora --db clinic.db --actor manager pay-rate set --staff-id 2 \
+pawkeeper --db clinic.db --actor manager pay-rate set --staff-id 2 \
   --hourly 30.00 --effective-from 2026-01-01
-vetora --db clinic.db --actor alice timesheet create --branch NORTH \
+pawkeeper --db clinic.db --actor alice timesheet create --branch NORTH \
   --starts-on 2026-01-05 --ends-on 2026-01-11
-vetora --db clinic.db --actor alice timesheet generate 1
-vetora --db clinic.db --actor alice timesheet entry-add 1 \
+pawkeeper --db clinic.db --actor alice timesheet generate 1
+pawkeeper --db clinic.db --actor alice timesheet entry-add 1 \
   --staff-id 1 --work-date 2026-01-09 --minutes 480 --kind leave \
   --note "annual leave"
-vetora --db clinic.db timesheet report 1
-vetora --db clinic.db --actor bob timesheet submit 1
-vetora --db clinic.db --actor carol timesheet approve 1
-vetora --db clinic.db --actor manager timesheet export 1 \
+pawkeeper --db clinic.db timesheet report 1
+pawkeeper --db clinic.db --actor bob timesheet submit 1
+pawkeeper --db clinic.db --actor carol timesheet approve 1
+pawkeeper --db clinic.db --actor manager timesheet export 1 \
   --out payroll.csv
-vetora --db clinic.db --actor manager timesheet lock 1
-vetora --db clinic.db timesheet show 1
-vetora --db clinic.db --actor manager pay-rate list
+pawkeeper --db clinic.db --actor manager timesheet lock 1
+pawkeeper --db clinic.db timesheet show 1
+pawkeeper --db clinic.db --actor manager pay-rate list
 ```
 
 ## Surgery and anaesthesia
@@ -1050,46 +1050,46 @@ it. Upcoming cases join the reminder outbox, and `report surgery`
 shows theatre utilisation and outcomes by procedure and status.
 
 ```bash
-vetora --db clinic.db --actor reception staff add \
+pawkeeper --db clinic.db --actor reception staff add \
   --name "Alan Turing" --role nurse --email alan@example.com
-vetora --db clinic.db --actor reception room add \
+pawkeeper --db clinic.db --actor reception room add \
   --name "Theatre 1" --kind surgery
-vetora --db clinic.db --actor manager price add \
+pawkeeper --db clinic.db --actor manager price add \
   --code SPAY-FEE --name "Spay" --unit-price 450.00
-vetora --db clinic.db --actor manager price add \
+pawkeeper --db clinic.db --actor manager price add \
   --code KET-FEE --name "Ketamine vial" --unit-price 12.50
-vetora --db clinic.db --actor manager procedure add \
+pawkeeper --db clinic.db --actor manager procedure add \
   --code SPAY --name Spay --typical-duration-minutes 60 \
   --price-code SPAY-FEE
-vetora --db clinic.db --actor reception medicine add \
+pawkeeper --db clinic.db --actor reception medicine add \
   --sku KET --name Ketamine --unit vials --controlled
-vetora --db clinic.db --actor reception medicine receive \
+pawkeeper --db clinic.db --actor reception medicine receive \
   --sku KET --lot L1 --expires-on 2027-12-01 --quantity 5 \
   --witness wanda
-vetora --db clinic.db --actor reception surgery schedule \
+pawkeeper --db clinic.db --actor reception surgery schedule \
   --animal-id 1 --procedure-code SPAY --surgeon-id 1 \
   --anaesthetist-id 3 --theatre-room-id 3 \
   --starts-at 2026-02-01T09:00:00Z
-vetora --db clinic.db --actor reception surgery admit 1
-vetora --db clinic.db --actor reception surgery checklist 1 \
+pawkeeper --db clinic.db --actor reception surgery admit 1
+pawkeeper --db clinic.db --actor reception surgery checklist 1 \
   --fasting-confirmed --consent-signed --bloodwork-done
-vetora --db clinic.db --actor alan surgery plan-drug 1 --sku KET \
+pawkeeper --db clinic.db --actor alan surgery plan-drug 1 --sku KET \
   --dose-mg-per-kg 5.5 --concentration-mg-per-ml 100 \
   --price-code KET-FEE
-vetora --db clinic.db --actor alan surgery administer-drug 1 \
+pawkeeper --db clinic.db --actor alan surgery administer-drug 1 \
   --witness grace --administered-at 2026-02-01T09:05:00Z
-vetora --db clinic.db --actor reception surgery anaesthetise 1
-vetora --db clinic.db --actor reception surgery start 1
-vetora --db clinic.db --actor alan surgery vitals 1 \
+pawkeeper --db clinic.db --actor reception surgery anaesthetise 1
+pawkeeper --db clinic.db --actor reception surgery start 1
+pawkeeper --db clinic.db --actor alan surgery vitals 1 \
   --recorded-at 2026-02-01T09:20:00Z --heart-rate-bpm 110 \
   --spo2-percent 98 --temperature-c 38.4
-vetora --db clinic.db surgery vitals-trend 1
-vetora --db clinic.db --actor reception surgery recovery 1
-vetora --db clinic.db --actor reception surgery discharge 1 \
+pawkeeper --db clinic.db surgery vitals-trend 1
+pawkeeper --db clinic.db --actor reception surgery recovery 1
+pawkeeper --db clinic.db --actor reception surgery discharge 1 \
   --instructions "rest and lead walks" \
   --follow-up-at 2026-02-08T09:00:00Z --follow-up-room-id 1
-vetora --db clinic.db --actor reception invoice from-surgery --case-id 1
-vetora --db clinic.db report surgery --from 2026-02-01 --to 2026-02-28
+pawkeeper --db clinic.db --actor reception invoice from-surgery --case-id 1
+pawkeeper --db clinic.db report surgery --from 2026-02-01 --to 2026-02-28
 ```
 
 ## Import, export and backup
@@ -1106,13 +1106,13 @@ Backups are consistent SQLite copies; restore validates the backup
 before it replaces the live database.
 
 ```bash
-vetora --db clinic.db export owners --format csv --out owners.csv
-vetora --db clinic2.db init
-vetora --db clinic2.db --actor reception import owners \
+pawkeeper --db clinic.db export owners --format csv --out owners.csv
+pawkeeper --db clinic2.db init
+pawkeeper --db clinic2.db --actor reception import owners \
   --format csv --in owners.csv
-vetora --db clinic.db snapshot --out snapshot.json
-vetora --db clinic.db backup --out clinic-backup.db
-vetora --db clinic.db restore --from clinic-backup.db --force
+pawkeeper --db clinic.db snapshot --out snapshot.json
+pawkeeper --db clinic.db backup --out clinic-backup.db
+pawkeeper --db clinic.db restore --from clinic-backup.db --force
 ```
 
 One animal's whole record also exchanges as a FHIR-inspired JSON
@@ -1127,30 +1127,30 @@ and a strict `hl7 validate`. Neither format claims certification;
 guaranteed.
 
 ```bash
-vetora --db clinic.db --actor reception bundle export \
+pawkeeper --db clinic.db --actor reception bundle export \
   --animal-id 1 --out biscuit.json
-vetora --db clinic.db bundle validate --in biscuit.json
-vetora --db clinic.db --actor reception lab order \
+pawkeeper --db clinic.db bundle validate --in biscuit.json
+pawkeeper --db clinic.db --actor reception lab order \
   --animal-id 1 --test-name CBC --sample-type blood --ordered-by 1
-vetora --db clinic.db --actor reception lab collect 1
-vetora --db clinic.db --actor reception lab result 1 \
+pawkeeper --db clinic.db --actor reception lab collect 1
+pawkeeper --db clinic.db --actor reception lab result 1 \
   --analyte WBC --value 15.2 --resulted-by 1 --numeric-value 15.2 \
   --unit "10^9/L" --reference-low 6 --reference-high 17
-vetora --db clinic.db --actor reception hl7 lab --order-id 1 --out oru.hl7
-vetora --db clinic.db hl7 validate --in oru.hl7
-vetora --db clinic.db --actor reception hl7 animal --animal-id 1 --out adt.hl7
+pawkeeper --db clinic.db --actor reception hl7 lab --order-id 1 --out oru.hl7
+pawkeeper --db clinic.db hl7 validate --in oru.hl7
+pawkeeper --db clinic.db --actor reception hl7 animal --animal-id 1 --out adt.hl7
 ```
 
 ## Reporting
 
 ```bash
-vetora --db clinic.db report summary --date 2026-01-05
-vetora --db clinic.db report revenue --from 2026-01-01 --to 2026-01-31
-vetora --db clinic.db report balances
-vetora --db clinic.db report utilisation --from 2026-01-01 --to 2026-01-31
-vetora --db clinic.db report clinical --from 2026-01-01 --to 2026-01-31
-vetora --db clinic.db report vaccinations --on 2026-01-05 --within-days 30
-vetora --db clinic.db report surgery --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db report summary --date 2026-01-05
+pawkeeper --db clinic.db report revenue --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db report balances
+pawkeeper --db clinic.db report utilisation --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db report clinical --from 2026-01-01 --to 2026-01-31
+pawkeeper --db clinic.db report vaccinations --on 2026-01-05 --within-days 30
+pawkeeper --db clinic.db report surgery --from 2026-01-01 --to 2026-01-31
 ```
 
 Revenue, balances, utilisation, clinical activity, vaccination
@@ -1161,9 +1161,9 @@ formatted twin.
 ## Data quality
 
 ```bash
-vetora --db clinic.db quality list-checks
-vetora --db clinic.db quality check --severity info
-vetora --db clinic.db --actor manager quality repair --check policy_active_past_end
+pawkeeper --db clinic.db quality list-checks
+pawkeeper --db clinic.db quality check --severity info
+pawkeeper --db clinic.db --actor manager quality repair --check policy_active_past_end
 ```
 
 `quality check` runs a declarative registry of set-based checks over
@@ -1246,44 +1246,44 @@ and `body-care provider-summary` count deaths, arrangements,
 condolences and fees per branch and per provider.
 
 ```bash
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Mabel --species cat --sex female
-vetora --db clinic.db --actor reception euthanasia record \
+pawkeeper --db clinic.db --actor reception euthanasia record \
   --animal-id 4 --attending-staff-id 1 \
   --consent-reference CONSENT-2026-041 --consent-recorded-by 3 \
   --consent-at 2026-05-01T09:00:00Z \
   --performed-at 2026-05-01T10:00:00Z \
   --reason-category terminal_illness --witness-staff-id 3 \
   --owner-present --method-notes "IV pentobarbital"
-vetora --db clinic.db euthanasia show 1
-vetora --db clinic.db --actor reception body-care arrange \
+pawkeeper --db clinic.db euthanasia show 1
+pawkeeper --db clinic.db --actor reception body-care arrange \
   --record-id 1 --type individual_cremation \
   --provider-name "Peaceful Paws" \
   --arranged-at 2026-05-01T11:00:00Z --paw-print --fee 180.00
-vetora --db clinic.db --actor reception body-care collect 1 \
+pawkeeper --db clinic.db --actor reception body-care collect 1 \
   --at 2026-05-02T09:00:00Z
-vetora --db clinic.db --actor reception body-care cremate 1 \
+pawkeeper --db clinic.db --actor reception body-care cremate 1 \
   --at 2026-05-03T09:00:00Z
-vetora --db clinic.db body-care ashes-overdue --as-of 2026-05-25
-vetora --db clinic.db --actor reception body-care return-ashes 1 \
+pawkeeper --db clinic.db body-care ashes-overdue --as-of 2026-05-25
+pawkeeper --db clinic.db --actor reception body-care return-ashes 1 \
   --ashes-return-method collected_by_client \
   --ashes-returned-to "Ada Lovelace" --at 2026-05-26T09:00:00Z
-vetora --db clinic.db condolence due --as-of 2026-05-09
-vetora --db clinic.db --actor reception condolence record \
+pawkeeper --db clinic.db condolence due --as-of 2026-05-09
+pawkeeper --db clinic.db --actor reception condolence record \
   --record-id 1 --channel post --sent-by 3 \
   --sent-at 2026-05-04T09:00:00Z --template-ref card-v1
-vetora --db clinic.db condolence list --record-id 1
-vetora --db clinic.db euthanasia branch-summary
-vetora --db clinic.db body-care provider-summary
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db condolence list --record-id 1
+pawkeeper --db clinic.db euthanasia branch-summary
+pawkeeper --db clinic.db body-care provider-summary
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Rex --species dog --sex male
-vetora --db clinic.db --actor reception death record \
+pawkeeper --db clinic.db --actor reception death record \
   --animal-id 5 --manner natural --died-at 2026-05-02T08:00:00Z \
   --recorded-by 3 --cause "heart failure" --notes "died at home"
-vetora --db clinic.db death show 2
-vetora --db clinic.db death list --manner natural
-vetora --db clinic.db death summary
-vetora --db clinic.db death future-bookings
+pawkeeper --db clinic.db death show 2
+pawkeeper --db clinic.db death list --manner natural
+pawkeeper --db clinic.db death summary
+pawkeeper --db clinic.db death future-bookings
 ```
 
 ## Diagnostic imaging
@@ -1315,39 +1315,39 @@ findings and visit links for another animal. Studies, reports and
 measurements export for the record only.
 
 ```bash
-vetora --db clinic.db --actor reception imaging request \
+pawkeeper --db clinic.db --actor reception imaging request \
   --animal-id 1 --modality radiography --body-region thorax \
   --indication "persistent cough" --requested-by 1 --priority urgent \
   --requested-at 2026-05-10T09:00:00Z --fee 120.00
-vetora --db clinic.db --actor reception imaging schedule 1 \
+pawkeeper --db clinic.db --actor reception imaging schedule 1 \
   --scheduled-at 2026-05-10T10:30:00Z
-vetora --db clinic.db --actor reception imaging perform 1 \
+pawkeeper --db clinic.db --actor reception imaging perform 1 \
   --performed-by 1 --performed-at 2026-05-10T10:45:00Z
-vetora --db clinic.db --actor reception imaging measure 1 \
+pawkeeper --db clinic.db --actor reception imaging measure 1 \
   --label "mass diameter" --value 31.5 --unit mm --recorded-by 1 \
   --recorded-at 2026-05-10T11:00:00Z
-vetora --db clinic.db --actor reception imaging report 1 \
+pawkeeper --db clinic.db --actor reception imaging report 1 \
   --reporter-id 1 --findings "soft tissue mass, left caudal lobe" \
   --impression "neoplasia cannot be excluded" \
   --recommendation "CT staging" --critical \
   --reported-at 2026-05-10T15:00:00Z
-vetora --db clinic.db imaging critical-uncommunicated --as-of 2026-05-11
-vetora --db clinic.db --actor reception imaging communicate 1 \
+pawkeeper --db clinic.db imaging critical-uncommunicated --as-of 2026-05-11
+pawkeeper --db clinic.db --actor reception imaging communicate 1 \
   --communicated-to "Ada Lovelace" \
   --communicated-at 2026-05-10T16:00:00Z
-vetora --db clinic.db --actor reception imaging close 1
-vetora --db clinic.db imaging show 1
-vetora --db clinic.db --actor reception imaging request \
+pawkeeper --db clinic.db --actor reception imaging close 1
+pawkeeper --db clinic.db imaging show 1
+pawkeeper --db clinic.db --actor reception imaging request \
   --animal-id 1 --modality mri --body-region head \
   --indication "seizures" --requested-by 1 \
   --requested-at 2026-05-11T09:00:00Z --sedation-type sedation \
   --sedation-notes "anaesthesia record 7" --external-referral \
   --external-provider "City Imaging" --fee 650.00
-vetora --db clinic.db imaging list --status requested
-vetora --db clinic.db imaging unreported-overdue --as-of 2026-05-20
-vetora --db clinic.db imaging turnaround
-vetora --db clinic.db imaging modality-summary
-vetora --db clinic.db imaging branch-summary
+pawkeeper --db clinic.db imaging list --status requested
+pawkeeper --db clinic.db imaging unreported-overdue --as-of 2026-05-20
+pawkeeper --db clinic.db imaging turnaround
+pawkeeper --db clinic.db imaging modality-summary
+pawkeeper --db clinic.db imaging branch-summary
 ```
 
 ## Emergency triage and critical care
@@ -1388,45 +1388,45 @@ observations, and assessments, charts and observations export for
 the record only.
 
 ```bash
-vetora --db clinic.db --actor reception triage assess \
+pawkeeper --db clinic.db --actor reception triage assess \
   --animal-id 1 --assessed-by 1 \
   --presenting-complaint "collapsed at home" --category 2 \
   --assessed-at 2026-05-12T09:00:00Z --heart-rate 170 \
   --respiratory-rate 36 --temperature-c 39.6 \
   --mucous-membrane pale --crt-seconds 2.5 --pain-score 6 \
   --mentation dull
-vetora --db clinic.db triage reassessment-overdue \
+pawkeeper --db clinic.db triage reassessment-overdue \
   --as-of 2026-05-12T09:45:00Z
-vetora --db clinic.db --actor reception admission admit \
+pawkeeper --db clinic.db --actor reception admission admit \
   --animal-id 1 --cage-id 1 --attending-vet-id 1 \
   --reason collapsed --admitted-at 2026-05-12T09:20:00Z
-vetora --db clinic.db --actor reception triage disposition 1 \
+pawkeeper --db clinic.db --actor reception triage disposition 1 \
   --disposition admit --disposition-at 2026-05-12T09:25:00Z \
   --admission-id 2
-vetora --db clinic.db triage show 1
-vetora --db clinic.db triage list --pending-only
-vetora --db clinic.db triage summary
-vetora --db clinic.db --actor reception critical-care chart-start \
+pawkeeper --db clinic.db triage show 1
+pawkeeper --db clinic.db triage list --pending-only
+pawkeeper --db clinic.db triage summary
+pawkeeper --db clinic.db --actor reception critical-care chart-start \
   --admission-id 2 --started-by 1 --interval-minutes 30 \
   --started-at 2026-05-12T09:30:00Z
-vetora --db clinic.db --actor reception critical-care observe 1 \
+pawkeeper --db clinic.db --actor reception critical-care observe 1 \
   --observer-id 1 --observed-at 2026-05-12T09:30:00Z \
   --heart-rate 140 --respiratory-rate 28 --temperature-c 39.2 \
   --spo2-percent 97 --systolic-bp 105 --diastolic-bp 65 \
   --pain-score 5 --mentation quiet
-vetora --db clinic.db --actor reception critical-care observe 1 \
+pawkeeper --db clinic.db --actor reception critical-care observe 1 \
   --observer-id 1 --observed-at 2026-05-12T10:00:00Z \
   --heart-rate 125 --pain-score 4 --temperature-c 38.9
-vetora --db clinic.db critical-care trend 1
-vetora --db clinic.db critical-care overdue \
+pawkeeper --db clinic.db critical-care trend 1
+pawkeeper --db clinic.db critical-care overdue \
   --as-of 2026-05-12T11:00:00Z
-vetora --db clinic.db critical-care summary \
+pawkeeper --db clinic.db critical-care summary \
   --as-of 2026-05-12T11:00:00Z
-vetora --db clinic.db --actor reception critical-care chart-close 1 \
+pawkeeper --db clinic.db --actor reception critical-care chart-close 1 \
   --closed-by 1 --reason "stable, stepping down" \
   --closed-at 2026-05-12T11:00:00Z
-vetora --db clinic.db critical-care chart-show 1
-vetora --db clinic.db critical-care chart-list --status closed
+pawkeeper --db clinic.db critical-care chart-show 1
+pawkeeper --db clinic.db critical-care chart-list --status closed
 ```
 
 ## Pharmacy dispensing
@@ -1454,31 +1454,31 @@ count prescriptions and fills over an optional period, zeroes
 included.
 
 ```bash
-vetora --db clinic.db --actor reception pharmacy prescribe \
+pawkeeper --db clinic.db --actor reception pharmacy prescribe \
   --animal-id 1 --prescriber-id 1 --sku AMOX \
   --dose-instructions "1 tablet twice daily with food" \
   --quantity 14 --repeats 2 --quantity-per-day 2 \
   --issued-at 2026-05-12T12:00:00Z --expires-on 2027-05-12 \
   --warnings "Give with food"
-vetora --db clinic.db --actor reception pharmacy dispense 1 \
+pawkeeper --db clinic.db --actor reception pharmacy dispense 1 \
   --dispensed-by 1 --dispensed-at 2026-05-12T12:05:00Z
-vetora --db clinic.db pharmacy label 1
-vetora --db clinic.db pharmacy show 1
-vetora --db clinic.db pharmacy list --status active
-vetora --db clinic.db pharmacy events --prescription-id 1
-vetora --db clinic.db --actor reception pharmacy refill-request 1 \
+pawkeeper --db clinic.db pharmacy label 1
+pawkeeper --db clinic.db pharmacy show 1
+pawkeeper --db clinic.db pharmacy list --status active
+pawkeeper --db clinic.db pharmacy events --prescription-id 1
+pawkeeper --db clinic.db --actor reception pharmacy refill-request 1 \
   --requested-by Ada --channel phone \
   --requested-at 2026-05-19T09:00:00Z
-vetora --db clinic.db pharmacy refill-list --status pending
-vetora --db clinic.db --actor reception pharmacy refill-approve 1 \
+pawkeeper --db clinic.db pharmacy refill-list --status pending
+pawkeeper --db clinic.db --actor reception pharmacy refill-approve 1 \
   --decided-by 1 --decided-at 2026-05-19T10:00:00Z
-vetora --db clinic.db pharmacy refill-due --as-of 2026-05-19
-vetora --db clinic.db --actor reception pharmacy dispense 1 \
+pawkeeper --db clinic.db pharmacy refill-due --as-of 2026-05-19
+pawkeeper --db clinic.db --actor reception pharmacy dispense 1 \
   --dispensed-by 1 --dispensed-at 2026-05-19T11:00:00Z \
   --refill-request-id 1
-vetora --db clinic.db pharmacy branch-summary
-vetora --db clinic.db pharmacy medicine-summary
-vetora --db clinic.db pharmacy prescriber-summary
+pawkeeper --db clinic.db pharmacy branch-summary
+pawkeeper --db clinic.db pharmacy medicine-summary
+pawkeeper --db clinic.db pharmacy prescriber-summary
 ```
 
 ## Treatment estimates and client consent
@@ -1505,27 +1505,27 @@ deterministic client-facing rendering - lines, totals, deposit and
 the consent snapshot with its hash - exactly as shown.
 
 ```bash
-vetora --db clinic.db --actor reception estimate create \
+pawkeeper --db clinic.db --actor reception estimate create \
   --animal-id 1 --title "Dental surgery" --valid-until 2027-06-30 \
   --tax-rate-bps 1000 --deposit-percent-bps 2500
-vetora --db clinic.db --actor reception estimate add-line 1 \
+pawkeeper --db clinic.db --actor reception estimate add-line 1 \
   --description Anaesthesia --unit-price 200.00
-vetora --db clinic.db --actor reception estimate add-line 1 \
+pawkeeper --db clinic.db --actor reception estimate add-line 1 \
   --description Extraction --quantity 2 --unit-price 75.50
-vetora --db clinic.db estimate show 1
-vetora --db clinic.db estimate document 1
-vetora --db clinic.db --actor reception estimate send 1
-vetora --db clinic.db --actor reception estimate consent 1 \
+pawkeeper --db clinic.db estimate show 1
+pawkeeper --db clinic.db estimate document 1
+pawkeeper --db clinic.db --actor reception estimate send 1
+pawkeeper --db clinic.db --actor reception estimate consent 1 \
   --accepted-by Ada --channel in_person
-vetora --db clinic.db --actor reception estimate accept 1
-vetora --db clinic.db --actor cashier estimate deposit 1 \
+pawkeeper --db clinic.db --actor reception estimate accept 1
+pawkeeper --db clinic.db --actor cashier estimate deposit 1 \
   --amount 96.53 --method card --reference txn-9
-vetora --db clinic.db --actor reception estimate convert 1
-vetora --db clinic.db estimate variance
-vetora --db clinic.db estimate pipeline
-vetora --db clinic.db estimate expiring --within-days 14
-vetora --db clinic.db estimate branch-summary
-vetora --db clinic.db estimate creator-summary
+pawkeeper --db clinic.db --actor reception estimate convert 1
+pawkeeper --db clinic.db estimate variance
+pawkeeper --db clinic.db estimate pipeline
+pawkeeper --db clinic.db estimate expiring --within-days 14
+pawkeeper --db clinic.db estimate branch-summary
+pawkeeper --db clinic.db estimate creator-summary
 ```
 
 ## Equipment and facilities maintenance
@@ -1548,47 +1548,47 @@ report per branch and category with zeroes included, fault ageing
 buckets included. In-service assets block branch deactivation.
 
 ```bash
-vetora --db clinic.db --actor manager equipment add \
+pawkeeper --db clinic.db --actor manager equipment add \
   --name "Anaesthetic machine" --category anaesthesia \
   --acquired-on 2025-01-15 --serial-number SN-001 \
   --manufacturer Acme --model A1 --warranty-until 2027-01-15
-vetora --db clinic.db --actor manager equipment schedule-add \
+pawkeeper --db clinic.db --actor manager equipment schedule-add \
   --asset-id 1 --task-type safety_test --interval-days 180 \
   --last-done-on 2025-06-01
-vetora --db clinic.db equipment overdue --as-of 2026-01-01
-vetora --db clinic.db --actor manager equipment record-add \
+pawkeeper --db clinic.db equipment overdue --as-of 2026-01-01
+pawkeeper --db clinic.db --actor manager equipment record-add \
   --asset-id 1 --schedule-id 1 --result fail \
   --external-provider SafeCo --performed-at 2025-12-20T10:00:00Z \
   --cost 150.00
-vetora --db clinic.db equipment show 1
-vetora --db clinic.db --actor manager equipment record-add \
+pawkeeper --db clinic.db equipment show 1
+pawkeeper --db clinic.db --actor manager equipment record-add \
   --asset-id 1 --schedule-id 1 --result pass \
   --external-provider SafeCo --performed-at 2025-12-22T10:00:00Z \
   --certificate-reference CERT-1 --next-due-override 2026-06-30
-vetora --db clinic.db --actor reception equipment fault-report \
+pawkeeper --db clinic.db --actor reception equipment fault-report \
   --asset-id 1 --reported-by-staff-id 1 --severity critical \
   --description "Gas leak" --reported-at 2026-01-06T09:00:00Z
-vetora --db clinic.db --actor reception equipment fault-resolve 1 \
+pawkeeper --db clinic.db --actor reception equipment fault-resolve 1 \
   --resolved-by-staff-id 1 --resolution "Seal replaced" \
   --resolved-at 2026-01-06T12:00:00Z
-vetora --db clinic.db --actor manager equipment record-add \
+pawkeeper --db clinic.db --actor manager equipment record-add \
   --asset-id 1 --task-type service --result pass \
   --performed-by-staff-id 1 --performed-at 2026-01-06T13:00:00Z
-vetora --db clinic.db --actor manager equipment add \
+pawkeeper --db clinic.db --actor manager equipment add \
   --name "Vaccine fridge" --category other \
   --acquired-on 2025-02-01 --serial-number SN-Fridge \
   --storage-min-c 2.0 --storage-max-c 8.0
-vetora --db clinic.db --actor reception equipment temp-log \
+pawkeeper --db clinic.db --actor reception equipment temp-log \
   --asset-id 2 --recorded-by-staff-id 1 --temperature-c 9.5 \
   --recorded-at 2026-01-07T08:00:00Z
-vetora --db clinic.db equipment excursions
-vetora --db clinic.db equipment temp-summary
-vetora --db clinic.db equipment due --as-of 2026-06-01
-vetora --db clinic.db equipment calibration-due --as-of 2026-06-01
-vetora --db clinic.db equipment warranty-expiring --as-of 2026-12-01
-vetora --db clinic.db equipment asset-summary --as-of 2026-01-08
-vetora --db clinic.db equipment fault-summary --as-of 2026-01-08
-vetora --db clinic.db equipment cost-summary
+pawkeeper --db clinic.db equipment excursions
+pawkeeper --db clinic.db equipment temp-summary
+pawkeeper --db clinic.db equipment due --as-of 2026-06-01
+pawkeeper --db clinic.db equipment calibration-due --as-of 2026-06-01
+pawkeeper --db clinic.db equipment warranty-expiring --as-of 2026-12-01
+pawkeeper --db clinic.db equipment asset-summary --as-of 2026-01-08
+pawkeeper --db clinic.db equipment fault-summary --as-of 2026-01-08
+pawkeeper --db clinic.db equipment cost-summary
 ```
 
 ## Staff registration and CPD
@@ -1604,23 +1604,23 @@ checks rather than used to block clinical commands, because the
 actor name is attribution, not identity.
 
 ```bash
-vetora --db clinic.db --actor manager registration add \
+pawkeeper --db clinic.db --actor manager registration add \
   --staff-id 1 --body "Veterinary Council" --number VC-1001 \
   --registered-on 2024-01-01 --renews-on 2026-01-01
-vetora --db clinic.db registration overdue --as-of 2026-06-01
-vetora --db clinic.db --actor manager registration renew 1 \
+pawkeeper --db clinic.db registration overdue --as-of 2026-06-01
+pawkeeper --db clinic.db --actor manager registration renew 1 \
   --renews-on 2028-01-01
-vetora --db clinic.db registration expiring --as-of 2027-12-01
-vetora --db clinic.db registration branch-summary --as-of 2026-06-01
-vetora --db clinic.db --actor manager cpd requirement-set \
+pawkeeper --db clinic.db registration expiring --as-of 2027-12-01
+pawkeeper --db clinic.db registration branch-summary --as-of 2026-06-01
+pawkeeper --db clinic.db --actor manager cpd requirement-set \
   --role veterinarian --year 2026 --target-hours 35
-vetora --db clinic.db --actor reception cpd record \
+pawkeeper --db clinic.db --actor reception cpd record \
   --staff-id 1 --title "Anaesthesia update" --provider "CPD College" \
   --completed-on 2026-03-01 --hours 7.5 --category clinical \
   --evidence-reference CERT-9
-vetora --db clinic.db cpd summary --year 2026
-vetora --db clinic.db cpd shortfall --year 2026
-vetora --db clinic.db cpd category-summary --year 2026
+pawkeeper --db clinic.db cpd summary --year 2026
+pawkeeper --db clinic.db cpd shortfall --year 2026
+pawkeeper --db clinic.db cpd category-summary --year 2026
 ```
 
 ## Pet health plans
@@ -1639,26 +1639,26 @@ included) and due-versus-collected `revenue` are the reports a
 subscription book is run from.
 
 ```bash
-vetora --db clinic.db --actor manager health-plan add \
+pawkeeper --db clinic.db --actor manager health-plan add \
   --code WELL12 --name "Wellness 12" --monthly-price 25.00 \
   --term-months 12 --vaccinations 2 --health-checks 2 \
   --parasite-treatments 4 --dental-discount-percent 10
-vetora --db clinic.db --actor reception plan-enrolment add \
+pawkeeper --db clinic.db --actor reception plan-enrolment add \
   --animal-id 1 --plan-id 1 --started-on 2026-06-01 \
   --payment-method-note "card on file"
-vetora --db clinic.db --actor cashier plan-payment pay 1 \
+pawkeeper --db clinic.db --actor cashier plan-payment pay 1 \
   --paid-on 2026-06-01 --method card
-vetora --db clinic.db --actor reception plan-enrolment use 1 \
+pawkeeper --db clinic.db --actor reception plan-enrolment use 1 \
   --type vaccination --used-on 2026-06-15 --value 40.00 \
   --linked-record-reference vaccination:1
-vetora --db clinic.db plan-enrolment entitlements 1
-vetora --db clinic.db plan-enrolment arrears --as-of 2026-09-15
-vetora --db clinic.db plan-enrolment renewal-due \
+pawkeeper --db clinic.db plan-enrolment entitlements 1
+pawkeeper --db clinic.db plan-enrolment arrears --as-of 2026-09-15
+pawkeeper --db clinic.db plan-enrolment renewal-due \
   --within-days 30 --as-of 2027-05-15
-vetora --db clinic.db health-plan summary --as-of 2026-09-15
-vetora --db clinic.db plan-enrolment branch-summary \
+pawkeeper --db clinic.db health-plan summary --as-of 2026-09-15
+pawkeeper --db clinic.db plan-enrolment branch-summary \
   --as-of 2026-09-15
-vetora --db clinic.db plan-enrolment revenue \
+pawkeeper --db clinic.db plan-enrolment revenue \
   --from 2026-01-01 --to 2026-12-31
 ```
 
@@ -1681,50 +1681,50 @@ reporter, for severe harm or a death), and followed up with
 owned corrective actions that must all complete before sign-off.
 
 ```bash
-vetora --db clinic.db --actor reception complaint add \
+pawkeeper --db clinic.db --actor reception complaint add \
   --owner-id 1 --animal-id 1 --category clinical \
   --description "Waited two hours past the appointment" \
   --severity high --received-at 2026-06-01T10:00:00Z
-vetora --db clinic.db complaint ack-overdue --as-of 2026-06-04
-vetora --db clinic.db --actor reception complaint assign 1 --staff-id 1
-vetora --db clinic.db --actor reception complaint acknowledge 1 \
+pawkeeper --db clinic.db complaint ack-overdue --as-of 2026-06-04
+pawkeeper --db clinic.db --actor reception complaint assign 1 --staff-id 1
+pawkeeper --db clinic.db --actor reception complaint acknowledge 1 \
   --at 2026-06-02T09:00:00Z
-vetora --db clinic.db --actor reception complaint investigate 1
-vetora --db clinic.db --actor manager complaint respond 1 \
+pawkeeper --db clinic.db --actor reception complaint investigate 1
+pawkeeper --db clinic.db --actor manager complaint respond 1 \
   --resolution "Apologised and explained the delay" \
   --at 2026-06-10T09:00:00Z
-vetora --db clinic.db --actor manager complaint close 1 --goodwill 25.00
-vetora --db clinic.db complaint branch-summary --as-of 2026-06-20
-vetora --db clinic.db complaint repeat-clients
-vetora --db clinic.db --actor reception feedback record \
+pawkeeper --db clinic.db --actor manager complaint close 1 --goodwill 25.00
+pawkeeper --db clinic.db complaint branch-summary --as-of 2026-06-20
+pawkeeper --db clinic.db complaint repeat-clients
+pawkeeper --db clinic.db --actor reception feedback record \
   --owner-id 1 --animal-id 1 --rating 5 --nps 10 --source email \
   --visit-reference visit:1
-vetora --db clinic.db feedback branch-summary
-vetora --db clinic.db feedback source-summary
-vetora --db clinic.db feedback detractors
-vetora --db clinic.db complaint severity-summary
-vetora --db clinic.db complaint sla-summary
-vetora --db clinic.db feedback distribution
-vetora --db clinic.db complaint assignee-workload
-vetora --db clinic.db --actor reception incident report \
+pawkeeper --db clinic.db feedback branch-summary
+pawkeeper --db clinic.db feedback source-summary
+pawkeeper --db clinic.db feedback detractors
+pawkeeper --db clinic.db complaint severity-summary
+pawkeeper --db clinic.db complaint sla-summary
+pawkeeper --db clinic.db feedback distribution
+pawkeeper --db clinic.db complaint assignee-workload
+pawkeeper --db clinic.db --actor reception incident report \
   --reported-by 1 --type medication --harm moderate \
   --description "Dose given two hours late" --animal-id 1 \
   --occurred-at 2026-06-01T08:00:00Z
-vetora --db clinic.db --actor reception incident action-add 1 \
+pawkeeper --db clinic.db --actor reception incident action-add 1 \
   --action "Double-check look-alike stock" --owner-id 1 \
   --due-on 2026-06-05
-vetora --db clinic.db incident overdue-actions --as-of 2026-06-10
-vetora --db clinic.db incident unreviewed --as-of 2026-06-10
-vetora --db clinic.db --actor manager incident review 1 \
+pawkeeper --db clinic.db incident overdue-actions --as-of 2026-06-10
+pawkeeper --db clinic.db incident unreviewed --as-of 2026-06-10
+pawkeeper --db clinic.db --actor manager incident review 1 \
   --reviewer-id 1 --at 2026-06-11T09:00:00Z
-vetora --db clinic.db --actor reception incident action-complete 1 \
+pawkeeper --db clinic.db --actor reception incident action-complete 1 \
   --completed-on 2026-06-12
-vetora --db clinic.db --actor manager incident complete 1
-vetora --db clinic.db incident harm-summary
-vetora --db clinic.db incident type-summary
-vetora --db clinic.db incident action-workload
-vetora --db clinic.db incident review-timeliness
-vetora --db clinic.db incident branch-summary --as-of 2026-06-20
+pawkeeper --db clinic.db --actor manager incident complete 1
+pawkeeper --db clinic.db incident harm-summary
+pawkeeper --db clinic.db incident type-summary
+pawkeeper --db clinic.db incident action-workload
+pawkeeper --db clinic.db incident review-timeliness
+pawkeeper --db clinic.db incident branch-summary --as-of 2026-06-20
 ```
 
 ## Travel health certificates
@@ -1744,29 +1744,29 @@ for the journey or cancelled with a reason, and reads as
 `expired` once its travel date passes unused.
 
 ```bash
-vetora --db clinic.db --actor reception animal add \
+pawkeeper --db clinic.db --actor reception animal add \
   --owner-id 1 --name Pepper --species dog --microchip 981020031234567
-vetora --db clinic.db --actor reception vaccination record \
+pawkeeper --db clinic.db --actor reception vaccination record \
   --animal-id 6 --vaccine rabies --administered-on 2026-06-01 \
   --interval-days 365 --administered-by 1
-vetora --db clinic.db --actor manager travel-rule set \
+pawkeeper --db clinic.db --actor manager travel-rule set \
   --country GB --tapeworm --tapeworm-window-hours 120
-vetora --db clinic.db --actor reception travel-certificate add \
+pawkeeper --db clinic.db --actor reception travel-certificate add \
   --animal-id 6 --destination GB --travel-on 2026-07-01
-vetora --db clinic.db --actor reception travel-certificate record-exam 1 \
+pawkeeper --db clinic.db --actor reception travel-certificate record-exam 1 \
   --veterinarian-id 1 --at 2026-06-29T09:00:00Z
-vetora --db clinic.db --actor reception travel-certificate record-tapeworm 1 \
+pawkeeper --db clinic.db --actor reception travel-certificate record-tapeworm 1 \
   --staff-id 1 --at 2026-06-29T10:00:00Z
-vetora --db clinic.db travel-certificate readiness 1 --as-of 2026-06-29
-vetora --db clinic.db --actor grace travel-certificate issue 1 \
+pawkeeper --db clinic.db travel-certificate readiness 1 --as-of 2026-06-29
+pawkeeper --db clinic.db --actor grace travel-certificate issue 1 \
   --veterinarian-id 1 --certificate-number GB-2026-001 \
   --at 2026-06-29T11:00:00Z
-vetora --db clinic.db travel-certificate expiring --as-of 2026-06-29
-vetora --db clinic.db travel-certificate drafts-soon --as-of 2026-06-29
-vetora --db clinic.db travel-certificate branch-summary --as-of 2026-06-29
-vetora --db clinic.db travel-certificate destination-summary --as-of 2026-06-29
-vetora --db clinic.db travel-certificate vet-summary --as-of 2026-06-29
-vetora --db clinic.db --actor reception travel-certificate use 1 \
+pawkeeper --db clinic.db travel-certificate expiring --as-of 2026-06-29
+pawkeeper --db clinic.db travel-certificate drafts-soon --as-of 2026-06-29
+pawkeeper --db clinic.db travel-certificate branch-summary --as-of 2026-06-29
+pawkeeper --db clinic.db travel-certificate destination-summary --as-of 2026-06-29
+pawkeeper --db clinic.db travel-certificate vet-summary --as-of 2026-06-29
+pawkeeper --db clinic.db --actor reception travel-certificate use 1 \
   --at 2026-07-01T08:00:00Z
 ```
 
@@ -1790,30 +1790,30 @@ late flagged), missed or skipped with a reason - with the overdue
 list and per-role ward workload beside it.
 
 ```bash
-vetora --db clinic.db --actor grace fluid-plan prescribe \
+pawkeeper --db clinic.db --actor grace fluid-plan prescribe \
   --admission-id 2 --prescribed-by 1 --fluid-type lactated_ringers \
   --rate-ml-per-kg-hr-tenths 50 --weight-kg-tenths 82 \
   --dehydration-percent 5 --maintenance-ml-per-day 410 \
   --ongoing-losses-ml-per-day 100 --started-at 2026-07-02T09:00:00Z
-vetora --db clinic.db --actor reception fluid-plan administer 1 \
+pawkeeper --db clinic.db --actor reception fluid-plan administer 1 \
   --recorded-by 2 --volume-ml 160 --losses-ml 30 --route iv \
   --recorded-at 2026-07-02T13:00:00Z
-vetora --db clinic.db fluid-plan show 1
-vetora --db clinic.db fluid-plan administrations 1
-vetora --db clinic.db fluid-plan balance --admission-id 2
-vetora --db clinic.db --actor reception treatment-task schedule \
+pawkeeper --db clinic.db fluid-plan show 1
+pawkeeper --db clinic.db fluid-plan administrations 1
+pawkeeper --db clinic.db fluid-plan balance --admission-id 2
+pawkeeper --db clinic.db --actor reception treatment-task schedule \
   --admission-id 2 --task-type medication \
   --description "maropitant 8 mg IV" \
   --scheduled-at 2026-07-02T10:00:00Z --assigned-role nurse \
   --interval-hours 8 --occurrences 3
-vetora --db clinic.db --actor reception treatment-task done 1 \
+pawkeeper --db clinic.db --actor reception treatment-task done 1 \
   --done-by 2 --at 2026-07-02T10:20:00Z
-vetora --db clinic.db treatment-task list --admission-id 2
-vetora --db clinic.db treatment-task overdue \
+pawkeeper --db clinic.db treatment-task list --admission-id 2
+pawkeeper --db clinic.db treatment-task overdue \
   --as-of 2026-07-03T09:00:00Z
-vetora --db clinic.db treatment-task workload \
+pawkeeper --db clinic.db treatment-task workload \
   --as-of 2026-07-03T09:00:00Z
-vetora --db clinic.db --actor reception fluid-plan stop 1 \
+pawkeeper --db clinic.db --actor reception fluid-plan stop 1 \
   --stopped-by 1 --reason "eating and drinking" \
   --at 2026-07-03T09:00:00Z
 ```
@@ -1840,23 +1840,23 @@ remainder on the last; an instalment more than fourteen days
 overdue defaults the plan until the arrears are paid.
 
 ```bash
-vetora --db clinic.db --actor manager credit-account set \
+pawkeeper --db clinic.db --actor manager credit-account set \
   --owner-id 1 --credit-limit 500.00 --terms-days 30
-vetora --db clinic.db credit-account show --owner-id 1
-vetora --db clinic.db credit-account over-limit
-vetora --db clinic.db debt aged --owner-id 1
-vetora --db clinic.db debt list
-vetora --db clinic.db debt branch-summary
-vetora --db clinic.db --actor reception debt-chase record \
+pawkeeper --db clinic.db credit-account show --owner-id 1
+pawkeeper --db clinic.db credit-account over-limit
+pawkeeper --db clinic.db debt aged --owner-id 1
+pawkeeper --db clinic.db debt list
+pawkeeper --db clinic.db debt branch-summary
+pawkeeper --db clinic.db --actor reception debt-chase record \
   --owner-id 1 --channel email --stage reminder \
   --outcome "statement sent" --next-action-on 2027-01-15
-vetora --db clinic.db debt-chase due
-vetora --db clinic.db --actor cashier payment-plan create \
+pawkeeper --db clinic.db debt-chase due
+pawkeeper --db clinic.db --actor cashier payment-plan create \
   --owner-id 1 --instalments 6 --frequency monthly
-vetora --db clinic.db payment-plan instalments 1
-vetora --db clinic.db --actor cashier payment-plan pay 1 \
+pawkeeper --db clinic.db payment-plan instalments 1
+pawkeeper --db clinic.db --actor cashier payment-plan pay 1 \
   --sequence 1 --amount 50.00
-vetora --db clinic.db --actor manager credit-account hold \
+pawkeeper --db clinic.db --actor manager credit-account hold \
   --owner-id 1 --reason "two missed instalments"
 ```
 
@@ -1890,5 +1890,5 @@ toolchain, and the cost of that trade is documented in `SECURITY.md`.
 - `docs/command-reference.md` - every command and flag
 - `docs/interoperability.md` - animal bundles and HL7-style messages
 - `SECURITY.md` - security posture and the dependency freeze
-- `CONTRIBUTING.md` - how to work on Vetora
+- `CONTRIBUTING.md` - how to work on Pawkeeper
 - `CHANGELOG.md` - release history

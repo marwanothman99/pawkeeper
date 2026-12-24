@@ -1,7 +1,7 @@
 import pytest
 
-from vetora.errors import ConflictError, NotFoundError, ValidationError
-from vetora.registry import (
+from pawkeeper.errors import ConflictError, NotFoundError, ValidationError
+from pawkeeper.registry import (
     create_animal,
     create_owner,
     create_room,
@@ -10,7 +10,7 @@ from vetora.registry import (
     list_animals,
     list_owners,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
 
 ACTOR = "reception"
 

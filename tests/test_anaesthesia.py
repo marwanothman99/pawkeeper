@@ -6,29 +6,24 @@ from decimal import Decimal
 
 import pytest
 
-from tests.conftest import (
-    advance_surgery,
-    complete_surgery_checklist,
-    schedule_surgery_case,
-)
-from vetora.anaesthesia import (
+from pawkeeper.anaesthesia import (
     administer_drug,
     calculate_dose_mg,
     cancel_drug,
     plan_drug,
 )
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.inventory import create_medicine, get_medicine
-from vetora.invoice_drafts import invoice_from_surgery
-from vetora.prices import create_price_item
-from vetora.registry import create_animal
-from vetora.results_surgery import AnaesthesiaDrug
-from vetora.stock import receive_stock
-from vetora.stock_ledger import controlled_register
-from vetora.store import Store
-from vetora.surgery import update_checklist
-from vetora.surgery_lifecycle import discharge_case
-from vetora.surgery_observations import (
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.inventory import create_medicine, get_medicine
+from pawkeeper.invoice_drafts import invoice_from_surgery
+from pawkeeper.prices import create_price_item
+from pawkeeper.registry import create_animal
+from pawkeeper.results_surgery import AnaesthesiaDrug
+from pawkeeper.stock import receive_stock
+from pawkeeper.stock_ledger import controlled_register
+from pawkeeper.store import Store
+from pawkeeper.surgery import update_checklist
+from pawkeeper.surgery_lifecycle import discharge_case
+from pawkeeper.surgery_observations import (
     _get_vitals,
     add_complication,
     record_vitals,
@@ -36,7 +31,12 @@ from vetora.surgery_observations import (
     surgery_record,
     vitals_trend,
 )
-from vetora.surgery_procedures import create_procedure
+from pawkeeper.surgery_procedures import create_procedure
+from tests.conftest import (
+    advance_surgery,
+    complete_surgery_checklist,
+    schedule_surgery_case,
+)
 
 ACTOR = "reception"
 

@@ -1,0 +1,150 @@
+"""Condolence communications: the card, call or message after a death.
+
+Condolences are append-only rows against the death record - a
+card and a call both stay on record - sent by a named active staff
+member, on a channel the communications domain already knows, at or
+after the death and never in the future. The due list is deaths with
+no condolence at all whose deadline (``within_days`` after the death,
+seven by default) has arrived, oldest first, so a practice can see
+exactly which clients are still owed one.
+"""
+
+from __future__ import annotations
+
+from typing import cast
+
+from pawkeeper.common import audit_now, fetch_filtered, insert_row, mutating, now_iso, result_getter
+from pawkeeper.common_summaries import fetch_overdue
+from pawkeeper.communications import CHANNELS
+from pawkeeper.death import DEATH_SELECT, get_death_record
+from pawkeeper.errors import ValidationError
+from pawkeeper.registry import require_active_staff
+from pawkeeper.results_end_of_life import (
+    Condolence,
+    CondolenceDue,
+    condolence_from_row,
+    death_from_row,
+)
+from pawkeeper.store import Store
+from pawkeeper.validation import (
+    optional_text,
+    past_instant_or_now,
+    require_bounded_int,
+    require_choice,
+)
+
+MAX_WITHIN_DAYS = 90
+
+CONDOLENCE_SELECT = (
+    "SELECT c.id, c.death_record_id, d.animal_id,"
+    " a.name AS animal_name, c.owner_id, o.full_name AS owner_name,"
+    " o.email AS owner_email, c.channel, c.template_ref, c.sent_at,"
+    " c.sent_by, s.full_name AS sent_by_name, c.notes, c.created_by,"
+    " c.created_at FROM condolence_communications c"
+    " JOIN death_records d ON d.id = c.death_record_id"
+    " JOIN animals a ON a.id = d.animal_id"
+    " JOIN owners o ON o.id = c.owner_id"
+    " JOIN staff s ON s.id = c.sent_by"
+)
+
+
+@mutating
+def record_condolence(
+    store: Store,
+    *,
+    actor: str,
+    death_record_id: int,
+    channel: str,
+    sent_by: int,
+    sent_at: str | None = None,
+    template_ref: str | None = None,
+    notes: str | None = None,
+) -> Condolence:
+    require_choice(channel, CHANNELS, field="channel")
+    clean_template = optional_text(template_ref, field="template ref", max_length=120)
+    clean_notes = optional_text(notes, field="notes", max_length=1000)
+    stamp = past_instant_or_now(sent_at, field="sent at")
+    death = get_death_record(store, death_record_id)
+    require_active_staff(store, sent_by)
+    if stamp < death["died_at"]:
+        raise ValidationError("a condolence cannot be sent before the death it marks")
+    condolence_id = insert_row(
+        store,
+        "INSERT INTO condolence_communications (death_record_id,"
+        " owner_id, channel, template_ref, sent_at, sent_by, notes,"
+        " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            death_record_id,
+            death["owner_id"],
+            channel,
+            clean_template,
+            stamp,
+            sent_by,
+            clean_notes,
+            actor,
+            now_iso(),
+        ),
+    )
+    audit_now(store, actor, "record", "condolence", condolence_id, channel)
+    return get_condolence(store, condolence_id)
+
+
+get_condolence = result_getter(
+    CONDOLENCE_SELECT, "c", "condolence", condolence_from_row, id_field="condolence id"
+)
+
+
+def list_condolences(
+    store: Store,
+    *,
+    death_record_id: int | None = None,
+    owner_id: int | None = None,
+    channel: str | None = None,
+    limit: int = 200,
+) -> list[Condolence]:
+    require_choice(channel, CHANNELS, field="channel")
+    if death_record_id is not None:
+        get_death_record(store, death_record_id)
+    return fetch_filtered(
+        store,
+        CONDOLENCE_SELECT,
+        {
+            "record": ("c.death_record_id = :record", death_record_id),
+            "owner": ("c.owner_id = :owner", owner_id),
+            "channel": ("c.channel = :channel", channel),
+        },
+        order="c.sent_at, c.id",
+        convert=condolence_from_row,
+        limit=limit,
+    )
+
+
+def condolence_due(
+    store: Store,
+    *,
+    as_of: str | None = None,
+    within_days: int = 7,
+    limit: int = 200,
+) -> list[CondolenceDue]:
+    """Deaths with no condolence whose deadline has arrived, oldest first."""
+    require_bounded_int(within_days, field="within days", minimum=0, maximum=MAX_WITHIN_DAYS)
+    # The deadline is a date: a death on day D is due once
+    # D + within_days has arrived.
+    return cast(
+        list[CondolenceDue],
+        fetch_overdue(
+            store,
+            "SELECT e.*, date(substr(e.died_at, 1, 10),"  # noqa: S608 - closed literals
+            " '+' || :within || ' days') AS condolence_due_on FROM ("
+            + DEATH_SELECT
+            + ") e WHERE NOT EXISTS (SELECT 1 FROM"
+            " condolence_communications c WHERE c.death_record_id = e.id)"
+            " AND condolence_due_on <= :today ORDER BY e.died_at, e.id",
+            {"within": within_days},
+            death_from_row,
+            as_of=as_of,
+            limit=limit,
+            due_field="condolence_due_on",
+            field="condolence due on",
+        ),
+    )

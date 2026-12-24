@@ -1,23 +1,23 @@
 import pytest
 
-from tests.conftest import ACTOR
-from vetora.errors import InvalidStateError, ValidationError
-from vetora.inventory import create_medicine, get_medicine, list_medicines
-from vetora.results_inventory import (
+from pawkeeper.errors import InvalidStateError, ValidationError
+from pawkeeper.inventory import create_medicine, get_medicine, list_medicines
+from pawkeeper.results_inventory import (
     DispensedMovement,
     ExpiringBatch,
     Medicine,
     MedicineBatch,
     MovementHistoryEntry,
 )
-from vetora.stock import adjust_stock, dispense, receive_stock
-from vetora.stock_ledger import (
+from pawkeeper.stock import adjust_stock, dispense, receive_stock
+from pawkeeper.stock_ledger import (
     controlled_register,
     expiring_batches,
     list_batches,
     movement_history,
 )
-from vetora.store import Store
+from pawkeeper.store import Store
+from tests.conftest import ACTOR
 
 
 def stocked(store: Store) -> None:

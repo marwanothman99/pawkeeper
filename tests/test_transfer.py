@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.backup import backup_database, restore_database
+from pawkeeper.errors import ValidationError
+from pawkeeper.prices import create_price_item, list_price_items
+from pawkeeper.registry import list_animals, list_owners
+from pawkeeper.store import Store
+from pawkeeper.transfer import export_entity, export_snapshot
+from pawkeeper.transfer_import import import_entity
 from tests.conftest import ACTOR
-from vetora.backup import backup_database, restore_database
-from vetora.errors import ValidationError
-from vetora.prices import create_price_item, list_price_items
-from vetora.registry import list_animals, list_owners
-from vetora.store import Store
-from vetora.transfer import export_entity, export_snapshot
-from vetora.transfer_import import import_entity
 
 
 def test_export_csv_and_json_round_trip(
@@ -154,7 +154,7 @@ def test_import_animals_staff_rooms_medicines_kennels(
 
 
 def test_csv_export_neutralises_formula_cells_and_round_trips(store: Store, tmp_path: Path) -> None:
-    from vetora.registry import create_owner
+    from pawkeeper.registry import create_owner
 
     create_owner(store, actor=ACTOR, full_name="=2+5+cmd|' /C calc'!A0", email="evil@example.com")
     create_owner(store, actor=ACTOR, full_name="  @SUM(1+1)", email="space@example.com")
@@ -175,7 +175,7 @@ def test_csv_export_neutralises_formula_cells_and_round_trips(store: Store, tmp_
 
 
 def test_import_refuses_oversize_file_before_reading(store: Store, tmp_path: Path) -> None:
-    from vetora.transfer_import import MAX_IMPORT_BYTES
+    from pawkeeper.transfer_import import MAX_IMPORT_BYTES
 
     path = tmp_path / "huge.json"
     with path.open("wb") as handle:
@@ -185,7 +185,7 @@ def test_import_refuses_oversize_file_before_reading(store: Store, tmp_path: Pat
 
 
 def test_register_verify_refuses_oversize_file(tmp_path: Path) -> None:
-    from vetora.controlled_export import MAX_REGISTER_BYTES, verify_register_export
+    from pawkeeper.controlled_export import MAX_REGISTER_BYTES, verify_register_export
 
     path = tmp_path / "huge.csv"
     with path.open("wb") as handle:

@@ -1,24 +1,24 @@
 # Interoperability: animal bundles and HL7-style messages
 
-Vetora can exchange one animal's record as a JSON bundle and emit
+Pawkeeper can exchange one animal's record as a JSON bundle and emit
 HL7-style messages for lab results and animal demographics. Both
 formats are **inspired by** their standards, not certified
 implementations of them:
 
 - The bundle follows FHIR R4 resource names and reference style, but
-  the field set is a closed Vetora profile
-  (`urn:vetora:profile:animal-bundle:1`), veterinary fields ride in
-  `urn:vetora:extension:` extensions, and no FHIR conformance,
+  the field set is a closed Pawkeeper profile
+  (`urn:pawkeeper:profile:animal-bundle:1`), veterinary fields ride in
+  `urn:pawkeeper:extension:` extensions, and no FHIR conformance,
   validation against official profiles, or SMART/OAuth surface is
   claimed. A generic FHIR server will not accept these bundles
-  unchanged, and Vetora refuses bundles outside its profile.
+  unchanged, and Pawkeeper refuses bundles outside its profile.
 - The messages follow HL7 v2 segment/field conventions for
   `ORU^R01` and `ADT^A08`, but there is no MLLP transport, no
   acknowledgement (ACK) handling, no message queue, and the
   segment/field subset below is all that is generated or accepted.
   No HL7 conformance claim is made.
 
-What is guaranteed instead is internal consistency: a file Vetora
+What is guaranteed instead is internal consistency: a file Pawkeeper
 writes always validates, exports are deterministic for the same
 database state, files are created `0600`, and anything outside the
 documented subset refuses with a typed error rather than being
@@ -27,9 +27,9 @@ silently dropped or half-read.
 ## Animal bundle
 
 ```bash
-vetora --db clinic.db --actor manager bundle export --animal-id 1 --out biscuit.json
-vetora --db clinic.db bundle validate --in biscuit.json
-vetora --db other.db --actor manager bundle import --in biscuit.json
+pawkeeper --db clinic.db --actor manager bundle export --animal-id 1 --out biscuit.json
+pawkeeper --db clinic.db bundle validate --in biscuit.json
+pawkeeper --db other.db --actor manager bundle import --in biscuit.json
 ```
 
 `bundle export` writes every record that belongs to the animal:
@@ -41,7 +41,7 @@ cases, distinguished by a `kind` extension),
 `Observation` (lab results and surgery vitals), `MedicationRequest`
 (treatments), `MedicationDispense` (dispensing movements),
 `Coverage` (insurance policies), `Invoice` and `Claim`. Entries are
-ordered by type then identity, references (`urn:vetora:<kind>:<id>`)
+ordered by type then identity, references (`urn:pawkeeper:<kind>:<id>`)
 always resolve inside the bundle, and money travels as integer-cent
 extensions, never floats. `--since` drops dated records before an
 instant (identity records stay) and `--branch CODE` keeps only one
@@ -75,9 +75,9 @@ import needs a manager, and validate is a read.
 ## HL7-style messages
 
 ```bash
-vetora --db clinic.db --actor manager hl7 lab --order-id 1 --out oru.hl7
-vetora --db clinic.db --actor manager hl7 animal --animal-id 1 --out adt.hl7
-vetora --db clinic.db hl7 validate --in oru.hl7
+pawkeeper --db clinic.db --actor manager hl7 lab --order-id 1 --out oru.hl7
+pawkeeper --db clinic.db --actor manager hl7 animal --animal-id 1 --out adt.hl7
+pawkeeper --db clinic.db hl7 validate --in oru.hl7
 ```
 
 `hl7 lab` writes an `ORU^R01`: `MSH`, `PID` (animal; species and

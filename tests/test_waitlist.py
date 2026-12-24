@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import ACTOR, actor_values, book_clinic_appointment, merged
-from vetora.errors import ConflictError, InvalidStateError, ValidationError
-from vetora.scheduling import change_status, reschedule_appointment
-from vetora.store import Store
-from vetora.waitlist import (
+from pawkeeper.errors import ConflictError, InvalidStateError, ValidationError
+from pawkeeper.scheduling import change_status, reschedule_appointment
+from pawkeeper.store import Store
+from pawkeeper.waitlist import (
     add_waitlist_entry,
     cancel_waitlist_entry,
     expire_waitlist,
     list_waitlist,
     promote_waitlist_entry,
 )
+from tests.conftest import ACTOR, actor_values, book_clinic_appointment, merged
 
 
 def book(store: Store, clinic: dict[str, int], starts_at: str) -> dict[str, object]:

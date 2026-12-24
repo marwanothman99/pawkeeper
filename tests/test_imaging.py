@@ -7,6 +7,24 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper import imaging, imaging_reporting, imaging_reports
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.clinical import open_visit
+from pawkeeper.death import record_death
+from pawkeeper.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
+from pawkeeper.health import health_report
+from pawkeeper.registry import create_animal
+from pawkeeper.results_imaging import (
+    BranchImagingSummary,
+    CriticalUncommunicated,
+    ImagingMeasurement,
+    ImagingReport,
+    ImagingStudy,
+    ImagingTurnaround,
+    ModalityImagingSummary,
+    OverdueImagingStudy,
+)
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     actor_values,
@@ -20,24 +38,6 @@ from tests.conftest import (
     seed_legacy_owner,
     table_names,
 )
-from vetora import imaging, imaging_reporting, imaging_reports
-from vetora.branches import create_branch, deactivate_branch
-from vetora.clinical import open_visit
-from vetora.death import record_death
-from vetora.errors import ConflictError, InvalidStateError, NotFoundError, ValidationError
-from vetora.health import health_report
-from vetora.registry import create_animal
-from vetora.results_imaging import (
-    BranchImagingSummary,
-    CriticalUncommunicated,
-    ImagingMeasurement,
-    ImagingReport,
-    ImagingStudy,
-    ImagingTurnaround,
-    ModalityImagingSummary,
-    OverdueImagingStudy,
-)
-from vetora.store import Store
 
 REQUESTED = "2026-01-05T09:00:00Z"
 

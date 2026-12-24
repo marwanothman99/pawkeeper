@@ -11,10 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import ACTOR, run_cli_as
-from tests.test_bundle import seed_record
-from vetora.errors import ValidationError
-from vetora.hl7 import (
+from pawkeeper.errors import ValidationError
+from pawkeeper.hl7 import (
     animal_message,
     escape,
     export_animal_message,
@@ -24,9 +22,11 @@ from vetora.hl7 import (
     unescape,
     validate_message_file,
 )
-from vetora.lab import add_lab_result, collect_lab_sample, order_lab_test
-from vetora.registry import create_animal, create_owner
-from vetora.store import Store
+from pawkeeper.lab import add_lab_result, collect_lab_sample, order_lab_test
+from pawkeeper.registry import create_animal, create_owner
+from pawkeeper.store import Store
+from tests.conftest import ACTOR, run_cli_as
+from tests.test_bundle import seed_record
 
 
 def segment(parsed: dict, name: str) -> list[str]:
@@ -152,7 +152,7 @@ def test_hl7_files_are_private_and_cli_validates(
     export_animal_message(store, animal_id=clinic["animal_id"], out_path=str(animal_out))
     assert validate_message_file(store, in_path=str(animal_out))["valid"] is True
 
-    db = tmp_path / "vetora.db"
+    db = tmp_path / "pawkeeper.db"
     assert run_cli_as(db, ACTOR, "init") == 0
     assert run_cli_as(db, ACTOR, "hl7", "validate", "--in", str(lab_out)) == 0
     bad = tmp_path / "bad.hl7"

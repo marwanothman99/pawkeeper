@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper import lab
+from pawkeeper.cli import main
+from pawkeeper.errors import ConflictError, InvalidStateError
+from pawkeeper.results_lab import AbnormalResult, LabOrder, LabResult
+from pawkeeper.store import Store
 from tests.conftest import ACTOR, STAFF_ADD
-from vetora import lab
-from vetora.cli import main
-from vetora.errors import ConflictError, InvalidStateError
-from vetora.results_lab import AbnormalResult, LabOrder, LabResult
-from vetora.store import Store
 
 
 def glucose(

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from vetora.backup import backup_database, restore_database
-from vetora.errors import StorageError, ValidationError
-from vetora.registry import create_owner
-from vetora.store import Store, _statements
+from pawkeeper.backup import backup_database, restore_database
+from pawkeeper.errors import StorageError, ValidationError
+from pawkeeper.registry import create_owner
+from pawkeeper.store import Store, _statements
 
 
 def test_second_writer_gets_typed_storage_error_not_traceback(tmp_path: Path) -> None:
@@ -56,7 +56,7 @@ def test_restore_refuses_backup_missing_a_late_table(store: Store, tmp_path: Pat
 def test_failed_migration_rolls_back_and_reports_storage_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import vetora.store as store_module
+    import pawkeeper.store as store_module
 
     broken = ((1, "CREATE TABLE t (id INTEGER); INSERT INTO missing VALUES (1);"),)
     monkeypatch.setattr(store_module, "MIGRATIONS", broken)
@@ -77,36 +77,36 @@ def test_newer_schema_is_refused(tmp_path: Path) -> None:
 
 
 def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
-    from vetora.migrations import MIGRATIONS
-    from vetora.migrations_behaviour import BEHAVIOUR_MIGRATIONS
-    from vetora.migrations_breeding import BREEDING_MIGRATIONS
-    from vetora.migrations_chronic import CHRONIC_MIGRATIONS
-    from vetora.migrations_communications import COMMUNICATIONS_MIGRATIONS
-    from vetora.migrations_complaints import COMPLAINT_MIGRATIONS
-    from vetora.migrations_controlled import CONTROLLED_MIGRATIONS
-    from vetora.migrations_cpd import CPD_MIGRATIONS
-    from vetora.migrations_credit import CREDIT_MIGRATIONS
-    from vetora.migrations_dental import DENTAL_MIGRATIONS
-    from vetora.migrations_early import EARLY_MIGRATIONS
-    from vetora.migrations_end_of_life import END_OF_LIFE_MIGRATIONS
-    from vetora.migrations_equipment import EQUIPMENT_MIGRATIONS
-    from vetora.migrations_estimates import ESTIMATES_MIGRATIONS
-    from vetora.migrations_fluid_therapy import FLUID_THERAPY_MIGRATIONS
-    from vetora.migrations_health_plans import HEALTH_PLAN_MIGRATIONS
-    from vetora.migrations_home_visits import HOME_VISITS_MIGRATIONS
-    from vetora.migrations_hospital import HOSPITAL_MIGRATIONS
-    from vetora.migrations_imaging import IMAGING_MIGRATIONS
-    from vetora.migrations_insurance import INSURANCE_MIGRATIONS
-    from vetora.migrations_late import LATE_MIGRATIONS
-    from vetora.migrations_network import NETWORK_MIGRATIONS
-    from vetora.migrations_payroll import PAYROLL_MIGRATIONS
-    from vetora.migrations_pharmacy import PHARMACY_MIGRATIONS
-    from vetora.migrations_procurement import PROCUREMENT_MIGRATIONS
-    from vetora.migrations_services import SERVICES_MIGRATIONS
-    from vetora.migrations_surgery import SURGERY_MIGRATIONS
-    from vetora.migrations_travel import TRAVEL_MIGRATIONS
-    from vetora.migrations_triage import TRIAGE_MIGRATIONS
-    from vetora.migrations_wellness import WELLNESS_MIGRATIONS
+    from pawkeeper.migrations import MIGRATIONS
+    from pawkeeper.migrations_behaviour import BEHAVIOUR_MIGRATIONS
+    from pawkeeper.migrations_breeding import BREEDING_MIGRATIONS
+    from pawkeeper.migrations_chronic import CHRONIC_MIGRATIONS
+    from pawkeeper.migrations_communications import COMMUNICATIONS_MIGRATIONS
+    from pawkeeper.migrations_complaints import COMPLAINT_MIGRATIONS
+    from pawkeeper.migrations_controlled import CONTROLLED_MIGRATIONS
+    from pawkeeper.migrations_cpd import CPD_MIGRATIONS
+    from pawkeeper.migrations_credit import CREDIT_MIGRATIONS
+    from pawkeeper.migrations_dental import DENTAL_MIGRATIONS
+    from pawkeeper.migrations_early import EARLY_MIGRATIONS
+    from pawkeeper.migrations_end_of_life import END_OF_LIFE_MIGRATIONS
+    from pawkeeper.migrations_equipment import EQUIPMENT_MIGRATIONS
+    from pawkeeper.migrations_estimates import ESTIMATES_MIGRATIONS
+    from pawkeeper.migrations_fluid_therapy import FLUID_THERAPY_MIGRATIONS
+    from pawkeeper.migrations_health_plans import HEALTH_PLAN_MIGRATIONS
+    from pawkeeper.migrations_home_visits import HOME_VISITS_MIGRATIONS
+    from pawkeeper.migrations_hospital import HOSPITAL_MIGRATIONS
+    from pawkeeper.migrations_imaging import IMAGING_MIGRATIONS
+    from pawkeeper.migrations_insurance import INSURANCE_MIGRATIONS
+    from pawkeeper.migrations_late import LATE_MIGRATIONS
+    from pawkeeper.migrations_network import NETWORK_MIGRATIONS
+    from pawkeeper.migrations_payroll import PAYROLL_MIGRATIONS
+    from pawkeeper.migrations_pharmacy import PHARMACY_MIGRATIONS
+    from pawkeeper.migrations_procurement import PROCUREMENT_MIGRATIONS
+    from pawkeeper.migrations_services import SERVICES_MIGRATIONS
+    from pawkeeper.migrations_surgery import SURGERY_MIGRATIONS
+    from pawkeeper.migrations_travel import TRAVEL_MIGRATIONS
+    from pawkeeper.migrations_triage import TRIAGE_MIGRATIONS
+    from pawkeeper.migrations_wellness import WELLNESS_MIGRATIONS
 
     # Era modules partition the sequence with no gap or overlap, so the
     # assembled order Store applies is exactly 1..latest.
@@ -152,8 +152,8 @@ def test_fresh_database_reaches_latest_schema_version(tmp_path: Path) -> None:
 
 
 def test_existing_database_upgrades_through_late_migrations(tmp_path: Path) -> None:
-    from vetora.migrations import MIGRATIONS
-    from vetora.migrations_early import EARLY_MIGRATIONS
+    from pawkeeper.migrations import MIGRATIONS
+    from pawkeeper.migrations_early import EARLY_MIGRATIONS
 
     # Simulate a database created by an older build: only the early era
     # applied, with live data that must survive the upgrade untouched.
@@ -190,7 +190,7 @@ def test_expected_tables_replays_rebuild_renames_and_drops(
 ) -> None:
     # A table rebuild (rename aside, create replacement, drop old) must
     # not leave the temporary name in the set a backup is held to.
-    import vetora.backup as backup_module
+    import pawkeeper.backup as backup_module
 
     scripts = (
         (1, "CREATE TABLE rooms (id INTEGER); CREATE TABLE scratch (id INTEGER);"),

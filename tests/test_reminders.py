@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.audit import list_audit_log
+from pawkeeper.cli import main
+from pawkeeper.errors import InvalidStateError
+from pawkeeper.reminders import generate_reminders, list_reminders, mark_reminder
+from pawkeeper.results_operations import AuditEntry, Reminder, ReminderGeneration
+from pawkeeper.scheduling import book_appointment
+from pawkeeper.store import Store
 from tests.conftest import ACTOR
-from vetora.audit import list_audit_log
-from vetora.cli import main
-from vetora.errors import InvalidStateError
-from vetora.reminders import generate_reminders, list_reminders, mark_reminder
-from vetora.results_operations import AuditEntry, Reminder, ReminderGeneration
-from vetora.scheduling import book_appointment
-from vetora.store import Store
 
 
 def test_generate_collects_appointments_once(store: Store, clinic: dict[str, int]) -> None:
@@ -53,8 +53,8 @@ def test_generate_collects_appointments_once(store: Store, clinic: dict[str, int
 
 
 def test_generate_collects_invoice_and_abnormal_lab(store: Store, clinic: dict[str, int]) -> None:
-    from vetora import lab
-    from vetora.billing import add_invoice_line, create_invoice, issue_invoice
+    from pawkeeper import lab
+    from pawkeeper.billing import add_invoice_line, create_invoice, issue_invoice
 
     invoice = create_invoice(store, actor=ACTOR, owner_id=clinic["owner_id"])
     add_invoice_line(
@@ -106,7 +106,7 @@ def test_reminder_flow_through_cli(tmp_path: Path, capsys: pytest.CaptureFixture
 
 
 def test_reminder_validation_refusals(store: Store) -> None:
-    from vetora.errors import NotFoundError, ValidationError
+    from pawkeeper.errors import NotFoundError, ValidationError
 
     with pytest.raises(ValidationError, match="within days"):
         generate_reminders(store, actor=ACTOR, on_date="2026-01-05", within_days=91)

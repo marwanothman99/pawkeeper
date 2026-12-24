@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
+from pawkeeper.store import Store
 from tests.conftest import database_at_schema, seed_legacy_invoice_reminder, table_names
 from tests.conftest import ok_cli_as as ok
 from tests.conftest import ok_json_as as ok_json
 from tests.conftest import run_cli_as as cli
-from vetora.store import Store
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="shlex.split corrupts Windows paths"

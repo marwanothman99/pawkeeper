@@ -16,6 +16,36 @@ from typing import Any
 
 import pytest
 
+from pawkeeper.branches import create_branch, deactivate_branch
+from pawkeeper.errors import (
+    ConflictError,
+    InvalidStateError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
+from pawkeeper.health import health_report
+from pawkeeper.payroll import (
+    create_timesheet,
+    effective_rate_cents,
+    fetch_period,
+    get_timesheet,
+    list_pay_rates,
+    list_timesheets,
+    set_pay_rate,
+)
+from pawkeeper.payroll_entries import (
+    add_timesheet_entry,
+    generate_timesheet_entries,
+    remove_timesheet_entry,
+)
+from pawkeeper.payroll_lifecycle import approve_timesheet, lock_timesheet, submit_timesheet
+from pawkeeper.payroll_report import export_timesheet, timesheet_report
+from pawkeeper.permissions import authorize, create_actor, set_strict_actor
+from pawkeeper.registry import create_staff
+from pawkeeper.rota import publish_week
+from pawkeeper.rota_shifts import cancel_shift, complete_shift, create_shift
+from pawkeeper.store import Store
 from tests.conftest import (
     ACTOR,
     STAFF_ADD,
@@ -27,36 +57,6 @@ from tests.conftest import (
     run_cli_as,
     table_names,
 )
-from vetora.branches import create_branch, deactivate_branch
-from vetora.errors import (
-    ConflictError,
-    InvalidStateError,
-    NotFoundError,
-    PermissionDeniedError,
-    ValidationError,
-)
-from vetora.health import health_report
-from vetora.payroll import (
-    create_timesheet,
-    effective_rate_cents,
-    fetch_period,
-    get_timesheet,
-    list_pay_rates,
-    list_timesheets,
-    set_pay_rate,
-)
-from vetora.payroll_entries import (
-    add_timesheet_entry,
-    generate_timesheet_entries,
-    remove_timesheet_entry,
-)
-from vetora.payroll_lifecycle import approve_timesheet, lock_timesheet, submit_timesheet
-from vetora.payroll_report import export_timesheet, timesheet_report
-from vetora.permissions import authorize, create_actor, set_strict_actor
-from vetora.registry import create_staff
-from vetora.rota import publish_week
-from vetora.rota_shifts import cancel_shift, complete_shift, create_shift
-from vetora.store import Store
 
 
 def period(
